@@ -50,6 +50,14 @@ export function codeKey(code: string): string {
   return `native-auth:${sha256(code)}`;
 }
 
+export type LoginProvider = "google" | "apple";
+
+/** `provider` do início do login no app. Sem ele é o Google: as versões antigas do app não mandam. */
+export function loginProvider(raw: string | null): LoginProvider | null {
+  if (raw === null) return "google";
+  return raw === "google" || raw === "apple" ? raw : null;
+}
+
 /** Código de erro vindo do Better Auth/Google, só letras e _ (vai para a URL e para a tela de login). */
 export function safeErrorCode(raw: unknown): string {
   return typeof raw === "string" && /^[A-Za-z_]{1,60}$/.test(raw) ? raw : "UNKNOWN";

@@ -10,6 +10,7 @@ import {
   cookieHeaderFrom,
   LINK_COOKIE,
   linkReturnUrl,
+  loginProvider,
   isChallenge,
   newCode,
   returnUrl,
@@ -36,21 +37,28 @@ function cookieNames(req: Request): string[] {
     .filter(Boolean);
 }
 
-/** Passo 1 (navegador do sistema): guarda o challenge num cookie curto e segue para o Google. */
+/** Passo 1 (navegador do sistema): guarda o challenge num cookie curto e segue para o Google ou a Apple. */
 export async function startNativeGoogle(req: Request): Promise<Response> {
   const url = new URL(req.url);
-  // O Google volta para o domínio oficial (BETTER_AUTH_URL): o cookie de state tem de nascer lá também
+  // O provedor volta para o domínio oficial (BETTER_AUTH_URL): o cookie de state tem de nascer lá também
   const canonical = canonicalRedirect(req.headers.get("x-forwarded-host") ?? req.headers.get("host"), url);
   if (canonical) return Response.redirect(canonical, 302);
   const challenge = url.searchParams.get("challenge");
-  if (!isChallenge(challenge)) return backToApp({ error: "INVALID_REQUEST" });
-  const res = await auth.api.signInSocial({
-    body: { provider: "google", callbackURL: FINISH, errorCallbackURL: FINISH, disableRedirect: true },
-    headers: req.headers,
-    asResponse: true,
-  });
-  const body = (await res.json().catch(() => null)) as { url?: unknown } | null;
-  if (!res.ok || typeof body?.url !== "string") return backToApp({ error: "UNKNOWN" });
+  const provider = loginProvider(url.searchParams.get("provider"));
+  if (!isChallenge(challenge) || !provider) return backToApp({ error: "INVALID_REQUEST" });
+  // Provedor desligado (Apple sem as chaves) lança em vez de responder
+  const res = await auth.api
+    .signInSocial({
+      body: { provider, callbackURL: FINISH, errorCallbackURL: FINISH, disableRedirect: true },
+      headers: req.headers,
+      asResponse: true,
+    })
+    .catch((e: unknown) => {
+      log("error", "native_auth_start_failed", errCode(e));
+      return null;
+    });
+  const body = (await res?.json().catch(() => null)) as { url?: unknown } | null;
+  if (!res?.ok || typeof body?.url !== "string") return backToApp({ error: "UNKNOWN" });
   const out = new Response(null, { status: 302, headers: { Location: body.url, "Cache-Control": "no-store" } });
   for (const c of res.headers.getSetCookie()) out.headers.append("Set-Cookie", c);
   out.headers.append(

@@ -5,6 +5,7 @@ import {
   codeKey,
   cookieHeaderFrom,
   linkReturnUrl,
+  loginProvider,
   isChallenge,
   newCode,
   returnUrl,
@@ -32,6 +33,16 @@ describe("login do Google no app da loja: segredo do app", () => {
     expect(verifierMatches(undefined, undefined)).toBe(false);
     expect(isChallenge("a/b+c".padEnd(43, "a"))).toBe(false);
   });
+});
+
+describe("provedor pedido pelo app", () => {
+  it.each([
+    [null, "google"],
+    ["google", "google"],
+    ["apple", "apple"],
+    ["facebook", null],
+    ["", null],
+  ])("%s → %s", (raw, provider) => expect(loginProvider(raw)).toBe(provider));
 });
 
 describe("código de volta", () => {
