@@ -3,12 +3,11 @@ import Link from "next/link";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { SUPPORT_EMAIL } from "@/lib/legal";
-import { markSupportRead, sendSupport } from "@/features/support/actions";
+import { getTicket, listTickets } from "@/features/chamados/core";
+import { TicketList } from "@/features/chamados/ui/TicketList";
 import { getSupportPhone } from "@/features/support/contact";
 import { supportWhatsappUrl } from "@/features/support/contact-rules";
-import { listSupportMessages, unreadSupportReplies } from "@/features/support/core";
 import { FAQ } from "@/features/support/ui/faq";
-import { MarkRead, SupportThread } from "@/features/support/ui/SupportThread";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Ajuda e suporte" };
@@ -19,41 +18,32 @@ function searchedText(raw: string | string[] | undefined): string {
   return t ? `Procurei por "${t}" no app e não achei. ` : "";
 }
 
-/** Ajustes > Ajuda e suporte: conversa com o suporte (resposta chega aqui e no celular), dúvidas comuns e contatos. */
-export default async function SuportePage({ searchParams }: { searchParams: Promise<{ texto?: string | string[] }> }) {
-  const { texto } = await searchParams;
-  const { tenantId } = await requireTenant();
-  const [{ messages, unread }, supportPhone] = await Promise.all([
+/** `?chamado=1042` abre a folha do chamado; valor fora disso é ignorado. */
+function ticketParam(raw: string | string[] | undefined): number | null {
+  return typeof raw === "string" && /^\d{1,12}$/.test(raw) ? Number(raw) : null;
+}
+
+/** Ajustes > Ajuda e suporte: chamados (a resposta chega aqui e no celular), dúvidas comuns e contatos. */
+export default async function SuportePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ texto?: string | string[]; chamado?: string | string[] }>;
+}) {
+  const { texto, chamado } = await searchParams;
+  const { tenantId, userId, role } = await requireTenant();
+  const viewer = { userId, role };
+  const number = ticketParam(chamado);
+  const [{ tickets, open }, supportPhone] = await Promise.all([
     withTenant(tenantId, async (tx) => ({
-      messages: await listSupportMessages(tx),
-      unread: await unreadSupportReplies(tx),
+      tickets: await listTickets(tx, viewer),
+      open: number ? await getTicket(tx, viewer, number) : null,
     })),
     getSupportPhone(),
   ]);
 
   return (
     <PageShell back backDesktop backHref="/ajustes" title="Ajuda e suporte">
-      {unread > 0 ? <MarkRead run={markSupportRead} /> : null}
-      <section aria-labelledby="fale" className="grid gap-2">
-        <h2 id="fale" className="px-3 text-xs font-bold uppercase tracking-wide text-muted">
-          Fale com a gente
-        </h2>
-        <SupportThread
-          me="salon"
-          label="Mensagem para o suporte"
-          send={sendSupport}
-          empty="Conte o que aconteceu ou o que você precisa. A resposta chega aqui e no seu celular."
-          messages={messages.map((m) => ({
-            id: m.id,
-            author: m.author,
-            body: m.body,
-            createdAt: m.createdAt.toISOString(),
-          }))}
-          className="glass max-h-[60dvh]"
-          initialText={searchedText(texto)}
-          key={searchedText(texto)}
-        />
-      </section>
+      <TicketList tickets={tickets} open={open} initialText={searchedText(texto)} />
 
       <section aria-labelledby="duvidas" className="mt-7 grid gap-2">
         <h2 id="duvidas" className="px-3 text-xs font-bold uppercase tracking-wide text-muted">

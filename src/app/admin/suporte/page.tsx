@@ -120,7 +120,12 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
       <SupportSheet
         tenantId={open ? salao : null}
         salonName={open?.salonName ?? ""}
-        messages={(open?.messages ?? []).map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: m.createdAt.toISOString() }))}
+        messages={(open?.messages ?? []).map((m) => ({
+          id: m.id,
+          author: m.author === "salon" ? "customer" : "team",
+          body: m.body,
+          createdAt: m.createdAt.toISOString(),
+        }))}
         hasUnread={!!open?.messages.some((m) => m.author === "salon" && !m.readAt)}
       />
     </AdminShell>

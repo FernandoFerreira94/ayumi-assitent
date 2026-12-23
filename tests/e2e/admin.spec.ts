@@ -114,7 +114,7 @@ test("quem não é admin não baixa o CSV", async ({ page }) => {
   expect(await res.text()).not.toContain("Estabelecimento;Plano");
 });
 
-test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Painel", async ({ page, context, browser }) => {
+test("suporte: o dono responde a conversa, troca o número e publica aviso", async ({ page, context, browser }) => {
   test.setTimeout(90_000);
   // Salão (outro contexto, celular) manda a mensagem
   const salon = await browser.newContext({ viewport: { width: 393, height: 660 }, isMobile: true, hasTouch: true });
@@ -129,6 +129,9 @@ test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Pa
   const [{ id: tid }] = await sql`insert into tenants (name, owner_name, business_phone, segments)
     values (${salonName}, ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
   await sql`insert into memberships (user_id, tenant_id, tour_done_at) values (${uid}, ${tid}, now())`;
+  // O app do salão já usa chamados; o Admin ainda lê a conversa antiga até ganhar a fila de chamados
+  await sql`insert into support_messages (tenant_id, author, user_id, body)
+    values (${tid}, 'salon', ${uid}, 'Os lembretes não saíram hoje')`;
   await sql.end();
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
   await salon.addCookies([{ name: "better-auth.session_token", value: encodeURIComponent(`${token}.${sig}`), domain: "localhost", path: "/" }]);
@@ -136,10 +139,6 @@ test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Pa
   await sp.goto("/ajustes/suporte");
   await expect(sp.getByRole("heading", { level: 1, name: "Ajuda e suporte" })).toBeVisible();
   expect((await new AxeBuilder({ page: sp }).analyze()).violations).toEqual([]);
-  await sp.getByLabel("Mensagem para o suporte").fill("Os lembretes não saíram hoje");
-  await sp.getByRole("button", { name: "Enviar" }).click();
-  await expect(sp.getByText("Os lembretes não saíram hoje")).toBeVisible();
-  await expect(sp.getByText("Enviando…")).toHaveCount(0);
 
   // Dono vê a conversa esperando, abre e responde
   await loginAsAdmin(context);
@@ -153,18 +152,6 @@ test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Pa
   await sheet.getByRole("button", { name: "Enviar" }).click();
   await expect(sheet.getByText("Já conferi: o WhatsApp estava desconectado.")).toBeVisible();
   await expect(sheet.getByText("Enviando…")).toHaveCount(0);
-
-  // Salão: cartão no Painel e selo em Ajustes; ao abrir, zera
-  await sp.goto("/agenda");
-  await expect(sp.getByRole("link", { name: /O suporte respondeu/ })).toBeVisible();
-  await sp.goto("/ajustes");
-  await expect(sp.getByText("1 nova")).toBeVisible();
-  await sp.getByRole("link", { name: /^Ajuda e suporte/ }).click();
-  await expect(sp.getByText("Já conferi: o WhatsApp estava desconectado.")).toBeVisible();
-  await expect.poll(async () => {
-    await sp.goto("/agenda");
-    return sp.getByRole("link", { name: /O suporte respondeu/ }).count();
-  }).toBe(0);
 
   // Número do suporte: o dono troca e o salão já vê o link novo
   await page.goto("/admin/suporte");

@@ -19,6 +19,10 @@ const ALLOWED: Record<string, string> = {
   // Suporte e sessão do aparelho
   "support/actions.ts:sendSupport": "falar com o suporte",
   "support/actions.ts:markSupportRead": "marca resposta do suporte como lida",
+  "chamados/actions.ts:openTicketAction": "falar com o suporte",
+  "chamados/actions.ts:writeTicketAction": "falar com o suporte",
+  "chamados/actions.ts:confirmTicketAction": "responde ao suporte que deu certo",
+  "chamados/actions.ts:markTicketReadAction": "marca novidade do chamado como lida",
   "support/actions.ts:dismissPlatformNotice": "dispensa aviso da plataforma",
   "push/actions.ts:subscribePush": "aparelho da pessoa, não dado do estabelecimento",
   "push/actions.ts:subscribeNativePush": "aparelho da pessoa, não dado do estabelecimento",

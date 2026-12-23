@@ -10,7 +10,7 @@ import { getHours } from "@/features/hours/core";
 import { loadPublicSettings } from "@/features/public-booking/settings";
 import { getReminderSettings, type ReminderSettings } from "@/features/reminders/core";
 import { shellStatus } from "@/features/shell/status";
-import { unreadSupportReplies } from "@/features/support/core";
+import { unreadTickets } from "@/features/chamados/core";
 import { getWalletSettings, type WalletSettings } from "@/features/wallet/core";
 import { canOpenPath } from "@/features/team/access";
 import type { Role } from "@/features/team/permissions";
@@ -105,6 +105,8 @@ export const loadSettingsSummary = cache(async (
   tenantId: string,
   professionalId: string | null,
   role: Role = "owner",
+  /** Só importa fora da dona: a linha de Ajuda conta os chamados que a pessoa abriu. */
+  userId = "",
 ): Promise<SettingsGroupData[]> => {
   const ownAgenda = role === "professional" ? (professionalId ?? undefined) : undefined;
   const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, online }, [salon], link] = await Promise.all([
@@ -112,7 +114,7 @@ export const loadSettingsSummary = cache(async (
     withTenant(tenantId, async (tx) => ({
       week: await getHours(tx, ownAgenda),
       reminders: await getReminderSettings(tx),
-      replies: await unreadSupportReplies(tx),
+      replies: (await unreadTickets(tx, { userId, role })).count,
       wallet: await getWalletSettings(tx),
       online: await loadPublicSettings(tx, tenantId),
       icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,

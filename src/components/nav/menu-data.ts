@@ -7,7 +7,7 @@ import { countPendencias } from "@/features/appointments/pendencias";
 import { shellStatus } from "@/features/shell/status";
 import { ownAgendaId } from "@/features/team/permissions";
 import { offerActorOf } from "@/features/wallet/offer-actor";
-import { unreadSupportReplies } from "@/features/support/core";
+import { unreadTickets } from "@/features/chamados/core";
 import { requireTenant } from "@/lib/tenant";
 
 /** Dados do menu do avatar (celular) e do menu lateral (tablet/desktop). `cache`: uma consulta por pedido. */
@@ -27,7 +27,7 @@ export const getMenuData = cache(async () => {
       .from(tenants)
       .where(eq(tenants.id, tenantId)),
     withTenant(tenantId, async (tx) => ({
-      supportUnread: await unreadSupportReplies(tx),
+      supportUnread: (await unreadTickets(tx, { userId, role })).count,
       icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,
       ownsOffers: role === "professional" && (await offerActorOf(tx, me)) !== null,
     })),
@@ -45,7 +45,7 @@ export const getMenuData = cache(async () => {
     locationOn: tenant?.locationSource === "device",
     hasAddress: Boolean(tenant?.address?.trim()),
     pendencias: countPendencias(pendencias),
-    /** Respostas do suporte ainda não lidas: número no item "Ajuda e suporte" do menu do avatar (desktop). */
+    /** Chamados com novidade: número no item "Ajuda e suporte" do menu do avatar (desktop). */
     supportUnread,
     /** Profissionais ativas agora: com 2 ou mais o menu mostra Gestão e o selo Admin (`navFor`). */
     activePros: actives?.n ?? 0,

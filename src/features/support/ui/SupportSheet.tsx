@@ -48,7 +48,7 @@ export function SupportSheet({
                 </Drawer.Description>
               </div>
               <SupportThread
-                me="admin"
+                me="team"
                 label={`Resposta para ${salonName}`}
                 send={send}
                 empty="Sem mensagens."

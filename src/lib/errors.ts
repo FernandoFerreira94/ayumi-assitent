@@ -68,6 +68,8 @@ export const ERROR_MESSAGES = {
   API_TOKEN_LIMIT: "Você já tem 3 chaves ligadas. Desligue uma antes de criar outra.",
   CLIPBOARD: "Não deu para copiar. Segure o texto e escolha Copiar.",
   SUPPORT_RATE_LIMITED: "Você mandou muitas mensagens seguidas. Espere um pouco que a gente já responde.",
+  TICKET_LIMIT: "Você já abriu muitos chamados hoje. Escreva em um que está aberto.",
+  TICKET_CLOSED: "Esse chamado já foi encerrado. Abra um novo.",
   RATE_LIMITED: "Você enviou muitas mensagens hoje. Tente de novo amanhã.",
   PLAN_REQUIRED: "A divulgação é um recurso do plano Empresa.",
   BROADCAST_INVALID_BODY: "Escreva a promoção com até 600 caracteres.",
