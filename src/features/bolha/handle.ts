@@ -1,6 +1,6 @@
 import { customerUpdateText, joinedText, openedText } from "@/features/chamados/texts";
 import type { TicketReason } from "@/features/chamados/rules";
-import type { PhoneTicket, TicketPort } from "@/features/chamados/whatsapp";
+import type { OpenInput, PhoneTicket, TicketPort } from "@/features/chamados/whatsapp";
 import type { MessagingPort } from "@/features/messaging/port";
 import type { InboundText } from "@/features/messaging/replies";
 import { asksForVideo, detectCommand, type Command } from "./commands";
@@ -32,6 +32,8 @@ export const HUMAN_HOURS = 12;
 export const TEAM_WAIT_MINUTES = 30;
 /** Mensagens da conversa enviadas ao modelo. */
 export const HISTORY_LIMIT = 10;
+/** Quanto a resposta espera o aviso à equipe: o push não tem tempo limite próprio. */
+export const ALERT_WAIT_MS = 5_000;
 
 /** Textos prontos que prometem que alguém da equipe vai aparecer. */
 const PROMISES_TEAM: ReadonlySet<string> = new Set(["fallback_humano", "codigo_bloqueado"]);
@@ -83,6 +85,14 @@ async function conversationContext(support: SupportDeps, phone: string) {
 /** Falha nos chamados não derruba a conversa: a mensagem já foi gravada e o reenvio cairia como repetida. */
 function logTicketError(e: unknown) {
   console.error(JSON.stringify({ level: "error", msg: "bolha_ticket_failed", ...errCode(e) }));
+}
+
+/** Aviso que falha ou demora não impede a resposta. Passado o limite, ele segue sozinho. */
+async function alertSafely(send: () => Promise<unknown>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, ALERT_WAIT_MS)));
+  await Promise.race([Promise.resolve().then(send).catch(logTicketError), limit]);
+  clearTimeout(timer);
 }
 
 export type BolhaResult = {
@@ -148,22 +158,19 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
 
   type Draft = { reason: TicketReason; title: string | null; summary: string; ticket: number | null; tenantId?: string | null };
 
-  /** O aviso nunca impede a resposta. Vai antes dela: se o envio falhar, o reenvio cai como repetido e ninguém saberia. */
-  const alertTicket = async (...alert: Parameters<BolhaDeps["notifyTicket"]>) => {
-    try {
-      await deps.notifyTicket(...alert);
-    } catch (e) {
-      logTicketError(e);
-    }
-  };
+  /** O aviso vai antes da resposta: se o envio falhar, o reenvio cai como repetido e ninguém saberia. */
+  const alertTicket = (...alert: Parameters<BolhaDeps["notifyTicket"]>) => alertSafely(() => deps.notifyTicket(...alert));
 
   /** `null` = sem chamado (IA desligada ou banco fora): quem chama não pode citar número. */
-  const openTicket = async ({ reason, title, summary, ticket, tenantId }: Draft, externalId: string) => {
+  const openTicket = async (
+    { reason, title, summary, ticket, tenantId }: Draft,
+    ids: Pick<OpenInput, "externalId" | "storedAs">,
+  ) => {
     if (!deps.support || !deps.tickets) return null;
     try {
       const tenant = tenantId !== undefined ? tenantId : (await conversationContext(deps.support, phone)).tenantId;
       return await deps.tickets.open(
-        { phone, tenantId: tenant, reason, title, summary, hinted: ticket, text: incoming.text, externalId },
+        { phone, tenantId: tenant, reason, title, summary, hinted: ticket, text: incoming.text, ...ids },
         now,
       );
     } catch (e) {
@@ -189,15 +196,21 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     // A mensagem já está no chamado atualizado. Sendo outro assunto, precisa de id próprio: com o mesmo, `open`
     // a tomaria por webhook repetido e devolveria o primeiro chamado
     const apart = !!written && (written.action === "confirmar" || draft.ticket !== written.number);
-    const opened = await openTicket(draft, apart ? `${incoming.externalId}:handoff` : incoming.externalId);
-    if (opened) await alertTicket(opened.number, opened.joined ? "resposta" : "novo", reason);
-    if (written && written.number !== opened?.number) await written.alert();
+    const id = incoming.externalId;
+    // `storedAs`: se o assunto cair no próprio chamado atualizado, a mensagem não entra de novo
+    const opened = await openTicket(draft, apart ? { externalId: `${id}:handoff`, storedAs: id } : { externalId: id });
+    // Juntos: dois avisos lentos não somam a espera da pessoa
+    await Promise.all([
+      opened
+        ? alertTicket(opened.number, opened.joined ? "resposta" : "novo", reason)
+        : alertSafely(() => deps.notifyHuman(phone, summary || msg.text, reason)),
+      written && written.number !== opened?.number ? written.alert() : null,
+    ]);
     if (opened) {
       const text = opened.joined ? joinedText(opened.number) : openedText(opened.number, opened.title);
       await reply(blocked ? `${blocked.lead} ${text}` : text, kind);
     } else await reply(ticketing ? (blocked?.fallback ?? renderTemplate("passei_para_equipe", {})) : plain, kind);
     if (!ticketing || WAITS_TEAM.has(reason)) await waitForTeam();
-    if (!opened) await deps.notifyHuman(phone, summary || msg.text, reason);
   };
 
   /** Resposta a um "Esperando você" entra no chamado pelo código, sem depender do modelo. */

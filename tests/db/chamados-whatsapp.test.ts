@@ -133,6 +133,20 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(await messages(a.number)).toHaveLength(1);
   });
 
+  it("o handoff que cai no chamado já atualizado não repete a mensagem", async () => {
+    const phone = newPhone();
+    const first = await open(phone);
+    const m = msg("continua sem sair");
+    expect(await port.update(phone, first.number, "responder", m, new Date())).toBe("ok");
+    const second = input(phone, { text: m.text, externalId: `${m.externalId}:handoff`, storedAs: m.externalId });
+    for (let i = 0; i < 2; i++) expect(await port.open(second, new Date())).toMatchObject({ number: first.number, joined: true });
+    expect(await messages(first.number)).toHaveLength(2);
+    // Outro chamado como destino recebe a mensagem
+    const other = await port.open({ ...second, reason: "dinheiro" }, new Date());
+    expect(other).toMatchObject({ joined: false });
+    expect(await messages(other.number)).toHaveLength(1);
+  });
+
   it("no limite do dia, não reabre o chamado que a pessoa confirmou", async () => {
     const phone = newPhone();
     let last = 0;

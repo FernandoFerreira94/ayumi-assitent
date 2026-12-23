@@ -458,7 +458,7 @@ export async function runSupportAgent(
         break;
       }
       if (used.length + calls.length > MAX_TOOL_CALLS) {
-        output = { kind: "handoff", reason: "nao_sei", summary: "Limite de consultas da IA nesta mensagem.", title: null, ticket: null };
+        output = { kind: "handoff", reason: "nao_sei", summary: "Limite de consultas da IA nesta mensagem.", title: null, ticket: turn.updated?.number ?? null };
         break;
       }
       messages.push({ role: "assistant", content: calls.map((c) => ({ ...c, input: c.input ?? {} })) as Anthropic.ToolUseBlockParam[] });

@@ -33,6 +33,8 @@ export type OpenInput = {
   hinted: number | null;
   text: string;
   externalId: string;
+  /** Id com que esta mesma mensagem já foi gravada num chamado: se o assunto entrar nele, não repete. */
+  storedAs?: string;
 };
 /** Mensagem do WhatsApp: o texto literal e o id, que impede gravar duas vezes. */
 export type Incoming = { text: string; externalId: string };
@@ -244,10 +246,17 @@ export function dbTicketPort(): TicketPort {
         if (done) return done;
         const target = await ticketToJoin(tx, key, input, now);
         if (!target) return createTicket(tx, key, input, now);
+        const joined = { number: target.number, title: target.title, joined: true };
+        if (input.storedAs) {
+          const [stored] = await tx.execute(
+            sql`select 1 from support_ticket_messages where ticket_id = ${target.id} and external_id = ${input.storedAs}`,
+          );
+          if (stored) return joined;
+        }
         // Trava a linha e relê: a equipe pode ter resolvido entre a escolha e agora
         const [row] = await tx.execute<Row>(sql`select ${COLUMNS} from support_tickets where id = ${target.id} for update`);
         await customerWrite(tx, toTicket(row!, now), toBody(input.text), input.externalId, now);
-        return { number: target.number, title: target.title, joined: true };
+        return joined;
       }),
 
     update: (phone, number, action, m, now) =>

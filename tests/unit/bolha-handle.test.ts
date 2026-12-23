@@ -748,6 +748,49 @@ describe("handleBolha com chamados", () => {
     expect(s.notifyTicket.mock.calls).toEqual([[1042, "resposta", "dinheiro"]]);
   });
 
+  it("com id próprio, `open` sabe qual mensagem já está gravada", async () => {
+    const s = await updateAndHandoff("responder", null);
+    expect(s.tickets.open.mock.calls[0]![0]).toMatchObject({ externalId: "M2:handoff", storedAs: "M2" });
+  });
+
+  it("falha ao abrir: a equipe é avisada antes do envio, que pode falhar", async () => {
+    const s = withTickets(handoffOutput("bug"));
+    s.tickets.open.mockRejectedValue(new Error("db fora"));
+    s.sendText.mockRejectedValue(new Error("evolution fora"));
+    await expect(handleBolha(inbound("o lembrete não sai"), s.deps)).rejects.toThrow("evolution fora");
+    expect(s.notifyHuman).toHaveBeenCalledWith(PHONE, "Lembrete não sai", "bug");
+  });
+
+  it("falha ao abrir e no aviso: a pessoa recebe a resposta mesmo assim", async () => {
+    const s = withTickets(handoffOutput("bug"));
+    s.tickets.open.mockRejectedValue(new Error("db fora"));
+    s.notifyHuman.mockRejectedValue(new Error("ntfy fora"));
+    await handleBolha(inbound("o lembrete não sai"), s.deps);
+    expect(s.sendText).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["do chamado", false],
+    ["sem chamado", true],
+  ] as const)("aviso %s pendurado não segura a resposta além de 5 s", async (_, openFails) => {
+    vi.useFakeTimers();
+    try {
+      const s = withTickets(handoffOutput("bug"));
+      if (openFails) s.tickets.open.mockRejectedValue(new Error("db fora"));
+      const hang = () => new Promise<void>(() => {});
+      s.notifyTicket.mockImplementation(hang);
+      s.notifyHuman.mockImplementation(hang);
+      const done = handleBolha(inbound("o lembrete não sai"), s.deps);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(s.sendText).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(s.sendText).toHaveBeenCalledTimes(1);
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("o segundo assunto entrou no mesmo chamado: um aviso só", async () => {
     const s = withTickets();
     await warm(s);

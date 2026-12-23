@@ -475,6 +475,12 @@ describe("chamados", () => {
     expect(deps.updateTicket).toHaveBeenCalledTimes(1);
   });
 
+  it("limite de consultas depois de gravar aponta para o chamado atualizado", async () => {
+    const more = (id: string) => update(1042, "responder", id);
+    const { deps } = setup([more("a"), more("b"), more("c"), more("d")]);
+    expect((await runSupportAgent(input(ctx), deps)).output).toMatchObject({ kind: "handoff", reason: "nao_sei", ticket: 1042 });
+  });
+
   it("o banco recusou: não conta como atualizado", async () => {
     const { deps } = setup([update(1042, "reabrir"), ok]);
     vi.mocked(deps.updateTicket).mockResolvedValue({ ok: false, data: "nao_permitido" });
