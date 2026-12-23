@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import plans from "@/features/billing/plans.json";
-import { gerar, PAGINAS } from "../../scripts/site-paginas.mjs";
+import { gerar, lf, PAGINAS } from "../../scripts/site-paginas.mjs";
 
 const saida: Map<string, string> = gerar();
 
 it("os arquivos do repositório estão iguais ao gerado", () => {
-  for (const [f, conteudo] of saida) expect(readFileSync(f, "utf8"), f).toBe(conteudo);
+  for (const [f, conteudo] of saida) expect(lf(readFileSync(f, "utf8")), f).toBe(conteudo);
 });
 
 describe.each((PAGINAS as { slug: string }[]).map((p) => p.slug))("/%s", (slug) => {

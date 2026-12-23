@@ -12,7 +12,11 @@
 .seg-nav .mn-b[aria-expanded=true]{background:var(--soft);color:var(--fg)}
 .seg-nav .mn-b[aria-expanded=true]:after{rotate:225deg;translate:0 1px}
 html.mn-on .seg-nav .mn-b{display:inline-flex}
-@media(min-width:981px) and (max-width:1180px){.seg-nav a,.seg-nav .mn-b{padding:10px 11px;font-size:13.5px}.seg-nav .mn-b{gap:4px}}
+/* sete itens + Entrar + Testar grátis: nunca quebram em duas linhas; o topo "colado" ganha largura que o menu pede */
+.seg-nav a,.seg-nav .mn-b{white-space:nowrap}
+.top.stuck .seg{max-width:1180px}
+@media(min-width:981px) and (max-width:1180px){.seg-nav a,.seg-nav .mn-b{padding:10px 8px;font-size:13px}.seg-nav .mn-b{gap:3px}.seg-logo{padding:0 12px}.seg-r{gap:8px;padding:0 4px 0 8px}.top .btn{padding:0 12px;font-size:14px}.enter{font-size:14px}}
+@media(min-width:1181px) and (max-width:1320px){.seg-nav a,.seg-nav .mn-b{padding:10px 12px}}
 
 /* painel que abre embaixo do topo (computador) */
 .mn-pop{position:fixed;left:50%;top:calc(88px + env(safe-area-inset-top,0px));translate:-50% 0;z-index:49;background:#fff;border-radius:28px;box-shadow:0 30px 70px rgba(40,24,110,.22);overflow:hidden;width:var(--pw,640px);height:var(--ph,300px);max-width:calc(100vw - 24px);opacity:0;visibility:hidden;transform:translateY(-8px) scale(.97);transform-origin:50% 0;transition:width .35s var(--ease),height .35s var(--ease),opacity .2s,transform .3s var(--ease),visibility 0s .2s}

@@ -66,7 +66,7 @@
         var o = OPT[k];
         var v = Object.assign({ cam: [0, 0.2, 10.2], shadow: 1 }, VIEW[k]);
         // Lugar estreito (celular): a câmera se afasta, para nada da cena encostar na borda.
-        if (e.clientWidth < 520) v.cam = [v.cam[0], v.cam[1], v.cam[2] * AFASTA];
+        if (e.clientWidth < 520) { v.cam = [v.cam[0], v.cam[1], v.cam[2] * AFASTA]; v.shadow = 0; } // sem sombra em lugar pequeno: custa quadros no celular
         var s = M3.slot(e, function (S) { S.cols = o && o[1]; return M3.scenes[k](S); }, v);
         if (s) opcoes(e, k, s);
         return s;
@@ -82,7 +82,7 @@
           bubble: d.b, hands: !mini && !d.b && d.p3 !== "polvo",
           s: d.b ? (d.p3 === "polvo" ? 0.74 : 0.86) : 0.74, y: d.b ? (d.p3 === "polvo" ? 0.02 : -0.08) : -0.2, wave: d.w,
         });
-        var s = M3.slot(e, cena, { live: !mini });
+        var s = M3.slot(e, cena, { live: !mini, half: 4 } /* um quadro em cada quatro: retrato é pequeno e não precisa de 60 quadros */);
         var a = d.b && e.closest("a");
         if (a && s) { a.addEventListener("pointerenter", s.hover); a.addEventListener("focus", s.hover); }
         return s;

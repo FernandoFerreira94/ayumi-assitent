@@ -41,8 +41,12 @@
 @keyframes lit{to{color:var(--fg)}}
 .pg.hero{position:relative;min-height:100svh;padding:112px var(--g) 92px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px 48px;align-items:center;max-width:1400px;margin:auto}
 .pg.hero h1{font-size:clamp(46px,6.2vw,98px);line-height:.98;letter-spacing:-.05em}
+/* a turma se espalha para fora do palco: título menor para não encostar nos mascotes */
+@media(min-width:861px){.pg.hero.turma h1{font-size:clamp(44px,5.1vw,80px)}}
 .pg.hero .lead{margin:24px 0 30px;max-width:44ch;color:var(--muted);font-size:clamp(17px,1.4vw,20px)}
 .pg .acoes{display:flex;gap:12px;flex-wrap:wrap}
+/* celular: botões um embaixo do outro desde o início; se a fonte trocasse a largura do texto, eles passariam de lado a lado para empilhados e empurrariam a cena (CLS) */
+@media(max-width:520px){.pg .acoes{flex-direction:column;align-items:stretch}}
 .pg .stage{position:relative;aspect-ratio:1/1.02;border-radius:44% 56% 52% 48%/52% 46% 54% 48%;background:radial-gradient(80% 80% at 35% 20%,#fff,var(--soft) 60%,color-mix(in srgb,var(--m-rim-1) 55%,#fff));animation:blob 14s ease-in-out infinite alternate;touch-action:pan-y}
 @keyframes blob{to{border-radius:56% 44% 45% 55%/46% 56% 44% 54%}}
 .pg .stage .masc{position:absolute;width:30%;left:-3%;bottom:0;animation:bob 5s ease-in-out infinite;z-index:2}
@@ -133,7 +137,7 @@
 .pg.sk li:nth-child(3) .card{background:var(--primary);color:#fff}
 .pg.sk li:nth-child(4) .card{background:color-mix(in srgb,var(--accent,var(--pink)) 34%,#fff)}
 .pg .card h3{font-size:clamp(28px,3.6vw,52px);letter-spacing:-.04em;line-height:1.04}
-.pg .card p.d{margin:16px 0 20px;max-width:42ch;color:color-mix(in srgb,currentColor 86%,transparent)}
+.pg .card p.d{margin:16px 0 20px;max-width:42ch;color:color-mix(in srgb,currentColor 94%,transparent)}
 .pg .card .more{font-weight:700;display:inline-flex;min-height:44px;align-items:center;border-bottom:2px solid currentColor}
 @supports(animation-timeline:view()){@media(prefers-reduced-motion:no-preference){.pg.sk li:not(:last-child) .card{animation:back linear both;animation-timeline:view();animation-range:exit-crossing 0% exit-crossing 100%}
 .pg.sk li{view-timeline:none}

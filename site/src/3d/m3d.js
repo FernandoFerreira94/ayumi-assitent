@@ -165,10 +165,11 @@ export function slot(el,build,o={}){
   const scene=new T.Scene();scene.environment=env;scene.environmentIntensity=.5;const cam=new T.PerspectiveCamera(o.fov||28,1,.1,60);cam.position.set(...(o.cam||[0,0,6]));cam.lookAt(...(o.at||[0,0,0]));
   const key=new T.DirectionalLight('#fff',1.55);key.position.set(-3.2,5,5.5);scene.add(key,new T.HemisphereLight('#fff','#e9e2f6',.85));
   if(o.shadow){key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.radius=6;key.shadow.bias=-.0006;key.shadow.normalBias=.03;const s=key.shadow.camera;s.left=s.bottom=-4;s.right=s.top=4;s.near=1;s.far=18}
-  const S={el,c,x,scene,cam,key,on:false,live:o.live!==false,px:0,py:0,n:0,dirty:true,w:0,h:0,t0:0,dead:false};
+  const S={el,c,x,scene,cam,key,on:false,live:o.live!==false,half:o.half|0,rl:el.offsetLeft||0,f:slots.size,px:0,py:0,n:0,dirty:true,w:0,h:0,t0:0,dead:false};
   S.up=build(S);
+  /* compila os shaders sem travar a página (o desenho do SVG segue à mostra até o primeiro quadro 3D) */S.ready=!R.compileAsync;if(R.compileAsync)R.compileAsync(scene,cam).then(()=>{S.ready=true;S.dirty=true},()=>{S.ready=true});
   S.io=new IntersectionObserver(e=>{S.on=e[e.length-1].isIntersecting;if(S.on)S.dirty=true},{rootMargin:'60px'});S.io.observe(el);
-  S.ro=new ResizeObserver(()=>{const d=Math.min(devicePixelRatio||1,2),b=c.getBoundingClientRect(),W=c.offsetWidth,H=c.offsetHeight;if(!W)return;const k=Math.min(d,1300/Math.max(W,H));S.w=Math.round(W*k);S.h=Math.round(H*k);S.dirty=true});S.ro.observe(c);
+  S.ro=new ResizeObserver(()=>{const d=Math.min(devicePixelRatio||1,matchMedia('(pointer:coarse)').matches?1.5:2),b=c.getBoundingClientRect(),W=c.offsetWidth,H=c.offsetHeight;if(!W)return;const k=Math.min(d,1300/Math.max(W,H));S.w=Math.round(W*k);S.h=Math.round(H*k);S.dirty=true});S.ro.observe(c);
   slots.add(S);S.kill=()=>{S.dead=true;S.io.disconnect();S.ro.disconnect();slots.delete(S);scene.traverse(m=>{if(m instanceof Tube||m.isInstancedMesh){m.geometry!==cache.sw&&m.geometry.dispose()}});key.shadow.map?.dispose();c.remove()};
   if(!raf){raf=requestAnimationFrame(tick)}return S
 }
@@ -181,8 +182,8 @@ function draw(S){
 let raf=0,last=0,mx=innerWidth/2,my=innerHeight/2,moved=-1e4;addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;moved=performance.now()},{passive:true});
 function tick(now){
   raf=requestAnimationFrame(tick);if(document.hidden||bad)return;const dt=Math.min(.033,(now-last)/1000||.016);last=now;
-  for(const S of slots){if(!S.on||!S.w)continue;if((still||!S.live)&&!S.dirty)continue;
-    const r=S.el.getBoundingClientRect(),near=now-moved<3500;S.px=near?clamp((mx-r.left-r.width/2)/Math.max(260,r.width*.9),-1.2,1.2):Math.sin(now/1700+r.left)*.35;S.py=near?clamp((r.top+r.height/2-my)/Math.max(260,r.height*.9),-1,1):Math.sin(now/2300)*.15;
-    if(still||!S.live){S.px=S.py=0;for(let i=0;i<(S.n?20:90);i++)S.up((S.t0+=.033),.033,S);S.dirty=false}else S.up((S.t0+=dt),dt,S);draw(S)}
+  for(const S of slots){if(!S.on||!S.w||!S.ready)continue;if((still||!S.live)&&!S.dirty)continue;if(S.half&&S.live&&!still&&(S.f=(S.f+1)%S.half))continue;
+    const near=now-moved<3500,r=near?S.el.getBoundingClientRect():null;/* sem ponteiro por perto não mede o lugar a cada quadro: forçava layout em toda rolagem */S.px=near?clamp((mx-r.left-r.width/2)/Math.max(260,r.width*.9),-1.2,1.2):Math.sin(now/1700+S.rl)*.35;S.py=near?clamp((r.top+r.height/2-my)/Math.max(260,r.height*.9),-1,1):Math.sin(now/2300)*.15;
+    if(still||!S.live){S.px=S.py=0;for(let i=0;i<(S.n?20:90);i++)S.up((S.t0+=.033),.033,S);S.dirty=false}else{const q=S.half?dt*S.half:dt;S.up((S.t0+=q),q,S)}draw(S)}
 }
 export const stats=()=>({slots:slots.size,tri:R?.info.render.triangles,geo:R?.info.memory.geometries});

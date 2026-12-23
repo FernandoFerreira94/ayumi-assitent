@@ -13,8 +13,8 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 4;
-const VERSAO_JS = 4;
+const VERSAO_CSS = 5;
+const VERSAO_JS = 5;
 
 /* ---------- peças pequenas ---------- */
 
@@ -261,7 +261,7 @@ function pagina({ p, corpo }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=5">
+<link rel="stylesheet" href="/css/site.css?v=8">
 <link rel="stylesheet" href="/css/home.css?v=5">
 <link rel="stylesheet" href="/css/mascotes.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/paginas.css?v=${VERSAO_CSS}">
@@ -311,7 +311,7 @@ export function paginaFuncao(f, outras = []) {
 /** Equipes: plano Empresa, sempre "Em breve" enquanto `available` for falso em plans.json. */
 export function paginaEquipes(e, outras = []) {
   uid = 0;
-  const abertura = `<section class="pg hero"><div><span class="soon">Em breve</span><h1>${kt(e.h)}</h1><p class="lead">${e.s}</p><div class="acoes">${botaoWhatsApp()}</div></div>${palco(e)}</section>`;
+  const abertura = `<section class="pg hero turma"><div><span class="soon">Em breve</span><h1>${kt(e.h)}</h1><p class="lead">${e.s}</p><div class="acoes">${botaoWhatsApp()}</div></div>${palco(e)}</section>`;
   const fatos = `<ul class="pg facts">${e.f.map((x) => `<li><b>${x[0]}</b><span>${x[1]}</span></li>`).join("")}</ul>`;
   return pagina({ p: e, corpo: [abertura, fatos, secaoFecho(e, outras)].join("\n") });
 }

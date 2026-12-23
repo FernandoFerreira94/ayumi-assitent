@@ -1,9 +1,12 @@
+/* Fonte reserva com a largura da Quicksand (medida: 500 = Arial x1,06; 600 e 700 = Arial Bold x1,00, CLS medido em 390 e 412 px nas nove páginas): quando a fonte de verdade chega, as linhas não mudam de lugar (CLS) */
+@font-face{font-family:"Quicksand Fallback";src:local("Arial"),local("Helvetica Neue"),local("Helvetica");font-weight:400 599;size-adjust:106%;ascent-override:100%;descent-override:25%;line-gap-override:0%}
+@font-face{font-family:"Quicksand Fallback";src:local("Arial Bold"),local("Arial-BoldMT"),local("Helvetica Neue Bold"),local("Helvetica Bold");font-weight:600 900;size-adjust:100%;ascent-override:100%;descent-override:25%;line-gap-override:0%}
 /* Tokens da marca (tema sempre claro, como o app) */
 :root{
   --bg:#f8f7fc; --page:#efecf8; --surface:#fff; --fg:#17142b; --muted:#5a5670; --line:#e6e2f3;
   --primary:#6d4aff; --primary-text:#5535e6; --ink:#3b22b8; --soft:#eee9ff; --lilac:#b9a6ff; --pink:#ff8fb1; --rose:#e5547f;
   --chat-bg:#efeae2; --chat-out:#d9fdd3; --ok:#1c6b48; --ok-bg:#ddf3e7;
-  --display:"Quicksand",ui-rounded,system-ui,sans-serif; --brand:"Nunito","Quicksand",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --display:"Quicksand","Quicksand Fallback",ui-rounded,system-ui,sans-serif; --brand:"Nunito","Quicksand",sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
   --ease:cubic-bezier(.22,.8,.3,1); --spring:cubic-bezier(.34,1.45,.64,1);
   color-scheme:light;
 }

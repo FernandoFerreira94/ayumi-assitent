@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 import { EQUIPES, FUNCOES, ORDEM, PROFISSOES } from "../site/src/conteudo.mjs";
 import { menuBotoes, menuPaineis, parteBarbearia, parteFuncoes, parteProfissoes, paginaEquipes, paginaFuncao, paginaProfissao } from "../site/src/modelo.mjs";
 
+/** Final de linha não conta: o checkout no Windows (autocrlf) troca LF por CRLF só no arquivo de trabalho. */
+export const lf = (texto) => texto.replace(/\r\n/g, "\n");
+
 /** Páginas geradas por este script, na ordem em que entram. Cresce a cada tarefa. */
 export const PAGINAS = [
   { slug: "unhas", tipo: "profissao", chave: "unhas" },
@@ -45,7 +48,7 @@ const MASCOTES = ["bolha", "franja", "cachos", "gatinho", "rabo", "topete", "pol
 
 /** Cores de cada mascote: os blocos [data-mascot] do app, sem inventar nenhum valor. */
 function cssMascotes() {
-  const app = readFileSync("src/components/brand/mascot-themes.css", "utf8");
+  const app = lf(readFileSync("src/components/brand/mascot-themes.css", "utf8"));
   const blocos = MASCOTES.map((id) => {
     const m = app.match(new RegExp(`\\[data-mascot="${id}"\\]\\s*\\{[^}]*\\}`));
     if (!m) throw new Error(`src/components/brand/mascot-themes.css: sem bloco para ${id}`);
@@ -79,7 +82,7 @@ export function gerar() {
   }
   for (const [arq, atual] of COM_MENU) {
     const f = `site/public/${arq}.html`;
-    let html = readFileSync(f, "utf8");
+    let html = lf(readFileSync(f, "utf8"));
     html = entreMarcas(html, "menu-botoes", menuBotoes(), f);
     html = entreMarcas(html, "menu-paineis", menuPaineis(atual), f);
     for (const [nome, fazer] of PARTES[arq]) html = entreMarcas(html, nome, `<!--${nome}-->\n${fazer()}\n<!--/${nome}-->`, f);
@@ -95,7 +98,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes("--check")) {
     const velhos = [...saida].filter(([f, c]) => {
       try {
-        return readFileSync(f, "utf8") !== c;
+        return lf(readFileSync(f, "utf8")) !== c;
       } catch {
         return true;
       }
