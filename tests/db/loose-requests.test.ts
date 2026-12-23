@@ -19,6 +19,13 @@ d("alerta do pedido solto (Postgres real)", () => {
     await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, intent)
       values (${T}, ${C}, ${A}, 'in', 'client', ${body}, ${intent})`;
   };
+  /** Pedido feito no link público: só a marca no horário, sem mensagem */
+  const askedByLink = async (cancel = false) => {
+    const at = now.toISOString();
+    await admin`update appointments set status = 'reschedule_requested', reply_at = ${at}, link_request_at = ${at},
+      cancel_asked_at = ${cancel ? at : null}, reschedule_pref_date = ${cancel ? null : "2026-11-12"},
+      reschedule_pref_time = ${cancel ? null : "10:30"} where id = ${A}`;
+  };
   const ids = async () => (await withTenant(T, (tx) => list(tx, now))).map((r) => r.appointmentId);
 
   beforeAll(async () => {
@@ -89,5 +96,37 @@ d("alerta do pedido solto (Postgres real)", () => {
     expect(row.reply_at).toBeNull();
     expect(await withTenant(T, (tx) => keep(tx, A))).toBe(false);
     expect((await withTenant(T, (tx) => claimDue(tx, now))).map((x) => x.id)).toContain(A);
+  });
+
+  it("pedido do link entra sem mensagem, com o dia pedido", async () => {
+    await askedByLink();
+    const [r] = await withTenant(T, (tx) => list(tx, now));
+    expect(r).toMatchObject({
+      appointmentId: A,
+      intent: "reschedule",
+      body: "Pedido pelo link: quinta, 12/11, às 10:30",
+    });
+  });
+
+  it("pedido de cancelar pelo link", async () => {
+    await askedByLink(true);
+    const [r] = await withTenant(T, (tx) => list(tx, now));
+    expect(r).toMatchObject({ intent: "cancel", body: "Pedido pelo link: cancelar o horário" });
+  });
+
+  it("pedido do link vale mais que mensagem antiga e aparece com lembrete já enviado", async () => {
+    await asked("cancel", "texto velho");
+    await askedByLink();
+    await admin`update appointments set reminder_sent_at = ${now.toISOString()} where id = ${A}`;
+    const [r] = await withTenant(T, (tx) => list(tx, now));
+    expect(r.intent).toBe("reschedule");
+    expect(r.body).not.toContain("texto velho");
+  });
+
+  it("manter o horário limpa a marca do link", async () => {
+    await askedByLink();
+    expect(await withTenant(T, (tx) => keep(tx, A))).toBe(true);
+    const [a] = await admin`select status, link_request_at from appointments where id = ${A}`;
+    expect(a).toMatchObject({ status: "pending_confirmation", link_request_at: null });
   });
 });
