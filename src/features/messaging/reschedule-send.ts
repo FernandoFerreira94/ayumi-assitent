@@ -104,6 +104,8 @@ export async function sendRescheduleNotice(
       // Horário novo já dentro da janela do 1º aviso: este aviso vale como o 1º (pede a confirmação com 1/2/3),
       // senão o worker mandaria o lembrete logo em seguida
       const asReminder = asFirstReminder(a, t, now);
+      // Já confirmado na tela e dentro da janela: o lembrete logo em seguida só repetiria este aviso
+      const countsAsFirst = asReminder || (!!opts.confirmed && inFirstWindow(a.startsAt, t, now));
       const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
       try {
         const res = await port.sendNotice(
@@ -112,7 +114,7 @@ export async function sendRescheduleNotice(
         );
         await tx
           .update(appointments)
-          .set({ notifiedStartsAt: a.startsAt, ...(asReminder ? { reminderSentAt: now } : {}) })
+          .set({ notifiedStartsAt: a.startsAt, ...(countsAsFirst ? { reminderSentAt: now } : {}) })
           .where(eq(appointments.id, appointmentId));
         // Já saiu: falha ao gravar na conversa não pode virar "não enviada"
         await tx
@@ -159,9 +161,13 @@ export function asFirstReminder(
   t: { first: boolean; hours: number | null },
   now: Date,
 ): boolean {
-  if (!t.first || a.status !== "pending_confirmation") return false;
+  return a.status === "pending_confirmation" && inFirstWindow(a.startsAt, t, now);
+}
+
+/** O 1º aviso está ligado e o horário já entrou na janela dele. */
+function inFirstWindow(startsAt: Date, t: { first: boolean; hours: number | null }, now: Date): boolean {
   const hours = t.hours ?? DEFAULT_REMINDER_HOURS;
-  return a.startsAt.getTime() <= now.getTime() + hours * 3600_000;
+  return t.first && startsAt.getTime() <= now.getTime() + hours * 3600_000;
 }
 
 /**

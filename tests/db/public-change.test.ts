@@ -233,13 +233,105 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
     }
   });
 
-  it("horário novo já na janela do 1º lembrete: o aviso não pede 1/2/3", async () => {
+  it("horário novo já na janela do 1º lembrete: o aviso não pede 1/2/3 e vale como o 1º aviso", async () => {
     await admin`update tenants set reminder_hours = 72 where id = ${A}`;
     const id = await insert();
     expect((await resched("14:00")).ok).toBe(true);
     expect(sent).toHaveLength(1);
     expect(sent[0].text).not.toMatch(/1 - /);
-    expect(await row(id)).toMatchObject({ status: "confirmed", reminder_sent_at: null });
+    expect(await row(id)).toMatchObject({ status: "confirmed", reminder_sent_at: NOW });
+  });
+
+  it("na janela do 1º lembrete mas sem aviso enviado: o lembrete continua por sair", async () => {
+    await admin`update tenants set reminder_hours = 72 where id = ${A}`;
+    const offs: (() => Promise<unknown>)[] = [
+      async () => (portFor = async () => null),
+      async () => (sendFails = new MessagingTransientError("rede")),
+      async () => admin`update tenants set reschedule_notice = false where id = ${A}`,
+      async () => admin`update clients set opted_out_at = ${NOW} where id = ${cli}`,
+    ];
+    for (const off of offs) {
+      await admin`delete from appointments`;
+      await admin`delete from public_booking_attempts`;
+      await admin`update tenants set reschedule_notice = true where id = ${A}`;
+      portFor = async () => port;
+      sendFails = null;
+      await off();
+      const id = await insert();
+      expect((await resched("14:00")).ok).toBe(true);
+      expect(await row(id)).toMatchObject({ status: "confirmed", reminder_sent_at: null });
+    }
+    expect(sent).toHaveLength(0);
+  });
+
+  it("o worker que roda entre a gravação e o aviso não reabre a confirmação", async () => {
+    const id = await insert();
+    const { sendDueRescheduleNotices } = await import("@/features/messaging/reschedule-send");
+    let queued: unknown = "não lido";
+    portFor = async () => {
+      // o que fica gravado se o processo cair aqui
+      queued = (await row(id)).reschedule_notice_at;
+      await withTenant(A, (tx) => sendDueRescheduleNotices(tx, A, port, new Date(NOW.getTime() + 3600_000)));
+      return port;
+    };
+    expect((await resched("14:00")).ok).toBe(true);
+    expect(queued).toBeNull();
+    expect(sent).toHaveLength(1);
+    expect(await row(id)).toMatchObject({ status: "confirmed", reschedule_notice_at: null });
+  });
+
+  it("o salão remarca entre a gravação e o aviso: o horário do salão não sai como confirmado", async () => {
+    const id = await insert();
+    const { moveAppointment } = await import("@/features/appointments/core");
+    const { sendDueRescheduleNotices } = await import("@/features/messaging/reschedule-send");
+    portFor = async () => {
+      await withTenant(A, (tx) => moveAppointment(tx, A, id, at("16:00"), at("17:00"), "later"));
+      return port;
+    };
+    expect((await resched("14:00")).ok).toBe(true);
+    expect(sent).toHaveLength(0);
+    const pending = await row(id);
+    expect(pending.starts_at).toEqual(at("16:00"));
+    expect(pending.reschedule_notice_at).not.toBeNull();
+    // o aviso do salão sai pelo caminho dele, reabrindo a confirmação
+    const run = await withTenant(A, (tx) => sendDueRescheduleNotices(tx, A, port, new Date(NOW.getTime() + 3600_000)));
+    expect(run).toEqual({ sent: 1, failed: 0 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain("16:00");
+    expect(await row(id)).toMatchObject({ status: "pending_confirmation", reschedule_notice_at: null });
+  });
+
+  it("reserva com sinal em aberto: move na hora e continua reserva, com o aviso como o do salão", async () => {
+    await admin`update tenants set reminder_hours = 72 where id = ${A}`;
+    const id = await insert("10:00", { status: "pending_confirmation", deposit_requested_cents: 3000 });
+    expect(await resched("14:00")).toEqual({ ok: true, data: { outcome: "moved" } });
+    expect(await row(id)).toMatchObject({
+      starts_at: at("14:00"),
+      status: "pending_confirmation",
+      deposit_requested_cents: 3000,
+      reschedule_notice_at: null,
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toMatch(/1 - /);
+    expect(pushes).toEqual([expect.objectContaining({ title: "Maria remarcou pelo link" })]);
+  });
+
+  it("pendente sem sinal pedido: remarcar confirma", async () => {
+    const id = await insert("10:00", { status: "pending_confirmation" });
+    expect((await resched("14:00")).ok).toBe(true);
+    expect((await row(id)).status).toBe("confirmed");
+  });
+
+  it("pedido pelo link derruba as opções de horário em aberto", async () => {
+    for (const ask of [() => resched("14:00", {}, DATE, LATE), () => cancel()]) {
+      await admin`delete from appointments`;
+      const id = await insert();
+      const slots = [{ startsAt: at("15:00").toISOString(), endsAt: at("16:00").toISOString() }];
+      await admin`insert into reschedule_offers (tenant_id, appointment_id, slots) values (${A}, ${id}, ${admin.json(slots)})`;
+      expect((await ask()).ok).toBe(true);
+      const [offer] = await admin`select status from reschedule_offers where appointment_id = ${id}`;
+      expect(offer.status).toBe("replaced");
+    }
   });
 
   it("trocar serviço no mesmo início fora da grade: serviço, valor e fim novos", async () => {

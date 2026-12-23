@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments } from "@/db/schema";
 import { editAppointment, moveAppointment } from "@/features/appointments/core";
+import { isReserved } from "@/features/appointments/reservation";
 import { lockTenant } from "@/features/blocks/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { loadBusy, loadFreeSlots } from "@/features/hours/free";
@@ -12,8 +13,10 @@ import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider"
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import { publicBookingUrl } from "@/features/notifications/core";
 import { slotLabel } from "@/features/reminders/text";
+import { replaceOpenOffers } from "@/features/reschedule-offers/state";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
+import { paidCentsSql } from "@/features/wallet/core";
 import { addDays, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
@@ -100,6 +103,8 @@ type Change = {
   kind: "moved" | "swapped" | "ask_reschedule" | "ask_cancel";
   startsAt: Date;
   clientName: string;
+  /** Só em "moved": o horário já ficou confirmado por quem o escolheu (reserva com sinal em aberto não fica) */
+  confirmed?: boolean;
 };
 
 /**
@@ -153,9 +158,23 @@ async function announce(tenantId: string, c: Change, now: Date, deps: ChangeDeps
         log("warn", "public_change_port_failed", errCode(e));
         return null;
       });
-      // `moveAppointment` marcou o aviso no relógio real; sem porta, a chamada ainda tira o aviso da fila do worker
+      // `moveAppointment` marca o aviso no relógio real
       const at = new Date(Math.max(now.getTime(), Date.now()));
-      await withTenant(tenantId, (tx) => sendRescheduleNotice(tx, tenantId, c.id, port, at, { confirmed: true }));
+      await withTenant(tenantId, async (tx) => {
+        if (c.confirmed) {
+          // A gravação não deixou aviso na fila (o worker reabriria a confirmação): entra e sai nesta transação.
+          // Se o salão já mudou o horário, não é mais o que a cliente confirmou: o aviso fica por conta do salão
+          const [mine] = await tx
+            .update(appointments)
+            .set({ rescheduleNoticeAt: at })
+            .where(
+              and(eq(appointments.id, c.id), eq(appointments.startsAt, c.startsAt), eq(appointments.status, "confirmed")),
+            )
+            .returning({ id: appointments.id });
+          if (!mine) return;
+        }
+        await sendRescheduleNotice(tx, tenantId, c.id, port, at, { confirmed: c.confirmed });
+      });
     } catch (e) {
       log("warn", "public_change_notice_failed", errCode(e));
     }
@@ -254,6 +273,8 @@ async function saveRequest(tx: Tx, row: NextRow, pref: { date: string; time: str
     })
     .where(stillSeen(row))
     .returning({ id: appointments.id });
+  // Responder "1" a uma oferta antiga moveria um horário que agora tem um pedido
+  if (rows.length) await replaceOpenOffers(tx, row.id);
   return rows.length > 0;
 }
 
@@ -280,13 +301,29 @@ export async function reschedulePublic(
       return ok({ value: { outcome: "requested" }, change });
     }
 
+    // Lido antes de mover, que zera o status
+    const [before] = await tx
+      .select({
+        status: appointments.status,
+        startsAt: appointments.startsAt,
+        depositRequestedCents: appointments.depositRequestedCents,
+        paidCents: paidCentsSql,
+      })
+      .from(appointments)
+      .where(eq(appointments.id, row.id));
+    // Reserva com sinal em aberto continua reserva, senão o link do sinal não sai (APPOINTMENT_CLOSED)
+    const confirmed = !isReserved(before, now);
     const startsAt = toInstant(date, time);
     const endsAt = new Date(startsAt.getTime() + (row.endsAt.getTime() - row.startsAt.getTime()));
     const moved = await moveAppointment(tx, t.id, row.id, startsAt, endsAt, "now");
     if (!moved.ok) return forClient(moved);
-    // Foi a cliente que escolheu o horário: já está confirmado por ela
-    await tx.update(appointments).set({ status: "confirmed" }).where(eq(appointments.id, row.id));
-    return ok({ value: { outcome: "moved" }, change: { id: row.id, kind: "moved", startsAt, clientName } });
+    // Foi a cliente que escolheu o horário: já está confirmado por ela. O aviso sai da fila já na gravação
+    if (confirmed)
+      await tx
+        .update(appointments)
+        .set({ status: "confirmed", rescheduleNoticeAt: null })
+        .where(eq(appointments.id, row.id));
+    return ok({ value: { outcome: "moved" }, change: { id: row.id, kind: "moved", startsAt, clientName, confirmed } });
   });
 }
 
