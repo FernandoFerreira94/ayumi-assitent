@@ -1,6 +1,16 @@
-// Quantas mensagens o plano dá ao salão no mês. Regra pura: quem lê o banco monta os fatos.
+// Quantas mensagens o plano dá ao salão no mês: `allowanceFrom` é a regra pura, `loadAllowance` monta os fatos.
+import "server-only";
+import { and, count, eq } from "drizzle-orm";
+import { getDb, withTenant } from "@/db/client";
+import { professionals, tenants } from "@/db/schema";
+import { activeCourtesy } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
+import { billingEnabled } from "./flags";
 import type { PlanId } from "./plans";
+import { trialInfo } from "./trial";
+import { liveSubscription, loadSubscriptions, tenantInCourtesy } from "./view";
+
+type Env = Record<string, string | undefined>;
 
 export type WaAllowance =
   | { ok: true; franchise: number }
@@ -43,4 +53,47 @@ export function allowanceFrom(f: AllowanceFacts): WaAllowance {
   // Teste grátis: menor faixa, qualquer que seja o tamanho da equipe
   if (f.trialActive) return franchiseOf(TIERS[0]);
   return { ok: false, reason: "no_plan" };
+}
+
+export async function loadAllowance(tenantId: string, now: Date, env: Env = process.env): Promise<WaAllowance> {
+  const [tenant] = await getDb()
+    .select({
+      plan: tenants.plan,
+      closedAt: tenants.closedAt,
+      readOnlySince: tenants.readOnlySince,
+      trialEndsAt: tenants.trialEndsAt,
+      billingTest: tenants.billingTest,
+    })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  if (!tenant) return { ok: false, reason: "no_plan" };
+
+  const { subs, courtesy, team } = await withTenant(tenantId, async (tx) => ({
+    subs: await loadSubscriptions(tx, tenantId),
+    courtesy: await activeCourtesy(tx, tenantId, now),
+    team: await tx
+      .select({ active: count() })
+      .from(professionals)
+      .where(and(eq(professionals.tenantId, tenantId), eq(professionals.active, true))),
+  }));
+  // Assinatura `pending` não conta: quem está no teste e abriu o checkout continua no teste
+  const sub = liveSubscription(subs) ?? subs.find((x) => x.status === "canceled");
+
+  return allowanceFrom({
+    plan: tenant.plan,
+    closed: tenant.closedAt !== null,
+    readOnly: tenant.readOnlySince !== null,
+    billingOn: billingEnabled(env) || tenant.billingTest,
+    // Na conta de teste a cortesia por e-mail não esconde o estado que o admin escolheu
+    courtesy: courtesy !== null || (!tenant.billingTest && (await tenantInCourtesy(tenantId, env))),
+    trialActive: trialInfo(tenant.trialEndsAt, now).active,
+    activeProfessionals: team[0].active,
+    sub: sub
+      ? {
+          planId: sub.planId,
+          status: sub.status as "active" | "past_due" | "canceled",
+          periodRunning: !!sub.currentPeriodEnd && sub.currentPeriodEnd > now,
+        }
+      : null,
+  });
 }
