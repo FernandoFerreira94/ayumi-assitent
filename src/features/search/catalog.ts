@@ -357,11 +357,11 @@ export const CATALOG: readonly SearchItem[] = [
   {
     id: "suporte",
     title: "Ajuda e suporte",
-    subtitle: "Fale com a equipe do Bubbly",
+    subtitle: "Abra e acompanhe seus chamados",
     path: "Ajustes › Ajuda",
     icon: "help",
     tint: "teal",
-    keywords: ["ajuda", "duvida", "problema", "erro", "contato", "falar com"],
+    keywords: ["ajuda", "duvida", "problema", "erro", "contato", "falar com", "chamado", "suporte"],
     target: { href: "/ajustes/suporte" },
   },
 ];

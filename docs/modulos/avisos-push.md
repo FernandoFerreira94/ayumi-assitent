@@ -35,7 +35,7 @@ Atualizado em 07/12/2026 (main em #384).
 - Mudou aqui: Redeploy do **worker**.
 - Testes: `tests/db/push.test.ts`, `tests/unit/owner-notices.test.ts`, `push-schema.test.ts`.
 
-- Push também é usado pelo painel do dono (`admin/alerts.notifyAdmins`: cadastro novo, resumo das 9h, suporte) e pelo suporte (`sendToAll` ao salão). Ver [admin.md](admin.md) e [suporte.md](suporte.md).
+- Push também é usado pelo painel do dono (`admin/alerts.notifyAdmins`: cadastro novo, resumo das 9h, suporte) e pelo suporte (`sendToAll` só à dona e a quem abriu o chamado). Ver [admin.md](admin.md) e [suporte.md](suporte.md).
 - App da loja: push nativo (FCM/APNs). `pushFromEnv` roteia pelo endpoint (`fcm:`/`apns:` vs URL Web Push); canal sem env lança erro comum (não apaga a inscrição). Ver [apps-loja.md](apps-loja.md).
 
 ## Avisos de WhatsApp para a dona (conferido em 07/12/2026)

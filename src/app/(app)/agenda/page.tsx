@@ -70,7 +70,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
 
   return (
     <PageShell wide title={greeting(new Date(), userName)} subtitle={label.charAt(0).toUpperCase() + label.slice(1)}>
-      {date === today ? <PlatformNotices tenantId={tenantId} userId={userId} /> : null}
+      {date === today ? <PlatformNotices tenantId={tenantId} userId={userId} role={me.role} /> : null}
       {date === today && me.role === "owner" ? (
         <Suspense fallback={null}>
           <TeamSetupSlot actor={me} />

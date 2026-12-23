@@ -43,6 +43,6 @@ describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equ
     expect(line("expediente").status).toBe("Seg a Sex");
     expect(line("mensagens").status).toBe("1º aviso 24h antes");
     expect(line("pagamentos").status).toBe("Sinal 30% · crédito com 24h de antecedência");
-    expect(line("suporte")).toMatchObject({ status: "O suporte respondeu", todo: "2 novas" });
+    expect(line("suporte")).toMatchObject({ status: "Novidade no seu chamado", todo: "2 novas" });
   });
 });
