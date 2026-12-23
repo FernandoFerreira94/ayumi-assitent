@@ -30,8 +30,11 @@ export const tenants = pgTable("tenants", {
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("America/Sao_Paulo"),
   whatsappInstance: text("whatsapp_instance").unique(),
-  /** Caminho de envio do WhatsApp (0131): evolution = QR code, meta = API oficial (conta em whatsapp_meta_accounts) */
-  whatsappProvider: text("whatsapp_provider").$type<"evolution" | "meta">().notNull().default("evolution"),
+  /**
+   * Caminho de envio do WhatsApp (0131): evolution = QR code, meta = API oficial (conta em whatsapp_meta_accounts),
+   * gupshup = API oficial paga pela Bubbly, com saldo (0160; ainda sem adaptador)
+   */
+  whatsappProvider: text("whatsapp_provider").$type<"evolution" | "meta" | "gupshup">().notNull().default("evolution"),
   /** Linha pronta do endereço do estúdio (formatAddress): convite .ics, Google e {endereco}/{mapa}. null = sem endereço */
   address: text("address"),
   /** Endereço do estúdio em campos (0054), editado em Ajustes > Endereço. CEP só com os 8 dígitos. */
@@ -1428,6 +1431,28 @@ export const billingMessagePacks = pgTable("billing_message_packs", {
   validUntil: timestamp("valid_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Uso do WhatsApp pago pela Bubbly (0160): reserva antes do envio, acerto depois. Escrita só pelo dono do banco. */
+export const waUsage = pgTable(
+  "wa_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"notice" | "marketing">().notNull(),
+    units: integer("units").notNull(),
+    /** Franquia do plano na hora do envio */
+    franchise: integer("franchise").notNull(),
+    status: text("status").$type<"reserved" | "sent" | "released">().notNull(),
+    externalId: text("external_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("wa_usage_tenant_created").on(t.tenantId, t.createdAt),
+    index("wa_usage_tenant_external").on(t.tenantId, t.externalId).where(sql`external_id IS NOT NULL`),
+  ],
+);
 
 /** Avisos de cobrança do Mercado Pago já tratados (0122); sem policy nem grant, só o dono do banco usa. */
 export const billingEvents = pgTable("billing_events", {

@@ -32,6 +32,17 @@ describe("messagingForTenant", () => {
   });
 });
 
+describe("salão gupshup (ainda sem adaptador)", () => {
+  // Carrega a instância antiga e a Evolution está configurada: mesmo assim nada pode sair por ela
+  const gupshup: WaTenant = { id: "t3", provider: "gupshup", instance: "velha", meta: null };
+
+  it("não tem porta, administração nem conta como conectado", async () => {
+    expect(await messagingForTenant(gupshup, evoEnv)).toBeNull();
+    expect(isWhatsAppConnected(gupshup)).toBe(false);
+    expect(adminForTenant(gupshup, evoEnv)).toBeNull();
+  });
+});
+
 describe("adminForTenant", () => {
   const calls: string[] = [];
   const fetchOk = (status: number, body: unknown = {}) =>
