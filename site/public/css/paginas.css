@@ -527,7 +527,6 @@ main{overflow-x:clip}
  * As duas luzes são o ::before e o ::after da seção e só mudam de lugar (transform), sem desfoque.
  */
 .roxo.roxo.roxo{position:relative;isolation:isolate;overflow:clip;max-width:none;margin:0;color:#fff;border-radius:0 0 clamp(36px,5vw,72px) clamp(36px,5vw,72px);background:linear-gradient(180deg,#1b1340,#3b22b8 34%,#6d4aff 78%,#8a5cff)}
-.steps.roxo.roxo{padding-inline:max(20px,calc(50% - 530px))}
 .pg.cmpx.roxo.roxo{padding-inline:max(var(--g),calc(50% - 620px + var(--g)))}
 .roxo.roxo.roxo:before,.roxo.roxo.roxo:after{content:"";position:absolute;z-index:-1;inset:auto;width:max(90vw,700px);aspect-ratio:1;rotate:none;opacity:1;border-radius:50%;-webkit-mask:none;mask:none;pointer-events:none;animation:luz-a 16s ease-in-out infinite alternate;animation-timeline:auto;animation-range:normal}
 .roxo.roxo.roxo:before{right:-30vw;top:-6%;background:radial-gradient(closest-side,rgba(255,143,177,.62),rgba(255,143,177,0))}
@@ -535,8 +534,11 @@ main{overflow-x:clip}
 @keyframes luz-a{from{transform:translate3d(6%,-8%,0)}to{transform:translate3d(-34%,26%,0) scale(1.15)}}
 @keyframes luz-b{from{transform:translate3d(-4%,10%,0)}to{transform:translate3d(38%,-24%,0) scale(1.2)}}
 .roxo>h2{color:#fff}
-.steps.roxo>h2{max-width:none;text-align:center}
-.steps.roxo .st{color:var(--fg)}
+/* Vídeos do início: fica entre seções claras, por isso arredonda em cima também */
+#reels.roxo.roxo.roxo{border-radius:clamp(36px,5vw,72px)}
+#reels.roxo h2{color:#fff}
+#reels.roxo :is(.ey,h2 span){color:#e9e1ff}
+#reels.roxo .st-copy>p{color:#f4f0ff}
 .pg.roxo .baloes{color:var(--fg)}
 .pg.roxo .carro-nav b{color:#fff}
 .pg.roxo .carro-nav button:before{background:rgba(255,255,255,.45)}
