@@ -468,6 +468,8 @@ export const appointments = pgTable(
     replyAt: timestamp("reply_at", { withTimezone: true }),
     /** Quando perguntamos "cancelar ou remarcar?"; enquanto vale, 1/2 respondem a essa pergunta */
     cancelAskedAt: timestamp("cancel_asked_at", { withTimezone: true }),
+    /** Pedido de remarcar/cancelar feito pela cliente no link público (não há mensagem); null = não veio do link */
+    linkRequestAt: timestamp("link_request_at", { withTimezone: true }),
     /** Reforço único de confirmação já enviado */
     nudgeSentAt: timestamp("nudge_sent_at", { withTimezone: true }),
     /** Quando a dona foi avisada de que a cliente não respondeu aos avisos (uma vez por agendamento) */

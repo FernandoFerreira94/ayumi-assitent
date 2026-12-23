@@ -118,6 +118,7 @@ export const ERROR_MESSAGES = {
   CODE_INVALID: "Código incorreto ou vencido. Peça um novo código.",
   TICKET_INVALID: "A confirmação do telefone venceu. Peça um novo código.",
   NEEDS_WHATSAPP: "Esse serviço pede sinal. Chame o estabelecimento no WhatsApp para agendar.",
+  CHANGE_WHATSAPP: "Para mudar este horário, chame o estabelecimento no WhatsApp.",
   PUBLIC_LIMIT: "Você já tem horários marcados pelo link. Fale com o estabelecimento para marcar mais.",
   PHONE_IN_TEAM: "Esse número já é de alguém da equipe",
   PHONE_IS_SALON: "É o número do estabelecimento",

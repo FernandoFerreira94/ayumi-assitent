@@ -96,6 +96,32 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
     expect(Object.keys(slots![0]).sort()).toEqual(["date", "times"]);
   });
 
+  it("sobre o salão: só bairro e cidade, nunca a rua", async () => {
+    const empty = (await loadPublicPage("studio-ana", EARLY))!.info;
+    expect(empty).toEqual({
+      openToday: false,
+      todayText: "Hoje não atende", // EARLY é quarta e o salão só abre terça
+      hours: [{ days: "Ter", time: "09:00 às 12:00" }],
+      area: null,
+      instagram: null,
+      noticeHours: 24,
+    });
+    await admin`update tenants set address = 'Rua das Flores, 430 - Centro, São José dos Campos - SP',
+      address_street = 'Rua das Flores', address_number = '430', address_district = 'Centro',
+      address_city = 'São José dos Campos', instagram = '@studio.ana' where id = ${A}`;
+    const page = (await loadPublicPage("studio-ana", EARLY))!;
+    expect(page.info).toMatchObject({ area: "Centro, São José dos Campos", instagram: "studio.ana" });
+    expect(JSON.stringify(page)).not.toContain("Flores");
+    // o número só se confere em `info`: nos ids da página "430" pode aparecer por acaso
+    expect(JSON.stringify(page.info)).not.toContain("430");
+  });
+
+  it("expediente soma as profissionais ativas; quem não salvou o seu vale o padrão", async () => {
+    const [{ id: bia }] = await admin`insert into professionals (tenant_id, display_name, position) values (${A},'Bia',9) returning id`;
+    expect((await loadPublicPage("studio-ana", EARLY))!.info.hours).toEqual([{ days: "Seg a sáb", time: "09:00 às 18:00" }]);
+    await admin`delete from professionals where id = ${bia}`;
+  });
+
   it("serviço pausado mantém a visibilidade; id de outro estabelecimento não muda nada", async () => {
     const [{ id: paused }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents,active,public_visible) values (${A},'Pausado',30,5000,false,true) returning id`;

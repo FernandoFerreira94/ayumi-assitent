@@ -52,6 +52,7 @@ async function Body({
       windowDays={page.windowDays}
       waitlistOn={page.waitlistOn}
       services={page.services}
+      info={page.info}
       home={home}
       preselect={preselect}
     />

@@ -721,6 +721,7 @@ export const SCHEDULE_RESET = {
   nudgeSentAt: null,
   noReplyAt: null,
   cancelAskedAt: null,
+  linkRequestAt: null,
   aiHandoffAt: null,
   pendingReply: null,
   autoDoneAt: null,
