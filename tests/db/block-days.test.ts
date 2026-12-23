@@ -163,4 +163,60 @@ d("bloquear o dia todo e vários dias (Postgres real)", () => {
     );
     expect(res).toMatchObject({ ok: false, code: "SLOT_TAKEN" });
   });
+
+  describe("quem já estava marcado continua editável", () => {
+    let id: string;
+    let longer: string;
+    beforeAll(async () => {
+      [{ id: longer }] =
+        await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Escova longa',90,9000) returning id`;
+    });
+    beforeEach(async () => {
+      id = await appt("2030-01-06", "10:00");
+      const res = await days({ force: "1" });
+      if (!res.ok) throw new Error(res.code);
+    });
+
+    const at = (date: string, time: string) => new Date(`${date}T${time}:00-03:00`);
+    const move = (start: Date, end: Date, professionalId?: string) =>
+      withTenant(T, (tx) => appts.moveAppointment(tx, T, id, start, end, "skip", undefined, professionalId));
+
+    it("muda a duração sem mudar o início (e o Desfazer volta)", async () => {
+      expect(await move(at("2030-01-06", "10:00"), at("2030-01-06", "11:30"))).toMatchObject({ ok: true });
+      expect(await move(at("2030-01-06", "10:00"), at("2030-01-06", "11:00"))).toMatchObject({ ok: true });
+    });
+
+    it("troca o serviço no mesmo início", async () => {
+      const res = await withTenant(T, (tx) =>
+        appts.editAppointment(tx, T, id, { date: "2030-01-06", time: "10:00", serviceId: longer }, "skip"),
+      );
+      expect(res).toMatchObject({ ok: true });
+    });
+
+    it("muda a duração pelos detalhes", async () => {
+      const res = await withTenant(T, (tx) =>
+        appts.editDetails(tx, T, id, { durationMin: 90, discount: null, extra: null, notes: null }),
+      );
+      expect(res).toMatchObject({ ok: true });
+    });
+
+    it("recusa outro horário dentro do período", async () => {
+      expect(await move(at("2030-01-06", "14:00"), at("2030-01-06", "15:00"))).toMatchObject({ code: "SLOT_TAKEN" });
+    });
+
+    it("recusa passar para outra profissional também bloqueada", async () => {
+      expect(await move(at("2030-01-06", "10:00"), at("2030-01-06", "11:00"), p2)).toMatchObject({ code: "SLOT_TAKEN" });
+    });
+
+    it("deixa sair do período", async () => {
+      expect(await move(at("2030-01-20", "10:00"), at("2030-01-20", "11:00"))).toMatchObject({ ok: true });
+    });
+
+    it("bloqueio que não cobria o atendimento continua barrando", async () => {
+      id = await appt("2030-01-21", "10:00");
+      const res = await actions.createBlock(null, form({ date: "2030-01-21", start: "11:00", end: "12:00" }));
+      expect(res).toMatchObject({ ok: true });
+      expect(await move(at("2030-01-21", "10:00"), at("2030-01-21", "11:30"))).toMatchObject({ code: "SLOT_TAKEN" });
+    });
+  });
 });

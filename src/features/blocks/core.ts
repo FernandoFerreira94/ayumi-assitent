@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, ne, not, or, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, blocks, clients, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
@@ -132,13 +132,29 @@ export const listBlocks = (tx: Tx, [from, to]: [Date, Date], professionalId?: st
     )
     .orderBy(asc(blocks.startsAt));
 
-/** Há algum bloqueio (da profissional ou do salão todo) cruzando [startsAt, endsAt)? */
-export async function overlapsBlock(tx: Tx, professionalId: string, startsAt: Date, endsAt: Date) {
+/**
+ * Há algum bloqueio (da profissional ou do salão todo) cruzando [startsAt, endsAt)?
+ * `held`: o intervalo que o atendimento já ocupa; o bloqueio que já o cobria (dia bloqueado com cliente marcado)
+ * não impede trocar serviço ou duração. Quem chama só passa se o início e a profissional não mudam.
+ */
+export async function overlapsBlock(
+  tx: Tx,
+  professionalId: string,
+  startsAt: Date,
+  endsAt: Date,
+  held?: { startsAt: Date; endsAt: Date },
+) {
   const r = await tx
     .select({ id: blocks.id })
     .from(blocks)
     .where(
-      and(lt(blocks.startsAt, endsAt), gt(blocks.endsAt, startsAt), isNull(blocks.convertedAt), blockFor(professionalId)),
+      and(
+        lt(blocks.startsAt, endsAt),
+        gt(blocks.endsAt, startsAt),
+        isNull(blocks.convertedAt),
+        blockFor(professionalId),
+        held ? not(and(lt(blocks.startsAt, held.endsAt), gt(blocks.endsAt, held.startsAt))!) : undefined,
+      ),
     )
     .limit(1);
   return r.length > 0;

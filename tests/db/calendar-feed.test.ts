@@ -104,4 +104,14 @@ d("link do calendário (Postgres real)", () => {
     expect(b).toContain("Studio B");
     expect(b).not.toContain("Studio B · Bruna"); // salão com uma profissional: nome como era
   });
+
+  it("bloqueio longo que começou antes da janela e ainda vale aparece", async () => {
+    const DAY = 86_400_000;
+    const now = new Date();
+    const [{ id }] = await admin`insert into blocks (tenant_id,professional_id,starts_at,ends_at,source,reason)
+      values (${A},null,${new Date(now.getTime() - 40 * DAY)},${new Date(now.getTime() + 10 * DAY)},'app','Viagem') returning id`;
+    const ics = await feed.feedIcs((await feed.professionalByTokenHash("hash-a"))!, now);
+    expect(ics).toContain(`block-${id}@bubbly`);
+    await admin`delete from blocks where id = ${id}`;
+  });
 });
