@@ -110,6 +110,19 @@ d("chamados: tabelas, RLS e conversas antigas (Postgres real)", () => {
     ).rejects.toMatchObject(SEM_PERMISSAO);
   });
 
+  it("app_user não escolhe número, confirmação nem id do WhatsApp ao gravar", async () => {
+    const { id } = await newTicket(A);
+    for (const run of [
+      (tx: postgres.TransactionSql) => tx`insert into support_tickets (tenant_id, source, title, number)
+        overriding system value values (${A}, 'app', 'x', 999999)`,
+      (tx: postgres.TransactionSql) => tx`insert into support_tickets (tenant_id, source, title, confirmed_at)
+        values (${A}, 'app', 'x', now())`,
+      (tx: postgres.TransactionSql) => tx`insert into support_ticket_messages (ticket_id, tenant_id, author, body, external_id)
+        values (${id}, ${A}, 'customer', 'x', 'wamid.alheio')`,
+    ])
+      await expect(asApp(A, run)).rejects.toMatchObject(SEM_PERMISSAO);
+  });
+
   it("app_user escreve como cliente, ou o aviso de recebido; nunca como equipe", async () => {
     const { id } = await newTicket(A);
     await expect(write(A, id, "customer", null, "none")).resolves.toHaveLength(1);
@@ -139,6 +152,14 @@ d("chamados: tabelas, RLS e conversas antigas (Postgres real)", () => {
       (tx) => tx`update support_ticket_messages set read_at = now() where ticket_id = ${id} returning id`,
     );
     expect(read).toHaveLength(1);
+    // A leitura da mensagem do cliente é da equipe
+    await write(A, id, "customer", null, "none");
+    const own = await asApp(
+      A,
+      (tx) => tx`update support_ticket_messages set read_at = now()
+                 where ticket_id = ${id} and author = 'customer' returning id`,
+    );
+    expect(own).toHaveLength(0);
     for (const run of [
       (tx: postgres.TransactionSql) => tx`update support_tickets set title = 'x' where id = ${id}`,
       (tx: postgres.TransactionSql) => tx`update support_ticket_messages set body = 'x' where ticket_id = ${id}`,
@@ -159,6 +180,7 @@ d("chamados: tabelas, RLS e conversas antigas (Postgres real)", () => {
     await db`truncate tenants cascade`;
     const [{ id: esperando }] = await db`insert into tenants (name) values ('Esperando') returning id`;
     const [{ id: respondido }] = await db`insert into tenants (name) values ('Respondido') returning id`;
+    const [{ id: soEquipe }] = await db`insert into tenants (name) values ('Só equipe') returning id`;
     await db`insert into tenants (name) values ('Sem conversa')`;
     const old = (tenant: string, author: string, user: string, body: string, at: string, readAt: string | null = null) =>
       db`insert into support_messages (tenant_id, author, user_id, body, created_at, read_at)
@@ -168,12 +190,13 @@ d("chamados: tabelas, RLS e conversas antigas (Postgres real)", () => {
     await old(esperando, "salon", ANA, "de novo", "2026-12-02T09:00:00Z");
     await old(respondido, "salon", ANA, "dúvida", "2026-12-03T10:00:00Z");
     await old(respondido, "admin", DONO, "feito", "2026-12-03T12:00:00Z");
+    await old(soEquipe, "admin", DONO, "bem-vinda", "2026-12-04T10:00:00Z");
 
     const block = readFileSync(MIGRATION, "utf8").split("-- COPIA:INICIO")[1]!.split("-- COPIA:FIM")[0]!;
     await db.unsafe(block);
 
     const tickets = await db`select * from support_tickets order by created_at`;
-    expect(tickets).toHaveLength(2);
+    expect(tickets).toHaveLength(3);
     const common = { title: "Conversa anterior", source: "app", opened_by: null, phone: null, phone_key: null };
     expect(tickets[0]).toMatchObject({
       ...common,
@@ -192,6 +215,7 @@ d("chamados: tabelas, RLS e conversas antigas (Postgres real)", () => {
       status_changed_at: new Date("2026-12-03T12:00:00Z"),
       created_at: new Date("2026-12-03T10:00:00Z"),
     });
+    expect(tickets[2]).toMatchObject({ ...common, tenant_id: soEquipe, status: "resolved", waiting_since: null });
 
     const messages = await db`
       select author, user_id, body, read_at, wa_status, wa_kind, tenant_id from support_ticket_messages
@@ -204,6 +228,6 @@ d("chamados: tabelas, RLS e conversas antigas (Postgres real)", () => {
     expect(messages[0]!.read_at).toEqual(new Date("2026-12-01T11:00:00Z"));
     expect(messages.every((m) => m.wa_status === "none" && m.wa_kind === null && m.tenant_id === esperando)).toBe(true);
     const [{ n }] = await db`select count(*)::int as n from support_messages`;
-    expect(n).toBe(5);
+    expect(n).toBe(6);
   });
 });

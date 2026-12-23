@@ -58,12 +58,17 @@ CREATE TABLE support_ticket_messages (
 );
 CREATE INDEX support_ticket_messages_ticket ON support_ticket_messages (ticket_id, created_at);
 CREATE INDEX support_ticket_messages_tenant ON support_ticket_messages (tenant_id);
+CREATE INDEX support_ticket_messages_user ON support_ticket_messages (user_id);
 CREATE INDEX support_ticket_messages_queue ON support_ticket_messages (created_at)
   WHERE wa_status IN ('pending', 'sending');
 
 -- app_user: só o próprio salão (linha sem salão não casa com nenhum), sem DELETE.
 -- O número é IDENTITY, então o INSERT não precisa de GRANT na sequência.
-GRANT SELECT, INSERT ON support_tickets, support_ticket_messages TO app_user;
+-- INSERT por coluna: número, confirmação, id do WhatsApp e controle de envio são só do servidor.
+GRANT SELECT ON support_tickets, support_ticket_messages TO app_user;
+GRANT INSERT (tenant_id, phone, phone_key, opened_by, source, reason, title, summary, status, waiting_since)
+  ON support_tickets TO app_user;
+GRANT INSERT (ticket_id, tenant_id, author, user_id, body, wa_kind, wa_status) ON support_ticket_messages TO app_user;
 GRANT UPDATE (status, waiting_since, status_changed_at, resolved_at, confirmed_at) ON support_tickets TO app_user;
 GRANT UPDATE (read_at) ON support_ticket_messages TO app_user;
 
