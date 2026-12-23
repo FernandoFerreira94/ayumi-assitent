@@ -29,6 +29,10 @@ Atualizado em 07/12/2026 (main em #384).
 - `platform_notice_dismissals(notice_id, tenant_id, user_id)`: RLS por salão.
 - Registro do admin: `view_support`, `support_reply` (target = salão), `view_notices`, `notice_created`, `notice_ended`.
 
+## Chamados com número (migration `0159_support_tickets.sql`, ainda sem uso no código)
+- `support_tickets` (número a partir de 1001; `tenant_id` nulo = sem conta, só o servidor vê) e `support_ticket_messages` (autor `customer|team|system`, `external_id` único, fila `wa_status`). `app_user`: SELECT do próprio salão; abre só `source='app'` em `open`; escreve como `customer` ou o `system` de recebido; UPDATE só da situação e de `read_at`; sem DELETE. O recorte por papel é da consulta, não da RLS.
+- A migration copia cada conversa de `support_messages` para um chamado "Conversa anterior" e não altera a tabela antiga. Exige superusuário ou BYPASSRLS. Desenho: `docs/superpowers/specs/2026-12-23-suporte-chamados-design.md`.
+
 ## Cuidados
 - Push nunca leva nome de salão nem trecho da conversa (passa pela Apple/Google).
 - Mensagens somem junto com o salão (cascade). Ainda sem retenção própria: entra com a política de LGPD.
