@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isJpeg, photoBody, sendDirect, sendDirectImage } from "@/features/messaging/send";
-import { MessagingOfflineError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
+import { MessagingOfflineError, MessagingQuotaError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
 import { fakePort } from "../fake-port";
 
 const port = (impl: MessagingPort["sendText"]): MessagingPort => (fakePort({ sendText: impl }));
@@ -25,6 +25,15 @@ describe("mensagem avulsa para a cliente", () => {
       throw new MessagingOfflineError("401");
     });
     expect(await sendDirect(off, "+5511987654321", "Oi")).toMatchObject({ ok: false, code: "WHATSAPP_OFFLINE" });
+  });
+  it.each([
+    ["no_balance", "MESSAGES_EXHAUSTED"],
+    ["paused", "MESSAGES_PAUSED"],
+  ] as const)("sem cota (%s) não pede reconectar: %s", async (reason, code) => {
+    const blocked = port(async () => {
+      throw new MessagingQuotaError(reason);
+    });
+    expect(await sendDirect(blocked, "+5511987654321", "Oi")).toMatchObject({ ok: false, code });
   });
   it("falha de rede deixa tentar de novo", async () => {
     const flaky = port(async () => {

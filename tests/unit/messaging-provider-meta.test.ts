@@ -47,6 +47,7 @@ describe("messagingForTenant (Meta)", () => {
     vi.stubGlobal("fetch", fetchSpy);
     const port = (await messagingForTenant(tenant, envOn))!;
     await expect(port.sendText("+5511999990001", "oi")).rejects.toBeInstanceOf(MessagingTransientError);
+    await expect(port.sendText("+5511999990001", "oi")).rejects.toMatchObject({ message: "window_lookup", notSent: true });
     await expect(
       port.sendNotice("+5511999990001", { kind: "lembrete", text: "t", vars: {} } as never),
     ).rejects.toBeInstanceOf(MessagingTransientError);
@@ -58,9 +59,10 @@ describe("messagingForTenant (Meta)", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
     const port = (await messagingForTenant(tenant, envOn))!;
-    await expect(port.sendNotice("+5511999990001", { kind: "aniversario", text: "t", vars: { nome: "Ana" } })).rejects.toThrow(
-      "template_lookup",
-    );
+    await expect(port.sendNotice("+5511999990001", { kind: "aniversario", text: "t", vars: { nome: "Ana" } })).rejects.toMatchObject({
+      message: "template_lookup",
+      notSent: true,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
   it("janela aberta (recebida há 1h) manda texto livre com o token decifrado", async () => {

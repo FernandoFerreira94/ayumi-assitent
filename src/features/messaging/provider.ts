@@ -98,7 +98,7 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
       try {
         return isWindowOpen(await withTenant(t.id, (tx) => lastInboundAt(tx, t.id, to)), new Date());
       } catch {
-        throw new MessagingTransientError("window_lookup");
+        throw new MessagingTransientError("window_lookup", true);
       }
     },
     templateReady: async (kind) => {
@@ -111,7 +111,7 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
         );
         return isSendable(kind, row);
       } catch {
-        throw new MessagingTransientError("template_lookup");
+        throw new MessagingTransientError("template_lookup", true);
       }
     },
   });
