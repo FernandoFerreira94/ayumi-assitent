@@ -72,6 +72,9 @@ workflows:
     integrations:
       app_store_connect: Bubbly App Store Connect
     environment:
+      vars:
+        # ID numérico do app na App Store Connect (não é segredo).
+        APP_STORE_APPLE_ID: 6851317208
       node: 24
       xcode: latest
       ios_signing:
