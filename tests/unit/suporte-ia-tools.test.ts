@@ -18,7 +18,6 @@ const ACCOUNT: AccountSummary = {
 
 function deps(): ToolDeps {
   return {
-    search: vi.fn(async () => [{ slug: "s", title: "T", body: "B" }]),
     account: vi.fn(async () => ACCOUNT),
     payments: vi.fn(async () =>
       [1, 2, 3, 4, 5].map((i) => ({ date: `2026-1${i}-01`, amountCents: 4990, status: "pago" as const, method: "pix" as const })),
@@ -52,6 +51,13 @@ describe("runTool", () => {
     expect(d.account).toHaveBeenCalledWith("t1");
     expect(d.account).not.toHaveBeenCalledWith("outro");
   });
+  it("mais de um estúdio e nenhum escolhido → manda perguntar qual, sem consultar a conta", async () => {
+    const d = deps();
+    const two = { ...owner, tenantId: null, sender: { ...owner.sender, tenants: [{ id: "t1", name: "A" }, { id: "t2", name: "B" }] } };
+    expect(await runTool("ver_conta", {}, two, d)).toEqual({ ok: false, data: "use_template_qual_estudio" });
+    expect(d.account).not.toHaveBeenCalled();
+  });
+
   it("tenantId do contexto fora dos estúdios da pessoa → sem_conta", async () => {
     const d = deps();
     expect(await runTool("ver_conta", {}, { ...owner, tenantId: "t9" }, d)).toEqual({ ok: false, data: "sem_conta" });
@@ -65,17 +71,16 @@ describe("runTool", () => {
   it("ferramenta desconhecida", async () => {
     expect(await runTool("apagar_tudo", {}, owner, deps())).toEqual({ ok: false, data: "ferramenta_inexistente" });
   });
-  it("buscar_ajuda funciona sem conta, como interessado", async () => {
-    const d = deps();
-    const r = await runTool("buscar_ajuda", { assunto: "quanto custa" }, unknown, d);
+  it("abrir_ficha funciona sem conta", async () => {
+    const r = await runTool("abrir_ficha", { ids: ["criar-conta"] }, unknown, deps());
     expect(r.ok).toBe(true);
-    expect(d.search).toHaveBeenCalledWith("quanto custa", "interessado");
+    expect((r.data as { id: string }[])[0].id).toBe("criar-conta");
   });
-  it("buscar_ajuda usa o público da pessoa e recusa assunto vazio", async () => {
-    const d = deps();
-    await runTool("buscar_ajuda", { assunto: "agenda" }, staff, d);
-    expect(d.search).toHaveBeenCalledWith("agenda", "staff");
-    expect(await runTool("buscar_ajuda", { assunto: "  " }, owner, d)).toEqual({ ok: false, data: "assunto_vazio" });
+  it("abrir_ficha sem id ou com id que não existe devolve ficha_inexistente", async () => {
+    expect(await runTool("abrir_ficha", { ids: [] }, owner, deps())).toEqual({ ok: false, data: "ficha_inexistente" });
+    expect(await runTool("abrir_ficha", {}, owner, deps())).toEqual({ ok: false, data: "ficha_inexistente" });
+    expect(await runTool("abrir_ficha", { ids: "criar-conta" }, owner, deps())).toEqual({ ok: false, data: "ficha_inexistente" });
+    expect(await runTool("abrir_ficha", { ids: ["nao-existe"] }, staff, deps())).toEqual({ ok: false, data: "ficha_inexistente" });
   });
   it("ação de conta de número desconhecido exige código verificado", async () => {
     const ctx: ToolContext = { ...unknown, tenantId: "t1" };
@@ -104,13 +109,13 @@ describe("runTool", () => {
 });
 
 describe("TOOL_DEFS e AccountSummary", () => {
-  it("só buscar_ajuda tem parâmetro", () => {
+  it("só abrir_ficha tem parâmetro", () => {
     for (const t of TOOL_DEFS) {
       const props = Object.keys((t.input_schema as { properties?: object }).properties ?? {});
-      expect(props).toEqual(t.name === "buscar_ajuda" ? ["assunto"] : []);
+      expect(props).toEqual(t.name === "abrir_ficha" ? ["ids"] : []);
     }
     expect(TOOL_DEFS.map((t) => t.name).sort()).toEqual(
-      ["buscar_ajuda", "enviar_link_conectar_whatsapp", "enviar_link_redefinir_senha", "reenviar_link_app", "ver_conta", "ver_pagamentos"],
+      ["abrir_ficha", "enviar_link_conectar_whatsapp", "enviar_link_redefinir_senha", "reenviar_link_app", "ver_conta", "ver_pagamentos"],
     );
   });
   it("AccountSummary não tem campo de cliente do salão", () => {

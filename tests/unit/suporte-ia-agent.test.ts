@@ -22,7 +22,6 @@ const tool = (name: string, input: unknown = {}, id = `t_${name}`): ModelRespons
 
 function toolDeps(): ToolDeps {
   return {
-    search: vi.fn(async () => [{ slug: "whatsapp", title: "Conectar WhatsApp", body: "1. Abra Ajustes" }]),
     account: vi.fn(async () => ({
       plan: "Simples",
       status: "ativa" as const,
@@ -86,30 +85,30 @@ const unknown: ToolContext = { phone: "+5511988887777", sender: { kind: "unknown
 const input = (ctx: ToolContext, msg = "como conecto o whatsapp?") => ({ phone: ctx.phone, text: msg, history: [], ctx });
 
 describe("runSupportAgent", () => {
-  it("busca ajuda e responde com texto", async () => {
-    const { deps, requests } = setup([tool("buscar_ajuda", { assunto: "conectar whatsapp" }), final({ kind: "reply", text: "Abra Ajustes 😊" })]);
+  it("abre a ficha e responde com texto", async () => {
+    const { deps, requests } = setup([tool("abrir_ficha", { ids: ["login-senha"] }), final({ kind: "reply", text: "Abra Ajustes 😊" })]);
     const { output, run } = await runSupportAgent(input(owner), deps);
     expect(output).toEqual({ kind: "reply", text: "Abra Ajustes 😊" });
-    expect(run.tools).toEqual(["buscar_ajuda"]);
+    expect(run.tools).toEqual(["abrir_ficha"]);
     expect(run.output).toBe("reply");
     // O resultado da ferramenta volta ao modelo como tool_result do mesmo id
     const last = requests[1]!.messages.at(-1)!;
-    expect(JSON.stringify(last)).toContain("t_buscar_ajuda");
-    expect(JSON.stringify(last)).toContain("Conectar WhatsApp");
+    expect(JSON.stringify(last)).toContain("t_abrir_ficha");
+    expect(JSON.stringify(last)).toContain("Esqueci minha senha");
   });
 
   it("para na 3ª ferramenta e passa para a equipe com nao_sei", async () => {
     const { deps } = setup([
-      tool("buscar_ajuda", { assunto: "a" }, "a"),
-      tool("buscar_ajuda", { assunto: "b" }, "b"),
-      tool("buscar_ajuda", { assunto: "c" }, "c"),
-      tool("buscar_ajuda", { assunto: "d" }, "d"),
+      tool("ver_conta", {}, "a"),
+      tool("ver_conta", {}, "b"),
+      tool("ver_conta", {}, "c"),
+      tool("ver_conta", {}, "d"),
       final({ kind: "reply", text: "não deveria chegar" }),
     ]);
     const { output, run } = await runSupportAgent(input(owner), deps);
     expect(output).toMatchObject({ kind: "handoff", reason: "nao_sei" });
     expect(run.tools).toHaveLength(3);
-    expect(deps.tools.search).toHaveBeenCalledTimes(3);
+    expect(deps.tools.account).toHaveBeenCalledTimes(3);
     expect(run.output).toBe("handoff");
   });
 
@@ -221,6 +220,42 @@ describe("runSupportAgent", () => {
     expect(deps.tools.account).toHaveBeenCalledWith("t9");
   });
 
+  it.each(["123456", " 123 456 "])("mensagem com o código (%s) não dispara outro código de e-mail", async (msg) => {
+    const { deps, requests } = setup(
+      [tool("iniciar_vinculo_email", { email: "carla@exemplo.com" }), final({ kind: "template", id: "codigo_errado", fields: {} })],
+      { email: "t9" },
+    );
+    await runSupportAgent(input(unknown, msg), deps);
+    expect(deps.emailCode.sendEmail).not.toHaveBeenCalled();
+    expect(deps.emailCode.codes.put).not.toHaveBeenCalled();
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain("use_confirmar_codigo");
+  });
+
+  describe("escolha do estúdio", () => {
+    const two: ToolContext = {
+      ...owner,
+      tenantId: null,
+      sender: { kind: "owner", tenants: [{ id: "t1", name: "Studio Lia" }, { id: "t2", name: "Espaço Bia" }] },
+    };
+    const run = async (text: string, history: { role: "in" | "out"; text: string }[] = []) => {
+      const { deps } = setup([tool("escolher_estudio", { opcao: 2 }), final({ kind: "reply", text: "ok" })]);
+      await runSupportAgent({ ...input(two, text), history }, deps);
+      return deps.setContactTenant;
+    };
+
+    it("a IA não escolhe sozinha quando a pessoa não disse qual", async () => {
+      expect(await run("quando vence meu plano?")).not.toHaveBeenCalled();
+    });
+
+    it("vale quando a pessoa já cita o estúdio na mensagem", async () => {
+      expect(await run("quando vence o plano do espaco bia?")).toHaveBeenCalledWith(two.phone, "t2");
+    });
+
+    it("vale quando responde à pergunta de qual estúdio", async () => {
+      expect(await run("o segundo", [{ role: "out", text: "Studio Lia, Espaço Bia. De qual deles?" }])).toHaveBeenCalledWith(two.phone, "t2");
+    });
+  });
+
   it("ferramentas de vínculo não servem para quem já foi identificado", async () => {
     const { deps } = setup([tool("iniciar_vinculo_email", { email: "x@y.com" }), final({ kind: "reply", text: "ok" })]);
     await runSupportAgent(input(owner), deps);
@@ -253,21 +288,21 @@ describe("runSupportAgent", () => {
     });
   });
 
-  it("corta reply em 600 caracteres", async () => {
-    const { deps } = setup([final({ kind: "reply", text: "a".repeat(900) })]);
+  it("corta reply em 900 caracteres", async () => {
+    const { deps } = setup([final({ kind: "reply", text: "a".repeat(1200) })]);
     const { output } = await runSupportAgent(input(owner), deps);
-    expect(toText(output).length).toBeLessThanOrEqual(600);
+    expect(toText(output).length).toBeLessThanOrEqual(900);
   });
 
   it("logRun recebe tokens, custo e versão do prompt, sem o texto da mensagem", async () => {
-    const { deps } = setup([tool("buscar_ajuda", { assunto: "senha" }), final({ kind: "reply", text: "Resposta" })]);
+    const { deps } = setup([tool("abrir_ficha", { ids: ["login-senha"] }), final({ kind: "reply", text: "Resposta" })]);
     await runSupportAgent(input(owner, "segredo da mensagem"), deps);
     const run = vi.mocked(deps.logRun).mock.calls[0]![0];
     expect(run).toMatchObject({
       phone: owner.phone,
       tenantId: "t1",
       output: "reply",
-      tools: ["buscar_ajuda"],
+      tools: ["abrir_ficha"],
       inputTokens: 2000,
       outputTokens: 100,
       cacheReadTokens: 4000,
@@ -307,6 +342,14 @@ describe("links", () => {
     return runSupportAgent({ phone: stranger.phone, text: "tá bom", history: [], ctx: stranger }, s.deps).then((r) => ({ ...r, ...s }));
   };
 
+  it("as instruções trazem o índice do guia e mandam abrir a ficha", async () => {
+    const { requests } = await run([final({ kind: "reply", text: "Oi!" })]);
+    const rules = requests[0].system[0].text;
+    expect(rules).toContain("- criar-conta:");
+    expect(rules).toContain("abrir_ficha");
+    expect(rules).not.toContain("buscar_ajuda");
+    expect(rules).not.toContain("Como criar a conta");
+  });
   it("as instruções trazem o site e o cadastro", async () => {
     const { requests } = await run([final({ kind: "reply", text: "Oi!" })]);
     expect(requests[0].system[0].text).toContain("https://bubbly.app.br ");
@@ -319,5 +362,23 @@ describe("links", () => {
   it("ferramenta já mandou o link: não repete na resposta", async () => {
     const { output } = await run([tool("reenviar_link_app"), final({ kind: "reply", text: "Mandei o link do app!" })]);
     expect(toText(output)).toBe("Mandei o link do app!");
+  });
+});
+
+describe("resposta longa", () => {
+  const reply = async (textOut: string) => {
+    const { deps } = setup([final({ kind: "reply", text: textOut })]);
+    const { output } = await runSupportAgent({ phone: owner.phone, text: "como faço?", history: [], ctx: owner }, deps);
+    return toText(output);
+  };
+  it("corta no fim de um passo, nunca no meio", async () => {
+    const steps = Array.from({ length: 12 }, (_, i) => `${i + 1}. ${"passo ".repeat(18).trim()}.`);
+    const lines = (await reply(steps.join("\n"))).split("\n");
+    expect(lines.length).toBeGreaterThan(5);
+    expect(lines).toEqual(steps.slice(0, lines.length));
+  });
+  it("não deixa endereço pela metade", async () => {
+    const out = await reply(`${"palavra ".repeat(110)}https://app.bubbly.app.br/ajustes/whatsapp`);
+    expect(out).not.toContain("http");
   });
 });

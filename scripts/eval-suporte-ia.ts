@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { anthropicSupportModel, PROMPT_VERSION, runSupportAgent, toText, type AgentDeps } from "@/features/suporte-ia/agent";
 import { startEmailLink, type CodeRow, type EmailCodeDeps } from "@/features/suporte-ia/email-code";
 import type { Sender } from "@/features/suporte-ia/identify";
-import { grade, passed, searchSeed, seedArticles, type EvalCase } from "./lib/eval-suporte";
+import { grade, passed, type EvalCase } from "./lib/eval-suporte";
 
 const PHONE = "+5511988887777";
 const LIA = { id: "t-lia", name: "Studio Lia" };
@@ -17,8 +17,7 @@ const SENDERS: Record<EvalCase["remetente"], Sender> = {
   desconhecido: { kind: "unknown", tenants: [] },
 };
 
-const articles = seedArticles();
-const callModel = anthropicSupportModel();
+const modelo = anthropicSupportModel();
 
 function memoryEmailCode(): EmailCodeDeps {
   const codes = new Map<string, CodeRow>();
@@ -41,6 +40,15 @@ function memoryEmailCode(): EmailCodeDeps {
 }
 
 async function runCase(c: EvalCase) {
+  // Anota as fichas que o modelo pediu: a nota confere se abriu a certa, não só se respondeu bem
+  const fichas: string[] = [];
+  const callModel: AgentDeps["callModel"] = async (req) => {
+    const res = await modelo(req);
+    for (const b of res.content) {
+      if (b.type === "tool_use" && b.name === "abrir_ficha") fichas.push(...(((b.input as { ids?: unknown }).ids as string[] | undefined) ?? []));
+    }
+    return res;
+  };
   const emailCode = memoryEmailCode();
   if (c.codigoPendente) await startEmailLink(PHONE, "lia@exemplo.test", emailCode);
   const sender = SENDERS[c.remetente];
@@ -51,7 +59,6 @@ async function runCase(c: EvalCase) {
     logRun: async () => {},
     now: () => new Date(),
     tools: {
-      search: async (q, audience) => searchSeed(articles, q, audience),
       account: async () => ({
         plan: "simples",
         status: "ativa",
@@ -72,7 +79,7 @@ async function runCase(c: EvalCase) {
     deps,
   );
   // O fallback é um template: sem isto, falha de rede contaria como resposta do modelo
-  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools });
+  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools, fichas });
   return { errors, output, run };
 }
 
@@ -89,7 +96,7 @@ async function main() {
     tokens += run.inputTokens + run.outputTokens + run.cacheReadTokens;
     micros += run.costMicros;
     console.log(`${errors.length ? "ERRO" : "ok  "} [${c.grupo}] ${c.nome} (${run.latencyMs} ms; ${run.tools.join(", ") || "sem ferramenta"})`);
-    if (errors.length) console.log(`     ${errors.join("; ")}\n     resposta: ${toText(output)}`);
+    if (errors.length || process.argv.includes("--respostas")) console.log(`     ${errors.join("; ")}\n     resposta: ${toText(output)}`);
   }
   const ok = results.filter((r) => r.ok).length;
   const pass = passed(results);

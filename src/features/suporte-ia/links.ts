@@ -1,8 +1,9 @@
 import { PLANS_BOLHA } from "@/features/bolha/knowledge";
 import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from "@/lib/legal";
+import { GUIA } from "./guia";
+import { APP_URL, fichaUrl } from "./guia/tipos";
 
 /** Endereços públicos que o suporte pode mandar a qualquer pessoa. Só estes: link inventado leva a lugar nenhum. */
-const APP_URL = "https://app.bubbly.app.br";
 export const LINKS = {
   site: PLANS_BOLHA.signupUrl,
   signup: `${APP_URL}/login`,
@@ -22,7 +23,8 @@ export const LINKS_TEXT = `Links que você pode mandar (públicos, servem para q
 - E-mail do suporte: ${SUPPORT_EMAIL}`;
 
 const URL_RE = /https?:\/\/[^\s<>"']+/g;
-const ALLOWED: ReadonlySet<string> = new Set(Object.values(LINKS));
+/** Os fixos mais o link de cada ficha (com ?aba ou #ancora): a ficha é a fonte dos endereços do app. */
+const ALLOWED: ReadonlySet<string> = new Set([...Object.values(LINKS), ...GUIA.flatMap((f) => (f.link ? [fichaUrl(f.link)] : []))]);
 
 /** Do mais específico para o mais geral: "link do site para criar a conta" é o cadastro. */
 const PROMISES: [RegExp, string][] = [

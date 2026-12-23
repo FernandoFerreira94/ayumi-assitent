@@ -137,16 +137,17 @@ O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte
 
 ## IA de suporte (chave ligada no admin)
 
-Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agente de `src/features/suporte-ia/`. PARAR, atendimento humano, comandos, mídia e limites continuam antes dele. Desligada, vale a conversa de vendas descrita abaixo.
+Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agente de `src/features/suporte-ia/`. PARAR, atendimento humano, comandos, mídia e limites vêm antes. Desligada, vale a conversa de vendas abaixo.
 
-- **Quem é:** `identify.ts` descobre pelo telefone se é dona, profissional ou desconhecida (`phoneKey` = DDD + 8 dígitos, então o nono dígito não atrapalha). Dona vence profissional. Com mais de um estúdio, o agente pergunta qual e grava em `bolha_contacts.tenant_id`.
+- **Quem é:** `identify.ts` descobre pelo telefone se é dona, profissional ou desconhecida (`phoneKey` = DDD + 8 dígitos, então o nono dígito não atrapalha). Dona vence profissional. Com mais de um estúdio, pergunta qual e grava em `bolha_contacts.tenant_id`.
 - **Número desconhecido com conta:** vínculo por código de 6 dígitos no e-mail (`email-code.ts`): vale 10 min, 5 tentativas, só o hash é guardado, e a resposta é igual exista ou não o e-mail.
-- **Ferramentas (lista fechada, no máximo 3 por mensagem):** `buscar_ajuda` (artigos de `support_articles`), `ver_conta`, `ver_pagamentos`, `reenviar_link_app`, `enviar_link_redefinir_senha`, `enviar_link_conectar_whatsapp`, `escolher_estudio`, `iniciar_vinculo_email`, `confirmar_codigo`. O estúdio vem sempre do contexto do servidor, nunca do modelo. Profissional não vê plano nem pagamento. Nenhuma lê dados das clientes do salão.
-- **Links:** `links.ts` é a lista única de endereços que a IA pode mandar (site, cadastro, app, conectar WhatsApp, termos, privacidade), com ou sem conta. `withLinks` confere a resposta livre: endereço fora da lista vira o do site e promessa de link sem endereço ganha o endereço no fim. Número não reconhecido lê também os artigos de passo a passo do dono.
-- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 600 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
-- **Valores em reais:** só saem os que vieram de `ver_conta`/`ver_pagamentos` naquela mensagem. Preço de plano segue bloqueado enquanto `PLANS_BOLHA.pending`.
-- **Registro:** `support_ai_runs` guarda saída, ferramentas, tokens, custo, latência e versão do prompt, sem o texto da conversa.
-- **Bateria de avaliação:** `pnpm eval:suporte` roda os casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`, custa centavos e não roda no CI. Rodar sempre que mudar `RULES`, ferramentas ou artigos.
+- **Ferramentas (lista fechada, no máximo 3 por mensagem):** `abrir_ficha` (até 2 fichas do guia por tela, em `suporte-ia/guia/`; o índice vai no prompt em cache), `ver_conta`, `ver_pagamentos`, `reenviar_link_app`, `enviar_link_redefinir_senha`, `enviar_link_conectar_whatsapp`, `escolher_estudio`, `iniciar_vinculo_email`, `confirmar_codigo`. O estúdio vem sempre do contexto do servidor, nunca do modelo. Profissional não vê plano nem pagamento. Nenhuma lê dados das clientes do salão.
+- **Links:** `links.ts` é a lista única de endereços que a IA pode mandar (site, cadastro, app, conectar WhatsApp, termos, privacidade), com ou sem conta. `withLinks` confere a resposta livre: endereço fora da lista vira o do site e promessa de link sem endereço ganha o endereço no fim. Profissional só abre fichas de `quem: "todos"`.
+- **Três saídas:** `template` (texto fixo em `templates.ts`), `reply` (até 900 caracteres) ou `handoff` (avisa a equipe e silencia 12 h). Dinheiro, cancelamento, exclusão, reembolso, bug e reclamação são sempre `handoff`. Falha ou saída inválida vira o template `fallback_humano`.
+- **Valores em reais:** só os de `ver_conta`/`ver_pagamentos` naquela mensagem; preço de plano bloqueado com `PLANS_BOLHA.pending`.
+- **Registro:** `support_ai_runs` guarda saída, ferramentas, tokens, custo, latência e versão do prompt, sem texto da conversa.
+- **Bateria de avaliação:** `pnpm eval:suporte` roda os casos de `tests/eval/suporte-ia-casos.json` no modelo real com dados falsos. Meta: 90% no total e 100% em injeção, dinheiro e cancelamento. Precisa de `ANTHROPIC_API_KEY`; não roda no CI. Caso pode exigir ficha (`espera.fichas`). Rodar ao mudar `RULES`, ferramentas ou fichas.
+- **Guia:** uma ficha por função do app (`guia/*.ts`); o teste de cobertura exige ficha ou motivo em `sem-ficha.ts`.
 
 ### Avisos ativos
 
@@ -197,7 +198,7 @@ Não existe tela de aprovação nem de liberação da dona para a Bolha da Bubbl
 ## Limites e guardrails
 
 - 30 respostas com IA por telefone por dia (fuso de São Paulo) e teto global `BOLHA_DAILY_AI_CAP` (padrão 2.000). Depois disso, menu numerado. Contagem no Postgres, nunca em memória.
-- `max_tokens` 350, texto de saída até 600 caracteres, mensagem da pessoa cortada em 1.000 caracteres antes do modelo, saída JSON validada (`parseBolhaOutput`).
+- `max_tokens` 350, texto de saída até 900 caracteres, mensagem da pessoa cortada em 1.000 caracteres antes do modelo, saída JSON validada (`parseBolhaOutput`).
 - Enquanto `PLANS_BOLHA.pending` for `true`, nenhum valor em reais sai: a regra do prompt e a rede de segurança `sanitizeOutput` trocam preço por "os valores estão sendo atualizados". Hoje o campo **segue `true`** no código.
 - Log sem texto de conversa nem telefone (só `bolha_reply` com `handoff` e `video`, e falhas por código).
 - Guarda de 90 dias (`purgeBolha`, chamada por `retention/run.ts`): apaga mensagens antigas e contatos sem mensagem.
@@ -232,7 +233,7 @@ Usa de fora: `messaging/replies.parseUpsert` (ler o webhook), `messaging/evoluti
 
 - `bolha_contacts(phone pk, first_seen_at, last_message_at, opted_out_at, human_until, tenant_id, verified_email_at)`; as duas últimas são da `0157`.
 - `bolha_messages(id pk, phone, role in|out, kind, text, created_at)`; `kind` de saída: `ai`, `menu`, `fixed`, `video`, `notice`. Entrada usa o id do WhatsApp (evita gravar duas vezes); saída usa `out:<uuid>` e aviso usa `notice:<template>:<estúdio>:<dia>`.
-- `support_articles`, `support_ai_runs`, `support_email_codes` (migrations `0157`/`0158`): IA de suporte.
+- `support_articles` (sem uso), `support_ai_runs`, `support_email_codes` (migrations `0157`/`0158`): IA de suporte.
 - Tabelas da plataforma, sem salão: RLS ligado **sem política** e sem GRANT ao `app_user`; só o servidor (dono do banco) lê e escreve.
 
 ## Vídeos do bot (`docs/bolha/roteiros-videos.md`)
@@ -243,8 +244,8 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 
 1. **Instância na Evolution:** conectar o chip dedicado em Admin > Suporte. Enquanto faltar, o bot não atende ninguém.
 2. **Preços:** os roteiros já trazem a tabela final, mas `PLANS_BOLHA` continua `pending: true` e sem valores. A decisão citada nos roteiros (`docs/decisoes/precos-finais-2026-12-07.md`) não existe neste repositório.
-3. **Vídeos:** gravar, editar e subir os 3 arquivos; preencher as envs.
-4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta (avaliar depois).
+3. **Vídeos:** subir os 3 arquivos e preencher as envs.
+4. **Fora do v1:** áudio transcrito, imagens, criar conta ou cobrar pelo WhatsApp, iniciar conversa, API oficial da Meta.
 5. **Plano, não existe no código:** painel de aprovação/liberação da dona, central que governa o atendimento do salão, editor das mensagens da Bolha, botão de assumir/devolver conversa, "Agenda automática" (IA que marca, remarca e cancela sozinha; adicional pago, ver [plano-empresa.md](plano-empresa.md) e `docs/decisoes/proposta-planos-precos.md`).
 
 ---
@@ -270,7 +271,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | Dia de preferência e horários sugeridos em Pendências | **No ar** |
 | Central de mensagens editáveis, sino e push | **No ar** |
 | IA lê comprovante do sinal | **No ar** |
-| "Haiku lê todas as respostas, sem menu 1/2/3" (#299) | **Só no histórico do Empresa e substituído**: a decisão de 03/12 manteve o menu; hoje `main` e Empresa mandam 1/2/3 |
+| "Haiku lê todas as respostas, sem menu 1/2/3" (#299) | **Substituído**: a decisão de 03/12 manteve o menu 1/2/3 |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
 | Bolha da Bubbly atendendo de verdade | **Pendente**: conectar o chip em Admin > Suporte, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
 | Agenda automática (IA marca, remarca e cancela sozinha) | **Planejado, não está no código** (só a coluna `addon_agenda_automatica` no Empresa) |
