@@ -16,10 +16,10 @@ portrait(k,{bubble,hands,s=bubble?1:.8,y=-.12,wave}={}){return S=>{const g=grp(S
   const w=wave&&say(S,m);S.hit=()=>m.hop(bubble?3:4);S.hover=()=>{m.hop(2.4);m.swayX.v+=3};if(!bubble)tap(S,()=>S.hit());
   return(t,dt)=>{m.lookAt(S.px,S.py);w?.(dt);m.update(t,dt)}}},
 
-/* acompanha o dia aos pulos: quica enquanto a página anda e dá um pulinho de vez em quando parado; a cabeça não gira */
-roll(k){return S=>{const m=mascot(k),g=grp(S.scene);g.scale.setScalar(.78);g.position.y=-.42;g.add(m.root);let a=S.roll||0,n=1.6;return(t,dt)=>{const d=(S.roll||0)-a;a+=d*(1-Math.exp(-dt*9));n-=dt;
-  if(!still&&Math.abs(d)>.06){m.hop(2.8);n=2.4}else if(!still&&n<0){m.hop(2.2);n=2.4}
-  m.lookAt(clamp(d*2,-.8,.8),0);m.update(t,dt)}}},
+/* acompanha o dia: o arco de um cartão ao outro é da página; aqui só olha para onde vai, respira parado e amassa ao pousar */
+roll(k){return S=>{const m=mascot(k),g=grp(S.scene);g.scale.setScalar(.78);g.position.y=-.42;g.add(m.root);
+  S.olhar=0;S.pousou=()=>{m.sq.v+=2.6;m.joy(.6)};
+  return(t,dt)=>{m.lookAt(clamp(S.olhar||0,-.8,.8),0);m.update(t,dt)}}},
 
 unhas(S){
   const cols=S.cols,hand=grp(S.scene,.42,-.5,0),sk=vinyl('#f3e3f7',{roughness:.5,clearcoat:.3,sheen:1,sheenColor:C('#e9b7d8')});hand.rotation.z=-.05;hand.scale.setScalar(1.04);

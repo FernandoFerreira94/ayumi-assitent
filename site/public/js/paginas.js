@@ -1,5 +1,5 @@
 /*
- * Movimento das seções novas (.pg): cenas 3D, o dia que anda para o lado, o comparador, o fecho.
+ * Movimento das seções novas (.pg): cenas 3D, o dia que anda para o lado, o antes e depois, o fecho.
  * A página já é legível sem isto: aqui só se acrescenta. Vem de wire(), three() e tilt() da prancha.
  *   const desliga = ligarPagina(document.body);
  * Só procura dentro de `.pg`. As cenas 3D passam por lugar3d() (js/lugar3d.js), que baixa m3.js sob demanda.
@@ -26,6 +26,108 @@
 
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+  function limita(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function suave(v) { v = limita(v, 0, 1); return v * v * (3 - 2 * v); }
+
+  /*
+   * O dia: a rolagem escolhe o cartão (p, de 0 a n-1) e p a persegue com atraso e velocidade máxima. Tudo o que se mexe
+   * (trilha, cartão ativo, pontinhos, mascote) sai de p, que é contínuo: o mascote nunca passa por cima de um cartão.
+   */
+  function dia(hs, fim) {
+    var interno = $(".hs-in", hs), pista = $(".pista", hs), trilha = $(".track", hs);
+    var cartoes = $$(".mo", hs), pontos = $$(".pontos i", hs), e = $("[data-r3]", hs), vivo = null;
+    function ligar3d() {
+      if (!e) return;
+      var desliga = window.lugar3d && window.lugar3d(e, function (M3) { vivo = M3.slot(e, M3.scenes.roll(e.dataset.r3)); return vivo; });
+      if (desliga) fim.push(desliga);
+    }
+    if (reduz) { hs.dataset.m = "native"; ligar3d(); return; }
+    hs.dataset.m = "pin";
+    interno.removeAttribute("tabindex");
+
+    var n = cartoes.length, p = null, quadro = 0, antes = 0, parado = 0, perto = true, voava = false, medidas = [], vw = 0, vh = 0;
+    function medir() {
+      // a barra do navegador do celular muda a altura a toda hora: só refaz a seção quando muda de verdade
+      if (innerWidth !== vw || Math.abs(innerHeight - vh) > 120) { vw = innerWidth; vh = innerHeight; hs.style.height = Math.round(vh * (1 + (n - 1) * 0.65)) + "px"; }
+      medidas = cartoes.map(function (c) { return { x: c.offsetLeft + trilha.offsetLeft, w: c.offsetWidth }; });
+      acorda();
+    }
+    function alvo() {
+      var b = hs.getBoundingClientRect();
+      var q = limita(-b.top / Math.max(1, b.height - innerHeight), 0, 1) * (n - 1);
+      var i = Math.min(n - 2, Math.floor(q));
+      // pausa nos primeiros e nos últimos 25 % de cada trecho; com a rolagem parada, assenta no cartão mais perto
+      var t = i + suave((q - i - 0.25) * 2);
+      return parado > 0.25 ? Math.round(t) : t;
+    }
+    function desenha(anterior) {
+      var i = Math.min(n - 2, Math.floor(p)), f = p - i, a = medidas[i], c = medidas[i + 1];
+      var ca = a.x + a.w / 2, salto = c.x + c.w / 2 - ca;
+      var meio = ca + salto * f;
+      var largura = hs.clientWidth, total = trilha.offsetWidth, g = medidas[0].x;
+      var vai = largura <= 860 ? meio - largura / 2 : meio + a.w / 2 - (largura - g);
+      vai = limita(vai, 0, Math.max(0, total - largura));
+      pista.style.transform = "translate3d(" + -vai + "px,0,0)";
+      cartoes.forEach(function (x, k) {
+        var ativo = 1 - Math.min(1, Math.abs(k - p));
+        x.style.setProperty("--a", ativo.toFixed(3));
+        x.classList.toggle("ativo", ativo > 0.5);
+        if (pontos[k]) pontos[k].style.setProperty("--a", ativo.toFixed(3));
+      });
+      if (!e) return;
+      // o pulo ocupa o miolo do trecho: nas pontas o mascote está pousado, mesmo andando sem parar
+      var g1 = limita((f - 0.1) / 0.8, 0, 1);
+      var x = ca + salto * (g1 + suave(g1)) / 2;
+      var y = -Math.sin(Math.PI * g1) * 46;
+      e.style.transform = "translate3d(" + (x - e.offsetWidth / 2) + "px," + y + "px,0)";
+      if (vivo) vivo.olhar = (p - anterior) * 60;
+      // pousou: chegou a um cartão (ou passou por ele, andando depressa)
+      var voa = Math.abs(p - Math.round(p)) > 0.1;
+      if (voava && (!voa || Math.floor(p) !== Math.floor(anterior))) {
+        if (vivo && vivo.pousou) vivo.pousou();
+        e.classList.remove("amassa");
+        if (!e.classList.contains("on3")) { void e.offsetWidth; e.classList.add("amassa"); }
+      }
+      voava = voa;
+    }
+    function passo(agora) {
+      quadro = 0;
+      var dt = Math.min(0.1, (agora - antes) / 1000 || 0.016);
+      antes = agora;
+      parado += dt;
+      var t = alvo(), anterior = p === null ? t : p;
+      // fora da tela não há o que animar: vai direto
+      if (p === null || !perto) p = t;
+      else p += limita((t - p) * (1 - Math.exp(-dt * 6)), -1.5 * dt, 1.5 * dt);
+      if (Math.abs(t - p) < 0.002) p = t;
+      desenha(anterior);
+      if (vivo) vivo.dirty = true;
+      if (perto && (p !== t || parado < 0.4)) quadro = requestAnimationFrame(passo);
+      else if (vivo) vivo.olhar = 0;
+    }
+    function acorda() { if (!quadro && medidas.length) { antes = performance.now(); quadro = requestAnimationFrame(passo); } }
+    function rolou() { parado = 0; acorda(); }
+    medir();
+    ligar3d();
+    addEventListener("scroll", rolou, { passive: true });
+    addEventListener("resize", medir);
+    var ro = new ResizeObserver(medir);
+    ro.observe(trilha);
+    var io = new IntersectionObserver(function (es) { perto = es[es.length - 1].isIntersecting; acorda(); }, { rootMargin: "200px" });
+    io.observe(hs);
+    fim.push(function () { removeEventListener("scroll", rolou); removeEventListener("resize", medir); ro.disconnect(); io.disconnect(); cancelAnimationFrame(quadro); });
+  }
+
+  /* Entrada ao aparecer, uma vez só: `data-anima` esconde, `.on` mostra. Sem JavaScript ou com reduzir movimento nada é escondido. */
+  function entrada(secao, alvos, parte, fim) {
+    if (reduz || !("IntersectionObserver" in window)) return;
+    secao.dataset.anima = "1";
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add("on"); io.unobserve(x.target); } });
+    }, { threshold: parte });
+    alvos.forEach(function (a) { io.observe(a); });
+    fim.push(function () { io.disconnect(); });
+  }
 
   function opcoes(e, k, s) {
     var o = OPT[k];
@@ -93,65 +195,11 @@
       if (desliga) fim.push(desliga);
     });
 
-    // O dia: anda para o lado enquanto a página rola (só com animation-timeline e sem reduzir movimento).
-    dentro(".hs").forEach(function (hs) {
-      var interno = $(".hs-in", hs), trilha = $(".track", hs);
-      var fixa = CSS.supports("animation-timeline: view()") && !reduz;
-      hs.dataset.m = fixa ? "pin" : "native";
-      if (fixa) interno.removeAttribute("tabindex");
-      function dist() { hs.style.setProperty("--dist", Math.max(0, trilha.scrollWidth - hs.clientWidth) + "px"); }
-      dist();
-      var ro = new ResizeObserver(dist);
-      ro.observe(trilha); ro.observe(hs);
-      fim.push(function () { ro.disconnect(); });
+    dentro(".hs").forEach(function (hs) { dia(hs, fim); });
 
-      // O mascote acompanha o dia: desliza pela faixa e, em 3D, pula a cada trecho andado.
-      var e = $("[data-r3]", hs), vivo = null;
-      if (!e) return;
-      function posicao() {
-        var b = hs.getBoundingClientRect();
-        var q = fixa
-          ? Math.max(0, Math.min(1, -b.top / Math.max(1, b.height - innerHeight)))
-          : interno.scrollLeft / Math.max(1, interno.scrollWidth - hs.clientWidth);
-        var w = e.parentNode.clientWidth - e.offsetWidth;
-        e.style.transform = "translateX(" + q * w + "px)";
-        if (vivo) vivo.roll = (q * w) / (e.offsetWidth * 0.3);
-      }
-      addEventListener("scroll", posicao, { passive: true });
-      interno.addEventListener("scroll", posicao, { passive: true });
-      addEventListener("resize", posicao);
-      posicao();
-      fim.push(function () { removeEventListener("scroll", posicao); removeEventListener("resize", posicao); });
-      var desliga = window.lugar3d && window.lugar3d(e, function (M3) {
-        vivo = M3.slot(e, M3.scenes.roll(e.dataset.r3));
-        posicao();
-        return vivo;
-      });
-      if (desliga) fim.push(desliga);
-    });
-
-    // Caderno x Bubbly: vai e volta uma vez sozinho, depois é da pessoa.
-    dentro(".cs").forEach(function (c) {
-      var r = $("input", c), mexeu = false;
-      c.dataset.on = "1";
-      function p() { c.style.setProperty("--p", r.value + "%"); }
-      r.oninput = function () { mexeu = true; p(); };
-      if (reduz || !("IntersectionObserver" in window)) return;
-      var io = new IntersectionObserver(function (es) {
-        if (!es[0].isIntersecting || mexeu) return;
-        io.disconnect();
-        var t0 = performance.now();
-        (function a(t) {
-          if (mexeu) return;
-          var q = Math.max(0, Math.min(1, (t - t0) / 1500));
-          r.value = 50 + Math.sin(q * Math.PI * 2) * 26 * (1 - q * 0.3);
-          p();
-          if (q < 1) requestAnimationFrame(a);
-        })(t0);
-      }, { threshold: 0.6 });
-      io.observe(c);
-      fim.push(function () { io.disconnect(); });
-    });
+    // Antes e depois, e os cartões da rotina.
+    dentro(".cmpx").forEach(function (c) { entrada(c, [c], 0.3, fim); });
+    dentro(".sk").forEach(function (c) { entrada(c, $$("li", c), 0.2, fim); });
 
     // Sanfona das funções.
     var ondas = dentro(".wv");
@@ -159,14 +207,17 @@
       var caixa = w.closest(".acc");
       if (caixa) caixa.dataset.on = "1";
       $(".in", w).inert = !w.classList.contains("on");
-      $("button", w).onclick = function () {
+      function abre() {
         ondas.forEach(function (x) {
           var on = x === w;
           x.classList.toggle("on", on);
           $("button", x).setAttribute("aria-expanded", on);
           $(".in", x).inert = !on;
         });
-      };
+      }
+      // com mouse, passar por cima já abre; no toque (e no teclado) é o clique
+      $("button", w).onclick = abre;
+      w.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse" && matchMedia("(min-width:861px)").matches) abre(); });
     });
 
     // Função: a tela do celular fixo troca conforme o passo que está no meio da tela e o aparelho gira um pouco.
@@ -178,7 +229,7 @@
           var b = caixa.getBoundingClientRect();
           var q = Math.max(0, Math.min(1, (innerHeight / 2 - b.top) / b.height)) * passos.length;
           var w = q - Math.floor(q);
-          ph.style.transform = "rotateY(" + (-20 + Math.sin(q * Math.PI * 2) * 14) + "deg) rotateX(" + (6 - Math.sin(w * Math.PI) * 6) + "deg)";
+          ph.style.transform = "rotateY(" + (-7 + Math.sin(q * Math.PI * 2) * 5) + "deg) rotateX(" + (2 - Math.sin(w * Math.PI) * 2) + "deg)";
         };
         addEventListener("scroll", gira, { passive: true });
         gira();
@@ -209,18 +260,6 @@
       io.observe(ka);
       fim.push(function () { io.disconnect(); ids.forEach(clearTimeout); });
     });
-
-    // Cartões inclinam na direção do ponteiro.
-    if (!reduz && matchMedia("(hover:hover)").matches) {
-      dentro(".mo,.card").forEach(function (c) {
-        c.onpointermove = function (e) {
-          var b = c.getBoundingClientRect();
-          c.style.setProperty("--ry", ((e.clientX - b.left) / b.width - 0.5) * 7 + "deg");
-          c.style.setProperty("--rx", (0.5 - (e.clientY - b.top) / b.height) * 6 + "deg");
-        };
-        c.onpointerleave = function () { c.style.setProperty("--ry", "0deg"); c.style.setProperty("--rx", "0deg"); };
-      });
-    }
 
     return function () { fim.forEach(function (f) { f(); }); fim = []; };
   };

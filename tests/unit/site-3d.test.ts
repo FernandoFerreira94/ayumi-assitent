@@ -13,14 +13,16 @@ describe("motor 3D do site", () => {
     expect(gzipSync(readFileSync("site/public/js/m3.js")).length).toBeLessThan(230 * 1024);
   });
 
-  it("a cadeira não dá volta completa e o mascote vai aos pulos", () => {
+  it("a cadeira não dá volta completa e o mascote do dia não pula sozinho", () => {
     const s = readFileSync("site/src/3d/scenes3d.js", "utf8");
     const barbearia = s.slice(s.indexOf("\nbarbearia(S){"), s.indexOf("\nequipes(S){"));
     const roll = s.slice(s.indexOf("\nroll(k)"), s.indexOf("\nunhas(S){"));
     expect(barbearia.length).toBeGreaterThan(100);
     expect(roll.length).toBeGreaterThan(50);
     expect(barbearia).not.toContain("base+=Math.PI*2");
-    expect(roll).toContain("m.hop(2.8)");
+    // o pulo de um cartão para o outro é da página (js/paginas.js); a cena só amassa ao pousar
+    expect(roll).not.toContain("hop(");
+    expect(roll).toContain("S.pousou");
     expect(roll).not.toContain("rotation");
   });
 

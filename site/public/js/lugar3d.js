@@ -12,7 +12,7 @@
     if (!carga) {
       carga = new Promise(function (ok, erro) {
         var s = document.createElement("script");
-        s.src = "/js/m3.js?v=6"; // suba junto com VERSAO_JS: o cache é de 7 dias
+        s.src = "/js/m3.js?v=7"; // suba junto com VERSAO_JS: o cache é de 7 dias
         s.async = true;
         s.onload = function () {
           window.M3 ? ok(window.M3) : erro(new Error("m3.js sem M3"));

@@ -1,12 +1,13 @@
 /* Motor 3D: um só contexto WebGL desenha todos os mascotes e cenas; cada lugar da página recebe a imagem pronta num canvas 2D. */
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {Spring} from './mola.js';
 export {T,RoundedBoxGeometry};
 export const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),C=h=>new T.Color(h);
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,ss=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
 export const outBack=x=>{x=clamp(x);return 1+2.7*(x-1)**3+1.7*(x-1)**2};
-export class Spring{constructor(x=0,k=120,d=11){Object.assign(this,{x,k,d,v:0,to:x})}step(dt){this.v+=((this.to-this.x)*this.k-this.v*this.d)*dt;return this.x+=this.v*dt}}
+export {Spring};
 
 /* ---------- formas ---------- */
 const cache={},once=(k,f)=>cache[k]??=f();
@@ -14,7 +15,7 @@ const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-
 const el=(p,cx,cy,rx,ry,rz)=>{const x=(p.x-cx)/rx,y=(p.y-cy)/ry,z=p.z/rz,l=Math.hypot(x,y,z);return (l-1)*Math.min(rx,ry,rz)};
 const SDF={
   ball:p=>p.length()-1,
-  bolha:p=>[[-.65,-.12,.66],[.65,-.14,.64],[0,.37,.82],[-.3,-.3,.74],[.3,-.3,.74]].reduce((a,[x,y,r])=>smin(a,el(p,x,y,r,r,r*.94),.32),9), /* nuvem fofa: três gomos de cima e base larga */
+  bolha:p=>[[-.7,-.07,.66],[.7,-.07,.66],[0,.38,.83],[0,-.33,.72],[-.36,-.29,.66],[.36,-.29,.66]].reduce((a,[x,y,r])=>smin(a,el(p,x,y,r,r,r*.94),.2),9), /* nuvem da Bolha desenhada: gomo grande no topo, dois redondos dos lados e base curva */
   barba:p=>smin(p.length()-1,el(p,0,-.42,.86,.62,.84),.3),
   polvo:p=>smin(Math.hypot(p.x,p.y-.12,p.z)-1,el(p,0,-.62,.98,.34,.98),.35)
 };
