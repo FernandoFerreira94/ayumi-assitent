@@ -1,5 +1,19 @@
-import { describe, expect, it, vi } from "vitest";
-import { adminForTenant, isWhatsAppConnected, messagingForTenant, type WaTenant } from "@/features/messaging/provider";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  adminForTenant,
+  chargedPort,
+  isWhatsAppConnected,
+  messagingForTenant,
+  paidByBubbly,
+  type WaTenant,
+} from "@/features/messaging/provider";
+import { fakePort } from "../fake-port";
+
+const usage = vi.hoisted(() => ({
+  reserveUsage: vi.fn(async () => ({ ok: true as const, id: "u1" })),
+  settleUsage: vi.fn(async () => {}),
+}));
+vi.mock("@/features/messaging/usage", () => usage);
 
 const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null });
 const meta = (withAccount: boolean): WaTenant => ({
@@ -29,6 +43,53 @@ describe("messagingForTenant", () => {
   });
   it("meta com a flag desligada no ambiente devolve null", async () => {
     expect(await messagingForTenant(meta(true), evoEnv)).toBeNull();
+  });
+});
+
+describe("salão gupshup (ainda sem adaptador)", () => {
+  // Carrega a instância antiga e a Evolution está configurada: mesmo assim nada pode sair por ela
+  const gupshup: WaTenant = { id: "t3", provider: "gupshup", instance: "velha", meta: null };
+
+  it("não tem porta, administração nem conta como conectado", async () => {
+    expect(await messagingForTenant(gupshup, evoEnv)).toBeNull();
+    expect(isWhatsAppConnected(gupshup)).toBe(false);
+    expect(adminForTenant(gupshup, evoEnv)).toBeNull();
+  });
+});
+
+describe("saldo de mensagens", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const port = () => fakePort({ sendText: async () => ({ id: "wamid" }) });
+
+  it("só a Bubbly paga o envio do gupshup", () => {
+    expect(["evolution", "meta", "gupshup"].map((p) => paidByBubbly(p as WaTenant["provider"]))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("gupshup reserva e acerta no saldo do próprio salão", async () => {
+    await chargedPort({ id: "t3", provider: "gupshup" }, port()).sendText("+5511999990001", "oi");
+    expect(usage.reserveUsage).toHaveBeenCalledWith("t3", "notice", expect.any(Date));
+    expect(usage.settleUsage).toHaveBeenCalledWith("u1", { status: "sent", externalId: "wamid" });
+  });
+
+  it("evolution e meta usam a própria porta, sem reservar", () => {
+    for (const provider of ["evolution", "meta"] as const) {
+      const raw = port();
+      expect(chargedPort({ id: "t", provider }, raw)).toBe(raw);
+    }
+  });
+
+  it("a porta da Evolution envia sem reservar", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ key: { id: "e1" } }), { status: 201 })));
+    try {
+      await (await messagingForTenant(evo("salao-1"), evoEnv))!.sendText("+5511999990001", "oi");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(usage.reserveUsage).not.toHaveBeenCalled();
   });
 });
 

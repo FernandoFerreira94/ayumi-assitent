@@ -6,8 +6,10 @@ import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
+import { meteredPort } from "./metered";
 import { MessagingTransientError, type MessagingPort } from "./port";
 import { isSendable } from "./templates";
+import { reserveUsage, settleUsage } from "./usage";
 import { isWindowOpen, lastInboundAt } from "./window";
 
 type Db = ReturnType<typeof getDb>;
@@ -15,7 +17,7 @@ type Db = ReturnType<typeof getDb>;
 /** O que cada salão precisa para falar pelo WhatsApp: o provedor escolhido e as credenciais dele. */
 export type WaTenant = {
   id: string;
-  provider: "evolution" | "meta";
+  provider: "evolution" | "meta" | "gupshup";
   instance: string | null;
   /** Token cifrado (`writeToken`); só é decifrado na hora de enviar. */
   meta: { phoneNumberId: string; wabaId: string | null; accessToken: string; disconnectedAt: Date | null } | null;
@@ -31,6 +33,12 @@ const waTenantColumns = {
   disconnectedAt: whatsappMetaAccounts.disconnectedAt,
 };
 
+/** Provedor desconhecido não cai na Evolution: o salão enviaria pelo caminho errado. */
+function toProvider(value: string): WaTenant["provider"] {
+  if (value === "evolution" || value === "meta" || value === "gupshup") return value;
+  throw new Error("wa_provider_unknown");
+}
+
 function toWaTenant(r: {
   id: string;
   provider: string;
@@ -42,7 +50,7 @@ function toWaTenant(r: {
 }): WaTenant {
   return {
     id: r.id,
-    provider: r.provider === "meta" ? "meta" : "evolution",
+    provider: toProvider(r.provider),
     instance: r.instance,
     meta: r.phoneNumberId && r.accessToken
         ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken, disconnectedAt: r.disconnectedAt }
@@ -70,6 +78,7 @@ export async function loadWaTenants(db: Db | Tx, where?: SQL): Promise<WaTenant[
 }
 
 export function isWhatsAppConnected(t: WaTenant): boolean {
+  if (t.provider === "gupshup") return false;
   return t.provider === "meta" ? t.meta !== null : t.instance !== null;
 }
 
@@ -81,9 +90,26 @@ export const waConnectedSql: SQL = sql`(
   ))
 )`;
 
+/** Só no gupshup o envio é pago pela Bubbly; na Evolution e na Meta ele não gasta saldo. */
+export const paidByBubbly = (provider: WaTenant["provider"]) => provider === "gupshup";
+
+/** Põe a conferência de saldo na porta quando é a Bubbly que paga o envio. */
+export function chargedPort(t: Pick<WaTenant, "id" | "provider">, port: MessagingPort): MessagingPort {
+  if (!paidByBubbly(t.provider)) return port;
+  return meteredPort(port, { reserve: (kind) => reserveUsage(t.id, kind, new Date()), settle: settleUsage });
+}
+
 /** Porta do salão (só dele: nunca o WhatsApp de outro); null se não houver WhatsApp conectado ou configurado. */
 export async function messagingForTenant(t: WaTenant, env = process.env): Promise<MessagingPort | null> {
+  const port = await providerPort(t, env);
+  return port && chargedPort(t, port);
+}
+
+/** A porta do provedor do salão, sem a conferência de saldo. */
+async function providerPort(t: WaTenant, env: NodeJS.ProcessEnv): Promise<MessagingPort | null> {
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
+  // Gupshup ainda sem adaptador: sem porta, e a instância antiga da Evolution não vale
+  if (t.provider === "gupshup") return null;
   // Meta: só com a chave geral ligada e a versão da Graph API configurada (senão o salão fica sem porta)
   const graphVersion = env.META_GRAPH_VERSION;
   if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta || t.meta.disconnectedAt) return null;
@@ -98,7 +124,7 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
       try {
         return isWindowOpen(await withTenant(t.id, (tx) => lastInboundAt(tx, t.id, to)), new Date());
       } catch {
-        throw new MessagingTransientError("window_lookup");
+        throw new MessagingTransientError("window_lookup", true);
       }
     },
     templateReady: async (kind) => {
@@ -111,7 +137,7 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
         );
         return isSendable(kind, row);
       } catch {
-        throw new MessagingTransientError("template_lookup");
+        throw new MessagingTransientError("template_lookup", true);
       }
     },
   });
@@ -182,6 +208,7 @@ function metaAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin 
 /** null = sem como administrar (Evolution sem configuração no ambiente; Meta sem versão da Graph API). */
 export function adminForTenant(t: WaTenant, env = process.env): TenantWaAdmin | null {
   if (t.provider === "meta") return metaAdminForTenant(t, env);
+  if (t.provider === "gupshup") return null;
   const admin = adminFromEnv(env);
   if (!admin) return null;
   const instance = t.instance;

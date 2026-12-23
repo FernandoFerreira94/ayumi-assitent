@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakePort } from "../fake-port";
 
 const sent = vi.hoisted(() => [] as string[]);
-const seq = vi.hoisted(() => ({ n: 0, failNext: false }));
+const seq = vi.hoisted(() => ({ n: 0, failNext: false, noBalanceNext: false }));
 type NoticeLike = { kind: import("@/features/messaging/notice").TemplateKey; vars: Record<string, string>; text: string };
 const notices = vi.hoisted(() => [] as { kind: string; vars: Record<string, string>; text: string }[]);
 vi.mock("@/features/messaging/evolution", () => ({
@@ -15,6 +15,11 @@ vi.mock("@/features/messaging/evolution", () => ({
         seq.failNext = false;
         const { MessagingTransientError } = await import("@/features/messaging/port");
         throw new MessagingTransientError("503");
+      }
+      if (seq.noBalanceNext) {
+        seq.noBalanceNext = false;
+        const { MessagingQuotaError } = await import("@/features/messaging/port");
+        throw new MessagingQuotaError("no_balance");
       }
       sent.push(text);
       return { id: `bk${++seq.n}` };
@@ -188,6 +193,28 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect(await sendDueBookingRetries(T, later)).toEqual({ sent: 0, failed: 0 });
     expect(sent).toHaveLength(1);
     expect((await admin`select booking_retry_at from appointments where id = ${id}`)[0].booking_retry_at).toBeNull();
+  });
+
+  it("sem saldo de mensagens: o agendamento tenta de novo e o lembrete volta para a fila", async () => {
+    const { sendBookingMessage } = await import("@/features/messaging/booking-send");
+    const { sendReminders } = await import("@/features/reminders/core");
+    const { withTenant } = await import("@/db/client");
+    const { MessagingQuotaError } = await import("@/features/messaging/port");
+    const id = await appt(90);
+    seq.noBalanceNext = true;
+    expect(await sendBookingMessage(T, id, now)).toBe("failed");
+    const [{ booking_retry_at }] = await admin`select booking_retry_at from appointments where id = ${id}`;
+    expect(booking_retry_at).not.toBeNull();
+
+    const due = await appt(10);
+    const noBalance = fakePort({
+      sendText: async (): Promise<{ id: string }> => {
+        throw new MessagingQuotaError("no_balance");
+      },
+    });
+    await withTenant(T, (tx) => sendReminders(tx, noBalance, now));
+    expect((await admin`select reminder_sent_at from appointments where id = ${due}`)[0].reminder_sent_at).toBeNull();
+    await admin`update appointments set status = 'cancelled', booking_retry_at = null where id in (${id}, ${due})`;
   });
 
   it("cancelar, faltar ou concluir apaga a resposta guardada da noite (não sai às 6h com data velha)", async () => {

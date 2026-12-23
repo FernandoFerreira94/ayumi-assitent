@@ -13,14 +13,33 @@ export interface MessagingPort {
   sendVideo?(toE164: string, url: string, caption: string): Promise<{ id: string | null }>;
   /** Foto avulsa da dona (JPEG em base64, sem guardar o arquivo em lugar nenhum), com legenda opcional. */
   sendImage?(toE164: string, base64: string, caption: string): Promise<{ id: string | null }>;
+  /** Texto de Divulgação: conta sempre como marketing no saldo. */
+  sendPromo?(toE164: string, text: string): Promise<{ id: string | null }>;
 }
 
 /** WhatsApp desconectado/credencial inválida: precisa reconectar. */
 export class MessagingOfflineError extends Error {}
+/**
+ * O saldo de mensagens do salão não deixa enviar. Estende "offline" porque as filas devem fazer o mesmo:
+ * devolver o aviso sem contá-lo como recusado.
+ */
+export class MessagingQuotaError extends MessagingOfflineError {
+  constructor(readonly reason: "no_balance" | "paused") {
+    super(`quota:${reason}`);
+  }
+}
 /** O WhatsApp recusou este envio (ex.: número sem WhatsApp, 400): tentar de novo não adianta. */
 export class MessagingRejectedError extends Error {}
 /** Falha temporária (rede, 5xx): vale tentar de novo. */
-export class MessagingTransientError extends Error {}
+export class MessagingTransientError extends Error {
+  /** `notSent`: certeza de que a mensagem não saiu (timeout e 5xx não dão essa certeza). */
+  constructor(
+    message?: string,
+    readonly notSent = false,
+  ) {
+    super(message);
+  }
+}
 
 /** Motivo curto da falha para log (classe + status). Nunca inclui telefone nem texto da mensagem. */
 export const sendFailReason = (e: unknown) =>

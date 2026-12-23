@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PACKS } from "@/features/billing/plans";
-import {
-  activePackMessages,
-  getPack,
-  packValidUntil,
-  packs,
-  remainingMessages,
-} from "@/features/billing/packs";
+import { getPack, packValidUntil, packs } from "@/features/billing/packs";
 
 describe("pacote de mensagens avulso", () => {
   it("ids e valores vêm do plans.json", () => {
@@ -23,23 +17,10 @@ describe("pacote de mensagens avulso", () => {
     expect(getPack({ id: "msgs_500", cents: 1 })).toBeNull();
   });
 
-  it("remainingMessages soma franquia e pacotes, nunca negativo", () => {
-    expect(remainingMessages(1200, 1200, [500])).toBe(500);
-    expect(remainingMessages(1200, 1000, [])).toBe(200);
-    expect(remainingMessages(1200, 1700, [500])).toBe(0);
-    expect(remainingMessages(1200, 2000, [])).toBe(0);
-    expect(remainingMessages(Infinity, 5000, [])).toBe(Infinity);
-  });
-
-  it("pacote vale até o fim do ciclo seguinte e não além", () => {
-    const periodEnd = new Date("2027-01-07T03:00:00Z");
-    const until = packValidUntil(periodEnd);
-    expect(until.toISOString()).toBe("2027-02-07T03:00:00.000Z");
-    const list = [
-      { messages: 500, validUntil: until },
-      { messages: 1000, validUntil: new Date("2027-01-01T00:00:00Z") },
-    ];
-    expect(activePackMessages(list, new Date("2027-01-20T00:00:00Z"))).toEqual([500]);
-    expect(activePackMessages(list, new Date("2027-02-07T03:00:00Z"))).toEqual([]);
+  it("pacote vale até o fim do mês civil seguinte ao do pagamento, em Brasília", () => {
+    const until = (paidAt: string) => packValidUntil(new Date(paidAt)).toISOString();
+    expect(until("2026-12-31T23:30:00Z")).toBe("2027-02-01T03:00:00.000Z");
+    // Já é 1º de janeiro em UTC, mas ainda é dezembro em Brasília
+    expect(until("2027-01-01T02:30:00Z")).toBe("2027-02-01T03:00:00.000Z");
   });
 });

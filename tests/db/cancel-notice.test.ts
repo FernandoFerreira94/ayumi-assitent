@@ -85,6 +85,26 @@ d("aviso de cancelamento no WhatsApp (Postgres real)", () => {
     await admin`update tenants set cancel_notice = true where id = ${T}`;
   });
 
+  it("sem saldo de mensagens: o aviso volta para a fila e, com o horário passado, é descartado", async () => {
+    const { withTenant, setStatus, sendDueCancelNotices } = await lib();
+    const { MessagingQuotaError } = await import("@/features/messaging/port");
+    const noBalance = fakePort({
+      sendText: async (): Promise<{ id: string }> => {
+        throw new MessagingQuotaError("no_balance");
+      },
+    });
+    const id = await appt(80);
+    await withTenant(T, (tx) => setStatus(tx, id, "cancelled", now, null, true));
+    const due = async () => (await admin`select cancel_notice_at from appointments where id = ${id}`)[0].cancel_notice_at;
+    await withTenant(T, (tx) => sendDueCancelNotices(tx, T, noBalance, later));
+    expect(await due()).not.toBeNull();
+    // Depois do horário do atendimento não há mais o que avisar
+    sent.length = 0;
+    await withTenant(T, (tx) => sendDueCancelNotices(tx, T, port, new Date(now.getTime() + 90 * 3_600_000)));
+    expect(sent).toHaveLength(0);
+    expect(await due()).toBeNull();
+  });
+
   it("cliente que pediu SAIR não recebe", async () => {
     const { withTenant, setStatus, sendDueCancelNotices } = await lib();
     sent.length = 0;
