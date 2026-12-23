@@ -9,7 +9,7 @@ export function runTicketOutbox(deps: OutboxDeps): Promise<{ sent: number; faile
 export function autoCloseTickets(now: Date): Promise<number>;
 export function retryTicketMessage(messageId: string): Promise<ActionResult>; // admin-actions.ts, só `failed`
 ```
-- Mensagem com `wa_kind` num chamado com telefone nasce `pending`; sem telefone, `none`. A RLS da 0159 só deixa o salão gravar `none`: a migration da próxima livre troca a policy para aceitar `system` + `received` + `pending`. Linhas antigas `none` não são tocadas.
+- Mensagem com `wa_kind` num chamado com telefone nasce `pending`; sem telefone, `none`. Sem migration nova: a 0159 já aceita. Linhas antigas `none` não são tocadas.
 - Fila `support-ticket-outbox`, `* * * * *`, até 20 por rodada, 1 a 3 s entre envios. `state() !== "open"` ou porta nula: sai sem mexer em nada.
 - Reserva: `update … set wa_status='sending', wa_claimed_at=now … where id in (select … where wa_status='pending' order by created_at limit 1 for update skip locked) returning`. Uma por vez, com ordem mantida dentro do chamado.
 - Texto por `wa_kind`: `receivedText`, `teamText`, `autoClosedText`. Depois: grava em `bolha_messages` (`out`, `notice`; cria o contato se faltar), zera `human_until` em `reply`, `ask` e `resolve`, `sent`. Falha nessa gravação não volta para `pending`.

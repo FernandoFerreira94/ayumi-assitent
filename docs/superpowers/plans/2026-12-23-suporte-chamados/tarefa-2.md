@@ -40,7 +40,7 @@ CREATE TABLE support_ticket_messages (
 ```
 Índices: tickets `(tenant_id, created_at desc)`, `(phone_key) where phone_key is not null`, `(status, waiting_since)`, `(opened_by)`; mensagens `(ticket_id, created_at)`, `(tenant_id)`, `(created_at) where wa_status in ('pending','sending')`.
 
-**RLS** (as duas com ENABLE + FORCE e policy `server_owner`, como na 0157): `app_user` SELECT do próprio salão; INSERT em tickets só `source='app' AND status='open'`; INSERT em mensagens só `author='customer' AND wa_status='none'` ou `author='system' AND wa_kind='received'`; `GRANT UPDATE (status, waiting_since, status_changed_at, resolved_at, confirmed_at)` em tickets e `GRANT UPDATE (read_at)` em mensagens. Sem DELETE.
+**RLS** (as duas com ENABLE + FORCE e policy `server_owner`, como na 0157): `app_user` SELECT do próprio salão; INSERT em tickets só `source='app' AND status='open'`; INSERT em mensagens só `author='customer' AND wa_status='none'` ou `author='system' AND wa_kind='received' AND wa_status IN ('none','pending')`; `GRANT UPDATE (status, waiting_since, status_changed_at, resolved_at, confirmed_at)` em tickets e `GRANT UPDATE (read_at)` em mensagens. Sem DELETE.
 
 **Cópia:** um ticket por salão com `support_messages`: title `Conversa anterior`, source `app`, `opened_by` e `phone` nulos, `created_at` da primeira mensagem; última do salão → `open` com `waiting_since` dela; senão `resolved` com `resolved_at` e `status_changed_at` dela. Mensagens: `salon`→`customer`, `admin`→`team`, mesmos `user_id`, `body`, `created_at`, `read_at`; `wa_status 'none'`. `support_messages` não é alterada. Cabeçalho com o rollback (DROP das duas tabelas).
 
