@@ -19,10 +19,18 @@ export function joinedText(n: number): string {
   return `Juntei isso ao seu chamado #${n}. ${NEWS_BY_WHATSAPP}`;
 }
 
+const ASK_FOOTER = "Me responde por aqui que eu encaminho.";
+
 export function teamText(kind: "reply" | "ask" | "resolve", n: number, body: string): string {
   if (kind === "resolve") return `Chamado #${n} resolvido ✅\n${body}\n\nDeu certo por aí?`;
   const reply = `Sobre o chamado #${n}:\n${body}`;
-  return kind === "ask" ? `${reply}\n\nMe responde por aqui que eu encaminho.` : reply;
+  return kind === "ask" ? `${reply}\n\n${ASK_FOOTER}` : reply;
+}
+
+/** O número do chamado se o texto enviado é um "Pedir informação"; senão `null`. */
+export function askedTicket(text: string): number | null {
+  const found = text.endsWith(ASK_FOOTER) ? /^Sobre o chamado #(\d+):\n/.exec(text) : null;
+  return found ? Number(found[1]) : null;
 }
 
 export function autoClosedText(n: number): string {

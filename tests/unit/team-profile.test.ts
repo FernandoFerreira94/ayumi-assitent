@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  isoDate,
   normalizeInstagram,
+  validateMyProfile,
   setupModeOf,
   validatePix,
   validateProfile,
@@ -54,6 +56,21 @@ describe("validateProfile", () => {
 
   it("aceita exatamente 14 anos", () => {
     expect(validateProfile({ ...base, birthDate: "2012-12-13" }, TODAY).ok).toBe(true);
+  });
+});
+
+describe("nascimento opcional", () => {
+  it("vazio passa e vira null, no cadastro e no primeiro acesso", () => {
+    const full = validateProfile({ ...base, birthDate: "" }, TODAY);
+    expect(full.ok && full.data.birthDate).toBeNull();
+    const mine = validateMyProfile({ fullName: "Beatriz dos Santos", birthDate: "", instagram: null }, TODAY);
+    expect(mine.ok && mine.data.birthDate).toBeNull();
+  });
+
+  it("data pela metade continua sendo erro, não vira vazio", () => {
+    expect(isoDate("")).toBe("");
+    expect(isoDate("12/04")).toBe("12/04");
+    failsOn("birthDate", isoDate("12/04"));
   });
 });
 

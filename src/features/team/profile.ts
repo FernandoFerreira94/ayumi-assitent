@@ -25,7 +25,7 @@ export type ProfileInput = {
   bond: Bond;
 };
 
-export type Profile = Omit<ProfileInput, "phone"> & { phoneE164: string };
+export type Profile = Omit<ProfileInput, "phone" | "birthDate"> & { phoneE164: string; birthDate: string | null };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -35,8 +35,9 @@ export const mobileE164 = (raw: string): string | null => {
   return e164 && /^\+55\d{2}9\d{8}$/.test(e164) ? e164 : null;
 };
 
-/** Data real no calendário e idade entre 14 e 100 anos em `today`. */
+/** Nascimento é opcional; preenchido, tem de ser data real com idade entre 14 e 100 anos em `today`. */
 function validBirthDate(iso: string, today: string): boolean {
+  if (!iso) return true;
   const date = new Date(`${iso}T00:00:00Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || Number.isNaN(date.getTime()) || !date.toISOString().startsWith(iso))
     return false;
@@ -63,11 +64,14 @@ const cleanFullName = (raw: string): string | null => {
 export type MyProfileInput = { fullName: string; birthDate: string; instagram: string | null };
 
 /** O que o profissional confere no primeiro acesso; o resto do cadastro é da dona. */
-export function validateMyProfile(input: MyProfileInput, today: string): ActionResult<MyProfileInput> {
+export function validateMyProfile(
+  input: MyProfileInput,
+  today: string,
+): ActionResult<Omit<MyProfileInput, "birthDate"> & { birthDate: string | null }> {
   const fullName = cleanFullName(input.fullName);
   if (!fullName) return fail("VALIDATION", "fullName");
   if (!validBirthDate(input.birthDate, today)) return fail("VALIDATION", "birthDate");
-  return ok({ fullName, birthDate: input.birthDate, instagram: normalizeInstagram(input.instagram ?? "") });
+  return ok({ fullName, birthDate: input.birthDate || null, instagram: normalizeInstagram(input.instagram ?? "") });
 }
 
 /** Máscara dd/mm/aaaa. */
@@ -77,8 +81,8 @@ export const maskDate = (v: string) =>
     .slice(0, 8)
     .replace(/^(\d{2})(\d)/, "$1/$2")
     .replace(/^(\d{2}\/\d{2})(\d)/, "$1/$2");
-/** dd/mm/aaaa → aaaa-mm-dd; incompleta vira "" (o servidor recusa). */
-export const isoDate = (v: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").reverse().join("-") : "");
+/** dd/mm/aaaa → aaaa-mm-dd; incompleta volta como veio, para o servidor recusar em vez de tratar como vazia. */
+export const isoDate = (v: string) => (/^\d{2}\/\d{2}\/\d{4}$/.test(v) ? v.split("/").reverse().join("-") : v);
 
 export function validateProfile(input: ProfileInput, today: string): ActionResult<Profile> {
   const name = input.name.trim();
@@ -97,7 +101,7 @@ export function validateProfile(input: ProfileInput, today: string): ActionResul
   return ok({
     name,
     fullName,
-    birthDate: input.birthDate,
+    birthDate: input.birthDate || null,
     instagram: normalizeInstagram(input.instagram ?? ""),
     phoneE164,
     email,

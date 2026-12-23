@@ -45,6 +45,11 @@ describe("Divulgação: regras", () => {
     expect(quotaView(400, 500, 1)).toMatchObject({ remaining: 0, fits: false });
   });
 
+  it("no saldo único cada promoção pesa 10", () => {
+    expect(quotaView(1200, 500, 70, 10)).toMatchObject({ remaining: 700, count: 70, fits: true });
+    expect(quotaView(1200, 500, 71, 10).fits).toBe(false);
+  });
+
   it("janela de envio: seg a sáb, 9h às 18h de Brasília", () => {
     // 2026-12-07 é segunda; 12:00Z = 9h em Brasília
     expect(isSendWindow(new Date("2026-12-07T12:00:00Z"))).toBe(true);

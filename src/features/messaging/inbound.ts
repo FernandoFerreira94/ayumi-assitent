@@ -593,7 +593,13 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       await tx.update(messages).set({ intent: asked, appointmentId }).where(eq(messages.id, mid));
       return tx
         .update(appointments)
-        .set({ status: "reschedule_requested", replyAt: now, cancelAskedAt: asked === "cancel" ? now : null })
+        // O pedido por mensagem substitui o que tenha vindo do link
+        .set({
+          status: "reschedule_requested",
+          replyAt: now,
+          cancelAskedAt: asked === "cancel" ? now : null,
+          linkRequestAt: null,
+        })
         .where(
           and(
             eq(appointments.id, appointmentId),
@@ -768,6 +774,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           status: STATUS_FOR[applied],
           replyAt: now,
           cancelAskedAt: applied === "cancel" ? now : null,
+          linkRequestAt: null,
           // Já disse o dia que quer: a dona combina (marca o aviso, como na passagem para ela)
           ...(preferenceToOwner
             ? { aiHandoffAt: sql`coalesce(${appointments.aiHandoffAt}, ${now.toISOString()}::timestamptz)` }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { MessagingOfflineError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
+import { MessagingOfflineError, MessagingQuotaError, MessagingTransientError, type MessagingPort } from "@/features/messaging/port";
 import { fakePort } from "../fake-port";
 
 const url = process.env.DATABASE_URL;
@@ -107,6 +107,26 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     }
   });
 
+  it("confirmed: a cliente já viu confirmado; segue confirmado e falha temporária não volta para a fila", async () => {
+    const id = await insert("2030-03-09T13:00:00Z");
+    await edit(id, "2030-03-14", "16:00");
+    fail = new MessagingTransientError("rede");
+    const now = new Date();
+    expect(await withTenant(T, (tx) => send.sendRescheduleNotice(tx, T, id, port, now, { confirmed: true }))).toBe("error");
+    const [a] = await admin`select status, reschedule_notice_at from appointments where id = ${id}`;
+    expect(a).toEqual({ status: "confirmed", reschedule_notice_at: null });
+  });
+
+  it("confirmed sem saldo de mensagens: também não volta para a fila, para não reabrir a confirmação", async () => {
+    const id = await insert("2030-03-10T13:00:00Z");
+    await edit(id, "2030-03-15", "16:00");
+    fail = new MessagingQuotaError("no_balance");
+    const now = new Date();
+    expect(await withTenant(T, (tx) => send.sendRescheduleNotice(tx, T, id, port, now, { confirmed: true }))).toBe("error");
+    const [a] = await admin`select status, reschedule_notice_at from appointments where id = ${id}`;
+    expect(a).toEqual({ status: "confirmed", reschedule_notice_at: null });
+  });
+
   it("só trocar o serviço (mesmo horário) não gera aviso", async () => {
     const id = await insert("2030-03-11T13:00:00Z");
     expect(await edit(id, "2030-03-11", "10:00")).toEqual({ ok: true, data: { moved: false, linkCleared: false } });
@@ -184,6 +204,19 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
       sent: 1,
       failed: 0,
     });
+  });
+
+  it("sem saldo de mensagens: volta para a fila e, com o horário passado, é descartado", async () => {
+    const id = await insert("2030-03-27T13:00:00Z");
+    await edit(id, "2030-03-28", "10:00");
+    fail = new MessagingQuotaError("no_balance");
+    const now = new Date();
+    expect(await flush(id, port, now)).toBe("retry");
+    expect(new Date((await row(id)).reschedule_notice_at).getTime()).toBe(now.getTime() + send.RETRY_MS);
+    fail = null;
+    expect(await flush(id, port, new Date("2030-03-29T13:00:00Z"))).toBe("none");
+    expect((await row(id)).reschedule_notice_at).toBeNull();
+    expect(sent).toHaveLength(0);
   });
 
   it("horário novo já na janela do 1º aviso: vai com 1/2/3 e conta como o 1º aviso", async () => {

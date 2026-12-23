@@ -29,6 +29,8 @@ const eslintConfig = defineConfig([
     "mobile/**",
     // Bibliotecas minificadas de terceiros do site estático (GSAP, Lenis)
     "site/public/js/*.min.js",
+    // Motor 3D gerado por scripts/site-3d.mjs
+    "site/public/js/m3.js",
   ]),
 ]);
 

@@ -31,6 +31,11 @@ export function asksForVideo(text: string): boolean {
   return VIDEO.test(normalize(text));
 }
 
+/** Pedido que cita vídeo ou demonstração; "mostra" sozinho também descreve um problema. */
+export function namesVideo(text: string): boolean {
+  return /\b(video|videos|demonstracao|demo)\b/.test(normalize(text));
+}
+
 function videoKey(t: string): VideoKey | null {
   if (/\bagenda automatica\b|\bautomatic|\bia\b/.test(t)) return "agenda";
   if (/\bempresa|\bempresarial|\bequipe\b/.test(t)) return "empresa";

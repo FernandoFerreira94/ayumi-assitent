@@ -3,7 +3,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { clients, publicBookingAttempts, publicBookingCodes } from "@/db/schema";
-import { messagingForInstance } from "@/features/messaging/evolution";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { sendFailReason, type MessagingPort } from "@/features/messaging/port";
 import { phoneCandidates } from "@/features/messaging/replies";
 import { whatsappState } from "@/features/shell/status";
@@ -28,14 +28,16 @@ import { tenantBySlug } from "./public";
 
 /** Pontos de troca para teste: a porta de WhatsApp e a conferência ao vivo de que o WhatsApp do estabelecimento está aberto. */
 export type OtpDeps = {
-  portFor: (instance: string) => MessagingPort | null;
+  portFor: (tenantId: string) => MessagingPort | null | Promise<MessagingPort | null>;
   whatsappOpen: (tenantId: string) => Promise<boolean>;
 };
 // O WhatsApp falso do e2e (e2e-fake.ts) só existe em Postgres local _test; fora dele estas são as portas reais.
 export const realDeps: OtpDeps = {
-  portFor: (instance) => {
+  portFor: async (tenantId) => {
     const fake = e2eFakeWhatsappFile();
-    return fake ? e2eFakePort(fake) : messagingForInstance(instance);
+    if (fake) return e2eFakePort(fake);
+    const wa = await loadWaTenant(getDb(), tenantId);
+    return wa ? messagingForTenant(wa) : null;
   },
   whatsappOpen: async (tenantId) => !!e2eFakeWhatsappFile() || (await whatsappState(tenantId)) === "open",
 };
@@ -66,8 +68,11 @@ export async function matchClients(tx: Tx, phone: string) {
   return { blocked: rows.some((r) => r.optedOut || r.anon), name: best?.name ?? null, client };
 }
 
-/** Conta 1 uso desta chave (hash) na hora, atômico, e devolve quantos já foram. */
-async function bump(key: string, now: Date): Promise<number> {
+/** A mesma chave para o número com e sem o nono dígito (senão digitar as duas formas dobraria um limite). */
+export const canonicalPhone = (phone: string) => [...phoneCandidates(phone)].sort()[0];
+
+/** Conta 1 uso desta chave (hash) na hora, atômico, e devolve quantos já foram. Usa outra conexão: chame fora de transação. */
+export async function bump(key: string, now: Date): Promise<number> {
   const [r] = await getDb()
     .insert(publicBookingAttempts)
     .values({ keyHash: sha256(key), hour: hourStart(now) })
@@ -96,13 +101,11 @@ export async function requestCode(
     if (!phone) return fail("VALIDATION", "phone");
     const t = await tenantBySlug(slug);
     if (!t || !t.whatsappInstance || !(await deps.whatsappOpen(t.id))) return fail("WHATSAPP_OFF");
-    const port = deps.portFor(t.whatsappInstance);
+    const port = await deps.portFor(t.id);
     if (!port) return fail("WHATSAPP_OFF");
 
     if ((await bump(`ip:${ip}`, now)) > MAX_CODES_PER_IP_HOUR) return fail("CODE_RATE_LIMITED");
-    // Mesma cota para o número com e sem o nono dígito (senão digitar os dois formas dobraria o limite)
-    const canonical = [...phoneCandidates(phone)].sort()[0];
-    if ((await bump(`phone:${t.id}:${canonical}`, now)) > MAX_CODES_PER_PHONE_HOUR) return fail("CODE_RATE_LIMITED");
+    if ((await bump(`phone:${t.id}:${canonicalPhone(phone)}`, now)) > MAX_CODES_PER_PHONE_HOUR) return fail("CODE_RATE_LIMITED");
     // Limpeza barata: horas de ontem para trás não servem mais
     await getDb().delete(publicBookingAttempts).where(lt(publicBookingAttempts.hour, new Date(now.getTime() - 86_400_000)));
 

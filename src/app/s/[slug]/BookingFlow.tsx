@@ -1,20 +1,25 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { fieldClass, maskBirthday } from "@/features/clients/ContactFields";
 import type { ClientHome } from "@/features/public-booking/home";
 import { canPayFor, payChoices, type PublicPay } from "@/features/public-booking/pay-rules";
+import type { SalonInfo } from "@/features/public-booking/salon-info";
 import { SHIFT_LABEL, type Shift } from "@/features/waitlist/rules";
 import { formatBRL, toInstant } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { firstName } from "@/lib/names";
 import { maskPhone } from "@/lib/phone";
 import { bookAction, forgetDeviceAction, joinWaitlistAction, loadSlotsAction, requestCodeAction, verifyCodeAction } from "./actions";
+import { ChangeSheets, chip, type DoneTone } from "./ChangeSheets";
 import { ClientHomeCard } from "./ClientHomeCard";
-import { dayMonth, monthLong, weekdayShort, when, WEEKDAYS } from "./dates";
+import { dayMonth, monthLong, weekdayShort, whatsappLink, when, WEEKDAYS } from "./dates";
+import type { ChangeKind } from "./NextAppointment";
 import { asksPayment, PayStep } from "./PayStep";
+import { SalonInfoCard } from "./SalonInfo";
 
 type Service = {
   id: string;
@@ -32,8 +37,6 @@ type Preselect = { serviceId: string; date: string; time: string } | null;
 
 const RESEND_SECONDS = 30;
 const SHIFTS: Shift[] = ["manha", "tarde", "noite"];
-const chip =
-  "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 const linkButton = "grid min-h-11 place-items-center text-sm font-bold text-primary-text underline disabled:opacity-60 disabled:no-underline";
 const card = "glass grid gap-3 rounded-[1.75rem] p-4";
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -53,11 +56,6 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join("");
 
-function whatsappLink(phone: string | null, text: string): string | null {
-  const digits = phone?.replace(/\D/g, "");
-  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
-}
-
 /** Os passos numa tela só (estado no cliente): serviço → dia e horário → telefone e código (só 1ª vez no celular) → confirmar e pagar. Sem login. */
 export function BookingFlow({
   slug,
@@ -66,6 +64,7 @@ export function BookingFlow({
   windowDays,
   waitlistOn,
   services,
+  info,
   home: initialHome,
   preselect,
 }: {
@@ -75,11 +74,17 @@ export function BookingFlow({
   windowDays: number;
   waitlistOn: boolean;
   services: Service[];
+  info: SalonInfo;
   /** Resumo da cliente do aparelho lembrado (lido no servidor pelo cookie; o token nunca chega aqui). */
   home: ClientHome | null;
   preselect: Preselect;
 }) {
   const [home, setHome] = useState(initialHome);
+  const [serverHome, setServerHome] = useState(initialHome);
+  /** Folha aberta sobre o próximo horário. */
+  const [change, setChange] = useState<ChangeKind | null>(null);
+  /** Faixa acima do cartão com o resultado da folha. */
+  const [notice, setNotice] = useState<{ message: string; tone: DoneTone } | null>(null);
   const [step, setStep] = useState<Step>("service");
   const [mode, setMode] = useState<"book" | "waitlist">("book");
   const [service, setService] = useState<Service | null>(null);
@@ -106,6 +111,17 @@ export function BookingFlow({
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
   const mainRef = useRef<HTMLElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const router = useRouter();
+
+  // Depois de uma mudança (router.refresh) o servidor manda o início atualizado
+  if (initialHome !== serverHome) {
+    setServerHome(initialHome);
+    setHome(initialHome);
+    if (initialHome) setKnownName(initialHome.firstName);
+    else if (!ticket) setKnownName(null);
+  }
 
   // Voltar pelo botão do navegador restaura a página do cache: sem isso o botão ficaria preso em "Abrindo o pagamento…"
   useEffect(() => {
@@ -158,6 +174,17 @@ export function BookingFlow({
   const needsName = knownName === null;
   const identified = home !== null || ticket !== null;
   const summary = service ? (mode === "book" && date ? `${when(date, time)} · ${service.name}` : service.name) : "";
+  function openChange(kind: ChangeKind) {
+    openerRef.current = document.activeElement as HTMLElement | null;
+    setNotice(null);
+    setChange(kind);
+  }
+  function changeDone(message: string, tone: DoneTone = "ok") {
+    setChange(null);
+    setNotice({ message, tone });
+    // Na transição o cartão segue travado até chegar o horário novo: um 2º toque no antigo só daria erro
+    start(() => router.refresh());
+  }
   /** Serviço com sinal sem como cobrar online só se agenda pelo WhatsApp. */
   const bookable = (s: Service) => !s.needsDeposit || s.payOptions.length > 0;
 
@@ -232,6 +259,7 @@ export function BookingFlow({
     setPay(null);
     setPayReset(false);
     setError(null);
+    setNotice(null);
     setDays(null);
     setStep("slot");
     start(async () => {
@@ -261,6 +289,7 @@ export function BookingFlow({
 
   function forget() {
     setError(null);
+    setNotice(null);
     start(async () => {
       const r = await call(() => forgetDeviceAction(slug));
       if (!r.ok) return onFail(r);
@@ -412,15 +441,30 @@ export function BookingFlow({
         <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full bg-soft text-sm font-bold text-primary-text">
           {initials(salon)}
         </span>
-        <h1 className="text-xl font-bold">{salon}</h1>
+        <div className="min-w-0 break-words">
+          <h1 className="text-xl font-bold">{salon}</h1>
+          <p className={`text-sm font-semibold ${info.openToday ? "text-ok" : "text-muted"}`}>{info.todayText}</p>
+        </div>
       </header>
 
       {step === "service" ? (
         <>
+          {notice ? (
+            <p
+              ref={noticeRef}
+              tabIndex={-1}
+              role={notice.tone === "ok" ? "status" : "alert"}
+              className={`rounded-2xl px-4 py-3 text-sm font-bold outline-none ${notice.tone === "ok" ? "bg-ok-bg text-ok" : "bg-fail-bg text-fail"}`}
+            >
+              {notice.message}
+            </p>
+          ) : null}
           {home ? (
             <ClientHomeCard
               slug={slug}
               home={home}
+              contactPhone={contactPhone}
+              onChange={openChange}
               busy={pending}
               canRepeat={(id) => services.some((s) => s.id === id && bookable(s))}
               onRepeat={(id) => {
@@ -432,7 +476,7 @@ export function BookingFlow({
           ) : null}
           <section className={card}>
             <TileTitle icon="scissors" tint="pink" as="h2">
-              Escolha o serviço
+              {home?.next ? "Agendar outro horário" : "Escolha o serviço"}
             </TileTitle>
             {alert}
             {preselect && !services.some((x) => x.id === preselect.serviceId) ? (
@@ -479,6 +523,7 @@ export function BookingFlow({
               </ul>
             )}
           </section>
+          <SalonInfoCard info={info} address={home?.address ?? null} />
         </>
       ) : null}
 
@@ -848,6 +893,17 @@ export function BookingFlow({
         </section>
       ) : null}
       <div className="pb-6" aria-hidden="true" />
+      <ChangeSheets
+        slug={slug}
+        kind={change}
+        next={home?.next ?? null}
+        contactPhone={contactPhone}
+        onSwitch={setChange}
+        onClose={() => setChange(null)}
+        onDone={changeDone}
+        // Fechou com resultado: foco na faixa; sem resultado: volta para o botão que abriu
+        onCloseFocus={() => (noticeRef.current ?? openerRef.current)?.focus()}
+      />
     </main>
   );
 }

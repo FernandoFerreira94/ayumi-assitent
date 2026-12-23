@@ -67,9 +67,12 @@ const doneBy = (catalog: Catalog, professionalId: string, { pros, links }: Team)
 
 const isTeam = ({ pros }: Team) => pros.filter((p) => p.active).length > 1;
 
-/** Catálogo do agendar para quem vai atender. Salão de uma só (ou sem profissional): o de sempre. */
-export async function bookableFor(tx: Tx, professionalId: string | null | undefined): Promise<Catalog> {
-  const catalog = await listBookable(tx);
+/**
+ * Catálogo do agendar para quem vai atender. Salão de uma só (ou sem profissional): o de sempre.
+ * `loaded`: o `listBookable` que quem chama já leu, para não consultar duas vezes.
+ */
+export async function bookableFor(tx: Tx, professionalId: string | null | undefined, loaded?: Catalog): Promise<Catalog> {
+  const catalog = loaded ?? (await listBookable(tx));
   if (!professionalId) return catalog;
   const team = await loadServiceTeam(tx);
   return isTeam(team) ? doneBy(catalog, professionalId, team) : catalog;

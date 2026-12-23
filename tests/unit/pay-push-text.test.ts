@@ -16,6 +16,13 @@ describe("payPush", () => {
     const { payPush } = await import("@/features/messaging/pay-state");
     expect(payPush("WHATSAPP_INVALID_NUMBER", "Maria", "qua").body).toContain("telefone");
   });
+  it.each(["MESSAGES_EXHAUSTED", "MESSAGES_PAUSED"] as const)("%s: diz que as mensagens pararam", async (code) => {
+    const { payPush } = await import("@/features/messaging/pay-state");
+    const { ERROR_MESSAGES } = await import("@/lib/errors");
+    const p = payPush(code, "Maria", "qua");
+    expect(p).toEqual({ title: "Suas mensagens pararam", body: ERROR_MESSAGES[code] });
+    expect(p.body).not.toContain("3 vezes");
+  });
   it("outra causa: avisa que tentou 3 vezes e manda pelo cartão", async () => {
     const { payPush } = await import("@/features/messaging/pay-state");
     const p = payPush(undefined, "Maria", "qua");

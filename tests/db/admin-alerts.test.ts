@@ -20,6 +20,8 @@ d("avisos do dono (Postgres real)", () => {
     alerts = await import("@/features/admin/alerts");
     await db`truncate tenants cascade`;
     await db`delete from "user" where id in (${ADMIN}, ${OTHER})`;
+    // Chamados sem salão não saem junto com os salões e entrariam na conta
+    await db`delete from support_tickets where tenant_id is null`;
     await db`insert into "user" (id, name, email) values (${ADMIN}, 'Dono', 'dono-alerts@t.test'), (${OTHER}, 'Ana', 'ana-alerts@t.test')`;
     [{ id: T }] = await db`insert into tenants (name, whatsapp_instance, created_at)
       values ('Novo', 'inst-down', now() - interval '1 day') returning id`;
@@ -67,6 +69,7 @@ d("avisos do dono (Postgres real)", () => {
       messagesOut: 1,
       whatsappDown: 1,
       idleSalons: 1,
+      staleTickets: 0,
     });
     expect((await alerts.collectDigest(new Date(), null)).whatsappDown).toBe(0);
   });

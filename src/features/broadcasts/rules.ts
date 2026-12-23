@@ -57,10 +57,13 @@ export const monthlyQuota = (activeProfessionals: number) => QUOTA_PER_PROFESSIO
 
 export type QuotaView = { limit: number; used: number; remaining: number; count: number; fits: boolean };
 
-/** Confere se `count` mensagens cabem no que resta da franquia (a dona vê só contagem, nunca custo). */
-export function quotaView(limit: number, used: number, count: number): QuotaView {
+/**
+ * Confere se `count` clientes cabem no que resta da franquia (a dona vê só contagem, nunca custo).
+ * `unitsEach`: quanto cada promoção gasta do saldo.
+ */
+export function quotaView(limit: number, used: number, count: number, unitsEach = 1): QuotaView {
   const remaining = Math.max(0, limit - used);
-  return { limit, used, remaining, count, fits: count <= remaining };
+  return { limit, used, remaining, count, fits: count * unitsEach <= remaining };
 }
 
 /** Dentro do horário comercial de envio (Brasília, seg a sáb, 9h às 18h)? */

@@ -130,6 +130,19 @@ d("oferta de horários para remarcar (Postgres real)", () => {
     expect(pushes).toHaveLength(0);
   });
 
+  it("sem saldo ou com envios pausados: o resultado diz o motivo, não 'offline'", async () => {
+    const { MessagingQuotaError } = await import("@/features/messaging/port");
+    for (const reason of ["no_balance", "paused"] as const) {
+      const blocked = fakePort({
+        sendText: async (): Promise<{ id: string }> => {
+          throw new MessagingQuotaError(reason);
+        },
+      });
+      const r = await withTenant(T, (tx) => send.sendRescheduleOffer(tx, T, A, [S1, S2], blocked, NOW));
+      expect(r).toBe(reason);
+    }
+  });
+
   it("a oferta termina com a opção 'nenhum desses' (número seguinte aos horários)", async () => {
     await offer();
     expect(sent[0]).toContain("4 - Nenhum desses dá para mim");

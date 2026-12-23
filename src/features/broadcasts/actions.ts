@@ -52,7 +52,7 @@ export async function loadBroadcastPreview(): Promise<ActionResult<Preview>> {
   const g = await gate();
   if (!g.me) return g.error;
   try {
-    return ok(await withTenant(g.me.tenantId, (tx) => previewBroadcast(tx)));
+    return ok(await withTenant(g.me.tenantId, (tx) => previewBroadcast(tx, g.me.tenantId)));
   } catch {
     return fail("UNKNOWN");
   }

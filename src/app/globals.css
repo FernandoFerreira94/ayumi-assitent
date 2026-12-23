@@ -903,6 +903,10 @@ select[aria-invalid="true"] {
   main:has([data-day-body] .ag-day[data-agenda-cols="3+"]) {
     max-width: none;
   }
+  /* Visão em colunas (ex.: agendamentos por profissional): fura a moldura de 1280 px do page-main */
+  main:has([data-full-width]) {
+    max-width: none;
+  }
 }
 .ag-head {
   display: flex;

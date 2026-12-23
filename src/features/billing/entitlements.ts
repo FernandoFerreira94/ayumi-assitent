@@ -10,8 +10,7 @@ export type Entitlements = {
 export type UsageState = "ok" | "warn80" | "capped";
 
 // Decisão 07/12: franquia e teto da IA são por vaga, agrupados pela faixa do plano.
-// Fica aqui (e não no plans.json) porque não é preço. Nada chama isto para bloquear:
-// o enforcement fica atrás de BILLING_ENFORCE (desligado).
+// Fica aqui (e não no plans.json) porque não é preço.
 const MSGS_PER_SEAT = 400;
 const AI_CONVERSATIONS_PER_SEAT = 70;
 const AI_CONVERSATIONS_INDIVIDUAL = 150;

@@ -1,4 +1,6 @@
+import { toInstant } from "@/lib/dates";
 import { PACKS } from "./plans";
+import { waMonth } from "./wa-balance";
 
 export type PackId = "msgs_500" | "msgs_1000";
 export type MessagePack = { id: PackId; cents: number; messages: number };
@@ -15,23 +17,10 @@ export function getPack(id: unknown): MessagePack | null {
   return typeof id === "string" ? (packs.find((p) => p.id === id) ?? null) : null;
 }
 
-/** Mensagens que ainda podem ser usadas no ciclo: franquia + pacotes válidos − usadas (nunca negativo). */
-export function remainingMessages(franchise: number, used: number, packsBought: number[]): number {
-  const total = franchise + packsBought.reduce((a, b) => a + b, 0);
-  return Math.max(0, total - used);
-}
-
-/** Pacote comprado no ciclo vale até o fim do ciclo seguinte (um mês depois do fim do período atual). */
-export function packValidUntil(periodEnd: Date): Date {
-  const d = new Date(periodEnd);
-  d.setUTCMonth(d.getUTCMonth() + 1);
-  return d;
-}
-
-/** Mensagens dos pacotes ainda válidos em `now` (vencido no instante exato do fim não conta). */
-export function activePackMessages(
-  list: { messages: number; validUntil: Date }[],
-  now: Date,
-): number[] {
-  return list.filter((p) => p.validUntil.getTime() > now.getTime()).map((p) => p.messages);
+/** Fim (exclusivo) do mês civil de Brasília seguinte ao do pagamento. */
+export function packValidUntil(paidAt: Date): Date {
+  const [year, month] = waMonth(paidAt).split("-").map(Number);
+  // `month` vai de 1 a 12 e o Date.UTC conta do zero: `month + 1` já é o segundo mês à frente
+  const end = new Date(Date.UTC(year, month + 1, 1)).toISOString().slice(0, 10);
+  return toInstant(end, "00:00");
 }

@@ -263,8 +263,10 @@ async function deliverBooking(
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
       // Instabilidade (rede, 5xx, tempo esgotado): o worker tenta de novo em 5 min, por até 1 h desde o agendamento
-      // e nunca de madrugada. Desconectado ou número recusado não repete
-      if (res.code === "WHATSAPP_UNAVAILABLE" && now.getTime() - a.createdAt.getTime() < BOOKING_RETRY_FOR_MS)
+      // e nunca de madrugada. Sem saldo também tenta (um pacote comprado logo destrava). Desconectado ou número
+      // recusado não repete
+      const retries = ["WHATSAPP_UNAVAILABLE", "MESSAGES_EXHAUSTED", "MESSAGES_PAUSED"].includes(res.code);
+      if (retries && now.getTime() - a.createdAt.getTime() < BOOKING_RETRY_FOR_MS)
         await withTenant(tenantId, (tx) =>
           tx
             .update(appointments)

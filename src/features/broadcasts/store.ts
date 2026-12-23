@@ -1,5 +1,8 @@
 import { and, count, desc, eq, gte, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
+import { WA_UNITS } from "@/features/billing/wa-balance";
+import { loadWaTenant, paidByBubbly } from "@/features/messaging/provider";
+import { loadWaBalance } from "@/features/messaging/usage";
 import { appointments, clients, messages, professionals, broadcastRecipients, broadcasts } from "@/db/schema";
 import { dayRange, todayStr } from "@/lib/dates";
 import {
@@ -57,6 +60,19 @@ export async function quotaLimit(tx: Tx): Promise<number> {
   return monthlyQuota(r?.n ?? 0);
 }
 
+/**
+ * De onde sai a divulgação do salão: do saldo único quando a Bubbly paga o WhatsApp (cada promoção pesa como
+ * marketing); senão da franquia por profissional, uma por cliente.
+ */
+export async function broadcastQuota(tx: Tx, tenantId: string, now: Date) {
+  const wa = await loadWaTenant(tx, tenantId);
+  if (wa && paidByBubbly(wa.provider)) {
+    const { balance } = await loadWaBalance(tenantId, now);
+    return { limit: balance.limit, used: balance.used, unitsEach: WA_UNITS.marketing };
+  }
+  return { limit: await quotaLimit(tx), used: await usedThisMonth(tx, now), unitsEach: 1 };
+}
+
 export type Recipient = { clientId: string; name: string };
 
 /** Quem entra: autorizou, não respondeu SAIR, tem telefone. Das que mais usam o salão para as que menos usam. */
@@ -80,9 +96,12 @@ export async function listRecipients(tx: Tx): Promise<Recipient[]> {
 export type Preview = { recipients: Recipient[]; quota: QuotaView };
 
 /** "Conferir antes de enviar": quantas recebem e se cabe na franquia do mês. */
-export async function previewBroadcast(tx: Tx, now = new Date()): Promise<Preview> {
-  const [recipients, used, limit] = await Promise.all([listRecipients(tx), usedThisMonth(tx, now), quotaLimit(tx)]);
-  return { recipients, quota: quotaView(limit, used, recipients.length) };
+export async function previewBroadcast(tx: Tx, tenantId: string, now = new Date()): Promise<Preview> {
+  const [recipients, { limit, used, unitsEach }] = await Promise.all([
+    listRecipients(tx),
+    broadcastQuota(tx, tenantId, now),
+  ]);
+  return { recipients, quota: quotaView(limit, used, recipients.length, unitsEach) };
 }
 
 export type CreateResult =
@@ -109,7 +128,7 @@ export async function createBroadcast(
     .where(eq(broadcasts.status, "sending"))
     .limit(1);
   if (open) return { ok: false, reason: "already_sending" };
-  const { recipients, quota } = await previewBroadcast(tx, now);
+  const { recipients, quota } = await previewBroadcast(tx, tenantId, now);
   if (!recipients.length) return { ok: false, reason: "no_recipients", quota };
   if (!quota.fits) return { ok: false, reason: "over_quota", quota };
   const [p] = await tx

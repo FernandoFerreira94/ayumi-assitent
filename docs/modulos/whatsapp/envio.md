@@ -36,11 +36,20 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 ## Link de cadastro na mensagem de agendamento
 - `booking-send.deliverBooking` pede `profile-link.profileUrlFor` (chave `tenants.profile_link_on`, cliente sem aniversário, 1º agendamento) e `composeBooking` acrescenta `profileLine(url)` antes do 1/2/3. Falha ao criar o link = mensagem sai sem a linha. A prévia usa "(link do cadastro)" e não cria link. Detalhes em [clientes.md](../clientes.md).
 
+## Saldo único (WhatsApp pago pela Bubbly)
+
+- Só o provedor `gupshup` gasta saldo (`provider.paidByBubbly`); `evolution` e `meta` não têm limite. O `gupshup` ainda não tem adaptador: o salão fica sem porta.
+- `messagingForTenant` envolve a porta em `metered.meteredPort`: reserva antes, acerta depois. **Todo envio de salão passa por ela**; abrir `messagingForInstance` direto fura o limite (só o convite da equipe e o número da Bubbly fazem isso).
+- Aviso pesa 1 e marketing 10 (`billing/wa-balance.ts`). Gasta primeiro a franquia do mês civil de Brasília (`billing/wa-allowance.ts`), depois os pacotes, o que vence antes primeiro.
+- Registro em `wa_usage` (migration `0160`): `reserved`, `sent` ou `released`. Devolve quando há certeza de que não saiu, ou no aviso de falha do webhook antes de "entregue" (`delivery.ts`). Na dúvida (timeout, 5xx) continua contando.
+- Sem saldo ou pausado: `MessagingQuotaError`, que estende "offline". Cancelamento e remarcação voltam para a fila até o horário passar; o agendamento tenta por 1 h; a tela mostra `MESSAGES_EXHAUSTED` ou `MESSAGES_PAUSED`.
+- Testes: `tests/unit/metered.test.ts`, `tests/db/wa-usage.test.ts`, `wa-allowance.test.ts`.
+
 ## Divulgação (plano Empresa), base
 
 - Código em `features/broadcasts/` (`rules.ts` puro, `store.ts`, `send.ts`, `actions.ts`); tabelas `broadcasts` e `broadcast_recipients` e colunas `clients.promo_consent_at/source` na migration `0120` (número alto: a main já tem 0112 e 0113). Prancha: `bubbly/prancha-divulgacao-empresa.html`; plano: `docs/superpowers/arquivo/plans/2026-12-07-divulgacao-empresa.md`.
 - Só recebe quem autorizou (data + origem `owner`/`link`, nasce vazia). SAIR (`inbound.ts`) apaga a autorização junto com `opted_out_at`; VOLTAR religa só os avisos da agenda. Toda mensagem termina com o rodapé SAIR (`OPT_OUT_FOOTER`, acrescentado pelo sistema).
-- Franquia: 400 por profissional ativa por mês; usadas = mensagens enviadas pelo sistema no mês (`kind <> phone`). A criação recusa o que não cabe; o envio confere de novo. Só contagem, nunca custo.
+- Franquia (`store.broadcastQuota`): no `gupshup`, o saldo único, com peso 10 por cliente e envio por `sendPromo`; nos outros, 400 por profissional ativa por mês, usadas = mensagens enviadas pelo sistema no mês (`kind <> phone`). A criação recusa o que não cabe; o envio confere de novo e o resto fica na fila. Só contagem, nunca custo.
 - Envio: `sendDueBroadcasts`, chamado em `reminders/run.ts` a cada rodada de 5 min, 20 por vez, seg a sáb das 9h às 18h; grava `kind = promo`. Porta de envio trocável (`MessagingPort`).
 - Fora desta base: telas, link público, compra de pacote.
 - Testes: `tests/unit/broadcasts-rules.test.ts`, `tests/db/broadcasts.test.ts`.

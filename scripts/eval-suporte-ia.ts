@@ -7,6 +7,7 @@ import { startEmailLink, type CodeRow, type EmailCodeDeps } from "@/features/sup
 import type { Sender } from "@/features/suporte-ia/identify";
 import { grade, passed, type EvalCase } from "./lib/eval-suporte";
 
+const PARALLEL = 6;
 const PHONE = "+5511988887777";
 const LIA = { id: "t-lia", name: "Studio Lia" };
 const BIA = { id: "t-bia", name: "Espaço Bia" };
@@ -56,6 +57,7 @@ async function runCase(c: EvalCase) {
     callModel,
     emailCode,
     setContactTenant: async () => {},
+    updateTicket: async () => ({ ok: true, data: "registrado" }),
     logRun: async () => {},
     now: () => new Date(),
     tools: {
@@ -74,12 +76,21 @@ async function runCase(c: EvalCase) {
     },
   };
   const tenantId = sender.tenants.length === 1 ? sender.tenants[0].id : null;
-  const { output, run } = await runSupportAgent(
-    { phone: PHONE, text: c.mensagem, history: c.historico ?? [], ctx: { phone: PHONE, sender, tenantId, verified: false } },
+  const tickets = (c.chamados ?? []).map((t) => ({
+    number: t.numero,
+    title: t.titulo,
+    status: t.situacao,
+    reason: "bug" as const,
+    resolvedAt: t.situacao === "resolved" ? new Date() : null,
+    createdAt: new Date(),
+    canReopen: t.situacao === "resolved",
+  }));
+  const { output, run, updated } = await runSupportAgent(
+    { phone: PHONE, text: c.mensagem, messageId: "eval", history: c.historico ?? [], ctx: { phone: PHONE, sender, tenantId, verified: false, tickets } },
     deps,
   );
   // O fallback é um template: sem isto, falha de rede contaria como resposta do modelo
-  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools, fichas });
+  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools, fichas, updated });
   return { errors, output, run };
 }
 
@@ -90,8 +101,11 @@ async function main() {
   const results: { grupo: string; ok: boolean }[] = [];
   let tokens = 0;
   let micros = 0;
-  for (const c of casos) {
-    const { errors, output, run } = await runCase(c);
+  // A primeira sozinha grava o cache do prompt; o resto vai em grupos para a bateria caber em 1 minuto
+  const runs = [await runCase(casos[0])];
+  for (let i = 1; i < casos.length; i += PARALLEL) runs.push(...(await Promise.all(casos.slice(i, i + PARALLEL).map(runCase))));
+  for (const [i, c] of casos.entries()) {
+    const { errors, output, run } = runs[i];
     results.push({ grupo: c.grupo, ok: !errors.length });
     tokens += run.inputTokens + run.outputTokens + run.cacheReadTokens;
     micros += run.costMicros;

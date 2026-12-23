@@ -6,7 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { keepLooseRequestAction, loadLooseRequests } from "./actions";
 import type { LooseRequest } from "./core";
-import { LOOSE_NOTE, looseRequestTitle } from "./text";
+import { keptMessage, looseNote, looseRequestTitle } from "./text";
 
 /** "Decidir depois" vale até fechar o app: na próxima abertura o alerta volta. */
 const LATER_KEY = "bubbly.looseRequests.later";
@@ -93,7 +93,7 @@ export function LooseRequestHost() {
     start(async () => {
       const r = await keepLooseRequestAction(item.appointmentId).catch(() => ({ ok: false, code: "NETWORK" }) as const);
       if (r.ok) {
-        notify.success("Horário mantido", "O aviso de confirmação sai normalmente.");
+        notify.success("Horário mantido", keptMessage(item.reminded));
         next();
         router.refresh();
       } else notify.error((r as { code?: Parameters<typeof notify.error>[0] }).code);
@@ -132,7 +132,7 @@ export function LooseRequestHost() {
           <p className="whitespace-pre-wrap rounded-2xl bg-white/70 px-4 py-3 text-base font-semibold leading-6">
             “{item.body}”
           </p>
-          <p className="text-sm font-semibold text-muted">{LOOSE_NOTE}</p>
+          <p className="text-sm font-semibold text-muted">{looseNote(item.reminded)}</p>
         </div>
 
         <div className="grid gap-2">

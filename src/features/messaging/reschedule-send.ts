@@ -5,7 +5,7 @@ import { SCHEDULE_RESET, serviceLabel, type RescheduleNotice } from "@/features/
 import { OPTIONS, noticeVars, rescheduleText } from "@/features/reminders/text";
 import { DEFAULT_REMINDER_HOURS } from "@/features/reminders/core";
 import { log, errCode } from "@/lib/log";
-import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
+import { MessagingOfflineError, MessagingQuotaError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
 import { buildNotice } from "./notice";
 import { recordMessage } from "./store";
 import { paidCentsSql } from "@/features/wallet/core";
@@ -22,6 +22,10 @@ export const RETRY_MS = 5 * 60_000;
  * Idempotência: o pendente (`reschedule_notice_at`) é tomado num UPDATE atômico; quem chega depois (outra aba, o
  * worker) encontra nada a fazer. Só avisa se o horário for diferente do que a cliente conhece
  * (`notified_starts_at`): arrastar e Desfazer não manda nada.
+ *
+ * `confirmed`: a cliente escolheu o horário e já o viu confirmado na tela (remarcação pelo link). O horário segue
+ * confirmado, o aviso não pede 1/2/3 e a falha temporária não volta para a fila: a nova rodada, sem esta opção,
+ * reabriria a confirmação.
  */
 export async function sendRescheduleNotice(
   tx: Tx,
@@ -29,6 +33,7 @@ export async function sendRescheduleNotice(
   appointmentId: string,
   port: MessagingPort | null,
   now = new Date(),
+  opts: { confirmed?: boolean } = {},
 ): Promise<RescheduleNoticeResult> {
   try {
     const [claimed] = await tx
@@ -67,8 +72,9 @@ export async function sendRescheduleNotice(
       if (a.startsAt <= now) return "none";
       // O horário mudou de verdade: o que a cliente respondeu/recebeu era do horário antigo (vale mesmo sem aviso:
       // desligado, SAIR ou sem WhatsApp). Antes disso o arraste não mexeu em nada, para o Desfazer não custar nada.
-      await tx.update(appointments).set(SCHEDULE_RESET).where(eq(appointments.id, appointmentId));
-      a.status = SCHEDULE_RESET.status;
+      const reset = opts.confirmed ? { ...SCHEDULE_RESET, status: "confirmed" as const } : SCHEDULE_RESET;
+      await tx.update(appointments).set(reset).where(eq(appointments.id, appointmentId));
+      a.status = reset.status;
       const [t] = await tx
         .select({
           on: tenants.rescheduleNotice,
@@ -98,6 +104,8 @@ export async function sendRescheduleNotice(
       // Horário novo já dentro da janela do 1º aviso: este aviso vale como o 1º (pede a confirmação com 1/2/3),
       // senão o worker mandaria o lembrete logo em seguida
       const asReminder = asFirstReminder(a, t, now);
+      // Já confirmado na tela e dentro da janela: o lembrete logo em seguida só repetiria este aviso
+      const countsAsFirst = asReminder || (!!opts.confirmed && inFirstWindow(a.startsAt, t, now));
       const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
       try {
         const res = await port.sendNotice(
@@ -106,7 +114,7 @@ export async function sendRescheduleNotice(
         );
         await tx
           .update(appointments)
-          .set({ notifiedStartsAt: a.startsAt, ...(asReminder ? { reminderSentAt: now } : {}) })
+          .set({ notifiedStartsAt: a.startsAt, ...(countsAsFirst ? { reminderSentAt: now } : {}) })
           .where(eq(appointments.id, appointmentId));
         // Já saiu: falha ao gravar na conversa não pode virar "não enviada"
         await tx
@@ -125,9 +133,12 @@ export async function sendRescheduleNotice(
         return "sent";
       } catch (e) {
         log("warn", "reschedule_notice_send_failed", { appointment: appointmentId, reason: sendFailReason(e) });
-        if (e instanceof MessagingOfflineError) return "offline";
+        // Sem saldo estende "offline", mas o aviso não pode se perder: volta para a fila até o horário passar
+        if (e instanceof MessagingOfflineError && !(e instanceof MessagingQuotaError)) return "offline";
         if (e instanceof MessagingRejectedError) return "invalid_number";
-        // Temporária: volta para a fila; o worker tenta de novo (o horário novo continua valendo)
+        // Confirmado na tela: não volta para a fila nem sem saldo, porque a nova rodada reabriria a confirmação
+        if (opts.confirmed) return "error";
+        // Temporária ou sem saldo: volta para a fila; o worker tenta de novo (o horário novo continua valendo)
         await tx
           .update(appointments)
           .set({ rescheduleNoticeAt: new Date(now.getTime() + RETRY_MS) })
@@ -152,9 +163,13 @@ export function asFirstReminder(
   t: { first: boolean; hours: number | null },
   now: Date,
 ): boolean {
-  if (!t.first || a.status !== "pending_confirmation") return false;
+  return a.status === "pending_confirmation" && inFirstWindow(a.startsAt, t, now);
+}
+
+/** O 1º aviso está ligado e o horário já entrou na janela dele. */
+function inFirstWindow(startsAt: Date, t: { first: boolean; hours: number | null }, now: Date): boolean {
   const hours = t.hours ?? DEFAULT_REMINDER_HOURS;
-  return a.startsAt.getTime() <= now.getTime() + hours * 3600_000;
+  return t.first && startsAt.getTime() <= now.getTime() + hours * 3600_000;
 }
 
 /**

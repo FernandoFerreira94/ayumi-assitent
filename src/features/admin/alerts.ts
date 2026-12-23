@@ -38,6 +38,7 @@ export async function collectDigest(now: Date, adminFor: ((t: WaTenant) => Tenan
     appts: number;
     msgs: number;
     idle: number;
+    stale: number;
   }>(sql`
     with y as (
       select (date_trunc('day', ${now.toISOString()}::timestamptz at time zone 'America/Sao_Paulo') - interval '1 day')
@@ -60,7 +61,9 @@ export async function collectDigest(now: Date, adminFor: ((t: WaTenant) => Tenan
         where ms.direction = 'out' and ms.created_at >= y.d0 and ms.created_at < y.d1) as msgs,
       (select count(*)::int from tenants t left join seen on seen.tenant_id = t.id
         where t.created_at < ${now.toISOString()}::timestamptz - interval '7 days'
-          and (seen.last_seen is null or seen.last_seen < ${now.toISOString()}::timestamptz - interval '7 days')) as idle`);
+          and (seen.last_seen is null or seen.last_seen < ${now.toISOString()}::timestamptz - interval '7 days')) as idle,
+      (select count(*)::int from support_tickets
+        where status <> 'resolved' and waiting_since < ${now.toISOString()}::timestamptz - interval '24 hours') as stale`);
 
   let whatsappDown = 0;
   if (adminFor) {
@@ -79,5 +82,6 @@ export async function collectDigest(now: Date, adminFor: ((t: WaTenant) => Tenan
     messagesOut: r.msgs,
     whatsappDown,
     idleSalons: r.idle,
+    staleTickets: r.stale,
   };
 }

@@ -16,9 +16,12 @@ export type AdminTicket = {
   phone: string | null;
   waitingSince: Date | null;
   createdAt: Date;
+  /** Algum aviso pelo WhatsApp falhou e ainda não foi reenviado. */
+  unsent: boolean;
 };
 export type WaStatus = "none" | "pending" | "sending" | "sent" | "failed" | "skipped";
-export type AdminTicketMessage = TicketMessage & { waStatus: WaStatus };
+/** `noRetry`: pergunta de um chamado que já não espera resposta. */
+export type AdminTicketMessage = TicketMessage & { waStatus: WaStatus; noRetry?: boolean };
 /** `tenantId` é nulo para quem escreveu pelo WhatsApp sem conta. */
 export type AdminTicketDetail = AdminTicket & { tenantId: string | null; summary: string; messages: AdminTicketMessage[] };
 
@@ -31,6 +34,7 @@ type Row = {
   phone: string | null;
   waiting_since: string | Date | null;
   created_at: string | Date;
+  unsent: boolean;
 };
 const toTicket = (r: Row): AdminTicket => ({
   number: Number(r.number),
@@ -41,9 +45,11 @@ const toTicket = (r: Row): AdminTicket => ({
   phone: r.phone,
   waitingSince: r.waiting_since ? new Date(r.waiting_since) : null,
   createdAt: new Date(r.created_at),
+  unsent: r.unsent,
 });
 
-const ROW = sql`s.number, s.title, s.status, s.reason, t.name as salon_name, s.phone, s.waiting_since, s.created_at`;
+const ROW = sql`s.number, s.title, s.status, s.reason, t.name as salon_name, s.phone, s.waiting_since, s.created_at,
+  exists (select 1 from support_ticket_messages f where f.ticket_id = s.id and f.wa_status = 'failed') as unsent`;
 const FROM = sql`support_tickets s left join tenants t on t.id = s.tenant_id`;
 
 const TABS = {
@@ -72,9 +78,10 @@ export async function getAdminTicket(number: number): Promise<AdminTicketDetail 
     body: string;
     created_at: string | Date;
     wa_status: WaStatus;
+    wa_kind: string | null;
   }>(sql`
     select * from (
-      select id, author, body, created_at, wa_status from support_ticket_messages
+      select id, author, body, created_at, wa_status, wa_kind from support_ticket_messages
       where ticket_id = ${t.id} order by created_at desc limit 200
     ) m order by created_at, (author <> 'customer'), id`);
   return {
@@ -87,6 +94,7 @@ export async function getAdminTicket(number: number): Promise<AdminTicketDetail 
       body: m.body,
       createdAt: new Date(m.created_at),
       waStatus: m.wa_status,
+      noRetry: m.wa_kind === "ask" && t.status !== "waiting",
     })),
   };
 }

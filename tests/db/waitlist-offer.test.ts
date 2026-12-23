@@ -1,6 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { MessagingRejectedError } from "@/features/messaging/port";
+import { MessagingQuotaError, MessagingRejectedError } from "@/features/messaging/port";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fakePort } from "../fake-port";
 
@@ -145,6 +145,16 @@ d("oferta da vaga pelo WhatsApp (Postgres real)", () => {
     expect(o.stage).toBe("declined");
     expect(o.question_at).toBeNull();
     expect((await send(id)).ok).toBe(true);
+  });
+
+  it("sem saldo ou com envios pausados: diz o motivo, sem mandar reconectar", async () => {
+    await reset();
+    const id = await entry(ana, curto);
+    const input = { entryId: id, date: DATE, time: "14:00", depositCents: null };
+    for (const [reason, code] of [["no_balance", "MESSAGES_EXHAUSTED"], ["paused", "MESSAGES_PAUSED"]] as const) {
+      const portFor = async () => fakePort({ sendText: async (): Promise<{ id: string }> => { throw new MessagingQuotaError(reason); } });
+      expect(await offer.sendOffer(T, input, { portFor, now: NOW })).toMatchObject({ ok: false, code });
+    }
   });
 
   it("depositCents 0 grava null", async () => {

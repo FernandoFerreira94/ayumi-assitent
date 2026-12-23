@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { dbTicketPort, linkPhoneTickets } from "@/features/chamados/whatsapp";
 import { supportMessaging } from "@/features/support/messaging";
 import { errCode, log } from "@/lib/log";
 import type { SupportDeps } from "@/features/bolha/handle";
@@ -67,7 +68,10 @@ export function dbSenderLookup(): SenderLookup {
 
 /** Estúdio escolhido para a conversa (quando o número tem mais de um); null limpa. */
 export async function setContactTenant(phone: string, tenantId: string | null): Promise<void> {
-  await getDb().execute(sql`update bolha_contacts set tenant_id = ${tenantId} where phone = ${phone}`);
+  await getDb().transaction(async (tx) => {
+    await tx.execute(sql`update bolha_contacts set tenant_id = ${tenantId} where phone = ${phone}`);
+    if (tenantId) await linkPhoneTickets(tx, phone, tenantId);
+  });
 }
 
 export async function getContactTenant(phone: string): Promise<string | null> {
@@ -231,9 +235,12 @@ export async function findTenantByOwnerEmail(email: string): Promise<string | nu
 
 /** Vincula o número ao estúdio confirmado. Cria o contato se a conversa ainda não o gravou. */
 export async function linkContactByEmail(phone: string, tenantId: string): Promise<void> {
-  await getDb().execute(sql`
-    insert into bolha_contacts (phone, tenant_id, verified_email_at) values (${phone}, ${tenantId}, now())
-    on conflict (phone) do update set tenant_id = excluded.tenant_id, verified_email_at = excluded.verified_email_at`);
+  await getDb().transaction(async (tx) => {
+    await tx.execute(sql`
+      insert into bolha_contacts (phone, tenant_id, verified_email_at) values (${phone}, ${tenantId}, now())
+      on conflict (phone) do update set tenant_id = excluded.tenant_id, verified_email_at = excluded.verified_email_at`);
+    await linkPhoneTickets(tx, phone, tenantId);
+  });
 }
 
 function linkCodeEmail(code: string) {
@@ -273,11 +280,16 @@ export async function logSupportRun(r: RunLog): Promise<void> {
 /** Peças reais da IA de suporte para a rota da Bolha. */
 export function dbSupportDeps(now = () => new Date()): SupportDeps {
   const lookup = dbSenderLookup();
+  const tickets = dbTicketPort();
   const deps: AgentDeps = {
     callModel: anthropicSupportModel(),
     tools: dbToolDeps(now),
     emailCode: dbEmailCodeDeps(now),
     setContactTenant,
+    updateTicket: async (ctx, number, action, message) => {
+      const result = await tickets.update(ctx.phone, number, action, message, now());
+      return { ok: result === "ok", data: result === "ok" ? "registrado" : result };
+    },
     logRun: logSupportRun,
     now,
   };

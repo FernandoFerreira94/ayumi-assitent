@@ -123,6 +123,17 @@ describe("Meta (WhatsApp Cloud API)", () => {
     const te = Object.assign(new Error("t"), { name: "TimeoutError" });
     await expect(mk(vi.fn().mockRejectedValue(te)).sendText(to, "oi")).rejects.toThrow("timeout");
   });
+  it("só o limite de taxa garante que a mensagem não saiu (notSent)", async () => {
+    const notSent = async (f: ReturnType<typeof vi.fn>) =>
+      ((await mk(f).sendText(to, "oi").catch((e: unknown) => e)) as MessagingTransientError).notSent;
+    const reply = (r: Response) => notSent(vi.fn().mockResolvedValue(r));
+    for (const r of [fail(429), fail(400, 4), fail(400, 80007), fail(400, 130429), fail(400, 131056)])
+      expect(await reply(r)).toBe(true);
+    expect(await reply(fail(500))).toBe(false);
+    expect(await reply(fail(503))).toBe(false);
+    expect(await notSent(vi.fn().mockRejectedValue(new TypeError("fetch failed")))).toBe(false);
+    expect(await notSent(vi.fn().mockRejectedValue(Object.assign(new Error("t"), { name: "TimeoutError" })))).toBe(false);
+  });
   it("400 sem código: motivo do Rejected leva um trecho curto da explicação da Meta", async () => {
     const r = (error: object) =>
       mk(vi.fn().mockResolvedValue({ ok: false, status: 400, json: async () => ({ error }) })).sendText(to, "oi");
