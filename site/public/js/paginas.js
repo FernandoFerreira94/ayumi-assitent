@@ -129,6 +129,58 @@
     fim.push(function () { io.disconnect(); });
   }
 
+  /*
+   * As telas que passam dentro do celular: rolagem com encaixe (o dedo funciona sozinho), pontinhos e avanço automático.
+   * O avanço para de vez quando a pessoa mexe, e espera enquanto o mouse ou o foco está em cima. Uma cópia da primeira
+   * tela no fim faz a volta sem rebobinar.
+   */
+  var PASSA = 3400;
+  function carrossel(c, fim) {
+    var telas = $$(".fone-t", c), n = telas.length, atual = 0, tempo = 0, visivel = false, em_cima = false, mexeu = reduz, primeira = true;
+    if (n < 2) return;
+    var copia = telas[0].cloneNode(true);
+    copia.setAttribute("aria-hidden", "true");
+    $("img", copia).alt = "";
+    c.appendChild(copia);
+    var nav = document.createElement("div");
+    nav.className = "carro-nav";
+    nav.innerHTML = "<b></b><div>" + telas.map(function (t) { return '<button type="button" aria-label="Ver a tela ' + t.dataset.nome + '"></button>'; }).join("") + "</div>";
+    c.closest(".cel").insertAdjacentElement("afterend", nav);
+    var nome = $("b", nav), pontos = $$("button", nav);
+    function marca() {
+      atual = Math.round(c.scrollLeft / c.clientWidth);
+      nome.textContent = c.closest(".cel").dataset.tela = telas[atual % n].dataset.nome;
+      pontos.forEach(function (p, i) { p.setAttribute("aria-current", i === atual % n); });
+    }
+    function vai(i, seco) { c.scrollTo({ left: i * c.clientWidth, behavior: seco || reduz ? "instant" : "smooth" }); }
+    function rolou() {
+      marca();
+      if (c.scrollLeft >= n * c.clientWidth - 1) vai(0, true);
+    }
+    function agenda() {
+      clearTimeout(tempo);
+      if (!visivel || em_cima || mexeu) return;
+      // a primeira espera é maior: o aparelho ainda está entrando na tela
+      tempo = setTimeout(function () { primeira = false; if (!document.hidden) vai(atual + 1); agenda(); }, primeira ? PASSA + 2200 : PASSA);
+    }
+    function para() { mexeu = true; agenda(); }
+    var fig = c.closest("figure");
+    fig.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") { em_cima = true; agenda(); } });
+    fig.addEventListener("pointerleave", function () { em_cima = false; agenda(); });
+    fig.addEventListener("focusin", function () { em_cima = true; agenda(); });
+    fig.addEventListener("focusout", function () { em_cima = false; agenda(); });
+    c.addEventListener("pointerdown", para);
+    c.addEventListener("keydown", para);
+    c.addEventListener("scroll", rolou, { passive: true });
+    pontos.forEach(function (p, i) { p.onclick = function () { para(); vai(i); }; });
+    marca();
+    var ro = new ResizeObserver(function () { vai(atual % n, true); });
+    ro.observe(c);
+    var io = new IntersectionObserver(function (es) { visivel = es[es.length - 1].isIntersecting; agenda(); }, { threshold: 0.4 });
+    io.observe(c);
+    fim.push(function () { clearTimeout(tempo); io.disconnect(); ro.disconnect(); nav.remove(); copia.remove(); });
+  }
+
   function opcoes(e, k, s) {
     var o = OPT[k];
     if (!o) return;
@@ -199,6 +251,7 @@
 
     // Antes e depois, e os cartões da rotina.
     dentro(".cmpx").forEach(function (c) { entrada(c, [c], 0.3, fim); });
+    dentro(".carro").forEach(function (c) { carrossel(c, fim); });
     dentro(".sk").forEach(function (c) { entrada(c, $$("li", c), 0.2, fim); });
 
     // Sanfona das funções.

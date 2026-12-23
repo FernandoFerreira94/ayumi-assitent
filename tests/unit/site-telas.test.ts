@@ -33,3 +33,11 @@ it("os passos das funções mostram o app, e a conversa do cliente é desenhada"
   const passos = [...ler("lembretes-whatsapp.html").querySelectorAll(".stp")];
   expect(passos.map((p) => p.querySelector("img")?.getAttribute("src") ?? "zap")).toEqual(["/img/app/bolha/mensagem.webp", "zap", "zap", "/img/app/bolha/confirmacoes.webp"]);
 });
+
+it("o celular do antes e depois passa as telas do tema, começando pelo painel", () => {
+  for (const [pagina, tema] of [["unhas", "franja"], ["cabelo", "cachos"], ["cilios-e-sobrancelhas", "gatinho"], ["estetica", "rabo"], ["barbearia", "topete"]]) {
+    const telas = [...ler(`${pagina}.html`).querySelectorAll(".cmpx .carro .fone-t")];
+    expect(telas.map((t) => t.getAttribute("data-nome")), pagina).toEqual(["Painel", "Agenda", "Clientes", "Financeiro", "Estoque", "Seu link"]);
+    expect(telas[0].querySelector("img")!.getAttribute("src")).toBe(`/img/app/${tema}/painel.webp`);
+  }
+});

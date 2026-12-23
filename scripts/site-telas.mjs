@@ -385,6 +385,10 @@ const botao = (page, nome) => page.getByRole("button", { name: nome });
 
 // Telas com login. Cada função deixa a página pronta para a foto.
 const TELAS = {
+  // O alto do Painel (a rota é /agenda): resumo do dia; `agenda` é a mesma página já rolada até os horários
+  painel: async (page) => {
+    await ir(page, "/agenda");
+  },
   agenda: async (page, s) => {
     await ir(page, "/agenda");
     await mostrar(page, page.getByText(s.clientes[3].nome), 130);

@@ -103,7 +103,7 @@ describe("applyPlans", () => {
         expect(html.match(/<figure class="st-item"/g)?.length).toBe(3);
         expect(html.match(/<video [^>]*preload="none"/g)?.length).toBe(3);
         expect(html).toContain('<script src="/js/stories.js?v=2" defer>');
-        expect(html).toContain("/css/home.css?v=6");
+        expect(html).toContain("/css/home.css?v=7");
       });
 
       it("não tem e-mail no HTML (site público)", () => {

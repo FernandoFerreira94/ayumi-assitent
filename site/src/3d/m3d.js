@@ -15,7 +15,7 @@ const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-
 const el=(p,cx,cy,rx,ry,rz)=>{const x=(p.x-cx)/rx,y=(p.y-cy)/ry,z=p.z/rz,l=Math.hypot(x,y,z);return (l-1)*Math.min(rx,ry,rz)};
 const SDF={
   ball:p=>p.length()-1,
-  bolha:p=>[[-.7,-.07,.66],[.7,-.07,.66],[0,.38,.83],[0,-.33,.72],[-.36,-.29,.66],[.36,-.29,.66]].reduce((a,[x,y,r])=>smin(a,el(p,x,y,r,r,r*.94),.2),9), /* nuvem da Bolha desenhada: gomo grande no topo, dois redondos dos lados e base curva */
+  bolha:p=>{const k=.05+.4*ss(.25,.7,Math.abs(p.z));return [[-.694,-.065,.694],[.694,-.122,.636],[0,.513,.867],[0,-.354,.694]].reduce((a,[x,y,r])=>smin(a,el(p,x,y,r,r,r*.94),k),el(p,0,0,.86,.86,.9))}, /* os 4 círculos da logo (js/bolha.js, 1 px = .0085): encontro marcado na silhueta, liso no rosto; a 5ª forma só enche o rosto por dentro e não chega à borda */
   barba:p=>smin(p.length()-1,el(p,0,-.42,.86,.62,.84),.3),
   polvo:p=>smin(Math.hypot(p.x,p.y-.12,p.z)-1,el(p,0,-.62,.98,.34,.98),.35)
 };
@@ -28,7 +28,7 @@ export function shape(P,w=112,h=80){
     p.setXYZ(i,q.x,q.y,q.z);q1.cross(q2).normalize();if(q1.dot(d)<0)q1.negate();n.setXYZ(i,q1.x,q1.y,q1.z)}
   return g
 }
-const bodyGeo=k=>once('b'+k,()=>k=='ball'?new T.SphereGeometry(1,72,54):shape(d=>d.clone().multiplyScalar(out(SDF[k],d))));
+const bodyGeo=k=>once('b'+k,()=>k=='ball'?new T.SphereGeometry(1,72,54):shape(d=>d.clone().multiplyScalar(out(SDF[k],d)),...(k=='bolha'?[200,150]:[]))); /* a Bolha tem encontros finos entre os círculos: malha mais densa */
 /* cabelo: esfera que passa por baixo da pele fora da máscara e por cima dentro dela, com borda arredondada */
 const capGeo=(k,body,mask)=>once('c'+k,()=>shape(d=>{const [f,v]=mask(d.x,d.y,d.z);return d.clone().multiplyScalar((body=='ball'?1:out(SDF[body],d))-.05+ss(-.05,.13,f)*(.05+v))},160,120));
 const surf=(k,x,y)=>{const f=SDF[k];let z=2.2;const p=V(x,y,z);for(let i=0;i<50;i++){const e=f(p);if(e<5e-4)break;p.z-=e*.9}const s=.004,n=V(f(p.clone().add(V(s)))-f(p.clone().sub(V(s))),f(p.clone().add(V(0,s)))-f(p.clone().sub(V(0,s))),f(p.clone().add(V(0,0,s)))-f(p.clone().sub(V(0,0,s)))).normalize();return [p,n]};

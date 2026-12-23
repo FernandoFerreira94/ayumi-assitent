@@ -6,7 +6,7 @@
  * As cores de cada mascote vêm de css/mascotes.css (gerado), escolhidas por data-mascot em <html>.
  */
 /* a cena 3D passa da própria caixa; o que sobra da tela é cortado aqui */
-.pgm{overflow-x:clip}
+main{overflow-x:clip}
 .pg{--g:clamp(20px,5vw,72px)}
 .pg h1,.pg h2,.pg h3,.pg h4{font-weight:700}
 .pg h1{max-width:none}
@@ -245,6 +245,19 @@
 .pg .baloes li:nth-child(2){right:-34px;top:54%}
 .pg .baloes li:nth-child(3){left:-34px;bottom:7%}
 }
+/* no celular os avisos cobririam o texto das outras telas: só aparecem sobre a Agenda, que é do que eles falam */
+@media(max-width:860px){.pg .cel[data-tela]:not([data-tela=Agenda]) .baloes{display:none}}
+/* telas que passam dentro do aparelho, com o nome e os pontinhos embaixo */
+.pg .carro{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:13.8cqw}
+.pg .carro::-webkit-scrollbar{display:none}
+.pg .carro .fone-t{flex:none;width:100%;border-radius:0;scroll-snap-align:start;scroll-snap-stop:always}
+.pg .carro:focus-visible{outline:3px solid var(--primary);outline-offset:6px}
+.pg .carro-nav{position:relative;z-index:4;display:grid;justify-items:center;gap:2px;margin-top:20px}
+.pg .carro-nav b{font-size:17px}
+.pg .carro-nav div{display:flex}
+.pg .carro-nav button{display:grid;place-items:center;width:28px;height:32px}
+.pg .carro-nav button:before{content:"";width:9px;height:9px;border-radius:9px;background:color-mix(in srgb,var(--primary) 28%,#fff);transition:width .3s var(--ease),background .3s}
+.pg .carro-nav button[aria-current=true]:before{width:24px;background:var(--primary)}
 /* entrada, uma vez: o caderno chega, as anotações são riscadas e o celular sobe (só quando o script arma) */
 .pg.cmpx[data-anima] .caderno{opacity:0;translate:-48px 24px;transition:opacity .6s,translate .8s var(--ease)}
 .pg.cmpx[data-anima] .agora{opacity:0;translate:0 80px;transition:opacity .6s 1.9s,translate .9s var(--ease) 1.9s}
@@ -284,14 +297,6 @@
 .pg .card{padding:28px 24px 0;border-radius:32px}
 .pg .card .sai{width:min(100%,280px);height:370px}
 }
-.pg.mq{overflow:hidden;padding:9vh 0;display:grid;gap:12px}
-.pg.mq div{display:flex;gap:12px;width:max-content;animation:mq 34s linear infinite}
-.pg.mq div+div{animation-direction:reverse}
-.pg.mq span{font-size:clamp(20px,2.1vw,30px);font-weight:700;letter-spacing:-.035em;padding:.16em .62em;border-radius:99px;background:var(--soft);color:var(--primary-text);white-space:nowrap}
-.pg.mq span:nth-child(3n){background:var(--primary);color:#fff}
-.pg.mq span:nth-child(3n+2){background:none;box-shadow:inset 0 0 0 2px var(--primary)}
-@keyframes mq{to{transform:translateX(-50%)}}
-.pg.mq:hover div{animation-play-state:paused}
 .pg.acc{padding:14vh var(--g);max-width:1400px;margin:auto}
 .pg .waves{display:flex;gap:12px;height:600px}
 .pg .wv{--tom:var(--primary);position:relative;flex:1;min-width:0;border-radius:36px;overflow:hidden;color:var(--fg);background:linear-gradient(180deg,#fff 8%,color-mix(in srgb,var(--tom) 17%,#fff));transition:flex .6s var(--ease)}
@@ -347,9 +352,7 @@
 .pg .outras{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .pg .outra:last-child:nth-child(odd){grid-column:1/-1}
 }
-@media(prefers-reduced-motion:reduce){.pg.mq div{flex-wrap:wrap;width:auto;padding:0 20px}
-.pg.mq div+div{display:none}
-}
+
 .pg .stagew{position:relative}
 .pg .stagew>.masc{position:absolute;width:30%;left:-3%;bottom:0;z-index:2;pointer-events:none;animation:bob 5s ease-in-out infinite}
 @media(max-width:860px){.pg .stagew{width:min(100%,420px);margin:12px auto 0}
@@ -447,3 +450,45 @@
 .pg.acc:not([data-on]) .wv .in{position:relative;opacity:1;visibility:visible;min-width:0;height:520px;padding-block:24px 0}
 @media(max-width:860px){.pg.acc:not([data-on]) .wv .in{height:640px}
 }
+/*
+ * Figuras em degradê atrás das seções, do fundo da página para a cor principal do mascote (--primary muda com data-mascot).
+ * São os ::before e ::after da própria seção: duas por seção, sempre para as margens, sem encostar no texto.
+ * --p é a profundidade: quanto a peça se desloca do meio da tela até a borda (parallax ligado à rolagem, sem JavaScript).
+ */
+:is(.pg.hero,.pg.litbox,.pg.cmpx,.pg.sk,.pg.acc,.pg.passos,.pg.home,.steps,.rec,.faq){position:relative;isolation:isolate}
+:is(.pg.hero,.pg.litbox,.pg.cmpx,.pg.sk,.pg.acc,.pg.passos,.pg.home,.steps,.rec,.faq):before,:is(.pg.hero,.pg.litbox,.pg.cmpx,.pg.sk,.pg.acc,.pg.passos,.pg.home,.steps,.rec,.faq):after{content:"";position:absolute;z-index:-1;pointer-events:none;width:var(--w1);aspect-ratio:1;border-radius:50%;--borda:calc(50% - 50vw);--cheia:color-mix(in srgb,var(--primary) 58%,#fff);background:linear-gradient(155deg,var(--cheia),var(--soft) 62%,color-mix(in srgb,var(--soft) 30%,transparent))}
+/* anel */
+:is(.pg.hero,.pg.cmpx,.pg.acc,.faq):before,:is(.pg.litbox,.pg.sk,.pg.passos,.steps):after{-webkit-mask:radial-gradient(closest-side,transparent 61%,#000 62%);mask:radial-gradient(closest-side,transparent 61%,#000 62%)}
+/* forma mole, a mesma do palco das cenas 3D */
+:is(.pg.cmpx,.pg.home,.rec):after,.pg.sk:before{border-radius:44% 56% 52% 48%/52% 46% 54% 48%}
+.pg.hero:before{--w1:clamp(90px,11vw,170px);--p:70px;left:calc(var(--borda) - 40px);bottom:3%;rotate:200deg}
+.pg.hero:after{--w1:clamp(34px,4vw,64px);--p:60px;left:47%;top:19%}
+.pg.litbox:before{--w1:clamp(120px,19vw,300px);--p:110px;right:calc(var(--borda) - 70px);top:4%}
+.pg.litbox:after{--w1:clamp(64px,8vw,130px);--p:90px;left:calc(var(--borda) + 2vw);bottom:110px}
+.pg.cmpx:before{--w1:clamp(110px,17vw,270px);--p:90px;left:calc(var(--borda) - 60px);top:9%}
+.pg.cmpx:after{--w1:clamp(240px,38vw,600px);--p:60px;right:calc(var(--borda) - 5vw);top:24%;rotate:180deg}
+.pg.sk:before{--w1:clamp(220px,30vw,460px);--p:120px;left:calc(var(--borda) - 9vw);top:30%}
+.pg.sk:after{--w1:clamp(90px,12vw,190px);--p:210px;right:calc(var(--borda) - 30px);top:2%}
+.pg.acc:before{--w1:clamp(120px,17vw,270px);--p:120px;right:calc(var(--borda) - 50px);top:2%}
+.pg.acc:after{--w1:clamp(60px,8vw,120px);--p:180px;left:calc(var(--borda) - 20px);bottom:4%}
+.pg.passos:before{--w1:clamp(170px,30vw,470px);--p:150px;right:calc(var(--borda) - 9vw);top:36%}
+.pg.passos:after{--w1:clamp(70px,9vw,140px);--p:240px;left:calc(var(--borda) - 30px);top:20%}
+.pg.home:before{--w1:clamp(60px,7vw,110px);--p:120px;left:28%;top:7%}
+.pg.home:after{--w1:clamp(90px,13vw,210px);--p:50px;right:25%;bottom:9%}
+.steps:before{--w1:clamp(130px,20vw,320px);--p:130px;right:calc(var(--borda) - 60px);top:6%}
+.steps:after{--w1:clamp(70px,9vw,140px);--p:220px;left:calc(var(--borda) - 10px);bottom:12%}
+.rec:before{--w1:clamp(60px,8vw,130px);--p:200px;left:calc(var(--borda) - 20px);top:12%}
+.rec:after{--w1:clamp(180px,28vw,440px);--p:110px;right:calc(var(--borda) - 10vw);top:34%}
+.faq:before{--w1:clamp(110px,16vw,250px);--p:130px;left:calc(var(--borda) - 60px);top:14%}
+.faq:after{--w1:clamp(60px,8vw,120px);--p:210px;right:calc(var(--borda) + 2vw);bottom:10%}
+/* celular: o texto ocupa a largura toda, então as figuras ficam mais claras */
+@media(max-width:860px){:is(.pg.hero,.pg.litbox,.pg.cmpx,.pg.sk,.pg.acc,.pg.passos,.pg.home,.steps,.rec,.faq):before,:is(.pg.hero,.pg.litbox,.pg.cmpx,.pg.sk,.pg.acc,.pg.passos,.pg.home,.steps,.rec,.faq):after{opacity:.5}}
+@supports(animation-timeline:view()){@media(prefers-reduced-motion:no-preference){
+:is(.pg.hero,.pg.litbox,.pg.cmpx,.pg.sk,.pg.acc,.pg.passos,.pg.home,.steps,.rec,.faq):before,:is(.pg.hero,.pg.litbox,.pg.cmpx,.pg.sk,.pg.acc,.pg.passos,.pg.home,.steps,.rec,.faq):after{animation:fundo linear both;animation-timeline:view()}
+.pg .stage{animation:blob 14s ease-in-out infinite alternate,fundo linear both;animation-timeline:auto,view();--p:-46px}
+.pg .ad .folha{animation:fundo linear both;animation-timeline:view();--p:34px}
+.pg .ad .cel{animation:fundo linear both;animation-timeline:view();--p:-26px}
+.pg .card .sai{animation:fundo linear both;animation-timeline:view();--p:26px}
+@media(max-width:860px){.pg .stage{--p:-24px}.pg .ad .folha{--p:16px}.pg .ad .cel{--p:-10px}.pg .card .sai{--p:14px}}
+}}
+@keyframes fundo{from{translate:0 var(--p)}to{translate:0 calc(var(--p)*-1)}}

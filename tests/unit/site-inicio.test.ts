@@ -11,7 +11,7 @@ describe("/ (início)", () => {
     );
   });
   it("continua com um h1 só, o de hoje", () => {
-    expect([...doc.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["A Bolha lembra. Você só atende."]);
+    expect([...doc.querySelectorAll("h1")].map((h) => h.textContent)).toEqual(["A Bubbly lembra. Você só atende."]);
   });
   it("as animações de hoje continuam", () => {
     for (const id of ["fx", "bw", "spin", "ph", "cap", "feed", "mini", "week", "be"]) expect(doc.getElementById(id), id).not.toBeNull();

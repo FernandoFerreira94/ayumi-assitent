@@ -13,8 +13,8 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 7;
-const VERSAO_JS = 7;
+const VERSAO_CSS = 8;
+const VERSAO_JS = 8;
 
 /* ---------- peças pequenas ---------- */
 
@@ -91,12 +91,22 @@ const moldura = (tela) => `<div class="fone"><div class="fone-c">${tela}</div></
  * @param {string} alt o que a tela mostra; "" nas repetições só de enfeite
  * @param {{topo?: string}} [opcoes] as quatro cores da barra de status, quando a captura nova não bater com a tabela
  */
-export function telaApp(tema, tela, alt, { topo = topoDe(tema, tela) } = {}) {
-  const [a, b, c, d] = topo.split(" ");
-  return moldura(
-    `<div class="fone-t" style="--topo:linear-gradient(90deg,${a},${b} 25%,${c} 75%,${d})">${statusBar()}<img src="/img/app/${tema}/${tela}.webp" alt="${alt}" width="780" height="1688" loading="lazy" decoding="async"></div>`,
-  );
+export function telaApp(tema, tela, alt, opcoes) {
+  return moldura(miolo(tema, tela, alt, opcoes));
 }
+
+/** O que vai dentro do aparelho: barra de status e captura. */
+function miolo(tema, tela, alt, { topo = topoDe(tema, tela) } = {}) {
+  const [a, b, c, d] = topo.split(" ");
+  return `<div class="fone-t" style="--topo:linear-gradient(90deg,${a},${b} 25%,${c} 75%,${d})">${statusBar()}<img src="/img/app/${tema}/${tela}.webp" alt="${alt}" width="780" height="1688" loading="lazy" decoding="async"></div>`;
+}
+
+// Telas que passam no celular do "antes e depois", na ordem: [captura, nome mostrado embaixo do aparelho].
+const CARROSSEL = [["painel", "Painel"], ["agenda", "Agenda"], ["retorno", "Clientes"], ["financeiro", "Financeiro"], ["estoque", "Estoque"], ["link", "Seu link"]];
+
+/** Um aparelho só, com as telas passando dentro. Sem JavaScript rola com o dedo; os pontinhos e o avanço vêm de js/paginas.js. */
+const carrossel = (tema) =>
+  moldura(`<div class="carro" tabindex="0" role="group" aria-roledescription="carrossel" aria-label="Telas do Bubbly">${CARROSSEL.map(([t, nome]) => miolo(tema, t, TELAS[t]).replace("<div ", `<div data-nome="${nome}" `)).join("")}</div>`);
 
 /** A conversa como o cliente vê no WhatsApp dele: não é tela do Bubbly, por isso é desenhada em HTML. `out` é o que o cliente escreveu. */
 function telaZap(msgs, alt) {
@@ -149,17 +159,11 @@ export function secaoDia(p, id) {
 const CIRCULO = '<svg class="circulo" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M26 46C-6 34 14 8 82 5c66-3 120 8 112 28-7 19-84 26-134 20C30 49 14 36 34 20"/></svg>';
 const RABISCOS = '<svg class="rabiscos" viewBox="0 0 120 70" fill="none" aria-hidden="true"><path d="M8 48c6-18 18 14 24-2s14 12 20-4 12 14 18-2"/><path d="M96 12l4 9 10 1-8 6 3 10-9-5-9 5 3-10-8-6 10-1z"/><path d="M66 62c14 4 30 0 44-10m0 0l-11 1m11-1l-3 10"/></svg>';
 
-/** Caderno x Bubbly: o caderno rabiscado de um lado, a agenda de verdade no celular do outro. */
+/** Caderno x Bubbly: o caderno rabiscado de um lado, as telas de verdade passando no celular do outro. */
 export function secaoCaderno(p) {
   const linhas = p.note.map((n, i) => `<p class="${i === 2 ? "duvida" : ""}" style="--i:${i}"><span>${n}</span>${i === 2 ? CIRCULO : ""}</p>`).join("");
   const baloes = p.baloes.map(([titulo, det], i) => `<li style="--i:${i}"><i></i><span><b>${titulo}</b><small>${det}</small></span></li>`).join("");
-  return `<section class="pg cmpx" id="caderno" data-mascot="${p.mascote}"><h2>Do caderno para o Bubbly, no mesmo dia.</h2><div class="ad"><figure class="caderno"><figcaption>Antes, no caderno</figcaption><div class="folha">${linhas}${RABISCOS}</div></figure><figure class="agora"><figcaption>Agora, no Bubbly</figcaption><div class="cel">${telaApp(p.mascote, "agenda", TELAS.agenda)}<ul class="baloes">${baloes}</ul></div></figure></div></section>`;
-}
-
-function secaoServicos(p) {
-  return `<section class="pg mq" aria-label="Serviços: ${p.sv.join(", ")}">${[p.sv, [...p.sv].reverse()]
-    .map((s) => `<div aria-hidden="true">${[...s, ...s].map((x) => `<span>${x}</span>`).join("")}</div>`)
-    .join("")}</section>`;
+  return `<section class="pg cmpx" id="caderno" data-mascot="${p.mascote}"><h2>Do caderno para o Bubbly, no mesmo dia.</h2><div class="ad"><figure class="caderno"><figcaption>Antes, no caderno</figcaption><div class="folha">${linhas}${RABISCOS}</div></figure><figure class="agora"><figcaption>Agora, no Bubbly</figcaption><div class="cel">${carrossel(p.mascote)}<ul class="baloes">${baloes}</ul></div></figure></div></section>`;
 }
 
 function secaoCartoes(p) {
@@ -343,7 +347,7 @@ function pagina({ p, corpo }) {
 <meta property="og:image" content="${SITE}/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Bubbly: a Bolha lembra, você só atende">
+<meta property="og:image:alt" content="Bubbly: agenda, clientes e lembretes do seu estúdio">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -351,7 +355,7 @@ function pagina({ p, corpo }) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700${p.note ? "&family=Caveat:wght@600;700" : ""}&display=swap">
 <link rel="stylesheet" href="/css/site.css?v=9">
-<link rel="stylesheet" href="/css/home.css?v=6">
+<link rel="stylesheet" href="/css/home.css?v=7">
 <link rel="stylesheet" href="/css/mascotes.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/paginas.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/menu.css?v=${VERSAO_CSS}">
@@ -375,12 +379,12 @@ ${RODAPE()}
 
 /**
  * Página de uma profissão. `outras`: páginas que já existem, para a lista do fecho ([{ href, nome }]).
- * Ordem: abertura, texto, dia, caderno, serviços, cartões, fecho.
+ * Ordem: abertura, texto, dia, caderno, cartões, fecho.
  */
 export function paginaProfissao(p, outras = []) {
   uid = 0;
   const abertura = `<section class="pg hero"><div><h1>${kt(p.h)}</h1><p class="lead">${p.s}</p><div class="acoes">${botaoTestar()}<a class="btn s" href="#${p.diaId}">Ver um dia inteiro</a></div></div>${palco(p)}</section>`;
-  const corpo = [abertura, secaoTexto(p.lit), secaoDia(p, p.diaId), secaoCaderno(p), secaoServicos(p), secaoCartoes(p), secaoFecho(p, outras)].join("\n");
+  const corpo = [abertura, secaoTexto(p.lit), secaoDia(p, p.diaId), secaoCaderno(p), secaoCartoes(p), secaoFecho(p, outras)].join("\n");
   return pagina({ p, corpo });
 }
 
