@@ -41,7 +41,8 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
     const run = <T>(fn: (tx: Parameters<Parameters<typeof client.withTenant>[1]>[0]) => Promise<T>) =>
       client.withTenant(tid, fn);
     const open = async (v: Viewer, body = "O lembrete não saiu") => {
-      const r = await run((tx) => core.openTicket(tx, v, tid, body));
+      const phone = await core.loginPhone(v.userId, tid);
+      const r = await run((tx) => core.openTicket(tx, v, { tenantId: tid, phone }, body));
       if (r.status !== "opened") throw new Error("limite inesperado");
       return r.number;
     };
@@ -106,7 +107,7 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
   it("o 6º chamado do dia no salão é recusado", async () => {
     const s = await salon();
     for (let i = 0; i < 5; i++) await s.open(i % 2 ? s.owner : s.pro);
-    expect(await s.run((tx) => core.openTicket(tx, s.manager, s.tid, "mais um"))).toEqual({ status: "limit" });
+    expect(await s.run((tx) => core.openTicket(tx, s.manager, { tenantId: s.tid, phone: null }, "mais um"))).toEqual({ status: "limit" });
   });
 
   it("a 11ª mensagem na hora é recusada", async () => {

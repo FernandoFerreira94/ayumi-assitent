@@ -40,7 +40,8 @@ export function TicketList({
 
   const pending = tickets.filter((t) => t.status !== "resolved");
   const resolved = tickets.filter((t) => t.status === "resolved");
-  const shown = showResolved ? [...pending, ...resolved] : pending;
+  // Resolvido com novidade fica à vista: é nele que a equipe pergunta se deu certo
+  const shown = [...pending, ...resolved.filter((t) => showResolved || t.unread)];
   const clearUrl = () => router.replace(pathname, { scroll: false });
 
   function closeNew(number?: number) {
@@ -88,7 +89,7 @@ export function TicketList({
               ))}
             </ul>
           ) : null}
-          {resolved.length && !showResolved ? (
+          {shown.length < tickets.length ? (
             <button type="button" onClick={() => setShowResolved(true)} className="btn-glass min-h-12 rounded-2xl px-4 font-bold">
               Ver resolvidos
             </button>

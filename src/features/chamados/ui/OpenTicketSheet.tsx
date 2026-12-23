@@ -53,7 +53,9 @@ function TicketForm({ initialText, onOpened }: { initialText: string; onOpened: 
     start(async () => {
       const res = await openTicketAction(body).catch(() => null);
       if (!res?.ok) {
-        notify.error(res ? res.code : "NETWORK", submit);
+        // Limite do dia e texto inválido não se resolvem tentando de novo
+        const code = res ? res.code : "NETWORK";
+        notify.error(code, code === "NETWORK" || code === "UNKNOWN" ? submit : undefined);
         return;
       }
       notify.success(`Chamado #${res.data.number} aberto`, "Te avisamos quando tiver novidade.");

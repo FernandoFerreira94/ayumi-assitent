@@ -70,6 +70,15 @@ describe("lista de chamados", () => {
     expect(screen.getByRole("link", { name: /Antigo/ })).toBeInTheDocument();
   });
 
+  it("resolvido com novidade já aparece, sem tocar em Ver resolvidos", async () => {
+    show({ tickets: [resolved(1, { unread: 1 }), resolved(5, { number: 1001, title: "Antigo" })] });
+    expect(screen.getByRole("link", { name: /Lembrete/ })).toHaveTextContent("Novidade");
+    expect(screen.queryByText("Antigo")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ver resolvidos" }));
+    expect(screen.getByRole("link", { name: /Antigo/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver resolvidos" })).not.toBeInTheDocument();
+  });
+
   it("marca o chamado com novidade e diz quando falta resposta", () => {
     show({ tickets: [ticket({ unread: 1 }), ticket({ number: 1038, title: "Trocar e-mail", status: "waiting" })] });
     expect(screen.getByRole("link", { name: /Lembrete/ })).toHaveTextContent("Novidade");

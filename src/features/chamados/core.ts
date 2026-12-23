@@ -93,17 +93,23 @@ export async function unreadTickets(tx: Tx, v: Viewer): Promise<{ count: number;
 const lockSalon = (tx: Tx) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('support:' || current_setting('app.tenant_id')))`);
 
+/**
+ * Telefone do login, nunca o comercial (pode ser o da recepção). `memberships` só o dono do banco lê, então chame
+ * ANTES do `withTenant`: pedir outra conexão com a transação do salão aberta pode travar o pool.
+ */
+export async function loginPhone(userId: string, tenantId: string): Promise<string | null> {
+  const [member] = await getDb().execute<{ phone_e164: string | null }>(
+    sql`select phone_e164 from memberships where user_id = ${userId} and tenant_id = ${tenantId}`,
+  );
+  return member?.phone_e164 || null;
+}
+
 export async function openTicket(
   tx: Tx,
   v: Viewer,
-  tenantId: string,
+  { tenantId, phone }: { tenantId: string; phone: string | null },
   body: string,
 ): Promise<{ status: "opened"; number: number } | { status: "limit" }> {
-  // O telefone é o do login, nunca o comercial (pode ser o da recepção). `memberships` só o dono do banco lê.
-  const [member] = await getDb().execute<{ phone_e164: string | null }>(
-    sql`select phone_e164 from memberships where user_id = ${v.userId} and tenant_id = ${tenantId}`,
-  );
-  const phone = member?.phone_e164 || null;
   await lockSalon(tx);
   // O limite diário é do salão, não da pessoa: conta sem o recorte e não devolve nada de chamado alheio
   const [day] = await tx.execute<{ n: number }>(sql`

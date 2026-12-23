@@ -9,7 +9,7 @@ import { supportBody } from "@/features/support/rules";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
-import { confirmTicket, markTicketRead, openTicket, replyToTicket } from "./core";
+import { confirmTicket, loginPhone, markTicketRead, openTicket, replyToTicket } from "./core";
 import { ownerTicketAlert } from "./texts";
 
 const ticketNumber = z.number().int().positive();
@@ -26,7 +26,8 @@ export async function openTicketAction(body: string): Promise<ActionResult<{ num
   if (!p.success) return fail("VALIDATION", "body");
   let r;
   try {
-    r = await withTenant(tenantId, (tx) => openTicket(tx, { userId, role }, tenantId, p.data));
+    const phone = await loginPhone(userId, tenantId);
+    r = await withTenant(tenantId, (tx) => openTicket(tx, { userId, role }, { tenantId, phone }, p.data));
   } catch (e) {
     log("error", "ticket_open_failed", errCode(e));
     return fail("UNKNOWN");
