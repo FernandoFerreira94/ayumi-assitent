@@ -28,6 +28,15 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
       async createPreapproval() {
         throw new Error("não deve criar");
       },
+      async createPackCheckout() {
+        throw new Error("não deve criar pacote");
+      },
+      async getPayment() {
+        throw new Error("não deve ler pagamento");
+      },
+      async findPayments() {
+        throw new Error("não deve procurar pagamento");
+      },
       async getPreapproval(id) {
         reads.push(id);
         if (broken.includes(id)) throw new MpApiError(500);

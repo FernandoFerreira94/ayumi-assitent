@@ -12,6 +12,9 @@ const gw = {
   updatePreapprovalAmount: vi.fn(),
   pausePreapproval: vi.fn(),
   resumePreapproval: vi.fn(),
+  createPackCheckout: vi.fn(),
+  getPayment: vi.fn(),
+  findPayments: vi.fn(),
 } satisfies BillingGateway;
 
 const url = process.env.DATABASE_URL;

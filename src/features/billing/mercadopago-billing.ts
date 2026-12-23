@@ -1,6 +1,6 @@
 import "server-only";
 import { MpApiError, MpAuthError } from "@/features/payments/gateway";
-import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
+import type { BillingGateway, MpAuthorizedPayment, MpPackPayment, MpPreapproval, PackMethod } from "./gateway";
 import type { BillingInterval } from "./plans";
 import { getBillingToken, onBillingAuthRefused, type BillingToken } from "./receiver";
 
@@ -15,6 +15,11 @@ const toAmount = (cents: number) => (Math.round(cents) / 100).toFixed(2);
 /** Id do MP (preapproval e authorized_payment): só letras, números e hífen, para nunca montar outro caminho na URL. */
 const MP_ID = /^[A-Za-z0-9-]{1,64}$/;
 const FREQUENCY: Record<BillingInterval, number> = { month: 1, year: 12 };
+/** Meios que o checkout esconde em cada escolha. A documentação do MP não confirma a lista completa de ids. */
+const EXCLUDED_TYPES: Record<PackMethod, readonly string[]> = {
+  pix: ["credit_card", "debit_card", "prepaid_card", "ticket", "atm"],
+  card: ["bank_transfer", "ticket", "atm"],
+};
 
 const safeCode = (v: unknown): string | undefined =>
   typeof v === "string" && /^[a-z][a-z0-9_]{2,60}$/.test(v) ? v : undefined;
@@ -79,6 +84,17 @@ function readAuthorizedPayment(j: any): MpAuthorizedPayment {
     paymentId: pay?.id != null ? String(pay.id) : null,
     amountCents: toCents(j.transaction_amount),
     paidAt: toDate(j.debit_date),
+  };
+}
+function readPayment(j: any): MpPackPayment {
+  return {
+    id: String(j.id),
+    status: paymentStatus(j.status),
+    externalReference: j.external_reference ? String(j.external_reference) : null,
+    amountCents: toCents(j.transaction_amount),
+    currency: String(j.currency_id ?? ""),
+    collectorId: j.collector_id != null ? String(j.collector_id) : null,
+    approvedAt: toDate(j.date_approved),
   };
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
@@ -178,6 +194,41 @@ export function createMercadoPagoBilling(
     async resumePreapproval(id) {
       checkId(id);
       await call(`/preapproval/${id}`, { method: "PUT", body: { status: "authorized" } });
+    },
+
+    async createPackCheckout(i) {
+      const j = await call("/checkout/preferences", {
+        method: "POST",
+        idempotency: i.packRowId,
+        body: {
+          // A preferência exige `unit_price` numérico, ao contrário da preapproval
+          items: [{ title: i.title, quantity: 1, currency_id: "BRL", unit_price: Number(toAmount(i.amountCents)) }],
+          external_reference: i.packRowId,
+          notification_url: i.notificationUrl,
+          back_urls: { success: i.returnUrl, pending: i.returnUrl, failure: i.failureUrl },
+          auto_return: "approved",
+          expires: true,
+          expiration_date_to: i.expiresAt.toISOString(),
+          payment_methods: {
+            excluded_payment_types: EXCLUDED_TYPES[i.method].map((id) => ({ id })),
+            installments: 1,
+          },
+        },
+      });
+      return { url: String(j.init_point) };
+    },
+
+    async getPayment(id) {
+      checkId(id);
+      return readPayment(await call(`/v1/payments/${id}`, { method: "GET" }));
+    },
+
+    async findPayments(externalReference) {
+      const ref = encodeURIComponent(externalReference);
+      const j = await call(`/v1/payments/search?external_reference=${ref}&sort=date_created&criteria=desc`, {
+        method: "GET",
+      });
+      return (j.results as unknown[]).map(readPayment);
     },
 
     async updatePreapprovalAmount(id, amountCents) {

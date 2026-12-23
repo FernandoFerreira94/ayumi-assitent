@@ -23,6 +23,9 @@ const gw = {
   updatePreapprovalAmount: vi.fn(),
   pausePreapproval: vi.fn(),
   resumePreapproval: vi.fn(),
+  createPackCheckout: vi.fn(),
+  getPayment: vi.fn(),
+  findPayments: vi.fn(),
 } satisfies BillingGateway;
 vi.mock("@/features/billing/mercadopago-billing", () => ({ createMercadoPagoBilling: () => gw }));
 

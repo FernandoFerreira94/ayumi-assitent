@@ -32,6 +32,20 @@ export type MpAuthorizedPayment = {
   paidAt: Date | null;
 };
 
+export type PackMethod = "pix" | "card";
+
+/** Pagamento único (pacote de mensagens) lido na API do Mercado Pago. */
+export type MpPackPayment = {
+  id: string;
+  status: MpAuthorizedPayment["paymentStatus"];
+  /** = id da nossa linha em billing_message_packs */
+  externalReference: string | null;
+  amountCents: number;
+  currency: string;
+  collectorId: string | null;
+  approvedAt: Date | null;
+};
+
 /** Porta da cobrança de assinatura da própria plataforma (hoje só Mercado Pago; trocar = novo adaptador). */
 export interface BillingGateway {
   createPreapproval(i: {
@@ -52,4 +66,18 @@ export interface BillingGateway {
   pausePreapproval(id: string): Promise<void>;
   /** Retoma a cobrança pausada (fim da cortesia). */
   resumePreapproval(id: string): Promise<void>;
+  /** Checkout Pro de um pacote; `packRowId` é a referência externa e a chave de idempotência. */
+  createPackCheckout(i: {
+    packRowId: string;
+    title: string;
+    amountCents: number;
+    method: PackMethod;
+    returnUrl: string;
+    failureUrl: string;
+    notificationUrl: string;
+    expiresAt: Date;
+  }): Promise<{ url: string }>;
+  getPayment(id: string): Promise<MpPackPayment>;
+  /** Pagamentos de uma referência externa, do mais novo para o mais antigo. */
+  findPayments(externalReference: string): Promise<MpPackPayment[]>;
 }

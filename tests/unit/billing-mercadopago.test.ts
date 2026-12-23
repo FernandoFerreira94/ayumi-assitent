@@ -217,3 +217,109 @@ describe("erros", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 });
+
+describe("createPackCheckout", () => {
+  const input = {
+    packRowId: "row-1",
+    title: "500 mensagens",
+    amountCents: 4490,
+    method: "pix" as const,
+    returnUrl: "https://app.test/volta",
+    failureUrl: "https://app.test/falhou",
+    notificationUrl: "https://app.test/aviso",
+    expiresAt: new Date("2026-12-24T12:00:00Z"),
+  };
+  const created = () => setup(json({ id: "pref-1", init_point: "https://mp.test/pagar" }, 201));
+  const excluded = (body: { payment_methods: { excluded_payment_types: { id: string }[] } }) =>
+    body.payment_methods.excluded_payment_types.map((t) => t.id);
+
+  it("cria a preferência em reais e devolve o init_point", async () => {
+    const { fetchFn, gw } = created();
+    expect(await gw.createPackCheckout(input)).toEqual({ url: "https://mp.test/pagar" });
+    const c = lastCall(fetchFn);
+    expect(c.url).toBe("https://api.mercadopago.com/checkout/preferences");
+    expect(c.init.method).toBe("POST");
+    expect(c.headers["X-Idempotency-Key"]).toBe("row-1");
+    expect(c.body).toMatchObject({
+      items: [{ title: "500 mensagens", quantity: 1, currency_id: "BRL", unit_price: 44.9 }],
+      external_reference: "row-1",
+      notification_url: "https://app.test/aviso",
+      back_urls: { success: "https://app.test/volta", pending: "https://app.test/volta", failure: "https://app.test/falhou" },
+      auto_return: "approved",
+      expires: true,
+      expiration_date_to: "2026-12-24T12:00:00.000Z",
+      payment_methods: { installments: 1 },
+    });
+    expect(c.body.items).toHaveLength(1);
+  });
+
+  it("pix tira cartão e boleto, e deixa a transferência", async () => {
+    const { fetchFn, gw } = created();
+    await gw.createPackCheckout(input);
+    expect(excluded(lastCall(fetchFn).body)).toEqual(["credit_card", "debit_card", "prepaid_card", "ticket", "atm"]);
+  });
+
+  it("cartão tira transferência e boleto, e deixa o crédito", async () => {
+    const { fetchFn, gw } = created();
+    await gw.createPackCheckout({ ...input, method: "card" });
+    expect(excluded(lastCall(fetchFn).body)).toEqual(["bank_transfer", "ticket", "atm"]);
+  });
+});
+
+describe("getPayment e findPayments", () => {
+  const payment = (o: Record<string, unknown> = {}) => ({
+    id: 999,
+    status: "approved",
+    external_reference: "row-1",
+    transaction_amount: 44.9,
+    currency_id: "BRL",
+    collector_id: 123456,
+    date_approved: "2026-12-10T10:00:00.000-03:00",
+    ...o,
+  });
+
+  it.each([44.9, "44.90"])("lê o pagamento com valor %j como 4490 centavos", async (amount) => {
+    const { fetchFn, gw } = setup(json(payment({ transaction_amount: amount })));
+    const r = await gw.getPayment("999");
+    expect(lastCall(fetchFn).url).toBe("https://api.mercadopago.com/v1/payments/999");
+    expect(r).toEqual({
+      id: "999",
+      status: "approved",
+      externalReference: "row-1",
+      amountCents: 4490,
+      currency: "BRL",
+      collectorId: "123456",
+      approvedAt: new Date("2026-12-10T13:00:00.000Z"),
+    });
+  });
+
+  it("in_process e status desconhecido ficam pending; sem conta nem data, null", async () => {
+    for (const status of ["in_process", "novo_status"]) {
+      const { gw } = setup(json(payment({ status, collector_id: null, date_approved: null, external_reference: null })));
+      expect(await gw.getPayment("999")).toMatchObject({
+        status: "pending",
+        collectorId: null,
+        approvedAt: null,
+        externalReference: null,
+      });
+    }
+  });
+
+  it("recusa id inválido sem chamar a API", async () => {
+    const { fetchFn, gw } = setup(json({}));
+    await expect(gw.getPayment("../x")).rejects.toBeInstanceOf(MpApiError);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("procura pela referência, do mais novo para o mais antigo", async () => {
+    const { fetchFn, gw } = setup(json({ results: [payment(), payment({ id: 998, status: "rejected" })] }));
+    const r = await gw.findPayments("row 1&x");
+    expect(lastCall(fetchFn).url).toBe(
+      "https://api.mercadopago.com/v1/payments/search?external_reference=row%201%26x&sort=date_created&criteria=desc",
+    );
+    expect(r.map((p) => [p.id, p.status])).toEqual([
+      ["999", "approved"],
+      ["998", "rejected"],
+    ]);
+  });
+});
