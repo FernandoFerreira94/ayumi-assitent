@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
+import type { ChangeAuthor } from "./author";
 import type { InviteChannel } from "@/features/team/invite";
 import type { OfferStage } from "@/features/waitlist/answer-rules";
 import {
   type AnyPgColumn,
+  bigint,
   customType,
   index,
   jsonb,
@@ -190,6 +192,8 @@ export const tenants = pgTable("tenants", {
   trialLastDayAt: timestamp("trial_last_day_at", { withTimezone: true }),
   /** Conta de teste da cobrança (0135): vê as telas de plano com a chave desligada e nunca entra na limpeza */
   billingTest: boolean("billing_test").notNull().default(false),
+  /** Desde quando o histórico dos horários é gravado (0162): antes disso a tela diz "Sem registro" */
+  historySince: timestamp("history_since", { withTimezone: true }).notNull().defaultNow(),
 },
 (t) => [
   // Espelho dos CHECKs da 0111 (nomes padrão do Postgres)
@@ -1695,6 +1699,49 @@ export const rescheduleOffers = pgTable(
   (t) => [
     index("reschedule_offers_appointment").on(t.tenantId, t.appointmentId),
     index("reschedule_offers_open").on(t.status, t.questionAt),
+  ],
+);
+
+/**
+ * Histórico do horário (0162). Quem grava é a trigger de `appointments`; o autor vem do `withTenant`.
+ * O app só lê e marca `notifiedAt` (não reescreve nem apaga: sai junto com o horário).
+ */
+export const appointmentEvents = pgTable(
+  "appointment_events",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    appointmentId: uuid("appointment_id")
+      .notNull()
+      .references(() => appointments.id, { onDelete: "cascade" }),
+    kind: text("kind")
+      .$type<
+        "created" | "moved" | "professional_changed" | "confirmed" | "cancelled" | "reopened" | "approved" | "refused"
+      >()
+      .notNull(),
+    authorKind: text("author_kind").$type<ChangeAuthor["kind"]>().notNull(),
+    authorUserId: text("author_user_id"),
+    /** Nome na hora da mudança: continua no histórico se a pessoa sair da equipe */
+    authorName: text("author_name"),
+    /** Os `from*` são nulos na criação */
+    fromStartsAt: timestamp("from_starts_at", { withTimezone: true }),
+    toStartsAt: timestamp("to_starts_at", { withTimezone: true }).notNull(),
+    fromProfessionalId: uuid("from_professional_id").references(() => professionals.id, { onDelete: "set null" }),
+    toProfessionalId: uuid("to_professional_id").references(() => professionals.id, { onDelete: "set null" }),
+    fromStatus: text("from_status").$type<(typeof appointmentStatus.enumValues)[number]>(),
+    toStatus: text("to_status").$type<(typeof appointmentStatus.enumValues)[number]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Quando o aviso desta mudança foi tratado; só vale para as feitas pela equipe */
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("appointment_events_appointment").on(t.appointmentId, t.id),
+    index("appointment_events_tenant_created").on(t.tenantId, t.createdAt),
+    index("appointment_events_to_notify")
+      .on(t.createdAt)
+      .where(sql`${t.notifiedAt} is null and ${t.authorKind} = 'staff'`),
   ],
 );
 

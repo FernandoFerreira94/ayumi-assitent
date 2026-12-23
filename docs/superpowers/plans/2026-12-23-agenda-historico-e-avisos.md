@@ -42,7 +42,7 @@
 
 | Arquivo | Papel |
 |---|---|
-| `src/db/migrations/0161_appointment_events.sql` (novo) | Tabela, trigger, `tenants.history_since` |
+| `src/db/migrations/0162_appointment_events.sql` (novo) | Tabela, trigger, `tenants.history_since` |
 | `src/db/author.ts` (novo) | Quem está fazendo a mudança |
 | `src/db/client.ts`, `src/db/schema.ts` | `withTenant` aceita o autor; tabela nova |
 | `src/features/appointment-history/text.ts` (novo) | Frases do histórico (puro) |
@@ -58,7 +58,7 @@
 
 ### Task 1: Tabela, trigger e autor da mudança
 
-**Files:** Create `src/db/migrations/0161_appointment_events.sql`, `src/db/author.ts` · Modify `src/db/schema.ts`, `src/db/client.ts` · Test `tests/db/appointment-events.test.ts`
+**Files:** Create `src/db/migrations/0162_appointment_events.sql`, `src/db/author.ts` · Modify `src/db/schema.ts`, `src/db/client.ts` · Test `tests/db/appointment-events.test.ts`
 
 **Interfaces — Produces:**
 
@@ -103,7 +103,7 @@ it("excluir o horário leva o histórico; excluir a profissional do banco deixa 
 ```
 
 - [ ] **Step 2:** `pnpm vitest run tests/db/appointment-events.test.ts` → FAIL (tabela inexistente).
-- [ ] **Step 3: Migration.** Confirme que 0161 está livre em `origin/main` e nos PRs abertos; senão, o próximo livre. Comentário de rollback no topo. A sequência do `IDENTITY` não precisa de GRANT. O SQL abaixo já rodou num Postgres 16 descartável (23/12) com os casos do Step 1 que dependem só dele.
+- [ ] **Step 3: Migration.** Confirme que 0162 está livre em `origin/main` e nos PRs abertos; senão, o próximo livre. Comentário de rollback no topo. A sequência do `IDENTITY` não precisa de GRANT. O SQL abaixo já rodou num Postgres 16 descartável (23/12) com os casos do Step 1 que dependem só dele.
 
 ```sql
 CREATE TABLE appointment_events (
