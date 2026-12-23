@@ -7,6 +7,7 @@ import { appointments, professionals, tenants } from "@/db/schema";
 import { mayEditAppointments } from "@/features/team/guard";
 import { todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
 import { listEvents } from "./store";
 import { historyEntry, type HistoryEntry } from "./text";
@@ -36,7 +37,8 @@ export async function loadAppointmentHistory(id: string): Promise<ActionResult<H
       }
       return ok({ entries: rows.reverse().map((r) => historyEntry(r, names)), noRecordBefore });
     });
-  } catch {
+  } catch (e) {
+    log("error", "appointment_history_load_failed", errCode(e));
     return fail("UNKNOWN");
   }
 }

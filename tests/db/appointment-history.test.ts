@@ -8,6 +8,17 @@ vi.mock("@/lib/tenant", () => ({
   requireTenant: async () => ({ userId: "u-dona", userName: "Dona", ...session }),
 }));
 
+/** Erro a lançar na leitura, para o caminho de falha. */
+const reading = vi.hoisted(() => ({ error: null as Error | null }));
+vi.mock("@/features/appointment-history/store", async (original) => {
+  const real = await original<typeof import("@/features/appointment-history/store")>();
+  return {
+    ...real,
+    listEvents: (...args: Parameters<typeof real.listEvents>) =>
+      reading.error ? Promise.reject(reading.error) : real.listEvents(...args),
+  };
+});
+
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
@@ -117,6 +128,21 @@ d("leitura do histórico do horário (Postgres real)", () => {
     expect(await load(id)).toEqual({ ok: false, code: "NOT_FOUND" });
     session.tenantId = T;
     expect(await load("abc")).toEqual({ ok: false, code: "VALIDATION" });
+  });
+
+  it("falha na leitura fica no log só com o tipo e o código", async () => {
+    const id = await book(ana);
+    const out = vi.spyOn(console, "error").mockImplementation(() => {});
+    reading.error = Object.assign(new Error("Lia +5511900000063"), { code: "42501" });
+    try {
+      expect(await load(id)).toEqual({ ok: false, code: "UNKNOWN" });
+      const { time, ...line } = JSON.parse(out.mock.calls[0]![0] as string);
+      expect(time).toBeDefined();
+      expect(line).toEqual({ level: "error", msg: "appointment_history_load_failed", err: "Error", code: "42501" });
+    } finally {
+      reading.error = null;
+      out.mockRestore();
+    }
   });
 
   it("quem saiu da equipe continua com o nome", async () => {
