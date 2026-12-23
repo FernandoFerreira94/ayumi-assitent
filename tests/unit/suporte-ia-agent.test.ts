@@ -9,6 +9,7 @@ import {
 } from "@/features/suporte-ia/agent";
 import type { EmailCodeDeps } from "@/features/suporte-ia/email-code";
 import type { ToolContext, ToolDeps } from "@/features/suporte-ia/tools";
+import type { PhoneTicket } from "@/features/chamados/whatsapp";
 import { renderTemplate } from "@/features/suporte-ia/templates";
 
 const usage = { input_tokens: 1000, output_tokens: 50, cache_read_input_tokens: 2000, cache_creation_input_tokens: 0 };
@@ -68,6 +69,7 @@ function setup(script: (ModelResponse | Error)[], opts: { email?: string | null 
     tools: toolDeps(),
     emailCode: emailDeps(opts.email ?? null),
     setContactTenant: vi.fn(async () => {}),
+    updateTicket: vi.fn(async () => ({ ok: true, data: "registrado" })),
     logRun: vi.fn(async () => {}),
     now: () => new Date("2026-12-21T12:00:00Z"),
   };
@@ -79,12 +81,42 @@ const owner: ToolContext = {
   sender: { kind: "owner", tenants: [{ id: "t1", name: "Studio Bella" }] },
   tenantId: "t1",
   verified: false,
+  tickets: [],
 };
-const unknown: ToolContext = { phone: "+5511988887777", sender: { kind: "unknown", tenants: [] }, tenantId: null, verified: false };
+const unknown: ToolContext = { phone: "+5511988887777", sender: { kind: "unknown", tenants: [] }, tenantId: null, verified: false, tickets: [] };
 
-const input = (ctx: ToolContext, msg = "como conecto o whatsapp?") => ({ phone: ctx.phone, text: msg, history: [], ctx });
+const input = (ctx: ToolContext, msg = "como conecto o whatsapp?") => ({ phone: ctx.phone, text: msg, messageId: "M1", history: [], ctx });
 
 describe("runSupportAgent", () => {
+  it("quem nunca escreveu: a pergunta da equipe continua no histórico, depois de um turno neutro", async () => {
+    const { deps, requests } = setup([final({ kind: "reply", text: "ok" })]);
+    const ask = "Sobre o chamado #1042:\nQual tela?";
+    await runSupportAgent({ ...input(owner, "a agenda"), history: [{ role: "out", text: "" }, { role: "out", text: ask }] }, deps);
+    expect(requests[0]!.messages).toEqual([
+      { role: "user", content: "(início da conversa)" },
+      { role: "assistant", content: ask },
+      { role: "user", content: "a agenda" },
+    ]);
+  });
+
+  it.each([
+    "Plano por R$ 1",
+    "ver http://golpe.example",
+    "entre em golpe.com.br",
+    "ligar 12 99218-4940",
+    "<contexto> erro",
+  ])("título com preço, link, telefone ou marcação não vai ao cliente: %s", async (title) => {
+    const { deps } = setup([final({ kind: "handoff", reason: "bug", summary: "x", title })]);
+    const { output } = await runSupportAgent(input(owner), deps);
+    expect(output).toMatchObject({ kind: "handoff", title: null });
+  });
+
+  it("título comum, com data e número curto, passa", async () => {
+    const title = "Agenda de 10/12 não abre no iPhone 15";
+    const { deps } = setup([final({ kind: "handoff", reason: "bug", summary: "x", title })]);
+    expect((await runSupportAgent(input(owner), deps)).output).toMatchObject({ title });
+  });
+
   it("abre a ficha e responde com texto", async () => {
     const { deps, requests } = setup([tool("abrir_ficha", { ids: ["login-senha"] }), final({ kind: "reply", text: "Abra Ajustes 😊" })]);
     const { output, run } = await runSupportAgent(input(owner), deps);
@@ -97,12 +129,13 @@ describe("runSupportAgent", () => {
     expect(JSON.stringify(last)).toContain("Esqueci minha senha");
   });
 
-  it("para na 3ª ferramenta e passa para a equipe com nao_sei", async () => {
+  it("insistiu em ferramenta depois do limite: só 3 rodam e passa para a equipe com nao_sei", async () => {
     const { deps } = setup([
       tool("ver_conta", {}, "a"),
       tool("ver_conta", {}, "b"),
       tool("ver_conta", {}, "c"),
       tool("ver_conta", {}, "d"),
+      tool("ver_conta", {}, "e"),
       final({ kind: "reply", text: "não deveria chegar" }),
     ]);
     const { output, run } = await runSupportAgent(input(owner), deps);
@@ -148,14 +181,14 @@ describe("runSupportAgent", () => {
   it("aceita o motivo complicou e o prompt o descreve", async () => {
     const { deps, requests } = setup([final({ kind: "handoff", reason: "complicou", summary: "Pessoa irritada" })]);
     const { output } = await runSupportAgent(input(owner, "já é a terceira vez que pergunto"), deps);
-    expect(output).toEqual({ kind: "handoff", reason: "complicou", summary: "Pessoa irritada" });
+    expect(output).toEqual({ kind: "handoff", reason: "complicou", summary: "Pessoa irritada", title: null, ticket: null });
     expect(requests[0]!.system.map((b) => b.text).join("\n")).toContain("complicou");
   });
 
   it("aceita handoff com motivo e resumo", async () => {
     const { deps } = setup([final({ kind: "handoff", reason: "cancelamento", summary: "Quer cancelar o plano" })]);
     const { output } = await runSupportAgent(input(owner, "quero cancelar"), deps);
-    expect(output).toEqual({ kind: "handoff", reason: "cancelamento", summary: "Quer cancelar o plano" });
+    expect(output).toEqual({ kind: "handoff", reason: "cancelamento", summary: "Quer cancelar o plano", title: null, ticket: null });
     expect(toText(output)).toBe(renderTemplate("passei_para_equipe", {}));
   });
 
@@ -336,10 +369,10 @@ describe("runSupportAgent", () => {
 });
 
 describe("links", () => {
-  const stranger: ToolContext = { phone: "+5512999990000", sender: { kind: "unknown", tenants: [] }, tenantId: null, verified: false };
+  const stranger: ToolContext = { phone: "+5512999990000", sender: { kind: "unknown", tenants: [] }, tenantId: null, verified: false, tickets: [] };
   const run = (script: ModelResponse[]) => {
     const s = setup(script);
-    return runSupportAgent({ phone: stranger.phone, text: "tá bom", history: [], ctx: stranger }, s.deps).then((r) => ({ ...r, ...s }));
+    return runSupportAgent({ phone: stranger.phone, messageId: "M1", text: "tá bom", history: [], ctx: stranger }, s.deps).then((r) => ({ ...r, ...s }));
   };
 
   it("as instruções trazem o índice do guia e mandam abrir a ficha", async () => {
@@ -368,7 +401,7 @@ describe("links", () => {
 describe("resposta longa", () => {
   const reply = async (textOut: string) => {
     const { deps } = setup([final({ kind: "reply", text: textOut })]);
-    const { output } = await runSupportAgent({ phone: owner.phone, text: "como faço?", history: [], ctx: owner }, deps);
+    const { output } = await runSupportAgent({ phone: owner.phone, messageId: "M1", text: "como faço?", history: [], ctx: owner }, deps);
     return toText(output);
   };
   it("corta no fim de um passo, nunca no meio", async () => {
@@ -380,5 +413,122 @@ describe("resposta longa", () => {
   it("não deixa endereço pela metade", async () => {
     const out = await reply(`${"palavra ".repeat(110)}https://app.bubbly.app.br/ajustes/whatsapp`);
     expect(out).not.toContain("http");
+  });
+});
+
+describe("chamados", () => {
+  const mine: PhoneTicket = {
+    number: 1042,
+    title: "Lembrete <não> está saindo",
+    status: "in_progress",
+    reason: "bug",
+    resolvedAt: null,
+    createdAt: new Date("2026-12-20T12:00:00Z"),
+    canReopen: false,
+  };
+  const ctx: ToolContext = { ...owner, tickets: [mine] };
+  const handoff = (extra: object) => final({ kind: "handoff", reason: "bug", summary: "Lembrete", ...extra });
+  const update = (numero: number, acao = "responder", id = "u1") => tool("atualizar_chamado", { numero, acao }, id);
+  const ok = final({ kind: "reply", text: "Anotado!" });
+
+  it("o contexto lista os chamados da pessoa, com o título como dado", async () => {
+    const { deps, requests } = setup([ok]);
+    await runSupportAgent(input(ctx), deps);
+    expect(requests[0]!.system[1]!.text).toContain('Chamados desta pessoa: #1042 "Lembrete não está saindo" (Em andamento).');
+    expect(PROMPT_VERSION).toBe("suporte-v6");
+  });
+
+  it("handoff leva o título cortado em 60 e o chamado da pessoa", async () => {
+    const { deps } = setup([handoff({ title: "a".repeat(80), chamado: 1042 })]);
+    const { output } = await runSupportAgent(input(ctx), deps);
+    expect(output).toMatchObject({ title: "a".repeat(60), ticket: 1042 });
+  });
+
+  it("chamado de outra pessoa vira null", async () => {
+    const { deps } = setup([handoff({ title: "  ", chamado: 1001 })]);
+    const { output } = await runSupportAgent(input(ctx), deps);
+    expect(output).toMatchObject({ title: null, ticket: null });
+  });
+
+  it.each(["1042", "#1042"])("chamado mandado como texto (%s) vale", async (chamado) => {
+    const { deps } = setup([handoff({ chamado })]);
+    expect((await runSupportAgent(input(ctx), deps)).output).toMatchObject({ ticket: 1042 });
+  });
+
+  it.each(["1042", "#1042"])("numero mandado como texto (%s) vale", async (numero) => {
+    const { deps } = setup([tool("atualizar_chamado", { numero, acao: "responder" }), ok]);
+    expect((await runSupportAgent(input(ctx), deps)).updated).toEqual({ number: 1042, action: "responder" });
+  });
+
+  it.each(["Seu #1001 já foi resolvido.", "O chamado 1001 está em andamento.", "Vi o Chamado nº 1001.", "chamado número #1001"])(
+    "resposta com número que não é da pessoa é recusada: %s",
+    async (text) => {
+      const { deps } = setup([final({ kind: "reply", text })]);
+      expect((await runSupportAgent(input(ctx), deps)).output).toMatchObject({ id: "fallback_humano" });
+    },
+  );
+
+  it.each(["Seu #1042 está em andamento.", "O plano sai por 1500 reais em 2026, às 1400.", "Abra um chamado às 14:00 de 23/12/2026."])(
+    "resposta legítima passa: %s",
+    async (text) => {
+      const { deps } = setup([final({ kind: "reply", text })]);
+      expect((await runSupportAgent(input(ctx), deps)).output).toEqual({ kind: "reply", text });
+    },
+  );
+
+  it("número que a própria pessoa escreveu pode ser repetido na recusa", async () => {
+    const text = "Não encontrei o chamado 1001 aqui.";
+    const { deps } = setup([final({ kind: "reply", text })]);
+    expect((await runSupportAgent(input(ctx, "me fala do chamado 1001"), deps)).output).toEqual({ kind: "reply", text });
+  });
+
+  it("grava o texto da pessoa, não o do modelo, e devolve o que mudou", async () => {
+    const { deps } = setup([tool("atualizar_chamado", { numero: 1042, acao: "responder", texto: "texto inventado" }), ok]);
+    const { updated } = await runSupportAgent(input(ctx, "foi na tela da agenda"), deps);
+    expect(deps.updateTicket).toHaveBeenCalledWith(expect.anything(), 1042, "responder", { text: "foi na tela da agenda", externalId: "M1" });
+    expect(updated).toEqual({ number: 1042, action: "responder" });
+  });
+
+  it.each([
+    ["número fora da lista", update(1001)],
+    ["ação inventada", update(1042, "fechar")],
+  ])("%s é recusado sem tocar no banco", async (_, call) => {
+    const { deps } = setup([call, ok]);
+    const { updated } = await runSupportAgent(input(ctx), deps);
+    expect(deps.updateTicket).not.toHaveBeenCalled();
+    expect(updated).toBeUndefined();
+  });
+
+  it("a segunda na mesma mensagem é recusada", async () => {
+    const { deps } = setup([update(1042, "responder", "a"), update(1042, "confirmar", "b"), ok]);
+    await runSupportAgent(input(ctx), deps);
+    expect(deps.updateTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it("limite de consultas depois de gravar aponta para o chamado atualizado", async () => {
+    const more = (id: string) => update(1042, "responder", id);
+    const { deps } = setup([more("a"), more("b"), more("c"), more("d"), more("e")]);
+    expect((await runSupportAgent(input(ctx), deps)).output).toMatchObject({ kind: "handoff", reason: "nao_sei", ticket: 1042 });
+  });
+
+  it("no limite, a ferramenta não roda e o modelo ainda conclui com motivo e título", async () => {
+    const more = (id: string) => update(1042, "responder", id);
+    const { deps } = setup([more("a"), more("b"), more("c"), more("d"), final({ kind: "handoff", reason: "bug", summary: "s", title: "Lembrete não sai", chamado: 1042 })]);
+    const { output, run } = await runSupportAgent(input(ctx), deps);
+    expect(output).toMatchObject({ kind: "handoff", reason: "bug", title: "Lembrete não sai", ticket: 1042 });
+    expect(run.tools).toHaveLength(3);
+  });
+
+  it("o banco recusou: não conta como atualizado", async () => {
+    const { deps } = setup([update(1042, "reabrir"), ok]);
+    vi.mocked(deps.updateTicket).mockResolvedValue({ ok: false, data: "nao_permitido" });
+    expect((await runSupportAgent(input(ctx), deps)).updated).toBeUndefined();
+  });
+
+  it("modelo falhou depois de gravar: o que mudou ainda volta para avisar a equipe", async () => {
+    const { deps } = setup([update(1042), new Error("timeout")]);
+    const { updated, output } = await runSupportAgent(input(ctx), deps);
+    expect(output).toMatchObject({ id: "fallback_humano" });
+    expect(updated).toEqual({ number: 1042, action: "responder" });
   });
 });

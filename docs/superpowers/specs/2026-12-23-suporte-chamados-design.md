@@ -33,7 +33,7 @@
 | Resolvido (`resolved`) | sai da fila | equipe resolve, sempre com um texto | cliente reabre em até 7 dias |
 
 - Cliente respondeu num chamado Em andamento: continua Em andamento e o dono é avisado.
-- `waiting` há 7 dias sem nenhuma mensagem da pessoa (nem no WhatsApp, em qualquer assunto): encerra sozinho, com aviso ("é só responder se ainda precisar"). A reabertura vale mais 7 dias.
+- `waiting` há 7 dias sem nenhuma mensagem da pessoa (nem no WhatsApp, em qualquer assunto): encerra sozinho, com aviso ("é só responder se ainda precisar"). Os 7 dias contam do que vier por último: o "Pedir informação" ou o envio da pergunta. Pergunta na fila, enviando ou que falhou não encerra (sem salão, nem a pulada por PARAR); com salão, a que falhou ou foi pulada só vale se foi lida no app, contando da leitura. A reabertura vale mais 7 dias.
 - Passados 7 dias do resolvido, o "não deu certo" abre um chamado novo.
 - "Deu certo" grava `confirmed_at` e encerra o assunto.
 

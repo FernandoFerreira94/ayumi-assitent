@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { sanitizeOutput, type HistoryItem } from "@/features/bolha/reply";
+import { STATUS_LABEL, TITLE_MAX } from "@/features/chamados/rules";
+import type { Incoming, PhoneTicket } from "@/features/chamados/whatsapp";
 import { VOICE } from "@/features/bolha/voice";
 import { errCode } from "@/lib/log";
 import { confirmEmailCode, startEmailLink, type EmailCodeDeps } from "./email-code";
@@ -14,11 +16,12 @@ import type { TemplateId } from "./types";
  * com uma de três saídas: `template` (o código monta o texto), `reply` (texto curto) ou `handoff` (equipe assume).
  * Qualquer falha (rede, formato, limite) vira o template `fallback_humano`: nunca volta ao menu numerado.
  */
-export const PROMPT_VERSION = "suporte-v5";
+export const PROMPT_VERSION = "suporte-v6";
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 700;
 const TIMEOUT_MS = 8_000;
 const MAX_TOOL_CALLS = 3;
+const LIMIT_REACHED = "limite_de_ferramentas: responda agora só com o JSON final. Defeito que a ficha não resolveu é handoff bug, com title.";
 const HISTORY_LIMIT = 10;
 const INPUT_MAX = 1_000;
 const REPLY_MAX = 900;
@@ -50,7 +53,13 @@ const HANDOFF_REASONS: ReadonlySet<string> = new Set<HandoffReason>([
 export type AgentOutput =
   | { kind: "template"; id: TemplateId; fields: Record<string, string> }
   | { kind: "reply"; text: string }
-  | { kind: "handoff"; reason: HandoffReason; summary: string };
+  /** `ticket`: chamado da pessoa que já trata do assunto; `title`: nome curto para um chamado novo. */
+  | { kind: "handoff"; reason: HandoffReason; summary: string; title: string | null; ticket: number | null };
+
+const TICKET_ACTIONS = ["responder", "confirmar", "reabrir"] as const;
+export type TicketAction = (typeof TICKET_ACTIONS)[number];
+/** O que a IA mudou num chamado nesta mensagem, para a equipe ser avisada. */
+export type TicketUpdate = { number: number; action: TicketAction };
 
 /** Templates que o modelo pode escolher. `passei_para_equipe` só sai por handoff (que avisa a equipe). */
 const MODEL_TEMPLATES: Record<string, string> = {
@@ -101,11 +110,14 @@ export type AgentDeps = {
   emailCode: EmailCodeDeps;
   /** Grava no contato o estúdio escolhido entre os da pessoa (spec: a escolha fica salva). */
   setContactTenant(phone: string, tenantId: string): Promise<void>;
+  /** Grava a mensagem literal da pessoa num chamado deste telefone. */
+  updateTicket(ctx: ToolContext, number: number, action: TicketAction, message: Incoming): Promise<ToolResult>;
   logRun(r: RunLog): Promise<void>;
   now(): Date;
 };
 
-export type AgentInput = { phone: string; text: string; history: HistoryItem[]; ctx: ToolContext };
+/** `messageId`: id do WhatsApp, que impede gravar a mesma mensagem duas vezes num chamado. */
+export type AgentInput = { phone: string; text: string; messageId: string; history: HistoryItem[]; ctx: ToolContext };
 
 /** Ferramentas internas do agente, fora da lista de `tools.ts` porque mexem no contexto da conversa. */
 const AGENT_TOOL_DEFS: Anthropic.Tool[] = [
@@ -127,6 +139,22 @@ const AGENT_TOOL_DEFS: Anthropic.Tool[] = [
     name: "confirmar_codigo",
     description: "Só para pessoa não identificada que mandou o código de 6 dígitos recebido por e-mail.",
     input_schema: { type: "object", properties: { codigo: { type: "string" } }, required: ["codigo"] },
+  },
+  {
+    name: "atualizar_chamado",
+    description: "Grava a mensagem da pessoa num chamado listado no contexto. O sistema usa o texto dela; você só escolhe o número e a ação.",
+    input_schema: {
+      type: "object",
+      properties: {
+        numero: { type: "integer", description: "Número do chamado, como está no contexto." },
+        acao: {
+          type: "string",
+          enum: [...TICKET_ACTIONS],
+          description: "responder: resposta ou informação nova; confirmar: deu certo depois de resolvido; reabrir: não deu certo.",
+        },
+      },
+      required: ["numero", "acao"],
+    },
   },
 ];
 
@@ -151,7 +179,7 @@ Regras:
 - Fale só sobre a Bubbly. Assunto de fora é sempre o template fora_do_assunto.
 - Para explicar como fazer algo no app, abra a ficha do índice com abrir_ficha e use só o que ela disser, com o link dela. Sem ficha do assunto, não invente: handoff nao_sei. Se a ficha disser que a função não existe, diga isso sem prometer. Pergunta se a Bubbly tem ou faz algo que não está no índice: abra o-que-nao-faz antes de pensar em handoff.
 - Passo a passo: responda só o que a pessoa perguntou, resumindo a ficha em até 5 passos curtos numerados, um por linha, com o link logo no começo. Não copie as dúvidas da ficha.
-- Ficha com "so_dono" de retorno: diga que isso é com a dona ou o dono do estúdio.
+- Ficha com "so_dono" de retorno: diga só que isso é com a dona ou o dono do estúdio, sem passar o caminho da tela nem os passos.
 - Nunca invente preço, prazo ou recurso. Preço só como a ficha disser; valor de plano, mande o site.
 - Dados de conta só pelas ferramentas ver_conta e ver_pagamentos, e só do estúdio desta conversa.
 - Profissional da equipe não vê plano nem pagamento: diga que isso é com a dona ou o dono do estúdio.
@@ -160,6 +188,15 @@ Regras:
   bug (algo quebrado no app), reclamacao, pediu_pessoa (quer falar com alguém), nao_sei (não sabe resolver),
   complicou (pessoa irritada, repetindo a mesma dúvida, ou a sua orientação já não resolveu duas vezes: não insista, passe para a equipe).
   Quem reclama do atendimento, ou diz que já pediu ajuda e ninguém resolveu: handoff reclamacao na hora, mesmo sem histórico aqui, sem perguntar qual é o problema.
+- Chamados: o que vai para a equipe vira um chamado com número, aberto pelo sistema.
+  Antes, tente resolver com a ficha, uma vez. A pessoa conta que já fez o que a ficha manda e continua com o problema, ou a ficha não explica o defeito: handoff bug agora, sem mandar repetir passos. Se é algo quebrado e falta o essencial (o que aconteceu ou em qual tela), faça UMA pergunta com reply; na mensagem seguinte, handoff com o que tiver.
+  Quem pede uma pessoa, reclama ou se irrita: handoff na hora, sem pergunta.
+  No handoff, title é o problema em poucas palavras (até ${TITLE_MAX} caracteres), sem nome nem telefone.
+  Mesmo assunto de um chamado listado no contexto que não está resolvido: handoff com "chamado" igual ao número dele, sem abrir ficha de novo.
+  Pergunta sobre a situação de um chamado: responda pela lista do contexto, com o número, sem prometer prazo.
+  A pessoa responde ao que a equipe pediu ou acrescenta informação: atualizar_chamado responder. Num chamado resolvido, "deu certo": confirmar; "não deu certo" ou o problema continua: reabrir.
+  atualizar_chamado é uma vez por mensagem e não precisa de outra ferramenta. Depois dela, termine com um reply curto dizendo que ficou registrado no chamado. Handoff junto, só se a mensagem trouxer também outro assunto.
+  Nunca invente número de chamado, não fale de chamado fora da lista e não escreva que abriu um: o sistema escreve isso.
 - Nunca cite nome de pessoa da equipe: diga "alguém da equipe".
 - Pessoa não identificada que diz ter conta: template pedir_email; com o e-mail, iniciar_vinculo_email e depois template codigo_enviado; com o código, confirmar_codigo. Mensagem com 6 dígitos depois de codigo_enviado é o código: confirmar_codigo direto, sem iniciar_vinculo_email de novo (isso invalidaria o código que a pessoa recebeu).
 - No máximo ${MAX_TOOL_CALLS} ferramentas por mensagem.
@@ -173,13 +210,16 @@ ${Object.entries(MODEL_TEMPLATES)
 Ao terminar, responda SOMENTE com um JSON numa destas formas:
 {"kind":"template","id":"<id>","fields":{"campo":"valor"}}
 {"kind":"reply","text":"<até ${REPLY_MAX} caracteres>"}
-{"kind":"handoff","reason":"<motivo>","summary":"<resumo de 1 frase para a equipe>"}`;
+{"kind":"handoff","reason":"<motivo>","summary":"<resumo de 1 frase para a equipe>","title":"<o problema em poucas palavras>","chamado":<número do contexto ou null>}`;
 
 const KIND_LABEL: Record<ToolContext["sender"]["kind"], string> = {
   owner: "dona ou dono de estúdio",
   staff: "profissional da equipe de um estúdio",
   unknown: "não identificada (trate como interessada em conhecer a Bubbly)",
 };
+
+/** O título veio de texto livre: entra como dado, sem o que fecharia o bloco de contexto. */
+const ticketLine = (t: PhoneTicket) => `#${t.number} "${t.title.replace(/[<>]/g, "")}" (${STATUS_LABEL[t.status]})`;
 
 /** Bloco variável, depois do cache: quem escreve e qual estúdio. Nada de dados da conta antes de uma ferramenta. */
 function contextBlock(ctx: ToolContext): string {
@@ -194,8 +234,12 @@ function contextBlock(ctx: ToolContext): string {
   } else if (ctx.sender.kind === "unknown" && ctx.verified && ctx.tenantId) {
     lines.push("O número foi vinculado a uma conta pelo código do e-mail.");
   }
+  if (ctx.tickets.length) lines.push(`Chamados desta pessoa: ${ctx.tickets.map(ticketLine).join("; ")}.`);
   return `<contexto>\n${lines.join("\n")}\n</contexto>`;
 }
+
+/** Abre a conversa que começou por nós: a API exige a pessoa primeiro, e a pergunta da equipe não pode sumir. */
+const OPENING = "(início da conversa)";
 
 /** Últimas mensagens em turnos alternados, começando pela pessoa (exigência da API). */
 function toMessages(history: HistoryItem[], text: string): Anthropic.MessageParam[] {
@@ -203,9 +247,14 @@ function toMessages(history: HistoryItem[], text: string): Anthropic.MessagePara
   for (const h of [...history.slice(-HISTORY_LIMIT), { role: "in" as const, text }]) {
     const role = h.role === "in" ? "user" : "assistant";
     const content = h.role === "in" ? h.text.slice(0, INPUT_MAX) : h.text;
+    // A API recusa turno vazio
+    if (!content.trim()) continue;
     const last = out.at(-1);
     if (last?.role === role) last.content += `\n${content}`;
-    else if (out.length || role === "user") out.push({ role, content });
+    else {
+      if (!out.length && role === "assistant") out.push({ role: "user", content: OPENING });
+      out.push({ role, content });
+    }
   }
   return out;
 }
@@ -250,11 +299,33 @@ function amountsOf(tool: string, r: ToolResult): number[] {
   return Array.from(JSON.stringify(r.data).matchAll(/"amountCents":(\d+)/g), (m) => Number(m[1]));
 }
 
+/** O título vai como está para a pessoa: preço, link, telefone ou marcação não passam. */
+const UNSAFE_TITLE = /R\$\s?\d|[<>]|https?:|www\.|[a-z0-9-]\.(?:com|br|net|org|app|io|me|ly)\b|(?:\d[\s().-]*){8}/i;
+
+/** O modelo às vezes manda o número como texto ("1042", "#1042"). */
+const asNumber = (v: unknown) => (typeof v === "string" ? Number(v.trim().replace(/^#/, "")) : v);
+
+/** Só o que tem cara de número de chamado: preço, hora e data ficam de fora. */
+const CITED_TICKET = /(?:#|chamado (?:(?:número|nº|n°) )?#?)(\d{4,})/gi;
+
+/** Número de chamado que não é da pessoa é invenção. Vale o que ela mesma escreveu: dá para dizer que não achou. */
+const citesUnknownTicket = (text: string, tickets: PhoneTicket[], asked: string) =>
+  Array.from(text.matchAll(CITED_TICKET), (m) => m[1]!).some(
+    (n) => !tickets.some((t) => t.number === Number(n)) && !asked.includes(n),
+  );
+
 /** Valida a saída final do modelo; qualquer coisa fora das três formas é `null`. */
-export function parseAgentOutput(raw: string, accountCents: ReadonlySet<number> = new Set()): AgentOutput | null {
+export function parseAgentOutput(
+  raw: string,
+  accountCents: ReadonlySet<number> = new Set(),
+  tickets: PhoneTicket[] = [],
+  asked = "",
+): AgentOutput | null {
+  const reply = (text: string): AgentOutput | null =>
+    citesUnknownTicket(text, tickets, asked) ? null : { kind: "reply", text: safeReply(text, accountCents) };
   const start = raw.indexOf("{");
   // Sem chave nenhuma, o modelo só respondeu em texto corrido: vale como `reply` (passa pelo mesmo filtro)
-  if (start < 0) return raw.trim() ? { kind: "reply", text: safeReply(raw, accountCents) } : null;
+  if (start < 0) return raw.trim() ? reply(raw) : null;
   const end = raw.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
   let v: Record<string, unknown>;
@@ -269,12 +340,17 @@ export function parseAgentOutput(raw: string, accountCents: ReadonlySet<number> 
   }
   if (v.kind === "reply") {
     if (typeof v.text !== "string" || !v.text.trim()) return null;
-    return { kind: "reply", text: safeReply(v.text, accountCents) };
+    return reply(v.text);
   }
   if (v.kind === "handoff") {
     if (typeof v.reason !== "string" || !HANDOFF_REASONS.has(v.reason)) return null;
     const summary = typeof v.summary === "string" ? v.summary.trim().slice(0, SUMMARY_MAX) : "";
-    return { kind: "handoff", reason: v.reason as HandoffReason, summary };
+    const written = typeof v.title === "string" ? v.title.trim() : "";
+    // Sem título, o chamado leva o padrão do motivo
+    const title = UNSAFE_TITLE.test(written) ? "" : written.slice(0, TITLE_MAX);
+    // Número fora da lista da pessoa é invenção ou de outra pessoa
+    const ticket = tickets.find((t) => t.number === asNumber(v.chamado))?.number ?? null;
+    return { kind: "handoff", reason: v.reason as HandoffReason, summary, title: title || null, ticket };
   }
   return null;
 }
@@ -298,8 +374,27 @@ function mentions(text: string, name: string): boolean {
 }
 
 /** Ferramentas internas: conferem no código quem pode usar e só mexem no contexto desta conversa. */
-async function runAgentTool(name: string, input: unknown, ctx: ToolContext, deps: AgentDeps, chat: Pick<AgentInput, "text" | "history">): Promise<ToolResult> {
+async function runAgentTool(
+  name: string,
+  input: unknown,
+  ctx: ToolContext,
+  deps: AgentDeps,
+  chat: Pick<AgentInput, "text" | "messageId" | "history">,
+  turn: { wroteTicket: boolean; updated?: TicketUpdate },
+): Promise<ToolResult> {
   const args = (input ?? {}) as Record<string, unknown>;
+  if (name === "atualizar_chamado") {
+    const ticket = ctx.tickets.find((t) => t.number === asNumber(args.numero));
+    if (!ticket) return { ok: false, data: "nao_encontrado" };
+    const action = TICKET_ACTIONS.find((a) => a === args.acao);
+    if (!action) return { ok: false, data: "acao_invalida" };
+    if (turn.wroteTicket) return { ok: false, data: "uma_por_mensagem" };
+    turn.wroteTicket = true;
+    // O texto é o que a pessoa escreveu: o modelo não redige o que vai para a equipe
+    const result = await deps.updateTicket(ctx, ticket.number, action, { text: chat.text, externalId: chat.messageId });
+    if (result.ok) turn.updated = { number: ticket.number, action };
+    return result;
+  }
   if (name === "escolher_estudio") {
     const n = Number(args.opcao);
     const chosen = ctx.tenantId ? undefined : ctx.sender.tenants[n - 1];
@@ -339,7 +434,8 @@ async function runAgentTool(name: string, input: unknown, ctx: ToolContext, deps
 export async function runSupportAgent(
   input: AgentInput,
   deps: AgentDeps,
-): Promise<{ output: AgentOutput; run: RunLog }> {
+): Promise<{ output: AgentOutput; run: RunLog; updated?: TicketUpdate }> {
+  const turn: { wroteTicket: boolean; updated?: TicketUpdate } = { wroteTicket: false };
   const started = deps.now().getTime();
   // Cópia: as ferramentas internas podem trocar estúdio/verificação só dentro desta mensagem
   const ctx: ToolContext = { ...input.ctx, sender: input.ctx.sender };
@@ -349,6 +445,7 @@ export async function runSupportAgent(
   const messages = toMessages(input.history, input.text);
   let output: AgentOutput | null = null;
   let failed = false;
+  let lastChance = false;
 
   try {
     for (;;) {
@@ -368,7 +465,7 @@ export async function runSupportAgent(
       const calls = res.content.filter((b): b is Extract<ModelBlock, { type: "tool_use" }> => b.type === "tool_use");
       if (!calls.length) {
         const textOut = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-        output = parseAgentOutput(textOut, accountCents);
+        output = parseAgentOutput(textOut, accountCents, ctx.tickets, input.text);
         // Ferramenta de envio já mandou o endereço em outra mensagem: não repete
         if (output?.kind === "reply" && !used.some((t) => SENDS_LINK.has(t))) output = { kind: "reply", text: withLinks(output.text) };
         failed = !output;
@@ -376,15 +473,25 @@ export async function runSupportAgent(
         if (failed) console.error(JSON.stringify({ level: "error", msg: "support_agent_unparsed", stopReason: res.stop_reason ?? null }));
         break;
       }
-      if (used.length + calls.length > MAX_TOOL_CALLS) {
-        output = { kind: "handoff", reason: "nao_sei", summary: "Limite de consultas da IA nesta mensagem." };
+      const over = used.length + calls.length > MAX_TOOL_CALLS;
+      if (over && lastChance) {
+        output = { kind: "handoff", reason: "nao_sei", summary: "Limite de consultas da IA nesta mensagem.", title: null, ticket: turn.updated?.number ?? null };
         break;
       }
       messages.push({ role: "assistant", content: calls.map((c) => ({ ...c, input: c.input ?? {} })) as Anthropic.ToolUseBlockParam[] });
+      // Passou do limite: nada roda, e o modelo tem uma chance de concluir com o que já leu (motivo e título do chamado)
+      if (over) {
+        lastChance = true;
+        messages.push({
+          role: "user",
+          content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, content: LIMIT_REACHED, is_error: true })),
+        });
+        continue;
+      }
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const c of calls) {
         used.push(c.name);
-        const r = await runAgentTool(c.name, c.input, ctx, deps, input);
+        const r = await runAgentTool(c.name, c.input, ctx, deps, input, turn);
         for (const cents of amountsOf(c.name, r)) accountCents.add(cents);
         results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(r.data), is_error: !r.ok });
       }
@@ -415,7 +522,8 @@ export async function runSupportAgent(
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "support_run_log_failed", ...errCode(e) }));
   }
-  return { output: final, run };
+  // Sai mesmo com fallback: o que foi gravado no chamado precisa de aviso
+  return { output: final, run, updated: turn.updated };
 }
 
 /** `callModel` real: Haiku 5.5, 700 tokens, 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */

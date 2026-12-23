@@ -17,6 +17,10 @@ export const PAYROLL_RECEIPT_YEARS = 5;
 /** Registro de acesso ao painel do dono: 12 meses. */
 export const ADMIN_AUDIT_DAYS = 365;
 
+/** Chamado resolvido: 12 meses com conta; sem conta, 90 dias. */
+export const TICKET_DAYS = 365;
+export const TICKET_NO_ACCOUNT_DAYS = 90;
+
 /** Limpeza diária (worker). Rotina de plataforma: roda como dono do banco, em todos os estúdios. */
 export async function runRetention(
   now = new Date(),
@@ -28,6 +32,7 @@ export async function runRetention(
   payrollReceipts: number;
   adminAudit: number;
   bolha: number;
+  tickets: number;
 }> {
   const db = getDb();
   const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -51,6 +56,11 @@ export async function runRetention(
   const audit = await db.execute(
     sql`delete from admin_audit_log where created_at < ${before(ADMIN_AUDIT_DAYS * DAY)} returning id`,
   );
+  const tickets = await db.execute(sql`
+    delete from support_tickets where status = 'resolved' and resolved_at < case
+      when tenant_id is null then ${before(TICKET_NO_ACCOUNT_DAYS * DAY)}::timestamptz
+      else ${before(TICKET_DAYS * DAY)}::timestamptz end
+    returning id`);
   // Conversas da Bolha (potenciais clientes): 90 dias, e o contato que ficou sem mensagem
   const bolha = await purgeBolha(now);
   return {
@@ -61,5 +71,6 @@ export async function runRetention(
     payrollReceipts: receipts.length,
     adminAudit: audit.length,
     bolha,
+    tickets: tickets.length,
   };
 }

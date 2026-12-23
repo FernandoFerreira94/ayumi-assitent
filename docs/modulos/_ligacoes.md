@@ -14,11 +14,11 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | auth | welcome | welcome | — |
 | billing | admin, google, messaging, payments, push, salon, suporte-ia, team | admin, api, settings, shell, team, whatsapp, worker | billing_courtesy_grants, billing_events, billing_payments, billing_receiver, billing_subscriptions, professionals, tenants |
 | blocks | appointments, calendar-feed, google, team | appointments, consumption, dashboard, fixed-slots, hours, products, public-booking, returns, services, waitlist, wallet | appointments, blocks |
-| bolha | messaging, suporte-ia | api, retention, suporte-ia | — |
+| bolha | messaging, suporte-ia | api, chamados, retention, suporte-ia | — |
 | broadcasts | messaging, team | reminders | appointments, broadcast_recipients, broadcasts, clients, messages, professionals, tenants |
 | calendar | appointments, hours, team | appointments, dashboard | blocks |
 | calendar-feed | appointments, install, salon, team | api, appointments, blocks, google, payments, settings, team | appointments, blocks, clients, icloud_calendars, professionals, services, tenants |
-| chamados | admin, notifications, push, suporte-ia, support, team | admin, settings, support | — |
+| chamados | admin, bolha, messaging, notifications, push, suporte-ia, support, team | admin, settings, suporte-ia, support, worker | — |
 | clients | appointments, fichas, fixed-slots, messaging, native, returns, salon, services, team, waitlist, wallet, whatsapp | api, appointments, contacts, dashboard, fixed-slots, management, messaging, native, owner-notices, wallet, worker | appointments, birthday_gifts, birthday_sends, client_ledger, client_packages, client_profile_links, clients, deposit_proofs, messages, professionals, profile_link_attempts, promotions, services, tenants, unclear_replies |
 | consumption | appointments, blocks, google, products, team | appointments, services | appointment_products, appointments, clients, products, service_products, services, stock_moves |
 | contacts | clients, google, install, native, onboarding, push, team | google, native, notifications, onboarding, team | clients, contact_shares, professionals |
@@ -33,7 +33,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | launch | admin | onboarding, support | — |
 | loose-requests | reminders, team | — | appointments |
 | management | clients, finance, hours, payroll, salon, settings, team | api, appointments, finance, team | — |
-| messaging | admin, appointments, clients, deposit-proofs, google, hours, payments, push, reminders, reschedule-offers, salon, shell, team, waitlist, wallet | admin, api, appointments, billing, bolha, broadcasts, clients, dashboard, deposit-proofs, fixed-slots, notifications, payments, public-booking, reminders, reschedule-offers, returns, salon, services, shell, suporte-ia, team, waitlist, wallet, welcome, whatsapp, worker | appointments, clients, messages, professionals, services, team_invites, tenants, unclear_replies, whatsapp_meta_accounts, whatsapp_meta_templates |
+| messaging | admin, appointments, clients, deposit-proofs, google, hours, payments, push, reminders, reschedule-offers, salon, shell, team, waitlist, wallet | admin, api, appointments, billing, bolha, broadcasts, chamados, clients, dashboard, deposit-proofs, fixed-slots, notifications, payments, public-booking, reminders, reschedule-offers, returns, salon, services, shell, suporte-ia, team, waitlist, wallet, welcome, whatsapp, worker | appointments, clients, messages, professionals, services, team_invites, tenants, unclear_replies, whatsapp_meta_accounts, whatsapp_meta_templates |
 | native | clients, contacts, install, push, widget | api, clients, contacts, google, onboarding, push, salon | — |
 | notifications | appointments, contacts, messaging, public-booking, waitlist | chamados, public-booking, waitlist | — |
 | onboarding | contacts, hours, install, launch, native, owner-notices, push, reminders, salon | contacts, team | working_hours |
@@ -52,7 +52,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | services | appointments, blocks, consumption, messaging, team, wallet | appointments, clients, dashboard, finance, hours, team, wallet | appointment_services, appointments, clients, professionals, service_professionals, services, tenants |
 | settings | billing, calendar-feed, chamados, google, hours, owner-notices, public-booking, push, reminders, salon, shell, support, team, wallet, whatsapp | management, owner-notices, push | icloud_calendars, professionals, tenants |
 | shell | appointments, billing, google, messaging, team | messaging, public-booking, settings, team | — |
-| suporte-ia | admin, bolha, messaging, support, whatsapp | api, billing, bolha, worker | — |
+| suporte-ia | admin, bolha, chamados, messaging, support, whatsapp | api, billing, bolha, worker | — |
 | support | admin, chamados, launch | admin, api, settings, suporte-ia, welcome, worker | — |
 | team | appointments, billing, calendar-feed, contacts, finance, google, hours, install, management, messaging, onboarding, payroll, public-booking, push, salon, services, shell, wallet | api, appointments, billing, blocks, broadcasts, calendar, calendar-feed, clients, consumption, contacts, dashboard, finance, fixed-slots, google, hours, loose-requests, management, messaging, owner-notices, payments, payroll, products, public-booking, push, reminders, returns, salon, services, settings, shell, waitlist, wallet, whatsapp, widget | appointments, blocks, professionals, slot_lists, team_invites, tenants, working_hours |
 | tour | — | — | — |
@@ -72,6 +72,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 - **Vagas**: `hours/slots` (expediente − agendamentos − bloqueios − eventos Google) → `ShareSheet`/`CustomSheet` → texto `share-text`.
 - **Retorno da cliente**: Concluir → `appointments/core.setStatus` grava `return_due_on` → `returns/ReturnPrompt` sugere dias/horários (`freeSlots`) → agendar normal; "Para chamar" em Clientes lista quem está no prazo.
 - **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push à dona e a quem abriu (`sendToAll`).
+- **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp.
 - **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` (código de uso único, 2 min) → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
 - **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar ao app; recarrega só sem sheet/diálogo/campo em foco; depois só o toast "App atualizado".
 
@@ -90,8 +91,10 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `package-nudges` | 10:00 BRT | aviso de saldo do pacote (só com a chave ligada) |
 | `whatsapp-meta-sync` | de hora em hora | confere modelos e quedas do WhatsApp oficial (só `WHATSAPP_META_ENABLED`) |
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
-| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias |
+| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90) |
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
+| `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`); com o número fora do ar esperam na fila |
+| `support-ticket-close` | 10:00 BRT | encerra o chamado em "Esperando você" há 7 dias sem mensagem da pessoa, com aviso |
 | `admin-digest` | 09:00 BRT | resumo do dia anterior ao dono (precisa `ADMIN_USER_IDS` no worker) |
 | `birthdays` | 09:00 BRT (`0 12 * * *`) | parabéns automático (`clients/birthday-run`): só salões com `birthday_auto_send` e WhatsApp; janela 9h-20h; idempotente por cliente/ano (`birthday_sends`) |
 

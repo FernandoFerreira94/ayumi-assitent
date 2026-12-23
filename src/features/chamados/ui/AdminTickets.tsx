@@ -68,7 +68,12 @@ export function AdminTickets({
                     {t.waitingSince ? agoText(t.waitingSince.toISOString(), now) : fmtShort(t.createdAt)}
                   </span>
                 </span>
-                <span className="truncate text-sm font-semibold text-muted">{ticketContext(t)}</span>
+                <span className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-muted">{ticketContext(t)}</span>
+                  {t.unsent ? (
+                    <span className="shrink-0 rounded-full bg-fail-bg px-2 py-0.5 text-xs font-bold text-fail">aviso não saiu</span>
+                  ) : null}
+                </span>
               </Link>
             </li>
           ))}

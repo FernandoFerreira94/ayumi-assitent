@@ -29,6 +29,7 @@ function deps(): ToolDeps {
 }
 
 const owner: ToolContext = {
+  tickets: [],
   phone: "+5512992184940",
   sender: { kind: "owner", tenants: [{ id: "t1", name: "Bella" }] },
   tenantId: "t1",

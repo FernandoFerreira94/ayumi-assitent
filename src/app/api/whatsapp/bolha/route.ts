@@ -3,6 +3,8 @@ import { notifyOwner } from "@/features/admin/notify-owner";
 import { handleBolha } from "@/features/bolha/handle";
 import { anthropicBolha } from "@/features/bolha/reply";
 import { dbBolhaStore } from "@/features/bolha/store";
+import { ownerTicketAlert } from "@/features/chamados/texts";
+import { dbTicketPort } from "@/features/chamados/whatsapp";
 import { parseUpsert } from "@/features/messaging/replies";
 import { isValidWebhookToken } from "@/features/messaging/webhook-url";
 import { dbSupportDeps } from "@/features/suporte-ia/store";
@@ -51,6 +53,10 @@ export async function POST(req: Request) {
       now: () => new Date(),
       pause: humanPause,
       support,
+      tickets: dbTicketPort(),
+      notifyTicket: async (number, what, reason) => {
+        await notifyOwner(ownerTicketAlert(number, what, reason), { tags: "ticket", priority: "high" });
+      },
     });
     return Response.json({ ok: true, handled: r.handled });
   } catch (e) {

@@ -7,8 +7,8 @@ import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SUPPORT_MAX_LEN } from "@/features/support/rules";
 import { SupportThread } from "@/features/support/ui/SupportThread";
-import type { AdminTicketDetail } from "../admin";
-import { answerTicket } from "../admin-actions";
+import type { AdminTicketDetail, WaStatus } from "../admin";
+import { answerTicket, retryTicketMessage } from "../admin-actions";
 import type { TeamKind } from "../admin-write";
 import { STATUS_LABEL } from "../rules";
 import { ticketContext } from "./AdminTickets";
@@ -59,10 +59,19 @@ function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
           me="team"
           label={`Conversa do chamado #${ticket.number}`}
           empty="Sem mensagens."
-          messages={ticket.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() }))}
+          messages={ticket.messages.map((m) => ({
+            ...m,
+            createdAt: m.createdAt.toISOString(),
+            note: m.waStatus === "none" ? null : <WaNote id={m.id} status={m.waStatus} noRetry={m.noRetry} />,
+          }))}
           className="shrink-0"
         />
-        <AnswerForm number={ticket.number} hasAccount={ticket.tenantId !== null} resolved={ticket.status === "resolved"} />
+        <AnswerForm
+          number={ticket.number}
+          hasAccount={ticket.tenantId !== null}
+          hasPhone={ticket.phone !== null}
+          resolved={ticket.status === "resolved"}
+        />
         {ticket.phone ? (
           <a
             href={`https://wa.me/${ticket.phone.replace(/\D/g, "")}`}
@@ -78,11 +87,53 @@ function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
   );
 }
 
+const WA_LABEL: Record<Exclude<WaStatus, "none">, string> = {
+  pending: "Na fila do WhatsApp",
+  sending: "Na fila do WhatsApp",
+  sent: "Enviado no WhatsApp",
+  failed: "Falhou no WhatsApp",
+  skipped: "A pessoa pediu para parar",
+};
+
+/** Selo do envio sob cada aviso; a falha oferece reenviar. */
+function WaNote({ id, status, noRetry }: { id: string; status: Exclude<WaStatus, "none">; noRetry?: boolean }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const retry = () =>
+    start(async () => {
+      const res = await retryTicketMessage(id).catch(() => null);
+      if (!res?.ok) return void notify.error(res ? res.code : "NETWORK");
+      notify.success("Na fila para enviar");
+      router.refresh();
+    });
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 px-1 text-xs font-semibold text-muted">
+      <span className={status === "failed" ? "text-fail" : undefined}>{WA_LABEL[status]}</span>
+      {status === "failed" && !noRetry ? (
+        <button type="button" onClick={retry} disabled={pending} className="min-h-11 font-bold underline disabled:opacity-60">
+          {pending ? "Enviando…" : "Enviar de novo"}
+        </button>
+      ) : null}
+      {status === "failed" && !noRetry ? <p className="basis-full">Pode ter saído: confira no WhatsApp antes de reenviar.</p> : null}
+    </div>
+  );
+}
+
 /**
  * Um campo e três envios. O texto só sai do campo quando o servidor confirma. Num chamado resolvido o formulário
  * some, a não ser que ainda tenha texto não enviado (resolvido em outra aba): ele fica à vista para copiar.
  */
-function AnswerForm({ number, hasAccount, resolved }: { number: number; hasAccount: boolean; resolved: boolean }) {
+function AnswerForm({
+  number,
+  hasAccount,
+  hasPhone,
+  resolved,
+}: {
+  number: number;
+  hasAccount: boolean;
+  hasPhone: boolean;
+  resolved: boolean;
+}) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
@@ -127,9 +178,11 @@ function AnswerForm({ number, hasAccount, resolved }: { number: number; hasAccou
       <p className="px-1 text-xs font-semibold text-muted">
         {resolved
           ? "Este chamado já está resolvido."
-          : hasAccount
-            ? "Aparece no app do estabelecimento."
-            : "Sem conta no app: responda também pelo WhatsApp."}
+          : !hasAccount
+            ? "Sem conta no app: vai pelo WhatsApp."
+            : hasPhone
+              ? "Aparece no app do estabelecimento e vai pelo WhatsApp."
+              : "Aparece no app do estabelecimento."}
       </p>
       <button type="button" onClick={() => send("resolve")} disabled={blocked} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
         Resolver e avisar
