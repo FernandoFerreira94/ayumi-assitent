@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { NetChange } from "@/features/appointment-history/changes";
+import { keepSlotTogether } from "@/features/appointment-history/text";
 import {
+  agendaChangeAvisos,
   agendaChangeUrl,
   AVATAR_COLORS,
   avatarColor,
@@ -174,4 +176,9 @@ describe("mudança de agenda", () => {
     expect(agendaChangeUrl({ ...net, to: null })).toBe("/agenda?d=2026-12-24");
   });
 
+  it("a linha do sino não quebra o dia e a hora", () => {
+    const group = { appointmentId: "a1", client: { id: "c1", name: "Lia Souza" }, rows: [net.last] };
+    const [aviso] = agendaChangeAvisos([{ group, net }], new Map());
+    expect(aviso!.hint).toBe(keepSlotTogether("De qui 24/12 · 14h para sex 25/12 · 10h. Pelo link."));
+  });
 });

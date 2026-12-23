@@ -127,10 +127,16 @@ export async function runAgendaChangePush(push: PushPort, now = new Date()): Pro
       const members = await membersOf(id);
       const perUser = await withTenant(id, (tx) => claimNotices(tx, members, now));
       for (const [userId, payloads] of perUser) {
-        const r = await withTenant(id, (tx) => sendToAll(tx, push, bundle(payloads), new Set([userId])));
-        total.sent += r.sent;
-        total.removed += r.removed;
-        total.failed += r.failed;
+        // Os avisos já estão marcados: a falha de uma pessoa não pode tirar o das outras
+        try {
+          const r = await withTenant(id, (tx) => sendToAll(tx, push, bundle(payloads), new Set([userId])));
+          total.sent += r.sent;
+          total.removed += r.removed;
+          total.failed += r.failed;
+        } catch (e) {
+          log("error", "agenda_changes_push_failed", { tenant: id, ...errCode(e) });
+          total.failed++;
+        }
       }
     } catch (e) {
       log("error", "agenda_changes_tenant_failed", { tenant: id, ...errCode(e) });

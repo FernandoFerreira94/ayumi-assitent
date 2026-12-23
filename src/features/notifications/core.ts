@@ -1,6 +1,7 @@
 import type { IconName } from "@/components/ui/Icon";
 import { changeText, type NetChange } from "@/features/appointment-history/changes";
 import type { ChangeGroup } from "@/features/appointment-history/store";
+import { keepSlotTogether } from "@/features/appointment-history/text";
 import { firstName } from "@/lib/names";
 import type { ShareStatus } from "@/features/contacts/share-rules";
 import { OPEN_STAGES, type OfferStage } from "@/features/waitlist/answer-rules";
@@ -406,7 +407,7 @@ export function agendaChangeAvisos(
       // Com o id da mudança: o "já visto" do sino não esconde a mudança seguinte, que pode ter o mesmo título
       id: `agenda-${group.appointmentId}-${net.last.id}` as const,
       title,
-      hint: body,
+      hint: keepSlotTogether(body),
       href: agendaChangeUrl(net),
       icon: CHANGE_ICON[net.effect],
       tone: "info",

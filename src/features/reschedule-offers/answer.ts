@@ -100,13 +100,19 @@ export async function rescheduleOfferBeatsReminder(
 
 /** Quem recebe o push desta oferta: a profissional do horário, dona e gerente. Chamar fora de `withTenant`. */
 async function offerRecipients(tenantId: string, appointmentId: string) {
-  const [a] = await withTenant(tenantId, (tx) =>
-    tx
-      .select({ professionalId: appointments.professionalId })
-      .from(appointments)
-      .where(eq(appointments.id, appointmentId)),
-  );
-  return appointmentRecipientsOf(tenantId, a?.professionalId ?? null);
+  try {
+    const [a] = await withTenant(tenantId, (tx) =>
+      tx
+        .select({ professionalId: appointments.professionalId })
+        .from(appointments)
+        .where(eq(appointments.id, appointmentId)),
+    );
+    return await appointmentRecipientsOf(tenantId, a?.professionalId ?? null);
+  } catch (e) {
+    // Sem saber de quem é o horário: todos os aparelhos (melhor repetido do que perder o aviso)
+    log("warn", "reschedule_offer_recipients_failed", errCode(e));
+    return undefined;
+  }
 }
 
 type Ctx = {

@@ -150,9 +150,9 @@ export async function approvePublicBookingAction(
   const parsed = idInput.safeParse(id);
   const payParsed = payInput.safeParse(pay);
   if (!parsed.success || !payParsed.success) return fail("VALIDATION");
-  if (!(await mayActOnAppointment(writable, parsed.data))) return fail("FORBIDDEN");
   const { tenantId } = writable;
   try {
+    if (!(await mayActOnAppointment(writable, parsed.data))) return fail("FORBIDDEN");
     const res = await withTenant(tenantId, (tx) => approvePublicBooking(tx, parsed.data, payParsed.data), staffAuthor(writable));
     if (!res.ok) return res;
     const sent = await sendBookingNow(tenantId, parsed.data).catch(() => null);
@@ -171,9 +171,9 @@ export async function refusePublicBookingAction(id: string): Promise<ActionResul
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
   const parsed = idInput.safeParse(id);
   if (!parsed.success) return fail("VALIDATION");
-  if (!(await mayActOnAppointment(writable, parsed.data))) return fail("FORBIDDEN");
   const { tenantId, userId } = writable;
   try {
+    if (!(await mayActOnAppointment(writable, parsed.data))) return fail("FORBIDDEN");
     const res = await withTenant(tenantId, async (tx) => {
       const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
       return refusePublicBooking(tx, parsed.data, new Date(), userId, t?.on !== false);
