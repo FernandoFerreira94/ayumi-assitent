@@ -2,6 +2,15 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://bubbly.app.br/</loc><changefreq>monthly</changefreq><priority>1.0</priority></url>
   <url><loc>https://bubbly.app.br/barbearia</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://bubbly.app.br/unhas</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/cabelo</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/cilios-e-sobrancelhas</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/estetica</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/agendamento-online</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/lembretes-whatsapp</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/sinal-e-pacotes</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/financeiro-e-estoque</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bubbly.app.br/equipes</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://bubbly.app.br/privacidade</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
   <url><loc>https://bubbly.app.br/termos</loc><changefreq>yearly</changefreq><priority>0.4</priority></url>
 </urlset>
