@@ -175,7 +175,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 2. Mensagem repetida (mesmo id da Evolution) = nada sai.
 3. `PARAR` (não é anunciado nas mensagens) grava opt-out e confirma; com opt-out o bot fica calado até `VOLTAR`.
 4. Contato em atendimento humano (`human_until` no futuro): grava a mensagem e **não responde**. Com chamado em Esperando você, ela entra nele (`answerWaiting`) e o aviso é "Resposta no chamado #N"; sem, o dono recebe `esperando`, salvo se a última saída foi dele.
-5. Comando sem IA (`commands.ts`): `ATENDENTE`/"falar com pessoa"/6 passam à equipe. `MENU`/número e pedido de vídeo tentam antes o `answerWaiting` (pode ser a resposta); sem chamado, saem o menu ou o vídeo (sem plano claro, pergunta qual dos 3). Com a IA ligada, só vídeo ou demonstração citados são comando: "a tela não mostra nada" vai ao agente.
+5. Comando sem IA (`commands.ts`): `ATENDENTE`/"falar com pessoa"/6 passam à equipe. Número solto e "mostra" tentam antes o `answerWaiting` (pode ser a resposta); `MENU`, pedido de vídeo e a resposta ao "qual vídeo?" vão direto (sem plano, pergunta qual). Com a IA ligada, só vídeo ou demonstração citados são comando: "a tela não mostra nada" vai ao agente.
 6. Mídia = `answerWaiting`; sem chamado, resposta fixa pedindo texto.
 7. Limite estourado = `answerWaiting`; sem chamado, menu numerado.
 8. IA ligada: o agente. Desligada: `answerWaiting`; sem chamado, Haiku (`reply.ts`) com a base fixa em cache e as últimas 10 mensagens. Falha, timeout (8 s), sem chave ou saída fora do formato = menu numerado.

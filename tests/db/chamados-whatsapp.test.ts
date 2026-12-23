@@ -296,6 +296,24 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect((await messages(a.number)).filter((m) => m.body === "a agenda")).toHaveLength(1);
   });
 
+  it("com o número da pergunta, grava só naquele chamado, mesmo havendo pergunta mais nova em outro", async () => {
+    const phone = newPhone();
+    const a = await open(phone);
+    const b = await open(phone, { reason: "dinheiro" });
+    for (const [n, minutes] of [[a.number, 5], [b.number, 1]] as const) {
+      await db`update support_tickets set status = 'waiting', waiting_since = null where number = ${n}`;
+      await db`insert into support_ticket_messages (ticket_id, author, body, wa_kind, created_at)
+        select id, 'team', 'qual tela?', 'ask', now() - make_interval(mins => ${minutes}::int)
+        from support_tickets where number = ${n}`;
+    }
+    expect(await port.answerWaiting(phone, msg("a agenda"), new Date(), a.number)).toBe(a.number);
+    expect((await ticket(a.number)).status).toBe("open");
+    expect((await ticket(b.number)).status).toBe("waiting");
+    // Já não espera resposta: nada é gravado, nem em outro
+    expect(await port.answerWaiting(phone, msg(), new Date(), a.number)).toBeNull();
+    expect(await messages(b.number)).toHaveLength(2);
+  });
+
   it("o dono pelo celular só entra quando há um único não resolvido", async () => {
     const phone = newPhone();
     const a = await open(phone);

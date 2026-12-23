@@ -54,9 +54,9 @@ export type TicketPort = {
   ): Promise<"ok" | "nao_encontrado" | "nao_permitido">;
   /**
    * Grava no chamado em "Esperando você" perguntado por último ou, sem nenhum, no encerrado por falta de resposta
-   * há até 7 dias (reabre); `null` = não há, nada gravado.
+   * há até 7 dias (reabre); `null` = não há, nada gravado. Com `only`, grava naquele chamado ou em nenhum.
    */
-  answerWaiting(phone: string, m: Incoming, now: Date): Promise<number | null>;
+  answerWaiting(phone: string, m: Incoming, now: Date, only?: number): Promise<number | null>;
   /** O dono respondeu pelo celular: só entra se a pessoa tem um único chamado não resolvido. */
   ownerSpoke(phone: string, m: Incoming, now: Date): Promise<void>;
 };
@@ -286,7 +286,7 @@ export function dbTicketPort(): TicketPort {
         return "ok";
       }),
 
-    answerWaiting: (phone, m, now) =>
+    answerWaiting: (phone, m, now, only) =>
       inPhoneLock(phone, async (tx, key) => {
         const done = await recorded(tx, key, m.externalId);
         if (done) return done.number;
@@ -300,6 +300,7 @@ export function dbTicketPort(): TicketPort {
             and exists (select 1 from support_ticket_messages c
                         where c.ticket_id = support_tickets.id and c.wa_kind = 'auto_close'
                           and c.created_at = support_tickets.resolved_at)))
+            ${only === undefined ? sql`` : sql`and number = ${only}`}
           order by (status = 'waiting') desc,
             (select max(q.created_at) from support_ticket_messages q
              where q.ticket_id = support_tickets.id and q.wa_kind = 'ask') desc nulls last,

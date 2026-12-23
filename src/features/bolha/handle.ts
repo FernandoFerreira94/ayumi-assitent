@@ -3,7 +3,7 @@ import type { TicketReason } from "@/features/chamados/rules";
 import type { OpenInput, PhoneTicket, TicketPort } from "@/features/chamados/whatsapp";
 import type { MessagingPort } from "@/features/messaging/port";
 import type { InboundText } from "@/features/messaging/replies";
-import { asksForVideo, detectCommand, namesVideo, type Command } from "./commands";
+import { asksForVideo, detectCommand, namesVideo, normalize, type Command } from "./commands";
 import type { VideoKey } from "./knowledge";
 import {
   ASK_TEXT,
@@ -223,11 +223,11 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   };
 
   /** Resposta a um "Esperando você" entra no chamado pelo código, sem depender do modelo. */
-  const answerWaiting = async () => {
+  const answerWaiting = async (only?: number) => {
     if (!deps.tickets) return null;
     let number: number | null;
     try {
-      number = await deps.tickets.answerWaiting(phone, incoming, now);
+      number = await deps.tickets.answerWaiting(phone, incoming, now, only);
     } catch (e) {
       logTicketError(e);
       return null;
@@ -237,8 +237,8 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   };
 
   /** O mesmo, fora do silêncio: a pessoa recebe a confirmação no lugar da resposta automática. */
-  const acknowledgeWaiting = async (kind: OutKind = "fixed") => {
-    const number = await answerWaiting();
+  const acknowledgeWaiting = async (kind: OutKind = "fixed", only?: number) => {
+    const number = await answerWaiting(only);
     if (number !== null) await reply(customerUpdateText(number, "respondeu"), kind);
     return number !== null;
   };
@@ -253,10 +253,16 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   };
 
   let cmd: Command | null = media ? null : detectCommand(msg.text);
+  // Com a IA ligada, "a tela não mostra nada" é um problema, não um pedido de vídeo
+  if (deps.support && cmd?.kind === "video" && !namesVideo(msg.text)) cmd = null;
   // Resposta à pergunta "qual vídeo?": "agenda automática" sozinho já basta
+  let answersWhichVideo = false;
   if (!media && !cmd && history.at(-1)?.text.endsWith(ASK_WHICH_VIDEO)) {
     const again = detectCommand(`video ${msg.text}`);
-    if (again?.kind === "video" && again.video) cmd = again;
+    if (again?.kind === "video" && again.video) {
+      cmd = again;
+      answersWhichVideo = true;
+    }
   }
 
   if (cmd?.kind === "stop") {
@@ -264,9 +270,6 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     await reply(STOPPED_TEXT, "fixed");
     return { handled: true, reason: "command" };
   }
-  // Com a IA ligada, "a tela não mostra nada" é um problema, não um pedido de vídeo
-  if (deps.support && cmd?.kind === "video" && !namesVideo(msg.text)) cmd = null;
-
   if (contact.optedOutAt) {
     if (cmd?.kind !== "resume") return { handled: false, reason: "stopped" };
     await deps.store.setOptOut(phone, null);
@@ -284,8 +287,12 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
       await handoff({ reason: "pediu_pessoa", title: null, summary: "", ticket: null }, HANDOFF_TEXT, "fixed");
       return { handled: true, reason: "command" };
     }
-    // "2" ou "a tela não mostra o botão" podem ser a resposta ao que a equipe perguntou
-    if (await acknowledgeWaiting()) return { handled: true, reason: "ticket" };
+    // Número solto ou "a tela não mostra o botão" podem ser a resposta ao que a equipe perguntou. "menu", pedido de
+    // vídeo e a resposta ao "qual vídeo?" não são
+    const mayAnswerTeam =
+      (cmd.kind === "menu" && /^\d+$/.test(normalize(msg.text))) ||
+      (cmd.kind === "video" && !answersWhichVideo && !namesVideo(msg.text));
+    if (mayAnswerTeam && (await acknowledgeWaiting())) return { handled: true, reason: "ticket" };
     if (cmd.kind === "video") {
       if (cmd.video) await sendVideo(cmd.video);
       else await reply(ASK_WHICH_VIDEO, "fixed");
@@ -354,8 +361,8 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     } else {
       await written?.alert();
       // Modelo fora do ar não pode perder a resposta a um "Esperando você". Já gravada pelo agente: nada a repetir
-      if (template === "fallback_humano" && !updated && (await acknowledgeWaiting("ai"))) return { handled: true, reason: "support" };
-      if (asked) await answerWaiting();
+      if (template === "fallback_humano" && !updated && (await acknowledgeWaiting("ai", asked?.number))) return { handled: true, reason: "support" };
+      if (asked) await answerWaiting(asked.number);
       await reply(toText(output), "ai", output.kind === "reply");
       // O texto diz que a equipe foi avisada. Sem silenciar: a próxima mensagem tenta de novo
       if (template && PROMISES_TEAM.has(template)) await deps.notifyHuman(phone, msg.text, "falha");
