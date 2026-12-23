@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bellChangeFor, changeText, netChangeFor, SCHEDULE_KINDS } from "@/features/appointment-history/changes";
+import { bellChangeFor, changeText, netChangeFor, SCHEDULE_KINDS, sinceOwnChange } from "@/features/appointment-history/changes";
 import type { EventRow } from "@/features/appointment-history/text";
 import type { Member } from "@/features/push/recipients";
 
@@ -96,6 +96,29 @@ describe("bellChangeFor", () => {
 
   it("quem fez a última mudança não vê", () => {
     expect(bellChangeFor(ana, [moved(h14, h15, { authorUserId: "u-ana" })])).toBeNull();
+  });
+
+  it("compara com o que a pessoa já sabe: o que ela mesma fez é o ponto de partida", () => {
+    const own = created(h14, { authorUserId: "u-ana" });
+    expect(bellChangeFor(ana, [own, cancelled()])).toMatchObject({ effect: "removed", from: h14 });
+    expect(bellChangeFor(ana, [own, moved(h14, h15)])).toMatchObject({ effect: "moved", from: h14, to: h15 });
+    const booked = created(h14, { authorUserId: "u-dona" });
+    expect(bellChangeFor(owner, [booked, moved(h14, h15, whatsapp)])).toMatchObject({
+      effect: "moved",
+      from: h14,
+      to: h15,
+    });
+    expect(bellChangeFor(ana, [moved(h14, h15), moved(h15, h16, { authorUserId: "u-ana" })])).toBeNull();
+  });
+
+  it("mudança própria no meio: só conta o que veio depois", () => {
+    const mine = moved(h14, h15, { authorUserId: "u-ana" });
+    const after = moved(h15, h16);
+    const rows = [created(h14), mine, after];
+    expect(sinceOwnChange("u-ana", rows)).toEqual([after]);
+    expect(sinceOwnChange("u-bia", rows)).toEqual(rows);
+    expect(sinceOwnChange("u-ana", [created(h14), mine])).toEqual([]);
+    expect(bellChangeFor(ana, rows)).toMatchObject({ effect: "moved", from: h15, to: h16 });
   });
 
   it("mudança da equipe aparece só para a agenda afetada", () => {

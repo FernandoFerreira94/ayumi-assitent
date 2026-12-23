@@ -42,16 +42,24 @@ export function netChangeFor(professionalId: string | null, rows: readonly Event
   return null;
 }
 
+/**
+ * As linhas que são novidade para a pessoa: depois da última que ela mesma fez (todas, se não fez nenhuma).
+ * O que ela fez é o que já sabe do horário, então é daí que a comparação parte.
+ */
+export function sinceOwnChange(userId: string, rows: readonly EventRow[]): readonly EventRow[] {
+  return rows.slice(rows.findLastIndex((r) => r.authorUserId === userId) + 1);
+}
+
 /** O que esta pessoa vê no sino para um horário. */
 export function bellChangeFor(viewer: Member, rows: readonly EventRow[]): NetChange | null {
   if (viewer.role === "reception") return null;
+  const news = sinceOwnChange(viewer.userId, rows);
   // O que veio do link ou do sistema antes da primeira mudança já teve aviso próprio
-  const start = rows.findIndex((r) => r.authorKind === "staff" || r.authorKind === "client_whatsapp");
+  const start = news.findIndex((r) => r.authorKind === "staff" || r.authorKind === "client_whatsapp");
   if (start < 0) return null;
-  const cut = rows.slice(start);
+  const cut = news.slice(start);
   const last = cut[cut.length - 1];
   if (last.authorKind === "client_link" || last.authorKind === "system") return null;
-  if (last.authorUserId === viewer.userId) return null;
 
   if (last.authorKind === "client_whatsapp" && (viewer.role === "owner" || viewer.role === "admin")) {
     return netChangeFor(null, cut);
