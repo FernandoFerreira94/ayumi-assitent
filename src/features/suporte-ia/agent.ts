@@ -236,15 +236,23 @@ function contextBlock(ctx: ToolContext): string {
   return `<contexto>\n${lines.join("\n")}\n</contexto>`;
 }
 
+/** Abre a conversa que começou por nós: a API exige a pessoa primeiro, e a pergunta da equipe não pode sumir. */
+const OPENING = "(início da conversa)";
+
 /** Últimas mensagens em turnos alternados, começando pela pessoa (exigência da API). */
 function toMessages(history: HistoryItem[], text: string): Anthropic.MessageParam[] {
   const out: { role: "user" | "assistant"; content: string }[] = [];
   for (const h of [...history.slice(-HISTORY_LIMIT), { role: "in" as const, text }]) {
     const role = h.role === "in" ? "user" : "assistant";
     const content = h.role === "in" ? h.text.slice(0, INPUT_MAX) : h.text;
+    // A API recusa turno vazio
+    if (!content.trim()) continue;
     const last = out.at(-1);
     if (last?.role === role) last.content += `\n${content}`;
-    else if (out.length || role === "user") out.push({ role, content });
+    else {
+      if (!out.length && role === "assistant") out.push({ role: "user", content: OPENING });
+      out.push({ role, content });
+    }
   }
   return out;
 }
@@ -289,6 +297,9 @@ function amountsOf(tool: string, r: ToolResult): number[] {
   return Array.from(JSON.stringify(r.data).matchAll(/"amountCents":(\d+)/g), (m) => Number(m[1]));
 }
 
+/** O título vai como está para a pessoa: preço, link, telefone ou marcação não passam. */
+const UNSAFE_TITLE = /R\$\s?\d|[<>]|https?:|www\.|[a-z0-9-]\.(?:com|br|net|org|app|io|me|ly)\b|(?:\d[\s().-]*){8}/i;
+
 /** O modelo às vezes manda o número como texto ("1042", "#1042"). */
 const asNumber = (v: unknown) => (typeof v === "string" ? Number(v.trim().replace(/^#/, "")) : v);
 
@@ -332,7 +343,9 @@ export function parseAgentOutput(
   if (v.kind === "handoff") {
     if (typeof v.reason !== "string" || !HANDOFF_REASONS.has(v.reason)) return null;
     const summary = typeof v.summary === "string" ? v.summary.trim().slice(0, SUMMARY_MAX) : "";
-    const title = typeof v.title === "string" ? v.title.trim().slice(0, TITLE_MAX) : "";
+    const written = typeof v.title === "string" ? v.title.trim() : "";
+    // Sem título, o chamado leva o padrão do motivo
+    const title = UNSAFE_TITLE.test(written) ? "" : written.slice(0, TITLE_MAX);
     // Número fora da lista da pessoa é invenção ou de outra pessoa
     const ticket = tickets.find((t) => t.number === asNumber(v.chamado))?.number ?? null;
     return { kind: "handoff", reason: v.reason as HandoffReason, summary, title: title || null, ticket };

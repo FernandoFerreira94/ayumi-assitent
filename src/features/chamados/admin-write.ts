@@ -47,13 +47,22 @@ export async function teamWrite(
   });
 }
 
-/** "Enviar de novo": só o que falhou volta para a fila, com as tentativas zeradas e as 24 h contando de agora. */
-export async function teamRetry(messageId: string, now: Date): Promise<{ tenantId: string | null } | null> {
+/**
+ * "Enviar de novo": só o que falhou volta para a fila, com as tentativas zeradas e as 24 h contando de agora.
+ * `not_waiting`: era uma pergunta e o chamado já não espera resposta.
+ */
+export async function teamRetry(messageId: string, now: Date): Promise<{ tenantId: string | null } | "not_waiting" | null> {
   const [m] = await getDb().execute<{ tenant_id: string | null }>(sql`
-    update support_ticket_messages set wa_status = 'pending', wa_attempts = 0, wa_claimed_at = ${now.toISOString()}::timestamptz
-    where id = ${messageId} and wa_status = 'failed'
-    returning tenant_id`);
-  return m ? { tenantId: m.tenant_id } : null;
+    update support_ticket_messages m set wa_status = 'pending', wa_attempts = 0, wa_claimed_at = ${now.toISOString()}::timestamptz
+    from support_tickets t
+    where t.id = m.ticket_id and m.id = ${messageId} and m.wa_status = 'failed'
+      and (m.wa_kind is distinct from 'ask' or t.status = 'waiting')
+    returning m.tenant_id`);
+  if (m) return { tenantId: m.tenant_id };
+  const [failed] = await getDb().execute(
+    sql`select 1 from support_ticket_messages where id = ${messageId} and wa_status = 'failed'`,
+  );
+  return failed ? "not_waiting" : null;
 }
 
 /**

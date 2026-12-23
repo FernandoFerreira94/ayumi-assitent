@@ -19,7 +19,7 @@ import { INTRO } from "@/features/bolha/voice";
 import { renderTemplate } from "@/features/suporte-ia/templates";
 import { markSystem } from "@/features/support/messaging";
 import type { PhoneTicket, TicketPort } from "@/features/chamados/whatsapp";
-import { customerUpdateText, joinedText, openedText } from "@/features/chamados/texts";
+import { customerUpdateText, joinedText, openedText, teamText } from "@/features/chamados/texts";
 
 const NOW = new Date("2026-12-07T15:00:00Z");
 const PHONE = "+5511988887777";
@@ -858,5 +858,139 @@ describe("handleBolha com chamados", () => {
     s.tickets.open.mockRejectedValue(new Error("db fora"));
     await handleBolha(inbound("123456"), s.deps);
     expect(s.sent()).toEqual([renderTemplate("codigo_bloqueado", {})]);
+  });
+
+  it("'a tela não mostra o botão' respondendo à equipe entra no chamado, com a IA ligada ou não, sem vídeo", async () => {
+    const off = withTickets(undefined, { ai: false });
+    await warm(off);
+    off.tickets.answerWaiting.mockResolvedValue(1042);
+    expect((await handleBolha(inbound("a tela não mostra o botão"), off.deps)).reason).toBe("ticket");
+    const on = await asked({ kind: "reply", text: "Anotado!" });
+    await handleBolha(inbound("a tela não mostra o botão"), on.deps);
+    expect(on.tickets.answerWaiting).toHaveBeenCalledTimes(1);
+    for (const s of [off, on]) expect(s.sendVideo).not.toHaveBeenCalled();
+  });
+
+  it.each(["2", "tem vídeo?", "menu"])(
+    "'%s' respondendo a um 'Esperando você' entra no chamado, não vira vídeo nem menu",
+    async (t) => {
+      for (const ai of [true, false]) {
+        const s = withTickets(undefined, { ai });
+        await warm(s);
+        s.run.mockClear();
+        s.sendText.mockClear();
+        s.tickets.answerWaiting.mockResolvedValue(1042);
+        expect((await handleBolha(inbound(t), s.deps)).reason).toBe("ticket");
+        expect(s.sent()).toEqual([customerUpdateText(1042, "respondeu")]);
+        expect(s.sendVideo).not.toHaveBeenCalled();
+        expect(s.run).not.toHaveBeenCalled();
+        expect(s.notifyTicket).toHaveBeenCalledWith(1042, "resposta", null);
+      }
+    },
+  );
+
+  it.each(["atendente", "6"])("'%s' com chamado esperando ainda chama uma pessoa", async (t) => {
+    const s = withTickets();
+    await warm(s);
+    s.tickets.open.mockClear();
+    s.tickets.answerWaiting.mockResolvedValue(1042);
+    await handleBolha(inbound(t), s.deps);
+    expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
+    expect(s.tickets.open).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["a tela não mostra nada", "o app não quer mostrar a agenda"])(
+    "IA ligada: '%s' é problema, vai para o agente e não vira vídeo",
+    async (t) => {
+      const s = withTickets();
+      await warm(s);
+      s.sendText.mockClear();
+      s.run.mockClear();
+      expect((await handleBolha(inbound(t), s.deps)).reason).toBe("support");
+      expect(s.run).toHaveBeenCalledTimes(1);
+      expect(s.sendVideo).not.toHaveBeenCalled();
+      expect(s.sent()).toEqual(["ok"]);
+    },
+  );
+
+  it("IA ligada: pedido explícito de vídeo segue no comando; IA desligada, 'mostra' também", async () => {
+    const on = withTickets();
+    await warm(on);
+    expect((await handleBolha(inbound("manda o vídeo da agenda automática"), on.deps)).reason).toBe("command");
+    const off = withTickets(undefined, { ai: false });
+    await warm(off);
+    expect((await handleBolha(inbound("me mostra"), off.deps)).reason).toBe("command");
+  });
+
+  const waitingTicket = (reason: PhoneTicket["reason"] = "bug"): PhoneTicket => ({
+    ...mine("waiting"),
+    reason,
+    canReopen: false,
+  });
+
+  /** A última coisa que a pessoa recebeu foi o "Pedir informação" do #1042. */
+  async function asked(output: AgentOutput, reason: PhoneTicket["reason"] = "bug") {
+    const s = withTickets();
+    await warm(s);
+    s.tickets.forPhone.mockResolvedValue([waitingTicket(reason)]);
+    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.run.mockResolvedValue({ output });
+    await s.deps.store.saveOutgoing({ phone: PHONE, text: teamText("ask", 1042, "Qual tela?"), kind: "notice" }, NOW);
+    s.tickets.open.mockClear();
+    s.notifyTicket.mockClear();
+    s.sendText.mockClear();
+    return s;
+  }
+
+  it("o agente só respondeu à pergunta da equipe: o código grava no chamado e avisa; a resposta sai", async () => {
+    const s = await asked({ kind: "reply", text: "Obrigada!" });
+    await handleBolha(inbound("é na agenda"), s.deps);
+    expect(s.tickets.answerWaiting).toHaveBeenCalledWith(PHONE, { text: "é na agenda", externalId: "M2" }, NOW);
+    expect(s.notifyTicket.mock.calls).toEqual([[1042, "resposta", null]]);
+    expect(s.sent()).toEqual(["Obrigada!"]);
+  });
+
+  it("sem a pergunta como última mensagem, a rede não grava", async () => {
+    const s = await asked({ kind: "reply", text: "ok" });
+    await s.deps.store.saveOutgoing({ phone: PHONE, text: "Posso ajudar em algo mais?", kind: "ai" }, NOW);
+    await handleBolha(inbound("é na agenda"), s.deps);
+    expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
+  });
+
+  it("o agente já gravou num chamado: a rede não repete", async () => {
+    const s = await asked({ kind: "reply", text: "ok" });
+    s.run.mockResolvedValue({ output: { kind: "reply", text: "ok" }, updated: { number: 1042, action: "responder" } });
+    await handleBolha(inbound("é na agenda"), s.deps);
+    expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
+  });
+
+  const handed = (reason: "nao_sei" | "bug" | "dinheiro"): AgentOutput => ({
+    kind: "handoff",
+    reason,
+    summary: "r",
+    title: "t",
+    ticket: null,
+  });
+
+  it.each([
+    ["nao_sei", "dinheiro", 1042],
+    ["bug", "bug", 1042],
+    ["bug", null, 1042],
+    ["dinheiro", "bug", null],
+    ["bug", "dinheiro", null],
+  ] as const)("passou à equipe (%s) respondendo a um chamado de %s: chamado %s", async (reason, of, hinted) => {
+    const s = await asked(handed(reason), of);
+    await handleBolha(inbound("é na agenda"), s.deps);
+    expect(s.tickets.open.mock.calls[0]![0].hinted).toBe(hinted);
+  });
+
+  it("dois salões sem escolha: o chamado abre sabendo disso", async () => {
+    const s = withTickets(handoffOutput("bug"));
+    const two: Sender = { kind: "owner", tenants: [{ id: "t1", name: "Bella" }, { id: "t2", name: "Lu" }] };
+    s.deps.support!.identify = vi.fn().mockResolvedValue(two);
+    await handleBolha(inbound("o lembrete não sai"), s.deps);
+    await handleBolha(inbound("atendente"), s.deps);
+    for (const [input] of s.tickets.open.mock.calls) expect(input).toMatchObject({ tenantId: null, severalSalons: true });
+    expect(s.tickets.open).toHaveBeenCalledTimes(2);
   });
 });

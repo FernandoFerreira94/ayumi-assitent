@@ -118,6 +118,45 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(await open(phone, { tenantId: casaA })).toMatchObject({ number: a.number, joined: true });
   });
 
+  it("dois salões e nenhum escolhido: só entra em chamado sem salão, salvo número informado", async () => {
+    const phone = newPhone();
+    const casa = await salon();
+    const a = await open(phone, { tenantId: casa });
+    const b = await open(phone, { severalSalons: true });
+    expect(b).toMatchObject({ joined: false });
+    expect(b.number).not.toBe(a.number);
+    expect(await messages(a.number)).toHaveLength(1);
+    expect(await open(phone, { severalSalons: true })).toMatchObject({ number: b.number, joined: true });
+    expect(await open(phone, { severalSalons: true, hinted: a.number })).toMatchObject({ number: a.number, joined: true });
+  });
+
+  /** Encerrado por falta de resposta há `days` dias, como o worker grava (mensagem e `resolved_at` na mesma hora). */
+  async function autoClosed(n: number, days = 1) {
+    await resolve(n, days);
+    await db`insert into support_ticket_messages (ticket_id, author, body, wa_kind, created_at)
+      select id, 'system', 'Encerrei', 'auto_close', resolved_at from support_tickets where number = ${n}`;
+  }
+
+  it("resposta depois do encerramento automático reabre; resolvido pela equipe, confirmado ou antigo não", async () => {
+    const phone = newPhone();
+    const { number } = await open(phone);
+    await resolve(number);
+    expect(await port.answerWaiting(phone, msg(), new Date())).toBeNull();
+
+    await autoClosed(number);
+    await db`update support_tickets set confirmed_at = now() where number = ${number}`;
+    expect(await port.answerWaiting(phone, msg(), new Date())).toBeNull();
+
+    await db`update support_tickets set confirmed_at = null where number = ${number}`;
+    expect(await port.answerWaiting(phone, msg("é na agenda"), new Date())).toBe(number);
+    expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null });
+
+    const old = newPhone();
+    const stale = await open(old);
+    await autoClosed(stale.number, 8);
+    expect(await port.answerWaiting(old, msg(), new Date())).toBeNull();
+  });
+
   it("depois do update, o id derivado abre o segundo assunto, sem duplicar", async () => {
     const phone = newPhone();
     const first = await open(phone);

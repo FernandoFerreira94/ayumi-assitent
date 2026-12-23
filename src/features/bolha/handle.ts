@@ -1,9 +1,9 @@
-import { customerUpdateText, joinedText, openedText } from "@/features/chamados/texts";
+import { askedTicket, customerUpdateText, joinedText, openedText } from "@/features/chamados/texts";
 import type { TicketReason } from "@/features/chamados/rules";
 import type { OpenInput, PhoneTicket, TicketPort } from "@/features/chamados/whatsapp";
 import type { MessagingPort } from "@/features/messaging/port";
 import type { InboundText } from "@/features/messaging/replies";
-import { asksForVideo, detectCommand, type Command } from "./commands";
+import { asksForVideo, detectCommand, namesVideo, type Command } from "./commands";
 import type { VideoKey } from "./knowledge";
 import {
   ASK_TEXT,
@@ -156,21 +156,30 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
 
   const ticketing = !!(deps.support && deps.tickets);
 
-  type Draft = { reason: TicketReason; title: string | null; summary: string; ticket: number | null; tenantId?: string | null };
+  /** `at`: de quem é a conversa, quando quem chama já descobriu. */
+  type Draft = {
+    reason: TicketReason;
+    title: string | null;
+    summary: string;
+    ticket: number | null;
+    at?: { sender: Sender; tenantId: string | null };
+  };
 
   /** O aviso vai antes da resposta: se o envio falhar, o reenvio cai como repetido e ninguém saberia. */
   const alertTicket = (...alert: Parameters<BolhaDeps["notifyTicket"]>) => alertSafely(() => deps.notifyTicket(...alert));
 
   /** `null` = sem chamado (IA desligada ou banco fora): quem chama não pode citar número. */
   const openTicket = async (
-    { reason, title, summary, ticket, tenantId }: Draft,
+    { reason, title, summary, ticket, at }: Draft,
     ids: Pick<OpenInput, "externalId" | "storedAs">,
   ) => {
     if (!deps.support || !deps.tickets) return null;
     try {
-      const tenant = tenantId !== undefined ? tenantId : (await conversationContext(deps.support, phone)).tenantId;
+      const { sender, tenantId } = at ?? (await conversationContext(deps.support, phone));
+      // Sem salão escolhido entre vários, o assunto não pode cair no chamado que a dona de um deles vê
+      const severalSalons = !tenantId && sender.tenants.length > 1;
       return await deps.tickets.open(
-        { phone, tenantId: tenant, reason, title, summary, hinted: ticket, text: incoming.text, ...ids },
+        { phone, tenantId, reason, title, summary, hinted: ticket, text: incoming.text, ...(severalSalons && { severalSalons }), ...ids },
         now,
       );
     } catch (e) {
@@ -255,6 +264,9 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     await reply(STOPPED_TEXT, "fixed");
     return { handled: true, reason: "command" };
   }
+  // Com a IA ligada, "a tela não mostra nada" é um problema, não um pedido de vídeo
+  if (deps.support && cmd?.kind === "video" && !namesVideo(msg.text)) cmd = null;
+
   if (contact.optedOutAt) {
     if (cmd?.kind !== "resume") return { handled: false, reason: "stopped" };
     await deps.store.setOptOut(phone, null);
@@ -270,7 +282,11 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   if (cmd) {
     if (cmd.kind === "human" || (cmd.kind === "menu" && cmd.option === 6)) {
       await handoff({ reason: "pediu_pessoa", title: null, summary: "", ticket: null }, HANDOFF_TEXT, "fixed");
-    } else if (cmd.kind === "video") {
+      return { handled: true, reason: "command" };
+    }
+    // "2" ou "a tela não mostra o botão" podem ser a resposta ao que a equipe perguntou
+    if (await acknowledgeWaiting()) return { handled: true, reason: "ticket" };
+    if (cmd.kind === "video") {
       if (cmd.video) await sendVideo(cmd.video);
       else await reply(ASK_WHICH_VIDEO, "fixed");
     } else if (cmd.kind === "menu") {
@@ -319,17 +335,27 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
       },
     };
     const template = output.kind === "template" ? output.id : null;
+    // A última coisa que a pessoa recebeu foi uma pergunta da equipe e o agente não gravou nada: o que ela escreveu
+    // é a resposta, e isso não pode depender do modelo
+    const lastOut = rows.findLast((h) => h.role === "out");
+    const question = lastOut?.kind === "notice" ? askedTicket(lastOut.text) : null;
+    const asked = updated ? undefined : tickets.find((t) => t.number === question && t.status === "waiting");
     // Toda saída do agente custou uma chamada ao modelo: grava como `ai` para contar no limite do dia
     if (output.kind === "handoff") {
-      const { reason, title, summary, ticket } = output;
-      await handoff({ reason, title, summary, ticket, tenantId }, toText(output), "ai", { written });
+      const { reason, title, summary } = output;
+      // Dúvida ou o mesmo motivo é a resposta à pergunta; dinheiro, cancelamento e afins são outro assunto.
+      // Chamado aberto pelo app não tem motivo: nele, "algo quebrado" é o próprio assunto
+      const answers = asked && (reason === "nao_sei" || reason === (asked.reason ?? "bug"));
+      const ticket = output.ticket ?? (answers ? asked.number : null);
+      await handoff({ reason, title, summary, ticket, at: { ...ctx, tenantId } }, toText(output), "ai", { written });
     } else if (ticketing && template === "codigo_bloqueado") {
-      const draft: Draft = { reason: "nao_sei", title: "Confirmar a conta", summary: "", ticket: null, tenantId };
+      const draft: Draft = { reason: "nao_sei", title: "Confirmar a conta", summary: "", ticket: null, at: { ...ctx, tenantId } };
       await handoff(draft, toText(output), "ai", { written, blocked: { lead: BLOCKED_TEXT, fallback: toText(output) } });
     } else {
       await written?.alert();
       // Modelo fora do ar não pode perder a resposta a um "Esperando você". Já gravada pelo agente: nada a repetir
       if (template === "fallback_humano" && !updated && (await acknowledgeWaiting("ai"))) return { handled: true, reason: "support" };
+      if (asked) await answerWaiting();
       await reply(toText(output), "ai", output.kind === "reply");
       // O texto diz que a equipe foi avisada. Sem silenciar: a próxima mensagem tenta de novo
       if (template && PROMISES_TEAM.has(template)) await deps.notifyHuman(phone, msg.text, "falha");

@@ -67,6 +67,12 @@ describe("retryTicketMessage", () => {
     expect(logAdminAccess).toHaveBeenCalledWith({ userId: "admin", action: "ticket_retry", target: "salao" });
   });
 
+  it("pergunta de chamado que já não espera: recusa com aviso claro", async () => {
+    teamRetry.mockResolvedValue("not_waiting");
+    expect(await retryTicketMessage(ID)).toMatchObject({ ok: false, code: "TICKET_NOT_WAITING" });
+    expect(logAdminAccess).not.toHaveBeenCalled();
+  });
+
   it("id inválido ou mensagem que não está em falha: nada", async () => {
     expect(await retryTicketMessage("x")).toMatchObject({ ok: false, code: "NOT_FOUND" });
     expect(teamRetry).not.toHaveBeenCalled();

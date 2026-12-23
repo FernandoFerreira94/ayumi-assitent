@@ -156,6 +156,18 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     expect(got.sort()).toEqual([owner, opener].map((u) => "https://push.test/" + u).sort());
   });
 
+  it("não reenvia a pergunta de um chamado que já não espera resposta", async () => {
+    const n = await ticket();
+    await send(n, "ask", "Qual tela?");
+    const [m] = await db`update support_ticket_messages set wa_status = 'failed'
+      where ticket_id = (select id from support_tickets where number = ${n}) returning id`;
+    await send(n, "reply");
+    expect(await write.teamRetry(m!.id, new Date())).toBe("not_waiting");
+    expect((await read.getAdminTicket(n))!.messages[0]).toMatchObject({ waStatus: "failed", noRetry: true });
+    await send(n, "ask", "E agora?");
+    expect(await write.teamRetry(m!.id, new Date())).toEqual({ tenantId: tid });
+  });
+
   it("o link antigo do salão leva ao chamado mais recente", async () => {
     const n = await ticket();
     expect(await read.latestTicketOfSalon(tid)).toBe(n);

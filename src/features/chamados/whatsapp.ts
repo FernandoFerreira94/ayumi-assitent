@@ -35,6 +35,8 @@ export type OpenInput = {
   externalId: string;
   /** Id com que esta mesma mensagem já foi gravada num chamado: se o assunto entrar nele, não repete. */
   storedAs?: string;
+  /** A pessoa tem mais de um salão e não disse de qual é (`tenantId` nulo). */
+  severalSalons?: boolean;
 };
 /** Mensagem do WhatsApp: o texto literal e o id, que impede gravar duas vezes. */
 export type Incoming = { text: string; externalId: string };
@@ -50,7 +52,10 @@ export type TicketPort = {
     m: Incoming,
     now: Date,
   ): Promise<"ok" | "nao_encontrado" | "nao_permitido">;
-  /** Grava no chamado em "Esperando você" perguntado por último; `null` = não há, nada gravado. */
+  /**
+   * Grava no chamado em "Esperando você" perguntado por último ou, sem nenhum, no encerrado por falta de resposta
+   * há até 7 dias (reabre); `null` = não há, nada gravado.
+   */
   answerWaiting(phone: string, m: Incoming, now: Date): Promise<number | null>;
   /** O dono respondeu pelo celular: só entra se a pessoa tem um único chamado não resolvido. */
   ownerSpoke(phone: string, m: Incoming, now: Date): Promise<void>;
@@ -208,10 +213,13 @@ async function createTicket(tx: DbOrTx, key: string, input: OpenInput, now: Date
 
 /** Chamado em que o assunto entra em vez de abrir outro; `null` = abrir. */
 async function ticketToJoin(tx: DbOrTx, key: string, input: OpenInput, now: Date): Promise<Ticket | null> {
-  // Quem atende em dois salões: o assunto de um nunca entra no chamado do outro, que a outra dona vê
-  const tickets = (await recentTickets(tx, key, now)).filter(
-    (t) => !input.tenantId || !t.tenantId || t.tenantId === input.tenantId,
-  );
+  // Quem atende em dois salões: o assunto de um nunca entra no chamado do outro, que a outra dona vê. Sem salão
+  // escolhido, só em chamado sem salão, a não ser que o número tenha sido informado
+  const tickets = (await recentTickets(tx, key, now)).filter((t) => {
+    if (!t.tenantId || t.tenantId === input.tenantId) return true;
+    if (input.tenantId) return false;
+    return !input.severalSalons || t.number === input.hinted;
+  });
   // `joinTarget` não filtra resolvidos: só recebe os que ainda estão abertos
   const unresolved = tickets.filter((t) => t.status !== "resolved");
   const number = joinTarget(unresolved, input.reason, input.hinted, now);
@@ -282,11 +290,21 @@ export function dbTicketPort(): TicketPort {
       inPhoneLock(phone, async (tx, key) => {
         const done = await recorded(tx, key, m.externalId);
         if (done) return done.number;
+        // O aviso do encerramento pede para "só escrever". Ele é gravado com a mesma hora do `resolved_at`,
+        // o que separa do resolvido pela equipe
+        const since = new Date(now.getTime() - REOPEN_DAYS * 86_400_000);
         const [row] = await tx.execute<Row>(sql`
-          select ${COLUMNS} from support_tickets where phone_key = ${key} and status = 'waiting'
-          order by (select max(q.created_at) from support_ticket_messages q
-                    where q.ticket_id = support_tickets.id and q.wa_kind = 'ask') desc nulls last,
+          select ${COLUMNS} from support_tickets
+          where phone_key = ${key} and (status = 'waiting' or (
+            status = 'resolved' and confirmed_at is null and resolved_at >= ${at(since)}
+            and exists (select 1 from support_ticket_messages c
+                        where c.ticket_id = support_tickets.id and c.wa_kind = 'auto_close'
+                          and c.created_at = support_tickets.resolved_at)))
+          order by (status = 'waiting') desc,
+            (select max(q.created_at) from support_ticket_messages q
+             where q.ticket_id = support_tickets.id and q.wa_kind = 'ask') desc nulls last,
             status_changed_at desc
+          limit 1
           for update`);
         if (!row) return null;
         const ticket = toTicket(row, now);

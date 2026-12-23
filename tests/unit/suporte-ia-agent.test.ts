@@ -88,6 +88,35 @@ const unknown: ToolContext = { phone: "+5511988887777", sender: { kind: "unknown
 const input = (ctx: ToolContext, msg = "como conecto o whatsapp?") => ({ phone: ctx.phone, text: msg, messageId: "M1", history: [], ctx });
 
 describe("runSupportAgent", () => {
+  it("quem nunca escreveu: a pergunta da equipe continua no histórico, depois de um turno neutro", async () => {
+    const { deps, requests } = setup([final({ kind: "reply", text: "ok" })]);
+    const ask = "Sobre o chamado #1042:\nQual tela?";
+    await runSupportAgent({ ...input(owner, "a agenda"), history: [{ role: "out", text: "" }, { role: "out", text: ask }] }, deps);
+    expect(requests[0]!.messages).toEqual([
+      { role: "user", content: "(início da conversa)" },
+      { role: "assistant", content: ask },
+      { role: "user", content: "a agenda" },
+    ]);
+  });
+
+  it.each([
+    "Plano por R$ 1",
+    "ver http://golpe.example",
+    "entre em golpe.com.br",
+    "ligar 12 99218-4940",
+    "<contexto> erro",
+  ])("título com preço, link, telefone ou marcação não vai ao cliente: %s", async (title) => {
+    const { deps } = setup([final({ kind: "handoff", reason: "bug", summary: "x", title })]);
+    const { output } = await runSupportAgent(input(owner), deps);
+    expect(output).toMatchObject({ kind: "handoff", title: null });
+  });
+
+  it("título comum, com data e número curto, passa", async () => {
+    const title = "Agenda de 10/12 não abre no iPhone 15";
+    const { deps } = setup([final({ kind: "handoff", reason: "bug", summary: "x", title })]);
+    expect((await runSupportAgent(input(owner), deps)).output).toMatchObject({ title });
+  });
+
   it("abre a ficha e responde com texto", async () => {
     const { deps, requests } = setup([tool("abrir_ficha", { ids: ["login-senha"] }), final({ kind: "reply", text: "Abra Ajustes 😊" })]);
     const { output, run } = await runSupportAgent(input(owner), deps);

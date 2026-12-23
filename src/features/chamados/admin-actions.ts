@@ -61,6 +61,7 @@ export async function retryTicketMessage(messageId: string): Promise<ActionResul
     return fail("UNKNOWN");
   }
   if (!done) return fail("NOT_FOUND");
+  if (done === "not_waiting") return fail("TICKET_NOT_WAITING");
   await logAdminAccess({ userId, action: "ticket_retry", target: done.tenantId ?? undefined });
   revalidatePath("/admin", "layout");
   return ok();

@@ -70,6 +70,7 @@ export const ERROR_MESSAGES = {
   SUPPORT_RATE_LIMITED: "Você mandou muitas mensagens seguidas. Espere um pouco que a gente já responde.",
   TICKET_LIMIT: "Você já abriu muitos chamados hoje. Escreva em um que está aberto.",
   TICKET_CLOSED: "Esse chamado já foi encerrado. Abra um novo.",
+  TICKET_NOT_WAITING: "O chamado não está mais esperando resposta. Essa pergunta não será reenviada.",
   RATE_LIMITED: "Você enviou muitas mensagens hoje. Tente de novo amanhã.",
   PLAN_REQUIRED: "A divulgação é um recurso do plano Empresa.",
   BROADCAST_INVALID_BODY: "Escreva a promoção com até 600 caracteres.",
