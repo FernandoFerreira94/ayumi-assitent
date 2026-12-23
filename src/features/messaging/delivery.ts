@@ -36,8 +36,12 @@ export function parseDeliveryUpdate(body: unknown, tenantId: string): DeliveryUp
 /**
  * Grava a situação nova se ela avança (avisos repetidos ou fora de ordem não voltam atrás). Devolve se a mensagem
  * existe aqui: o aviso pode chegar antes de gravarmos o envio, aí o chamador tenta de novo.
+ * `already_failed`: aviso de falha repetido (o chamador refaz a devolução do saldo, que pode ter caído na 1ª vez).
  */
-export async function applyDelivery(u: DeliveryUpdate, now = new Date()): Promise<"saved" | "kept" | "unknown"> {
+export async function applyDelivery(
+  u: DeliveryUpdate,
+  now = new Date(),
+): Promise<"saved" | "kept" | "already_failed" | "unknown"> {
   return withTenant(u.tenantId, async (tx) => {
     const [m] = await tx
       .select({ id: messages.id, delivery: messages.delivery })
@@ -45,7 +49,8 @@ export async function applyDelivery(u: DeliveryUpdate, now = new Date()): Promis
       .where(and(eq(messages.externalId, u.externalId), eq(messages.direction, "out")))
       .for("update");
     if (!m) return applyInviteDelivery(tx, u, now);
-    if (!advances((m.delivery as Delivery | null) ?? null, u.delivery)) return "kept";
+    if (!advances((m.delivery as Delivery | null) ?? null, u.delivery))
+      return m.delivery === "failed" && u.delivery === "failed" ? "already_failed" : "kept";
     await tx.update(messages).set({ delivery: u.delivery, deliveryAt: now }).where(eq(messages.id, m.id));
     return "saved";
   });
@@ -82,7 +87,8 @@ export async function applyDeliveries(
       r = await applyDelivery(u);
     }
     if (r === "saved") saved++;
-    // `kept` é falha depois de entregue ou aviso repetido: o saldo não volta
+    // `kept` é falha depois de entregue: o saldo não volta. Se a devolução cair, o erro sobe, o webhook repete o
+    // aviso e `already_failed` devolve (só linha `sent` muda, então repetir não devolve duas vezes)
     if (u.delivery === "failed" && r !== "kept") await releaseFailed(u.tenantId, u.externalId);
   }
   return saved;

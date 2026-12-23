@@ -150,6 +150,19 @@ d("reserva, acerto e devolução do saldo de mensagens (Postgres real)", () => {
     expect(await remaining(t)).toBe(1199);
   });
 
+  it("aviso de falha repetido devolve o saldo que ficou preso quando a devolução caiu", async () => {
+    const t = await salon();
+    const [{ id: client }] = await admin`insert into clients (tenant_id, name, phone_e164)
+      values (${t}, 'Bia', '+5511933334444') returning id`;
+    // Estado que sobra quando a situação foi gravada e a devolução no banco falhou
+    await admin`insert into messages (tenant_id, client_id, direction, kind, body, external_id, delivery)
+      values (${t}, ${client}, 'out', 'client', 'oi', 'preso', 'failed')`;
+    await used(t, 1, NOW, "preso");
+    const { applyDeliveries } = await import("@/features/messaging/delivery");
+    await applyDeliveries([{ tenantId: t, externalId: "preso", delivery: "failed" }]);
+    expect((await rows(t))[0].status).toBe("released");
+  });
+
   it("o uso de um salão não afeta o outro", async () => {
     const a = await salon();
     const b = await salon();
