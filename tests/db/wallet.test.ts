@@ -587,7 +587,7 @@ d("carteira da cliente (Postgres real)", () => {
 
     it("grava a taxa do momento; trocar a taxa não mexe no que já foi gravado", async () => {
       await setFee(399);
-      const r = await book({ method: "cartao", amountCents: 10000 });
+      const r = await book({ method: "cartao", amountCents: 5000 });
       if (!r.ok) throw new Error(r.code);
       await setFee(500);
       expect(await fees(r.data.id)).toMatchObject([{ amount_cents: 5000, fee_cents: 200 }]);

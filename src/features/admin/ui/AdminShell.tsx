@@ -1,5 +1,5 @@
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
-import { unreadSupportCount } from "@/features/support/admin";
+import { countNeedsTeam } from "@/features/chamados/admin";
 import { AdminNav } from "./AdminNav";
 
 /** Casca das telas do painel (menu + título com o quadradinho da tela). Use só depois do requireAdmin, para não revelar o painel. */
@@ -18,7 +18,7 @@ export async function AdminShell({
 }) {
   return (
     <div className="md:flex">
-      <AdminNav supportUnread={await unreadSupportCount().catch(() => 0)} />
+      <AdminNav supportUnread={await countNeedsTeam().catch(() => 0)} />
       <main className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 px-4 pb-10 pt-4 md:px-8 md:pt-8">
         <header className="flex items-center gap-3 pb-5">
           {icon ? <IconTile name={icon} tint={tint} size="lg" /> : null}

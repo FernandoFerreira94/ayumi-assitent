@@ -14,6 +14,10 @@ export type AdminAction =
   | "view_usage"
   | "view_support"
   | "support_reply"
+  | "ticket_reply"
+  | "ticket_ask"
+  | "ticket_resolve"
+  | "ticket_retry"
   | "view_notices"
   | "view_unclear"
   | "unclear_labeled"
@@ -47,6 +51,10 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   view_usage: "Abriu uso",
   view_support: "Abriu o suporte",
   support_reply: "Respondeu no suporte",
+  ticket_reply: "Respondeu um chamado",
+  ticket_ask: "Pediu informação num chamado",
+  ticket_resolve: "Resolveu um chamado",
+  ticket_retry: "Reenviou um aviso de chamado",
   view_notices: "Abriu avisos",
   view_unclear: "Abriu respostas não entendidas",
   unclear_labeled: "Rotulou respostas não entendidas",

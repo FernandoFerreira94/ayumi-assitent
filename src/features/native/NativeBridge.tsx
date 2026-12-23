@@ -5,16 +5,28 @@ import { isNativeShell } from "@/features/install/platform";
 import { safeAppPath } from "@/features/push/native-core";
 import { backAction, OPEN_LAYER } from "./back";
 import { APP_LINK_PREFIX, appPathFromLink } from "./links";
+import { siteUrlToOverlay } from "./site-links";
 
 /**
  * Só roda dentro do app da loja (casca Capacitor). Escuta os links br.app.bubbly://... que abrem o app.
  * Volta do login e da ligação do Google Agenda, botão voltar do Android e toque numa notificação nativa.
+ * Link do site (privacidade, termos) abre por cima do app, em vez de jogar a pessoa no navegador.
  */
 export function NativeBridge() {
   useEffect(() => {
     if (!isNativeShell(navigator.userAgent)) return;
     const handles: { remove: () => Promise<void> }[] = [];
     let cancelled = false;
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      const url = link && siteUrlToOverlay(link.href);
+      if (!url) return;
+      e.preventDefault();
+      void import("@capacitor/browser")
+        .then(({ Browser }) => Browser.open({ url }))
+        .catch(() => location.assign(url));
+    };
+    document.addEventListener("click", onClick);
     void (async () => {
       const { Capacitor } = await import("@capacitor/core");
       const { App } = await import("@capacitor/app");
@@ -61,6 +73,7 @@ export function NativeBridge() {
     })();
     return () => {
       cancelled = true;
+      document.removeEventListener("click", onClick);
       handles.forEach((h) => void h.remove());
     };
   }, []);

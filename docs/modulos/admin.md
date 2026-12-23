@@ -44,7 +44,7 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Suporte e avisos
 - Atalho no app do salão: `components/nav/menu-data.ts` devolve só `isAdmin` (de `isPlatformAdmin`); com ele o menu do avatar (`AppMenu`) e o menu lateral (`SideNav`) mostram o item **Admin** (`ADMIN_NAV_ITEM` em `nav-items.ts`, ícone escudo `admin`), com `prefetch={false}` porque cada visita ao `/admin` entra no registro. É só conforto: quem barra continua sendo o `requireAdmin`.
-- Telas `admin/suporte` e `admin/avisos`, e o número de conversas esperando no menu: ver [suporte.md](suporte.md).
+- Telas `admin/suporte` e `admin/avisos`, e o número de chamados esperando no menu: ver [suporte.md](suporte.md).
 
 ## Tabelas (migration `0041_admin_access.sql`, sem GRANT para `app_user`)
 - `user."twoFactorEnabled"` e `"twoFactor"` (plugin do Better Auth; segredo e códigos cifrados pelo próprio plugin com o `BETTER_AUTH_SECRET`). Apagar o usuário apaga o 2FA (cascade).

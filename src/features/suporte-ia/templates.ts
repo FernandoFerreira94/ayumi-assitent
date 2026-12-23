@@ -6,6 +6,9 @@ export type { TemplateId } from "./types";
 /** O modelo preenche os campos; limite curto evita que ele "escreva" o texto por dentro do campo. */
 const FIELD_MAX = 60;
 
+/** Também abre a resposta do chamado aberto pelo mesmo motivo. */
+export const BLOCKED_TEXT = "Por segurança, bloqueei novas tentativas por enquanto.";
+
 const TEMPLATES: Record<TemplateId, string> = {
     fora_do_assunto:
         "Eu só consigo ajudar com a Bubbly, a agenda e a gestão para quem atende com hora marcada. 😊 Quer saber como funciona ou tem alguma dúvida sobre o app?",
@@ -18,8 +21,7 @@ const TEMPLATES: Record<TemplateId, string> = {
         "Se esse e-mail tiver uma conta, enviei um código de 6 dígitos para ele. Ele vale por 10 minutos. Me manda o código aqui quando chegar. 📩",
     codigo_errado:
         "Esse código não confere. 😕 Confere se digitou os 6 dígitos certinho e me manda de novo. Se preferir, posso pedir um código novo.",
-    codigo_bloqueado:
-        "Por segurança, bloqueei novas tentativas por enquanto. Vou avisar alguém da equipe para te ajudar a confirmar sua conta. 💜",
+    codigo_bloqueado: `${BLOCKED_TEXT} Vou avisar alguém da equipe para te ajudar a confirmar sua conta. 💜`,
     qual_estudio:
         "Encontrei mais de um estúdio ligado a este número: {opcoes}. De qual deles você quer falar? 😊",
     fallback_humano:

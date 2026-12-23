@@ -1,29 +1,8 @@
-// Escritas do dono (resposta e avisos), como dono do banco. Sem checagem de admin aqui: quem chama
+// Escritas do dono (avisos), como dono do banco. Sem checagem de admin aqui: quem chama
 // (admin-actions.ts) já passou pelo requireAdmin. Separado para os testes de banco chamarem direto.
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { noticeEndsAt, type NoticeInput } from "./rules";
-
-/** Grava a resposta e marca como lidas as mensagens do salão (quem responde leu). */
-export async function insertAdminReply(tenantId: string, userId: string, body: string): Promise<boolean> {
-  return getDb().transaction(async (tx) => {
-    const [t] = await tx.execute<{ id: string }>(sql`select id from tenants where id = ${tenantId}`);
-    if (!t) return false;
-    await tx.execute(
-      sql`insert into support_messages (tenant_id, author, user_id, body) values (${tenantId}, 'admin', ${userId}, ${body})`,
-    );
-    await tx.execute(
-      sql`update support_messages set read_at = now() where tenant_id = ${tenantId} and author = 'salon' and read_at is null`,
-    );
-    return true;
-  });
-}
-
-export async function markSalonMessagesRead(tenantId: string): Promise<void> {
-  await getDb().execute(
-    sql`update support_messages set read_at = now() where tenant_id = ${tenantId} and author = 'salon' and read_at is null`,
-  );
-}
 
 export async function insertNotice(input: NoticeInput, userId: string, now = new Date()): Promise<string> {
   const ends = noticeEndsAt(input.days, now);

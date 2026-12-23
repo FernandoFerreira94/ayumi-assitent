@@ -114,9 +114,9 @@ test("quem não é admin não baixa o CSV", async ({ page }) => {
   expect(await res.text()).not.toContain("Estabelecimento;Plano");
 });
 
-test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Painel", async ({ page, context, browser }) => {
+test("suporte: o dono responde e resolve um chamado, troca o número e publica aviso", async ({ page, context, browser }) => {
   test.setTimeout(90_000);
-  // Salão (outro contexto, celular) manda a mensagem
+  // Salão (outro contexto, celular) abre um chamado
   const salon = await browser.newContext({ viewport: { width: 393, height: 660 }, isMobile: true, hasTouch: true });
   const sp = await salon.newPage();
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
@@ -136,35 +136,57 @@ test("suporte: o salão escreve, o dono responde e o salão vê a resposta no Pa
   await sp.goto("/ajustes/suporte");
   await expect(sp.getByRole("heading", { level: 1, name: "Ajuda e suporte" })).toBeVisible();
   expect((await new AxeBuilder({ page: sp }).analyze()).violations).toEqual([]);
-  await sp.getByLabel("Mensagem para o suporte").fill("Os lembretes não saíram hoje");
-  await sp.getByRole("button", { name: "Enviar" }).click();
-  await expect(sp.getByText("Os lembretes não saíram hoje")).toBeVisible();
-  await expect(sp.getByText("Enviando…")).toHaveCount(0);
 
-  // Dono vê a conversa esperando, abre e responde
+  const salonSheet = sp.getByRole("dialog");
+  // Antes da hidratação o botão não abre: repete até a folha aparecer
+  await expect(async () => {
+    await sp.getByRole("button", { name: "Abrir chamado" }).click({ timeout: 1000 });
+    await expect(salonSheet).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await salonSheet.getByLabel("Conte o que aconteceu ou o que você precisa").fill("Os lembretes não saíram hoje");
+  await salonSheet.getByRole("button", { name: "Enviar chamado" }).click();
+  await expect(sp).toHaveURL(/\?chamado=\d+$/);
+  const number = new URL(sp.url()).searchParams.get("chamado")!;
+
+  // Dono vê o chamado na fila, abre e responde
   await loginAsAdmin(context);
   await page.goto("/admin/suporte");
   await expect(page.getByRole("heading", { name: "Suporte", level: 1 })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole("link", { name: new RegExp(salonName) }).click();
+  await page.getByRole("link", { name: new RegExp(`#${number}`) }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("Os lembretes não saíram hoje")).toBeVisible();
-  await sheet.getByLabel(`Resposta para ${salonName}`).fill("Já conferi: o WhatsApp estava desconectado.");
-  await sheet.getByRole("button", { name: "Enviar" }).click();
+  await expect(sheet.getByText("Os lembretes não saíram hoje", { exact: false }).first()).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Responder" })).toBeDisabled();
+  const field = sheet.getByLabel(`Sua mensagem no chamado #${number}`);
+  await field.fill("Já conferi: o WhatsApp estava desconectado.");
+  await sheet.getByRole("button", { name: "Responder" }).click();
+  await expect(field).toHaveValue("");
   await expect(sheet.getByText("Já conferi: o WhatsApp estava desconectado.")).toBeVisible();
-  await expect(sheet.getByText("Enviando…")).toHaveCount(0);
 
-  // Salão: cartão no Painel e selo em Ajustes; ao abrir, zera
+  // O salão vê a novidade no Painel e em Ajustes; ambas somem depois de abrir o chamado
+  const news = sp.getByRole("link", { name: new RegExp(`Novidade no chamado #${number}`) });
   await sp.goto("/agenda");
-  await expect(sp.getByRole("link", { name: /O suporte respondeu/ })).toBeVisible();
+  await expect(news).toBeVisible();
   await sp.goto("/ajustes");
   await expect(sp.getByText("1 nova")).toBeVisible();
-  await sp.getByRole("link", { name: /^Ajuda e suporte/ }).click();
-  await expect(sp.getByText("Já conferi: o WhatsApp estava desconectado.")).toBeVisible();
-  await expect.poll(async () => {
+  // Marcar como lida é uma action depois de abrir: repete até o Painel refletir
+  await expect(async () => {
+    await sp.goto(`/ajustes/suporte?chamado=${number}`);
+    await expect(salonSheet.getByText("Já conferi: o WhatsApp estava desconectado.")).toBeVisible({ timeout: 2000 });
     await sp.goto("/agenda");
-    return sp.getByRole("link", { name: /O suporte respondeu/ }).count();
-  }).toBe(0);
+    await expect(sp.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(news).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+  await sp.goto("/ajustes");
+  await expect(sp.getByText("1 nova")).toHaveCount(0);
+
+  // Dono resolve
+  await field.fill("Tudo certo por aqui.");
+  await sheet.getByRole("button", { name: "Resolver e avisar" }).click();
+  await expect(sheet.getByText("Resolvido", { exact: false }).first()).toBeVisible();
+  await expect(field).toHaveCount(0);
+  await sp.goto(`/ajustes/suporte?chamado=${number}`);
+  await expect(salonSheet.getByRole("button", { name: "Deu certo" })).toBeVisible();
 
   // Número do suporte: o dono troca e o salão já vê o link novo
   await page.goto("/admin/suporte");

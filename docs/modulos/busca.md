@@ -18,7 +18,7 @@ Tela, seção ou folha nova entra no `CATALOG` (título e subtítulo curtos, cam
 
 ## Ligações
 - Nova despesa: `finance/NewExpenseSheet` (`?abrir=despesa`, só a instância da tela Financeiro).
-- Sem resultado: "Pedir ao suporte" leva a `/ajustes/suporte?texto=<texto>`; `support/ui/SupportThread` recebe `initialText` ("Procurei por "<texto>" no app e não achei.").
+- Sem resultado: "Pedir ao suporte" leva a `/ajustes/suporte?texto=<texto>`; `chamados/ui/OpenTicketSheet` recebe `initialText` ("Procurei por "<texto>" no app e não achei.").
 - Novo agendamento: ação `novo-agendamento` chama `openNewAppointment()` (`appointments/QuickBook`).
 - Taxa da maquininha: não tem tela própria; é a linha "Taxa do cartão" em Pagamentos > Configurar (`payments/ui/PaymentRules`), por isso o item `taxa-cartao` aponta para `/pagamentos?aba=configurar`.
 - `ownerOnly` não esconde nada na main (não há papel de profissional); passa a valer no plano Empresa.

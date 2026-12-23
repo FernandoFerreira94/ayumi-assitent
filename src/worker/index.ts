@@ -16,6 +16,8 @@ import { digestAlert, supportWaAlert } from "@/features/admin/alerts-text";
 import { notifyOwner } from "@/features/admin/notify-owner";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { createSupportWatch } from "@/features/suporte-ia/watch";
+import { autoCloseTickets, isOptedOut, runTicketOutbox } from "@/features/chamados/outbox";
+import { supportMessaging } from "@/features/support/messaging";
 import { adminIds } from "@/features/admin/access";
 import { log as jlog, errCode } from "@/lib/log";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
@@ -50,6 +52,8 @@ const BIRTHDAYS_QUEUE = "birthdays";
 const PACKAGE_NUDGES_QUEUE = "package-nudges";
 const META_SYNC_QUEUE = "whatsapp-meta-sync";
 const SUPPORT_WATCH_QUEUE = "support-wa-watch";
+const TICKET_OUTBOX_QUEUE = "support-ticket-outbox";
+const TICKET_CLOSE_QUEUE = "support-ticket-close";
 const log = ({
   level,
   msg,
@@ -198,6 +202,27 @@ async function main() {
       await checkSupport(new Date());
     });
   }
+  // Avisos dos chamados pelo número de suporte. Sem a Evolution ou com o número fora do ar, esperam na fila
+  await boss.createQueue(TICKET_OUTBOX_QUEUE);
+  await boss.schedule(TICKET_OUTBOX_QUEUE, "* * * * *");
+  await boss.work(TICKET_OUTBOX_QUEUE, async () => {
+    const r = await runTicketOutbox({
+      state: async () => (evolution ? evolution.state(SUPPORT_INSTANCE) : "none"),
+      port: supportMessaging(),
+      optedOut: isOptedOut,
+      now: () => new Date(),
+      // 1 a 3 s entre envios, para o número não parecer robô
+      pause: () => new Promise((done) => setTimeout(done, 1000 + Math.random() * 2000)),
+    });
+    if (r.sent || r.failed || r.skipped) log({ level: r.failed ? "warn" : "info", msg: "ticket_outbox_run", ...r });
+  });
+  // "Esperando você" há 7 dias sem resposta encerra sozinho, com aviso
+  await boss.createQueue(TICKET_CLOSE_QUEUE);
+  await boss.schedule(TICKET_CLOSE_QUEUE, "0 13 * * *"); // 10:00 BRT
+  await boss.work(TICKET_CLOSE_QUEUE, async () => {
+    const closed = await autoCloseTickets(new Date());
+    if (closed) log({ level: "info", msg: "ticket_close_run", closed });
+  });
   // Limpeza diária (LGPD/Marco Civil): registro de acesso > 200 dias e conversas > 12 meses
   await boss.createQueue(RETENTION_QUEUE);
   await boss.schedule(RETENTION_QUEUE, "15 7 * * *"); // 04:15 BRT

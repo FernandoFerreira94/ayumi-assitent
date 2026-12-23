@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { adminIds, isPlatformAdmin } from "@/features/admin/access";
 import { digestAlert, signupAlert } from "@/features/admin/alerts-text";
 
-const base = { newSalons: 0, activeSalons: 3, appointments: 12, messagesOut: 40, whatsappDown: 0, idleSalons: 0 };
+const base = { newSalons: 0, activeSalons: 3, appointments: 12, messagesOut: 40, whatsappDown: 0, idleSalons: 0, staleTickets: 0 };
 
 describe("avisos do dono", () => {
   it("resumo normal: sem alerta, plural certo", () => {
@@ -18,6 +18,13 @@ describe("avisos do dono", () => {
     expect(p.body).toBe(
       "⚠️ 1 estabelecimento com WhatsApp caído · 1 estabelecimento novo · 1 estabelecimento usou o app ontem · 1 agendamento e 1 mensagem · 2 estabelecimentos parados há 7+ dias",
     );
+  });
+
+  it("chamados esperando há mais de 24 h: logo depois do WhatsApp caído; singular, plural e zero", () => {
+    const stale = (staleTickets: number) => digestAlert({ ...base, whatsappDown: 1, staleTickets }).body.split(" · ")[1];
+    expect(stale(1)).toBe("1 chamado esperando há mais de 24 h");
+    expect(stale(2)).toBe("2 chamados esperando há mais de 24 h");
+    expect(digestAlert(base).body).not.toContain("chamado");
   });
 
   it("aviso de cadastro não leva nome nem e-mail", () => {

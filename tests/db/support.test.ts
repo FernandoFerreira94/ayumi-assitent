@@ -7,7 +7,7 @@ import { assertTestDatabase } from "../db-guard";
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-d("suporte e avisos (Postgres real)", () => {
+d("avisos do dono e conversa antiga (Postgres real)", () => {
   let db: ReturnType<typeof postgres>;
   let core: typeof import("@/features/support/core");
   let write: typeof import("@/features/support/admin-write");
@@ -40,18 +40,15 @@ d("suporte e avisos (Postgres real)", () => {
     await db.end();
   });
 
-  it("o salão manda; só a primeira sem resposta avisa o dono", async () => {
-    const r1 = await client.withTenant(A, (tx) => core.sendSupportMessage(tx, A, ANA, "Oi, preciso de ajuda"));
-    const r2 = await client.withTenant(A, (tx) => core.sendSupportMessage(tx, A, ANA, "Mais um detalhe"));
-    expect(r1).toEqual({ status: "sent", notifyAdmin: true });
-    expect(r2).toEqual({ status: "sent", notifyAdmin: false });
-    const msgs = await client.withTenant(A, (tx) => core.listSupportMessages(tx));
-    expect(msgs.map((m) => m.body)).toEqual(["Oi, preciso de ajuda", "Mais um detalhe"]);
-  });
-
-  it("isola por salão (RLS) e o app nunca escreve como dono", async () => {
-    await client.withTenant(B, (tx) => core.sendSupportMessage(tx, B, BIA, "Sou do B"));
-    const seenByB = await client.withTenant(B, (tx) => core.listSupportMessages(tx));
+  // A conversa antiga não tem mais código no app, mas a tabela fica no banco com as mensagens: a RLS continua valendo.
+  it("conversa antiga: isolada por salão (RLS) e o app nunca escreve como dono", async () => {
+    const insert = (salao: string, user: string, body: string) =>
+      client.withTenant(salao, (tx) =>
+        tx.execute(sql`insert into support_messages (tenant_id, author, user_id, body) values (${salao}, 'salon', ${user}, ${body})`),
+      );
+    await insert(A, ANA, "Sou do A");
+    await insert(B, BIA, "Sou do B");
+    const seenByB = await client.withTenant(B, (tx) => tx.execute<{ body: string }>(sql`select body from support_messages`));
     expect(seenByB.map((m) => m.body)).toEqual(["Sou do B"]);
     await expect(
       client.withTenant(A, (tx) => tx.execute(sql`insert into support_messages (tenant_id, author, body) values (${A}, 'admin', 'falso')`)),
@@ -62,27 +59,6 @@ d("suporte e avisos (Postgres real)", () => {
     // Não consegue apagar nem editar o texto
     await expect(client.withTenant(A, (tx) => tx.execute(sql`delete from support_messages`))).rejects.toThrow();
     await expect(client.withTenant(A, (tx) => tx.execute(sql`update support_messages set body = 'x'`))).rejects.toThrow();
-  });
-
-  it("resposta do dono marca o salão como lido; o salão lê e zera", async () => {
-    expect(await write.insertAdminReply(A, DONO, "Oi! Já vejo para você.")).toBe(true);
-    const [{ n }] = await db`select count(*)::int as n from support_messages where tenant_id = ${A} and author = 'salon' and read_at is null`;
-    expect(n).toBe(0);
-    expect(await client.withTenant(A, (tx) => core.unreadSupportReplies(tx))).toBe(1);
-    expect(await client.withTenant(B, (tx) => core.unreadSupportReplies(tx))).toBe(0);
-    await client.withTenant(A, (tx) => core.markSupportRepliesRead(tx));
-    expect(await client.withTenant(A, (tx) => core.unreadSupportReplies(tx))).toBe(0);
-    // Depois da resposta, a próxima mensagem do salão volta a avisar o dono
-    const r = await client.withTenant(A, (tx) => core.sendSupportMessage(tx, A, ANA, "Obrigada!"));
-    expect(r).toEqual({ status: "sent", notifyAdmin: true });
-    expect(await write.insertAdminReply("00000000-0000-0000-0000-000000000000", DONO, "x")).toBe(false);
-  });
-
-  it("limite de mensagens por hora", async () => {
-    await db`delete from support_messages where tenant_id = ${B}`;
-    for (let i = 0; i < 10; i++) await client.withTenant(B, (tx) => core.sendSupportMessage(tx, B, BIA, `m${i}`));
-    const r = await client.withTenant(B, (tx) => core.sendSupportMessage(tx, B, BIA, "mais uma"));
-    expect(r).toEqual({ status: "rate_limited" });
   });
 
   it("aviso aparece para todos, some para quem fecha e quando o dono encerra", async () => {

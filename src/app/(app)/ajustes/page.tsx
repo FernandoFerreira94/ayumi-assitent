@@ -22,13 +22,13 @@ export const metadata: Metadata = { title: "Ajustes" };
  * Desktop: lista à esquerda e "Este aparelho" à direita; dentro das seções a lista vira a coluna lateral.
  */
 export default async function AjustesPage() {
-  const { tenantId, professionalId, role } = await requireTenant();
-  const groups = await loadSettingsSummary(tenantId, professionalId, role);
+  const { tenantId, professionalId, role, userId } = await requireTenant();
+  const groups = await loadSettingsSummary(tenantId, professionalId, role, userId);
 
   return (
     <PageShell back title="Ajustes" wide>
       <LegacyHashRedirect />
-      <div className="md:mx-auto md:max-w-[720px] lg:mx-0 lg:grid lg:max-w-[1100px] lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
+      <div className="md:mx-auto md:max-w-[720px] lg:mx-0 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
         <div>
           <LaunchNotice className="mb-5" />
           {groups.map((g) =>

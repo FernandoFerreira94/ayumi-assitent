@@ -14,6 +14,8 @@ export type Digest = {
   whatsappDown: number;
   /** Salões sem uso há mais de 7 dias (não contam os de menos de 7 dias de cadastro). */
   idleSalons: number;
+  /** Chamados não resolvidos em que a pessoa espera a equipe há mais de 24 h. */
+  staleTickets: number;
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -54,7 +56,7 @@ export function supportWaAlert(kind: SupportWaAlertKind): PushPayload {
 /** Por que a IA do suporte chamou o dono: os motivos da passagem mais os dois avisos que a rota gera sozinha. */
 export type HumanAlertReason = HandoffReason | "esperando" | "falha";
 
-const HUMAN_ALERT_REASON: Record<HumanAlertReason, string> = {
+export const HUMAN_ALERT_REASON: Record<HumanAlertReason, string> = {
   dinheiro: "dúvida de pagamento",
   cancelamento: "quer cancelar",
   exclusao: "quer apagar a conta",
@@ -82,6 +84,8 @@ export function supportHumanAlert(reason: HumanAlertReason): PushPayload {
 export function digestAlert(d: Digest): PushPayload {
   const parts: string[] = [];
   if (d.whatsappDown) parts.push(`⚠️ ${plural(d.whatsappDown, "estabelecimento com WhatsApp caído", "estabelecimentos com WhatsApp caído")}`);
+  if (d.staleTickets)
+    parts.push(plural(d.staleTickets, "chamado esperando há mais de 24 h", "chamados esperando há mais de 24 h"));
   if (d.newSalons) parts.push(plural(d.newSalons, "estabelecimento novo", "estabelecimentos novos"));
   parts.push(`${plural(d.activeSalons, "estabelecimento usou", "estabelecimentos usaram")} o app ontem`);
   parts.push(`${plural(d.appointments, "agendamento", "agendamentos")} e ${plural(d.messagesOut, "mensagem", "mensagens")}`);

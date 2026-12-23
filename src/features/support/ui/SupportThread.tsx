@@ -7,7 +7,20 @@ import { messageFor, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { SUPPORT_MAX_LEN } from "../rules";
 
 /** Mensagem pronta para o cliente (datas em ISO: vêm de um componente do servidor). */
-export type ThreadMessage = { id: string; author: "salon" | "admin"; body: string; createdAt: string };
+export type ThreadMessage = {
+  id: string;
+  author: "customer" | "team" | "system";
+  body: string;
+  createdAt: string;
+  /** Linha sob o balão (no /admin, a situação do envio pelo WhatsApp). */
+  note?: React.ReactNode;
+};
+
+const AUTHOR_LABEL: Record<ThreadMessage["author"], string> = {
+  customer: "Estabelecimento",
+  team: "Suporte Bubbly",
+  system: "Bubbly",
+};
 
 type Local = { id: number; text: string; at: Date; failed?: ErrorCode };
 
@@ -22,7 +35,7 @@ function dayLabel(iso: string) {
 }
 
 /**
- * Conversa de suporte nos dois lados (salão em Ajustes > Ajuda e suporte; dono no /admin). `me` decide de
+ * Conversa de suporte nos dois lados (cliente na folha do chamado; dono no /admin). `me` decide de
  * que lado ficam os balões. Depois de enviar, `router.refresh()` traz a lista do servidor.
  */
 export function SupportThread({
@@ -32,20 +45,20 @@ export function SupportThread({
   label,
   empty,
   className = "",
-  initialText = "",
+  autoFocus = false,
 }: {
-  me: "salon" | "admin";
+  me: "customer" | "team";
   messages: ThreadMessage[];
-  send: (body: string) => Promise<ActionResult>;
+  /** Sem `send`, a conversa é só de leitura. */
+  send?: (body: string) => Promise<ActionResult>;
   /** Nome acessível do campo. */
   label: string;
   empty: string;
   className?: string;
-  /** Campo já preenchido (a busca manda "Procurei por … e não achei."). */
-  initialText?: string;
+  autoFocus?: boolean;
 }) {
   const router = useRouter();
-  const [text, setText] = useState(initialText);
+  const [text, setText] = useState("");
   const [locals, setLocals] = useState<Local[]>([]);
   const seq = useRef(0);
   const end = useRef<HTMLDivElement>(null);
@@ -57,7 +70,7 @@ export function SupportThread({
 
   async function deliver(id: number, body: string) {
     setLocals((ls) => ls.map((l) => (l.id === id ? { ...l, failed: undefined } : l)));
-    const res = await send(body).catch(() => null);
+    const res = await send!(body).catch(() => null);
     if (res?.ok) {
       // Na mesma transição: o balão local só some quando a lista nova do servidor chega
       startTransition(() => {
@@ -96,7 +109,7 @@ export function SupportThread({
               {sep ? <p className="mx-auto my-1 rounded-lg bg-surface/80 px-2.5 py-0.5 text-xs font-bold text-muted">{day}</p> : null}
               <div className={`grid max-w-[85%] gap-0.5 ${mine ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
                 {!mine ? (
-                  <span className="px-1 text-xs font-bold text-muted">{m.author === "admin" ? "Suporte Bubbly" : "Estabelecimento"}</span>
+                  <span className="px-1 text-xs font-bold text-muted">{AUTHOR_LABEL[m.author]}</span>
                 ) : null}
                 <p
                   className={`whitespace-pre-wrap break-words rounded-xl px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm ${
@@ -108,6 +121,7 @@ export function SupportThread({
                     {formatTime(new Date(m.createdAt))}
                   </span>
                 </p>
+                {m.note}
               </div>
             </div>
           );
@@ -134,31 +148,34 @@ export function SupportThread({
         ))}
         <div ref={end} />
       </div>
-      <form onSubmit={submit} className="flex items-end gap-2 px-2 pb-2 pt-1">
-        <textarea
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            e.target.style.height = "auto";
-            e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-          }}
-          rows={1}
-          maxLength={SUPPORT_MAX_LEN}
-          aria-label={label}
-          placeholder="Escreva sua mensagem"
-          className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        />
-        <button
-          type="submit"
-          disabled={!text.trim()}
-          aria-label="Enviar"
-          className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
-        >
-          <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
-            <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
-          </svg>
-        </button>
-      </form>
+      {send ? (
+        <form onSubmit={submit} className="flex items-end gap-2 px-2 pb-2 pt-1">
+          <textarea
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              e.target.style.height = "auto";
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+            }}
+            rows={1}
+            maxLength={SUPPORT_MAX_LEN}
+            autoFocus={autoFocus}
+            aria-label={label}
+            placeholder="Escreva sua mensagem"
+            className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          />
+          <button
+            type="submit"
+            disabled={!text.trim()}
+            aria-label="Enviar"
+            className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
+          >
+            <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+              <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
+            </svg>
+          </button>
+        </form>
+      ) : null}
     </div>
   );
 }

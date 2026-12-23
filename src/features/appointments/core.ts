@@ -335,7 +335,8 @@ async function insertAppointmentIn(tx: Tx, tenantId: string, input: BookingInput
   const withSession = totalWithSession(priced.totalCents, list, pick);
   const totalCents = withSession.totalCents + extraCents;
   const owed = withSession.owedCents + extraCents;
-  // Sinal nunca passa do que falta; sem valor = pagou tudo
+  // Recebido acima do que falta é erro (cortar o valor gravaria como pago por inteiro); sem valor = pagou tudo
+  if ((input.payment?.amountCents ?? 0) > owed) return fail("VALIDATION", "depositAmount");
   const paidNow = input.payment ? Math.min(owed, input.payment.amountCents ?? owed) : 0;
   // Pedido à cliente: até o total (igual ao total = "pagamento total"); acima disso é erro. Sem nada a pagar
   // (pacote cobre tudo), não pede

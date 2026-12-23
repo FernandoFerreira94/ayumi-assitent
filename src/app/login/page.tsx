@@ -8,6 +8,8 @@ import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { PlayBadge } from "@/features/install/PlayBadge";
 import { AndroidGate } from "@/features/install/AndroidGate";
 import { shouldOfferStore, showLoginBadge } from "@/features/install/android-gate";
+import { BrowserOnly } from "@/features/install/BrowserOnly";
+import { isNativeShell } from "@/features/install/platform";
 import { INVITE_COOKIE } from "@/features/team/invite";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { LoginForm } from "./LoginForm";
@@ -44,20 +46,23 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
     params,
     hasInvite: jar.has(INVITE_COOKIE),
   });
+  const inApp = isNativeShell(userAgent);
   return (
     <AndroidGate offer={offerStore} mascot={mascot}>
       <main data-mascot={mascot}>
         <MascotSync value={mascot} persist={false} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
-        <LoginForm mascot={mascot}>
+        <LoginForm mascot={mascot} inApp={inApp}>
           <LaunchNotice className="mt-6" />
           <p className="pt-6 text-center text-xs text-muted">
             Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
           </p>
           <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
-            <a href={SITE_URL} className="min-h-11 content-center">
-              Voltar ao site
-            </a>
+            <BrowserOnly inApp={inApp}>
+              <a href={SITE_URL} className="min-h-11 content-center">
+                Voltar ao site
+              </a>
+            </BrowserOnly>
             <a href={PRIVACY_URL} className="min-h-11 content-center">
               Privacidade
             </a>
@@ -66,7 +71,11 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
             </a>
           </nav>
           {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do iPhone e do app da loja */}
-          {showLoginBadge(userAgent) ? <PlayBadge width={150} className="mx-auto block w-fit pb-2" /> : null}
+          {showLoginBadge(userAgent) ? (
+            <BrowserOnly inApp={inApp}>
+              <PlayBadge width={150} className="mx-auto block w-fit pb-2" />
+            </BrowserOnly>
+          ) : null}
         </LoginForm>
       </main>
     </AndroidGate>

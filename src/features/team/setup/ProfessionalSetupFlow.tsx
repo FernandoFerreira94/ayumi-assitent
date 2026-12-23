@@ -171,7 +171,7 @@ export function ProfessionalSetupFlow({
           </div>
           {text("fullName", "Nome completo", fullName, setFullName, { maxLength: 120, autoComplete: "name" })}
           <div className="grid grid-cols-2 gap-3">
-            {text("birthDate", "Nascimento", birth, (v) => setBirth(maskDate(v)), {
+            {text("birthDate", "Nascimento (opcional)", birth, (v) => setBirth(maskDate(v)), {
               inputMode: "numeric",
               placeholder: "dd/mm/aaaa",
             })}

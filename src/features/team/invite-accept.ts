@@ -27,7 +27,8 @@ export async function inviteIsValid(token: string | null | undefined): Promise<b
  */
 export async function createOwnStudio(user: { id: string; name: string }): Promise<void> {
   await getDb().execute(sql`
-    with t as (insert into tenants (name) values ('') returning id),
+    -- 2º aviso nasce desligado (a coluna tem default 3, das contas antigas)
+    with t as (insert into tenants (name, second_reminder_hours) values ('', null) returning id),
     p as (
       insert into professionals (tenant_id, display_name)
       select id, coalesce(nullif(btrim(${user.name}), ''), 'Profissional') from t

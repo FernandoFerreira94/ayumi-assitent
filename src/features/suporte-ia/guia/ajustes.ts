@@ -146,8 +146,8 @@ export const ajustes: readonly Ficha[] = [
     busca: ["suporte"],
     passos: [
       "Abra o menu, toque em “Ajustes” e depois em “Ajuda e suporte”.",
-      "Em “Fale com a gente”, escreva o que aconteceu ou o que você precisa. A resposta chega ali e no seu celular.",
-      "Mais abaixo, “Dúvidas comuns” traz respostas prontas.",
+      "Toque em “Abrir chamado” e conte o que aconteceu. Você recebe um número.",
+      "Em “Seus chamados” dá para ver a situação e responder. Com os avisos ligados, a novidade também chega no celular.",
     ],
     fonte: "suporte.md",
   },
