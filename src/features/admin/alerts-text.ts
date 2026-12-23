@@ -54,7 +54,7 @@ export function supportWaAlert(kind: SupportWaAlertKind): PushPayload {
 /** Por que a IA do suporte chamou o dono: os motivos da passagem mais os dois avisos que a rota gera sozinha. */
 export type HumanAlertReason = HandoffReason | "esperando" | "falha";
 
-const HUMAN_ALERT_REASON: Record<HumanAlertReason, string> = {
+export const HUMAN_ALERT_REASON: Record<HumanAlertReason, string> = {
   dinheiro: "dúvida de pagamento",
   cancelamento: "quer cancelar",
   exclusao: "quer apagar a conta",
