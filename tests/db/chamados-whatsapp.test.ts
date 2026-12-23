@@ -105,6 +105,41 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(await total(phone)).toBe(1);
   });
 
+  it("quem atende em dois salões não mistura: o assunto de um não entra no chamado do outro", async () => {
+    const phone = newPhone();
+    const [casaA, casaB] = [await salon(), await salon()];
+    const a = await open(phone, { tenantId: casaA });
+    const b = await open(phone, { tenantId: casaB, hinted: a.number });
+    expect(b).toMatchObject({ joined: false });
+    expect(b.number).not.toBe(a.number);
+    expect(await messages(a.number)).toHaveLength(1);
+    expect((await messages(b.number)).every((m) => m.tenant_id === casaB)).toBe(true);
+    // No mesmo salão, o mesmo assunto continua entrando
+    expect(await open(phone, { tenantId: casaA })).toMatchObject({ number: a.number, joined: true });
+  });
+
+  it("com 3 abertos, o próximo assunto entra em vez de abrir o quarto", async () => {
+    const phone = newPhone();
+    for (const reason of ["bug", "dinheiro", "cancelamento"] as const) expect((await open(phone, { reason })).joined).toBe(false);
+    expect((await open(phone, { reason: "reclamacao" })).joined).toBe(true);
+    expect(await total(phone)).toBe(3);
+  });
+
+  it("o texto do chamado não repete o do anterior nem leva o código do e-mail", async () => {
+    const phone = newPhone();
+    const say = async (text: string, minutes: number) =>
+      db`insert into bolha_messages (id, phone, role, kind, text, created_at)
+         values (${randomUUID()}, ${phone}, 'in', 'text', ${text}, now() - make_interval(mins => ${minutes}::int))`;
+    await db`insert into bolha_contacts (phone) values (${phone})`;
+    await say("assunto antigo", 9);
+    const first = await open(phone);
+    await db`update support_tickets set created_at = now() - interval '5 minutes' where number = ${first.number}`;
+    await say("123456", 3);
+    await say("cobrou duas vezes", 2);
+    const second = await open(phone, { reason: "dinheiro", text: "cobrou duas vezes" });
+    expect((await messages(second.number)).map((m) => m.body)).toEqual(["cobrou duas vezes"]);
+  });
+
   it("não entra num resolvido, mesmo sugerido", async () => {
     const phone = newPhone();
     const first = await open(phone);

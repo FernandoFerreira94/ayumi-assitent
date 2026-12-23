@@ -101,6 +101,8 @@ const lockPhone = (tx: DbOrTx, key: string) =>
 
 function inPhoneLock<T>(phone: string, fn: (tx: Tx, key: string) => Promise<T>): Promise<T> {
   const key = phoneKey(phone);
+  // Chave curta juntaria pessoas diferentes
+  if (key.length < 10) throw new Error("chamado: telefone inválido");
   return getDb().transaction(async (tx) => {
     await lockPhone(tx, key);
     return fn(tx, key);
@@ -168,16 +170,20 @@ async function customerWrite(tx: DbOrTx, ticket: Ticket, body: string, externalI
   await move(tx, ticket, ticket.status === "resolved" ? "reopen" : "customer_message", now);
 }
 
-/** O que a pessoa escreveu há pouco: o problema costuma vir antes da mensagem que abre o chamado. */
-async function recentConversation(tx: DbOrTx, phone: string, now: Date): Promise<string> {
+/**
+ * O que a pessoa escreveu há pouco: o problema costuma vir antes da mensagem que abre o chamado. Começa depois do
+ * último chamado dela (não repete o assunto anterior) e sem o código de confirmação do e-mail.
+ */
+async function recentConversation(tx: DbOrTx, phone: string, key: string, now: Date): Promise<string> {
   const since = new Date(now.getTime() - CONTEXT_MINUTES * 60_000);
   const rows = await tx.execute<{ text: string }>(sql`
     select text from bolha_messages
     where phone = ${phone} and role = 'in' and created_at >= ${at(since)} and created_at <= ${at(now)}
+      and created_at > coalesce((select max(created_at) from support_tickets where phone_key = ${key}), '-infinity')
     order by created_at desc, id desc limit ${CONTEXT_MESSAGES}`);
   return rows
     .map((r) => r.text.trim())
-    .filter(Boolean)
+    .filter((text) => text && !/^\d{3}\s?\d{3}$/.test(text))
     .reverse()
     .join("\n");
 }
@@ -185,7 +191,7 @@ async function recentConversation(tx: DbOrTx, phone: string, now: Date): Promise
 async function createTicket(tx: DbOrTx, key: string, input: OpenInput, now: Date) {
   const title = input.title?.trim() ? titleFrom(input.title) : defaultTitle(input.reason);
   const openedBy = input.tenantId ? await loginByPhone(tx, input.tenantId, key) : null;
-  const body = toBody((await recentConversation(tx, input.phone, now)) || input.text);
+  const body = toBody((await recentConversation(tx, input.phone, key, now)) || input.text);
   const [ticket] = await tx.execute<{ id: string; number: string | number }>(sql`
     insert into support_tickets (tenant_id, phone, phone_key, opened_by, source, reason, title, summary,
       status, waiting_since, status_changed_at, created_at)
@@ -198,7 +204,10 @@ async function createTicket(tx: DbOrTx, key: string, input: OpenInput, now: Date
 
 /** Chamado em que o assunto entra em vez de abrir outro; `null` = abrir. */
 async function ticketToJoin(tx: DbOrTx, key: string, input: OpenInput, now: Date): Promise<Ticket | null> {
-  const tickets = await recentTickets(tx, key, now);
+  // Quem atende em dois salões: o assunto de um nunca entra no chamado do outro, que a outra dona vê
+  const tickets = (await recentTickets(tx, key, now)).filter(
+    (t) => !input.tenantId || !t.tenantId || t.tenantId === input.tenantId,
+  );
   // `joinTarget` não filtra resolvidos: só recebe os que ainda estão abertos
   const unresolved = tickets.filter((t) => t.status !== "resolved");
   const number = joinTarget(unresolved, input.reason, input.hinted, now);
@@ -207,7 +216,7 @@ async function ticketToJoin(tx: DbOrTx, key: string, input: OpenInput, now: Date
     select count(*)::int as n from support_tickets
     where phone_key = ${key} and source = 'whatsapp' and created_at > ${at(new Date(now.getTime() - 86_400_000))}`);
   if ((day?.n ?? 0) < NEW_PER_DAY) return null;
-  // Limite do dia: entra no mais recente. Os abertos hoje ainda reabrem, então sempre há um
+  // Limite do dia: entra no mais recente. Sem nenhum deste salão, abre: perder o pedido seria pior
   return unresolved[0] ?? tickets.find((t) => t.canReopen) ?? null;
 }
 
