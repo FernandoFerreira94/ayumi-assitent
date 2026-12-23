@@ -22,6 +22,7 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
 
   let sent: { to: string; text: string }[] = [];
   let pushes: PushPayload[] = [];
+  let devicesPushed: string[] = [];
   let sendFails: Error | null = null;
   const port = fakePort({
     sendText: async (to: string, text: string) => {
@@ -31,7 +32,8 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
     },
   });
   const push: PushPort = {
-    send: async (_sub, payload) => {
+    send: async (sub, payload) => {
+      devicesPushed.push(sub.endpoint.split("/").pop()!);
       pushes.push(payload);
     },
   };
@@ -111,6 +113,7 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
   beforeEach(async () => {
     sent = [];
     pushes = [];
+    devicesPushed = [];
     sendFails = null;
     portFor = async () => port;
     await admin`delete from appointments`;
@@ -423,6 +426,54 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
     expect(await resched("16:00", {}, DATE, LATE)).toMatchObject({ ok: false, code: "LINK_RATE_LIMITED" });
     expect(await cancel({}, LATE)).toMatchObject({ ok: false, code: "LINK_RATE_LIMITED" });
     expect(await row(id)).toMatchObject({ reschedule_pref_time: "15:00", cancel_asked_at: null });
+  });
+
+  it("com equipe: o push vai a quem atende e à dona, nunca às outras profissionais", async () => {
+    const [{ id: other }] = await admin`select id from professionals where tenant_id = ${A} and display_name = 'Rê'`;
+    const team = [
+      ["dona", "owner", null],
+      ["ana", "professional", pro],
+      ["re", "professional", other],
+    ] as const;
+    for (const [k, role, professional] of team) {
+      const user = `link-team-${k}`;
+      await admin`delete from "user" where id = ${user}`;
+      await admin`insert into "user" (id, name, email) values (${user}, ${k}, ${user + "@test.local"})`;
+      await admin`insert into memberships (user_id, tenant_id, role, professional_id) values (${user}, ${A}, ${role}, ${professional})`;
+      await admin`insert into push_subscriptions (tenant_id,user_id,endpoint,p256dh,auth) values (${A},${user},${"https://push.test/" + k},'k','a')`;
+    }
+    try {
+      for (const [professional, expected] of [
+        [pro, ["ana", "dona"]],
+        [other, ["dona", "re"]],
+      ] as const) {
+        await admin`delete from appointments`;
+        await insert("10:00", { professional_id: professional });
+        devicesPushed = [];
+        expect((await cancel()).ok).toBe(true);
+        expect([...devicesPushed].sort()).toEqual(expected);
+      }
+    } finally {
+      await admin`delete from memberships where tenant_id = ${A}`;
+      for (const [k] of team) await admin`delete from "user" where id = ${"link-team-" + k}`;
+    }
+  });
+
+  it("aviso de remarcação do salão na fila: o pedido da cliente não é apagado pelo worker", async () => {
+    const { sendDueRescheduleNotices } = await import("@/features/messaging/reschedule-send");
+    for (const ask of [() => resched("14:00", {}, DATE, LATE), () => cancel({}, LATE)]) {
+      await admin`delete from appointments`;
+      const id = await insert("10:00", { reschedule_notice_at: LATE, notified_starts_at: at("09:00") });
+      expect((await ask()).ok).toBe(true);
+      await withTenant(A, (tx) => sendDueRescheduleNotices(tx, A, port, new Date(LATE.getTime() + 3600_000)));
+      expect(await row(id)).toMatchObject({
+        status: "reschedule_requested",
+        link_request_at: LATE,
+        reschedule_notice_at: null,
+        notified_starts_at: at("10:00"),
+      });
+    }
+    expect(sent).toHaveLength(0);
   });
 
   it("esperando o ok do salão ou o pagamento: nenhuma das três", async () => {

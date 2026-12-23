@@ -15,6 +15,7 @@ import { publicBookingUrl } from "@/features/notifications/core";
 import { slotLabel } from "@/features/reminders/text";
 import { replaceOpenOffers } from "@/features/reschedule-offers/state";
 import { sendToAll } from "@/features/push/core";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { pushFromEnv } from "@/features/push/webpush";
 import { paidCentsSql } from "@/features/wallet/core";
 import { addDays, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
@@ -100,6 +101,7 @@ async function reading<T>(
 /** O que avisar depois do commit. */
 type Change = {
   id: string;
+  professionalId: string | null;
   kind: "moved" | "swapped" | "ask_reschedule" | "ask_cancel";
   startsAt: Date;
   clientName: string;
@@ -150,7 +152,10 @@ const PUSH_TITLE: Record<Change["kind"], (who: string) => string> = {
   ask_cancel: (who) => `${who} quer cancelar`,
 };
 
-/** WhatsApp à cliente (só quando o horário mudou), Google Agenda e push ao salão. Cada um falha sozinho. */
+/**
+ * WhatsApp à cliente (só quando o horário mudou), Google Agenda e push a quem atende e à dona/gerente. Cada um falha
+ * sozinho.
+ */
 async function announce(tenantId: string, c: Change, now: Date, deps: ChangeDeps): Promise<void> {
   if (c.kind === "moved") {
     try {
@@ -184,14 +189,15 @@ async function announce(tenantId: string, c: Change, now: Date, deps: ChangeDeps
   try {
     const { push } = deps;
     if (!push) return;
-    await withTenant(tenantId, (tx) =>
-      sendToAll(tx, push, {
-        title: PUSH_TITLE[c.kind](firstName(c.clientName)),
-        body: slotLabel(c.startsAt, now),
-        url: asked ? "/pendencias" : publicBookingUrl(c.startsAt),
-        tag: `link-change-${c.id}`,
-      }),
-    );
+    // Fora de `withTenant`: lê a equipe com outra conexão
+    const only = await appointmentRecipientsOf(tenantId, c.professionalId);
+    const payload = {
+      title: PUSH_TITLE[c.kind](firstName(c.clientName)),
+      body: slotLabel(c.startsAt, now),
+      url: asked ? "/pendencias" : publicBookingUrl(c.startsAt),
+      tag: `link-change-${c.id}`,
+    };
+    await withTenant(tenantId, (tx) => sendToAll(tx, push, payload, only));
   } catch (e) {
     log("warn", "public_change_push_failed", errCode(e));
   }
@@ -270,6 +276,9 @@ async function saveRequest(tx: Tx, row: NextRow, pref: { date: string; time: str
       reschedulePrefTime: pref?.time ?? null,
       reschedulePrefPeriod: null,
       reschedulePrefAt: pref ? now : null,
+      // Aviso de remarcação do salão ainda na fila: ao sair, zeraria o pedido. A cliente acabou de ver este horário
+      rescheduleNoticeAt: null,
+      notifiedStartsAt: row.startsAt,
     })
     .where(stillSeen(row))
     .returning({ id: appointments.id });
@@ -297,7 +306,7 @@ export async function reschedulePublic(
 
     if (actions.reschedule === "request") {
       if (!(await saveRequest(tx, row, { date, time }, now))) return fail("APPOINTMENT_CLOSED");
-      const change: Change = { id: row.id, kind: "ask_reschedule", startsAt: row.startsAt, clientName };
+      const change: Change = { id: row.id, professionalId: row.professionalId, kind: "ask_reschedule", startsAt: row.startsAt, clientName };
       return ok({ value: { outcome: "requested" }, change });
     }
 
@@ -323,7 +332,8 @@ export async function reschedulePublic(
         .update(appointments)
         .set({ status: "confirmed", rescheduleNoticeAt: null })
         .where(eq(appointments.id, row.id));
-    return ok({ value: { outcome: "moved" }, change: { id: row.id, kind: "moved", startsAt, clientName, confirmed } });
+    const change: Change = { id: row.id, professionalId: row.professionalId, kind: "moved", startsAt, clientName, confirmed };
+    return ok({ value: { outcome: "moved" }, change });
   });
 }
 
@@ -342,7 +352,8 @@ export async function swapServicePublic(
     // Mesmo início: o status fica como está e não há aviso de remarcação
     const edited = await editAppointment(tx, t.id, row.id, { date, time, serviceId: service.id }, "skip");
     if (!edited.ok) return forClient(edited);
-    return ok({ value: undefined, change: { id: row.id, kind: "swapped", startsAt: row.startsAt, clientName } });
+    const { id, professionalId, startsAt } = row;
+    return ok({ value: undefined, change: { id, professionalId, kind: "swapped", startsAt, clientName } });
   });
 }
 
@@ -354,6 +365,7 @@ export async function requestCancelPublic(
 ): Promise<ActionResult> {
   return changing<void>(slug, input, now, deps, async (tx, { row, actions, clientName }) => {
     if (!actions.cancel || !(await saveRequest(tx, row, null, now))) return fail("APPOINTMENT_CLOSED");
-    return ok({ value: undefined, change: { id: row.id, kind: "ask_cancel", startsAt: row.startsAt, clientName } });
+    const { id, professionalId, startsAt } = row;
+    return ok({ value: undefined, change: { id, professionalId, kind: "ask_cancel", startsAt, clientName } });
   });
 }

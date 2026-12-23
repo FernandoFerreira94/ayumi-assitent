@@ -16,6 +16,8 @@ export type LooseRequest = {
   when: string;
   intent: "cancel" | "reschedule";
   body: string;
+  /** O lembrete de confirmação deste horário já saiu (só acontece em pedido do link) */
+  reminded: boolean;
 };
 
 /**
@@ -36,10 +38,11 @@ export async function listLooseRequests(tx: Tx, now: Date, professionalId?: stri
     pref_date: string | null;
     pref_time: string | null;
     pref_period: DatePref["period"];
+    reminded: boolean;
   }>(sql`
     select a.id, a.client_id, c.name as client, s.name as service, a.starts_at, m.body, a.link_request_at,
       a.reschedule_pref_date::text as pref_date, a.reschedule_pref_time as pref_time,
-      a.reschedule_pref_period as pref_period,
+      a.reschedule_pref_period as pref_period, a.reminder_sent_at is not null as reminded,
       case
         when a.link_request_at is null then m.intent
         when a.cancel_asked_at is not null then 'cancel'
@@ -67,14 +70,25 @@ export async function listLooseRequests(tx: Tx, now: Date, professionalId?: stri
     body: r.link_request_at
       ? linkRequestBody(r.intent, { date: r.pref_date, time: r.pref_time, period: r.pref_period })
       : r.body!,
+    reminded: r.reminded,
   }));
 }
 
-/** "Manter o horário": volta a aguardar confirmação e o aviso sai normal. Só enquanto o pedido solto ou do link está aberto. */
-export async function keepLooseRequest(tx: Tx, id: string): Promise<boolean> {
+/**
+ * "Manter o horário": volta a aguardar confirmação e o aviso sai normal. Só enquanto o pedido solto ou do link está
+ * aberto. Lembrete já enviado: marca o "não respondeu" como tratado, senão o salão seria avisado logo em seguida de
+ * que a cliente, que pediu pelo link, não respondeu. O 2º aviso não olha essa marca e continua por sair.
+ */
+export async function keepLooseRequest(tx: Tx, id: string, now = new Date()): Promise<boolean> {
   const rows = await tx
     .update(appointments)
-    .set({ status: "pending_confirmation", replyAt: null, linkRequestAt: null, cancelAskedAt: null })
+    .set({
+      status: "pending_confirmation",
+      replyAt: null,
+      linkRequestAt: null,
+      cancelAskedAt: null,
+      noReplyAt: sql`case when ${appointments.reminderSentAt} is not null then ${now.toISOString()}::timestamptz end`,
+    })
     .where(
       and(
         eq(appointments.id, id),

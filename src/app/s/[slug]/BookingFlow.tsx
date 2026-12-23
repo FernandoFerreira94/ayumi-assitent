@@ -182,7 +182,8 @@ export function BookingFlow({
   function changeDone(message: string, tone: DoneTone = "ok") {
     setChange(null);
     setNotice({ message, tone });
-    router.refresh();
+    // Na transição o cartão segue travado até chegar o horário novo: um 2º toque no antigo só daria erro
+    start(() => router.refresh());
   }
   /** Serviço com sinal sem como cobrar online só se agenda pelo WhatsApp. */
   const bookable = (s: Service) => !s.needsDeposit || s.payOptions.length > 0;

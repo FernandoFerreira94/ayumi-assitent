@@ -163,7 +163,7 @@ function RescheduleSheet({ slug, next, contactPhone, saving, save, onClose, onDo
       description={asks ? "O salão vai responder. Até lá, seu horário atual continua reservado." : `${next.service} · ${next.durationMin} min`}
       footer={
         <>
-          {empty ? null : (
+          {empty || failed ? null : (
             <button type="button" onClick={submit} disabled={!chosen || saving} aria-busy={saving} className={primaryButton}>
               {saving ? "Enviando…" : !chosen ? "Escolha um horário" : asks ? "Pedir para remarcar" : `Remarcar para ${chosen}`}
             </button>
@@ -340,7 +340,9 @@ function SwapSheet({ slug, next, contactPhone, saving, save, onClose, onDone }: 
           ))}
           {noneFits ? (
             <>
-              <p className="font-semibold text-muted">Nenhum outro serviço cabe neste horário.</p>
+              <p className="font-semibold text-muted">
+                {options.length > 0 ? "Nenhum outro serviço cabe neste horário." : "Não há outro serviço para trocar."}
+              </p>
               <WhatsApp phone={contactPhone} text={talk} />
             </>
           ) : null}

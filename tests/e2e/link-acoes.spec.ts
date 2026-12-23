@@ -211,6 +211,40 @@ test.describe("link público: ações no horário", () => {
     await expect(card.getByText(cardWhen(3, "10:00"))).toBeVisible();
   });
 
+  test("depois da mudança o cartão fica travado até chegar o horário novo", async ({ page }) => {
+    const { salon, card } = await open(page, at(3, "10:00"));
+    await card.getByRole("button", { name: "Remarcar", exact: true }).click();
+    const sheet = await choose(page, "Remarcar", 4, "10:30");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // segura só a leitura da página atualizada (router.refresh), não a ação do servidor (POST)
+    await page.route(
+      (url) => url.pathname === `/s/${salon.slug}`,
+      async (route) => {
+        if (route.request().method() === "GET") await held;
+        await route.continue();
+      },
+    );
+    await sheet.getByRole("button", { name: /^Remarcar para / }).click();
+    await expect(page.getByRole("status").getByText("Pronto, seu horário foi remarcado.")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Remarcar", exact: true })).toBeDisabled();
+    release();
+    await expect(card.getByText(cardWhen(4, "10:30"))).toBeVisible();
+    await expect(card.getByRole("button", { name: "Remarcar", exact: true })).toBeEnabled();
+  });
+
+  test("horários que não carregam: sem o botão travado de escolher", async ({ page }) => {
+    const { salon, card } = await open(page, at(3, "10:00"));
+    await page.route(
+      (url) => url.pathname === `/s/${salon.slug}`,
+      (route) => (route.request().method() === "POST" ? route.abort() : route.continue()),
+    );
+    await card.getByRole("button", { name: "Remarcar", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Remarcar", exact: true });
+    await expect(sheet.getByRole("button", { name: "Tentar de novo" })).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Escolha um horário" })).toHaveCount(0);
+  });
+
   test("visita sem o celular lembrado: sem ações e sem a rua", async ({ page }) => {
     const { slug } = await seed();
     await page.goto(`/s/${slug}`);

@@ -123,6 +123,29 @@ d("alerta do pedido solto (Postgres real)", () => {
     expect(r.body).not.toContain("texto velho");
   });
 
+  it("manter com o lembrete já enviado: não vira 'não respondeu' na hora e o 2º aviso ainda sai", async () => {
+    const { claimNoReplies } = await import("@/features/reminders/no-reply");
+    const { claimNudges } = await import("@/features/reminders/nudge");
+    await askedByLink();
+    await admin`update appointments set reminder_sent_at = '2026-11-09T15:00:00Z' where id = ${A}`;
+    const [before] = await withTenant(T, (tx) => list(tx, now));
+    expect(before.reminded).toBe(true);
+    expect(await withTenant(T, (tx) => keep(tx, A, now))).toBe(true);
+    const [a] = await admin`select status, no_reply_at from appointments where id = ${A}`;
+    expect(a).toMatchObject({ status: "pending_confirmation", no_reply_at: now });
+    expect(await withTenant(T, (tx) => claimNoReplies(tx, now, null))).toEqual([]);
+    expect((await withTenant(T, (tx) => claimNudges(tx, now, 24))).map((x) => x.id)).toEqual([A]);
+  });
+
+  it("manter sem lembrete enviado: não marca 'não respondeu'", async () => {
+    await askedByLink();
+    const [before] = await withTenant(T, (tx) => list(tx, now));
+    expect(before.reminded).toBe(false);
+    expect(await withTenant(T, (tx) => keep(tx, A, now))).toBe(true);
+    const [a] = await admin`select no_reply_at from appointments where id = ${A}`;
+    expect(a.no_reply_at).toBeNull();
+  });
+
   it("manter o horário limpa a marca do link", async () => {
     await askedByLink();
     expect(await withTenant(T, (tx) => keep(tx, A))).toBe(true);
