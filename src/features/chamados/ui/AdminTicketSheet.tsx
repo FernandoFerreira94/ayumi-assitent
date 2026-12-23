@@ -62,7 +62,7 @@ function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
           messages={ticket.messages.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() }))}
           className="shrink-0"
         />
-        {ticket.status === "resolved" ? null : <AnswerForm number={ticket.number} hasAccount={ticket.tenantId !== null} />}
+        <AnswerForm number={ticket.number} hasAccount={ticket.tenantId !== null} resolved={ticket.status === "resolved"} />
         {ticket.phone ? (
           <a
             href={`https://wa.me/${ticket.phone.replace(/\D/g, "")}`}
@@ -78,12 +78,15 @@ function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
   );
 }
 
-/** Um campo e três envios. O texto só sai do campo quando o servidor confirma. */
-function AnswerForm({ number, hasAccount }: { number: number; hasAccount: boolean }) {
+/**
+ * Um campo e três envios. O texto só sai do campo quando o servidor confirma. Num chamado resolvido o formulário
+ * some, a não ser que ainda tenha texto não enviado (resolvido em outra aba): ele fica à vista para copiar.
+ */
+function AnswerForm({ number, hasAccount, resolved }: { number: number; hasAccount: boolean; resolved: boolean }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const blocked = pending || !text.trim();
+  const blocked = pending || resolved || !text.trim();
 
   function send(kind: TeamKind) {
     const body = text.trim();
@@ -91,10 +94,14 @@ function AnswerForm({ number, hasAccount }: { number: number; hasAccount: boolea
     start(async () => {
       const res = await answerTicket({ number, kind, body }).catch(() => null);
       if (!res?.ok) {
-        const code = res ? res.code : "NETWORK";
-        notify.error(code, code === "NETWORK" || code === "UNKNOWN" ? () => send(kind) : undefined);
-        // Resolvido em outra aba: a tela atualiza e mostra a situação de agora
-        if (code === "TICKET_CLOSED") router.refresh();
+        if (res?.code === "TICKET_CLOSED") {
+          // Texto próprio: o do catálogo fala com o salão. A tela atualiza e mostra a situação de agora
+          notify.problem("Esse chamado já foi resolvido.", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
+          router.refresh();
+          return;
+        }
+        // Sem "Tentar de novo" no aviso: reenviaria o texto de antes; o texto e os botões continuam na tela
+        notify.error(res ? res.code : "NETWORK");
         return;
       }
       setText("");
@@ -103,11 +110,14 @@ function AnswerForm({ number, hasAccount }: { number: number; hasAccount: boolea
     });
   }
 
+  if (resolved && !text) return null;
+
   return (
     <div className="grid shrink-0 gap-2">
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
+        readOnly={pending}
         maxLength={SUPPORT_MAX_LEN}
         rows={3}
         aria-label={`Sua mensagem no chamado #${number}`}
@@ -115,7 +125,11 @@ function AnswerForm({ number, hasAccount }: { number: number; hasAccount: boolea
         className="w-full resize-none rounded-2xl border border-line bg-bg px-3 py-2.5 text-base font-semibold"
       />
       <p className="px-1 text-xs font-semibold text-muted">
-        {hasAccount ? "Aparece no app do estabelecimento." : "Sem conta no app: responda também pelo WhatsApp."}
+        {resolved
+          ? "Este chamado já está resolvido."
+          : hasAccount
+            ? "Aparece no app do estabelecimento."
+            : "Sem conta no app: responda também pelo WhatsApp."}
       </p>
       <button type="button" onClick={() => send("resolve")} disabled={blocked} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
         Resolver e avisar

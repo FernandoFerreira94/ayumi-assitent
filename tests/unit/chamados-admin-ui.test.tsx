@@ -6,7 +6,7 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const answer = vi.hoisted(() => vi.fn());
 vi.mock("@/features/chamados/admin-actions", () => ({ answerTicket: answer }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), problem: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
 
 import type { AdminTicket, AdminTicketDetail } from "@/features/chamados/admin";
@@ -76,6 +76,32 @@ describe("folha do chamado no Admin", () => {
     await userEvent.click(button("Responder"));
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(field()).toHaveValue("Já voltou");
+    // Sem "Tentar de novo" no aviso: ele reenviaria o texto antigo
+    expect(toast.error).toHaveBeenCalledWith("UNKNOWN");
+  });
+
+  it("enquanto envia, o campo não aceita edição (o sucesso apagaria o que foi digitado depois)", async () => {
+    let done!: (r: { ok: true }) => void;
+    answer.mockReturnValue(new Promise((r) => (done = r)));
+    open();
+    await userEvent.type(field(), "Já voltou");
+    await userEvent.click(button("Responder"));
+    expect(field()).toHaveAttribute("readonly");
+    done({ ok: true });
+    await waitFor(() => expect(field()).not.toHaveAttribute("readonly"));
+  });
+
+  it("resolvido em outra aba: aviso do Admin e o texto continua à vista, com os envios desligados", async () => {
+    answer.mockResolvedValue({ ok: false, code: "TICKET_CLOSED" });
+    const { rerender } = open();
+    await userEvent.type(field(), "Já voltou");
+    await userEvent.click(button("Responder"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(toast.problem).toHaveBeenCalledWith("Esse chamado já foi resolvido.", "A pessoa pode reabrir pelo app.");
+    expect(toast.error).not.toHaveBeenCalled();
+    rerender(<AdminTicketSheet ticket={ticket({ status: "resolved", waitingSince: null })} closeHref="/admin/suporte" />);
+    expect(field()).toHaveValue("Já voltou");
+    for (const b of BUTTONS) expect(button(b)).toBeDisabled();
   });
 
   it("Abrir no WhatsApp só com telefone", () => {

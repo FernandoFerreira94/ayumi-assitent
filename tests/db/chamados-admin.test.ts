@@ -16,6 +16,7 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
   let write: typeof import("@/features/chamados/admin-write");
   let push: typeof import("@/features/push/core");
   let client: typeof import("@/db/client");
+  let core: typeof import("@/features/chamados/core");
   let tid = "";
   const users: string[] = [];
   const member = async (role: Role) => {
@@ -37,6 +38,7 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     write = await import("@/features/chamados/admin-write");
     push = await import("@/features/push/core");
     client = await import("@/db/client");
+    core = await import("@/features/chamados/core");
     [{ id: tid }] = await db`insert into tenants (name) values ('Salão Fila') returning id`;
     owner = await member("owner");
     opener = await member("professional");
@@ -103,6 +105,24 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     expect(c!.n).toBe(1);
     expect(await listed("resolvidos", [n])).toEqual([n]);
     expect(await send(999_999_999, "reply")).toBeNull();
+  });
+
+  it("equipe resolve e cliente responde ao mesmo tempo: nada se perde e a situação fecha com a tabela", async () => {
+    const n = await ticket();
+    const viewer = { userId: owner, role: "owner" as const };
+    const [done, reply] = await Promise.all([
+      send(n, "resolve", "Resolvido aqui"),
+      client.withTenant(tid, (tx) => core.writeToTicket(tx, viewer, n, "Cheguei junto", new Date())),
+    ]);
+    expect(done).not.toBeNull();
+    const messages = await db`select m.body from support_ticket_messages m
+      join support_tickets t on t.id = m.ticket_id where t.number = ${n}`;
+    expect(messages.map((m) => m.body).sort()).toEqual(["Cheguei junto", "Resolvido aqui"]);
+    const t = await row(n);
+    // Quem pegou a trava primeiro decide: resposta antes, fica resolvido; depois, reabre
+    expect(["sent", "reopened"]).toContain(reply);
+    expect(t.status).toBe(reply === "reopened" ? "open" : "resolved");
+    expect(t.resolved_at === null).toBe(t.status !== "resolved");
   });
 
   it("chamado sem conta aceita resposta e mostra o telefone", async () => {
