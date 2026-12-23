@@ -1,6 +1,7 @@
 import "server-only";
 import { and, count, eq, gt, inArray, isNull } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
+import { CLIENT_LINK } from "@/db/author";
 import { appointments, clients, publicBookingCodes, services, tenants } from "@/db/schema";
 import { insertAppointment } from "@/features/appointments/core";
 import { lockTenant } from "@/features/blocks/core";
@@ -250,7 +251,7 @@ export async function bookPublic(
       const charge = await openCharge(tx, ins.data.id, now, { maxExpiry: holdUntil });
       if (!charge) return abort("PAY_LINK_OFF");
       return { id: ins.data.id, status, payUrl: payLinkUrl(charge.linkToken) };
-    });
+    }, CLIENT_LINK);
     try {
       await deps.afterBooked(t.id, done.id, now);
     } catch (e) {

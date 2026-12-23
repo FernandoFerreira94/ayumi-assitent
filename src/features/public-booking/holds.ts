@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
+import { SYSTEM } from "@/db/author";
 import { appointments, clients, paymentsOnline } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
 import { sendToAll } from "@/features/push/core";
@@ -29,7 +30,7 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
   for (const { id: tenantId } of tenantIds) {
     try {
       // Os avisos saem depois do commit: falha de push não desfaz a liberação do horário
-      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now, cutoff));
+      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now, cutoff), SYSTEM);
       released += n;
       if (push && notices.length)
         await withTenant(tenantId, async (tx) => {

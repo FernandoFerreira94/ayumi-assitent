@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
+import { CLIENT_WHATSAPP } from "@/db/author";
 import { appointments, clients, messages, tenants, professionals } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
@@ -776,7 +777,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]),
           ),
         );
-    });
+    }, CLIENT_WHATSAPP);
   } else if (target && handedOff) {
     const apptId = target.id;
     await withTenant(tenantId, (tx) =>

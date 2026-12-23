@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
+import { SYSTEM } from "@/db/author";
 import { appointments, clientPackages, clients, fixedSlots, services, tenants } from "@/db/schema";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { weekdayOf } from "@/features/hours/slots";
@@ -127,7 +128,7 @@ export async function runFixedSlots(
     }
     for (const { id } of slots) {
       try {
-        const round = await withTenant(t.id, (tx) => fillWindow(tx, t.id, id, today));
+        const round = await withTenant(t.id, (tx) => fillWindow(tx, t.id, id, today), SYSTEM);
         total.created += round.created.length;
         total.missed += round.missed.length;
         // Depois do commit: Google e push falam com a internet e não podem segurar a trava do estúdio

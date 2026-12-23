@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
+import { staffAuthor } from "@/db/author";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingNow } from "@/features/messaging/booking-send";
@@ -150,7 +151,7 @@ export async function approvePublicBookingAction(
   if (!parsed.success || !payParsed.success) return fail("VALIDATION");
   const { tenantId } = writable;
   try {
-    const res = await withTenant(tenantId, (tx) => approvePublicBooking(tx, parsed.data, payParsed.data));
+    const res = await withTenant(tenantId, (tx) => approvePublicBooking(tx, parsed.data, payParsed.data), staffAuthor(writable));
     if (!res.ok) return res;
     const sent = await sendBookingNow(tenantId, parsed.data).catch(() => null);
     await syncAppointmentSafe(tenantId, parsed.data);
@@ -174,7 +175,7 @@ export async function refusePublicBookingAction(id: string): Promise<ActionResul
     const res = await withTenant(tenantId, async (tx) => {
       const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
       return refusePublicBooking(tx, parsed.data, new Date(), userId, t?.on !== false);
-    });
+    }, staffAuthor(writable));
     if (!res.ok) return res;
     await syncAppointmentSafe(tenantId, parsed.data);
     refreshAgenda();

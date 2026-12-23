@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
+import { CLIENT_WHATSAPP } from "@/db/author";
 import { appointments, messages, services, waitlistEntries, waitlistOffers } from "@/db/schema";
 import { insertAppointment } from "@/features/appointments/core";
 import { lockTenant } from "@/features/blocks/core";
@@ -327,7 +328,7 @@ async function bookInTx(c: Ctx, now: Date): Promise<Booked> {
     if (!(await moveStage(tx, offer, "accepted", now))) throw new StageLost();
     await tx.update(waitlistOffers).set({ appointmentId: ins.data.id }).where(eq(waitlistOffers.id, offer.id));
     return { kind: "accepted", appointmentId: ins.data.id };
-  });
+  }, CLIENT_WHATSAPP);
 }
 
 /**

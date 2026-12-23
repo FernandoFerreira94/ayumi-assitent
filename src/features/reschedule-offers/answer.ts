@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, gt, gte, isNotNull, isNull, lte, inArray } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
+import { CLIENT_WHATSAPP } from "@/db/author";
 import { appointments, rescheduleOffers, tenants } from "@/db/schema";
 import { moveAppointment } from "@/features/appointments/core";
 import { syncAppointmentSafe } from "@/features/google/server";
@@ -141,7 +142,7 @@ export async function answerRescheduleOffer(c: Ctx, deps: InboundDeps & { now: D
         .set({ status: "accepted" })
         .where(eq(rescheduleOffers.id, offer.id));
       return "accepted" as const;
-    });
+    }, CLIENT_WHATSAPP);
     if (outcome === "gone") return;
     if (outcome === "accepted") {
       const port = await deps.portFor(c.tenantId).catch(() => null);

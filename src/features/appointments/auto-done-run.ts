@@ -1,6 +1,7 @@
 import "server-only";
 import { and, isNull } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
+import { SYSTEM } from "@/db/author";
 import { tenants } from "@/db/schema";
 import { errCode, log } from "@/lib/log";
 import { isTenantReadOnly } from "@/lib/read-only";
@@ -12,7 +13,7 @@ import { autoConcludePast } from "./core";
 export async function concludePastOnOpen(tenantId: string, now = new Date()): Promise<void> {
   // Conta só para consulta: abrir a tela não escreve nada
   if (await isTenantReadOnly(tenantId).catch(() => false)) return;
-  await withTenant(tenantId, (tx) => autoConcludePast(tx, now)).catch((e) =>
+  await withTenant(tenantId, (tx) => autoConcludePast(tx, now), SYSTEM).catch((e) =>
     log("warn", "auto_done_open_failed", { tenant: tenantId, ...errCode(e) }),
   );
 }
@@ -23,7 +24,7 @@ export async function runAutoDone(now = new Date()): Promise<{ done: number; fai
   const total = { done: 0, failed: 0 };
   for (const t of all) {
     try {
-      total.done += await withTenant(t.id, (tx) => autoConcludePast(tx, now));
+      total.done += await withTenant(t.id, (tx) => autoConcludePast(tx, now), SYSTEM);
     } catch (e) {
       log("warn", "auto_done_tenant_failed", { tenant: t.id, ...errCode(e) });
       total.failed++;
