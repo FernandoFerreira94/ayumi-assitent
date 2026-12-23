@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { PlayBadge } from "./PlayBadge";
+import { isNativeShell } from "./platform";
 
 const KEY = "bubbly:seguir-no-navegador";
 const STANDALONE = "(display-mode: standalone)";
@@ -39,9 +40,9 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** Já instalado (aberto pelo ícone) ou a pessoa já escolheu seguir pelo navegador nesta aba. */
+/** App da loja, já instalado (aberto pelo ícone) ou a pessoa já escolheu seguir pelo navegador nesta aba. */
 function snapshot(): boolean {
-  return window.matchMedia(STANDALONE).matches || memoryFlag || readFlag();
+  return isNativeShell(navigator.userAgent) || window.matchMedia(STANDALONE).matches || memoryFlag || readFlag();
 }
 
 /**
