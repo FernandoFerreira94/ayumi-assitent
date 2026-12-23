@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { linkPhoneTickets } from "@/features/chamados/whatsapp";
+import { dbTicketPort, linkPhoneTickets } from "@/features/chamados/whatsapp";
 import { supportMessaging } from "@/features/support/messaging";
 import { errCode, log } from "@/lib/log";
 import type { SupportDeps } from "@/features/bolha/handle";
@@ -280,11 +280,16 @@ export async function logSupportRun(r: RunLog): Promise<void> {
 /** Peças reais da IA de suporte para a rota da Bolha. */
 export function dbSupportDeps(now = () => new Date()): SupportDeps {
   const lookup = dbSenderLookup();
+  const tickets = dbTicketPort();
   const deps: AgentDeps = {
     callModel: anthropicSupportModel(),
     tools: dbToolDeps(now),
     emailCode: dbEmailCodeDeps(now),
     setContactTenant,
+    updateTicket: async (ctx, number, action, message) => {
+      const result = await tickets.update(ctx.phone, number, action, message, now());
+      return { ok: result === "ok", data: result === "ok" ? "registrado" : result };
+    },
     logRun: logSupportRun,
     now,
   };

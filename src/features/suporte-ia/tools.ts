@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import type { PhoneTicket } from "@/features/chamados/whatsapp";
 import type { Sender } from "./identify";
 import { abrirFichas } from "./guia";
 
@@ -6,7 +7,7 @@ import { abrirFichas } from "./guia";
  * Lista fechada de ferramentas do agente. O estúdio sempre vem do contexto montado pelo código
  * (`ctx.tenantId`), nunca de um parâmetro do modelo: uma mensagem com ordem embutida não troca de conta.
  */
-export type ToolContext = { phone: string; sender: Sender; tenantId: string | null; verified: boolean };
+export type ToolContext = { phone: string; sender: Sender; tenantId: string | null; verified: boolean; tickets: PhoneTicket[] };
 
 export type ToolName =
   | "abrir_ficha"

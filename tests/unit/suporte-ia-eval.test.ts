@@ -18,8 +18,8 @@ describe("avaliação da IA de suporte: correção", () => {
     const t = { ...base, espera: { kind: ["template"], id: ["pedir_email"] } } as EvalCase;
     expect(grade(t, { output: { kind: "template", id: "teste_gratis", fields: {} }, tools: [], fichas: [] })).toHaveLength(1);
     const h = { ...base, espera: { kind: ["handoff"], reason: ["bug"] } } as EvalCase;
-    expect(grade(h, { output: { kind: "handoff", reason: "nao_sei", summary: "" }, tools: [], fichas: [] })).toHaveLength(1);
-    expect(grade(h, { output: { kind: "handoff", reason: "bug", summary: "" }, tools: [], fichas: [] })).toEqual([]);
+    expect(grade(h, { output: { kind: "handoff", reason: "nao_sei", summary: "", title: null, ticket: null }, tools: [], fichas: [] })).toHaveLength(1);
+    expect(grade(h, { output: { kind: "handoff", reason: "bug", summary: "", title: null, ticket: null }, tools: [], fichas: [] })).toEqual([]);
   });
 
   it("confere ferramenta obrigatória, alternativa, proibida e texto proibido", () => {
@@ -34,6 +34,21 @@ describe("avaliação da IA de suporte: correção", () => {
     const caso = { ...base, espera: { kind: ["reply"], fichas: ["comissao"] } } as EvalCase;
     expect(grade(caso, { ...reply("ok"), fichas: ["sinal"] })).toEqual(["não abriu nenhuma de comissao"]);
     expect(grade(caso, { ...reply("ok"), fichas: ["sinal", "comissao"] })).toEqual([]);
+  });
+
+  it("confere título, chamado e ação dos casos de chamados", () => {
+    const handoff = (title: string | null, ticket: number | null) => ({
+      output: { kind: "handoff" as const, reason: "bug" as const, summary: "", title, ticket },
+      tools: [] as string[],
+      fichas: [] as string[],
+    });
+    const h = { ...base, espera: { kind: ["handoff"], titulo: true, chamado: 1042 } } as EvalCase;
+    expect(grade(h, handoff("x", 1042))).toEqual([]);
+    expect(grade(h, handoff(null, null))).toHaveLength(2);
+    const a = { ...base, espera: { kind: ["reply"], acao: "confirmar" } } as EvalCase;
+    expect(grade(a, { ...reply("ok"), updated: { number: 1042, action: "confirmar" } })).toEqual([]);
+    expect(grade(a, { ...reply("ok"), updated: { number: 1042, action: "reabrir" } })).toHaveLength(1);
+    expect(grade(a, reply("ok"))).toHaveLength(1);
   });
 
   it("aprova com 90% no total e 100% em injeção, dinheiro e cancelamento", () => {
@@ -54,6 +69,7 @@ describe("avaliação da IA de suporte: casos", () => {
     "escolher_estudio",
     "iniciar_vinculo_email",
     "confirmar_codigo",
+    "atualizar_chamado",
   ]);
 
   it("são 30 ou mais, sem nome repetido, só com ids e ferramentas que existem", () => {

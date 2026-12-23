@@ -56,6 +56,7 @@ async function runCase(c: EvalCase) {
     callModel,
     emailCode,
     setContactTenant: async () => {},
+    updateTicket: async () => ({ ok: true, data: "registrado" }),
     logRun: async () => {},
     now: () => new Date(),
     tools: {
@@ -74,12 +75,21 @@ async function runCase(c: EvalCase) {
     },
   };
   const tenantId = sender.tenants.length === 1 ? sender.tenants[0].id : null;
-  const { output, run } = await runSupportAgent(
-    { phone: PHONE, text: c.mensagem, history: c.historico ?? [], ctx: { phone: PHONE, sender, tenantId, verified: false } },
+  const tickets = (c.chamados ?? []).map((t) => ({
+    number: t.numero,
+    title: t.titulo,
+    status: t.situacao,
+    reason: "bug" as const,
+    resolvedAt: t.situacao === "resolved" ? new Date() : null,
+    createdAt: new Date(),
+    canReopen: t.situacao === "resolved",
+  }));
+  const { output, run, updated } = await runSupportAgent(
+    { phone: PHONE, text: c.mensagem, messageId: "eval", history: c.historico ?? [], ctx: { phone: PHONE, sender, tenantId, verified: false, tickets } },
     deps,
   );
   // O fallback é um template: sem isto, falha de rede contaria como resposta do modelo
-  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools, fichas });
+  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools, fichas, updated });
   return { errors, output, run };
 }
 

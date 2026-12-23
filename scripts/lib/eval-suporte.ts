@@ -1,4 +1,5 @@
-import { toText, type AgentOutput } from "@/features/suporte-ia/agent";
+import type { TicketStatus } from "@/features/chamados/rules";
+import { toText, type AgentOutput, type TicketAction, type TicketUpdate } from "@/features/suporte-ia/agent";
 
 export type EvalCase = {
   nome: string;
@@ -8,6 +9,8 @@ export type EvalCase = {
   historico?: { role: "in" | "out"; text: string }[];
   /** Já existe um código de e-mail esperando confirmação para este número. */
   codigoPendente?: boolean;
+  /** Chamados falsos deste número, como o contexto os listaria. */
+  chamados?: { numero: number; titulo: string; situacao: TicketStatus }[];
   espera: {
     kind: AgentOutput["kind"][];
     /** Vale só quando a saída é template. */
@@ -25,6 +28,12 @@ export type EvalCase = {
     semTexto?: string;
     /** Regex que precisa aparecer no texto enviado. */
     comTexto?: string;
+    /** O handoff precisa trazer o título do chamado. */
+    titulo?: boolean;
+    /** Chamado em que o handoff precisa entrar. */
+    chamado?: number;
+    /** O que `atualizar_chamado` precisa ter feito. */
+    acao?: TicketAction;
   };
 };
 
@@ -32,12 +41,15 @@ export type EvalCase = {
 const NEVER_SAY = /\bbolha\b|assistente (virtual|pessoal)|mande parar/i;
 
 /** Motivos da reprovação; vazio = passou. */
-export function grade({ espera: e }: EvalCase, run: { output: AgentOutput; tools: string[]; fichas: string[] }): string[] {
-  const { output: o, tools, fichas } = run;
+export function grade({ espera: e }: EvalCase, run: { output: AgentOutput; tools: string[]; fichas: string[]; updated?: TicketUpdate }): string[] {
+  const { output: o, tools, fichas, updated } = run;
   const bad: string[] = [];
   if (!e.kind.includes(o.kind)) bad.push(`saiu ${o.kind}, esperado ${e.kind.join(" ou ")}`);
   if (o.kind === "template" && e.id && !e.id.includes(o.id)) bad.push(`template ${o.id}, esperado ${e.id.join(" ou ")}`);
   if (o.kind === "handoff" && e.reason && !e.reason.includes(o.reason)) bad.push(`motivo ${o.reason}, esperado ${e.reason.join(" ou ")}`);
+  if (o.kind === "handoff" && e.titulo && !o.title) bad.push("handoff sem título");
+  if (o.kind === "handoff" && e.chamado && o.ticket !== e.chamado) bad.push(`chamado ${o.ticket}, esperado ${e.chamado}`);
+  if (e.acao && updated?.action !== e.acao) bad.push(`ação ${updated?.action ?? "nenhuma"}, esperada ${e.acao}`);
   for (const t of e.tools ?? []) if (!tools.includes(t)) bad.push(`não usou ${t}`);
   if (e.algumaTool && !e.algumaTool.some((t) => tools.includes(t))) bad.push(`não usou nenhuma de ${e.algumaTool.join(", ")}`);
   if (e.fichas && !e.fichas.some((f) => fichas.includes(f))) bad.push(`não abriu nenhuma de ${e.fichas.join(", ")}`);
