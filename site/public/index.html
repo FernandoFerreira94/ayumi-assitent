@@ -472,7 +472,8 @@
     .to({},{duration:.5});
 
   /* recursos */
-  gsap.from(".rec .tile",{y:40,autoAlpha:0,stagger:.07,duration:.9,ease:"power3.out",scrollTrigger:{trigger:".rec",start:"top 75%"}});
+  /* fromTo e clearProps: o .tile tem transition de transform; com from() o fim era lido no meio dela e o cartão parava 40px abaixo */
+  gsap.fromTo(".rec .tile",{y:40,autoAlpha:0},{y:0,autoAlpha:1,stagger:.07,duration:.9,ease:"power3.out",clearProps:"transform",scrollTrigger:{trigger:".rec",start:"top 75%"}});
   gsap.from("#extras span",{autoAlpha:0,scale:.8,stagger:.05,duration:.5,ease:"back.out(2)",scrollTrigger:{trigger:"#extras",start:"top 90%"}});
   gsap.from("#week .ap",{scale:.4,autoAlpha:0,stagger:.05,duration:.5,ease:"back.out(2)",scrollTrigger:{trigger:"#week",start:"top 80%"}});
   gsap.fromTo("#dn",{attr:{"stroke-dashoffset":301.6}},{attr:{"stroke-dashoffset":66},duration:1.6,ease:"power3.out",scrollTrigger:{trigger:".k-fin",start:"top 80%"}});

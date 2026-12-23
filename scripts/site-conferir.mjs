@@ -136,6 +136,11 @@ async function conferirPagina(browser, base, slug, largura, contagem) {
   await page.goto(`${base}/${slug === "index" ? "" : slug}`, { waitUntil: "load" });
   await page.waitForTimeout(600);
   const lugares = await rolar(page, ctx, pasta);
+  // cartão com transition no CSS + gsap.from ficava parado fora do lugar, em cima das etiquetas de baixo
+  await page.evaluate(() => { const e = document.querySelector(".rec .tile"); if (e) scrollTo(0, e.getBoundingClientRect().top + scrollY - 200); });
+  await page.waitForTimeout(1800);
+  const fora = await page.evaluate(() => [...document.querySelectorAll(".rec .tile")].filter((e) => !["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(getComputedStyle(e).transform)).length);
+  if (fora) falhar(ctx, `${fora} cartão(ões) de Recursos fora do lugar depois da entrada`);
   const larg = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   if (larg[0] > larg[1] + 1) falhar(ctx, `rola para o lado (${larg[0]} > ${larg[1]})`);
   const pedidos = contagem.get("/js/m3.js") ?? 0;
