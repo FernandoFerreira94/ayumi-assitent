@@ -6,6 +6,7 @@ import { appointments, clients, messages, tenants, professionals } from "@/db/sc
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { appointmentRecipients } from "@/features/push/recipients";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { membersOf } from "@/features/team/membership";
 import {
   ANSWER_WINDOW_HOURS,
@@ -603,17 +604,23 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             inArray(appointments.status, ["pending_confirmation", "confirmed"]),
           ),
         )
-        .returning({ id: appointments.id });
+        .returning({ id: appointments.id, professionalId: appointments.professionalId });
     });
     if (!changed.length) return { handled: true, intent: null, appointmentId: null };
     if (deps.push) {
       const push = deps.push;
+      const only = await appointmentRecipientsOf(tenantId, changed[0].professionalId);
       await withTenant(tenantId, (tx) =>
-        sendToAll(tx, push, {
-          title: pushTitle(cli.name, asked, null, false, false) ?? `${firstName(cli.name)} quer remarcar`,
-          body: msg.text.slice(0, 140),
-          url: `/agenda?conversa=${cli.id}`,
-        }),
+        sendToAll(
+          tx,
+          push,
+          {
+            title: pushTitle(cli.name, asked, null, false, false) ?? `${firstName(cli.name)} quer remarcar`,
+            body: msg.text.slice(0, 140),
+            url: `/agenda?conversa=${cli.id}`,
+          },
+          only,
+        ),
       ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reply_push_failed", ...errCode(e) })));
     }
     return { handled: true, intent: asked, appointmentId };

@@ -39,7 +39,7 @@ async function BellWithAvisos() {
       const found = await matchWaitlist(tx, now, BELL_HORIZON_DAYS);
       return { found, offers: await loadOpeningOffers(tx, found) };
     }),
-    withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS)),
+    withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS, ownAgendaId(me))),
     // Só a profissional: a dona pediu os clientes dela
     myPro ? withTenant(tenantId, async (tx) => (await shareOf(tx, myPro)).status) : ("none" as const),
     // Só quem cuida da equipe: quem entrou nas últimas 72 h

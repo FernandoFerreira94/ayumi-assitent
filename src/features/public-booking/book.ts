@@ -12,6 +12,7 @@ import { payLinkUrl } from "@/features/payments/urls";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { publicBookingText, publicBookingUrl } from "@/features/notifications/core";
 import { sendToAll } from "@/features/push/core";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { pushFromEnv } from "@/features/push/webpush";
 import { addToWaitlist, markBookedForService } from "@/features/waitlist/core";
 import type { Shift } from "@/features/waitlist/rules";
@@ -277,9 +278,10 @@ export async function notifyBooked(tenantId: string, appointmentId: string, now:
   try {
     const push = pushFromEnv();
     if (!push) return;
-    await withTenant(tenantId, async (tx) => {
-      const [a] = await tx
+    const [a] = await withTenant(tenantId, (tx) =>
+      tx
         .select({
+          professionalId: appointments.professionalId,
           startsAt: appointments.startsAt,
           client: clients.name,
           awaiting: appointments.awaitingOwner,
@@ -287,19 +289,27 @@ export async function notifyBooked(tenantId: string, appointmentId: string, now:
         })
         .from(appointments)
         .innerJoin(clients, eq(clients.id, appointments.clientId))
-        .where(eq(appointments.id, appointmentId));
-      if (!a) return;
-      await sendToAll(tx, push, {
-        title: a.awaiting
-          ? "Agendamento esperando seu ok"
-          : a.hold
-            ? "Novo agendamento pelo link (aguardando pagamento)"
-            : "Novo agendamento pelo link",
-        body: publicBookingText(a.client, a.startsAt),
-        url: publicBookingUrl(a.startsAt),
-        tag: "agendamento-link",
-      });
-    });
+        .where(eq(appointments.id, appointmentId)),
+    );
+    if (!a) return;
+    const only = await appointmentRecipientsOf(tenantId, a.professionalId);
+    await withTenant(tenantId, (tx) =>
+      sendToAll(
+        tx,
+        push,
+        {
+          title: a.awaiting
+            ? "Agendamento esperando seu ok"
+            : a.hold
+              ? "Novo agendamento pelo link (aguardando pagamento)"
+              : "Novo agendamento pelo link",
+          body: publicBookingText(a.client, a.startsAt),
+          url: publicBookingUrl(a.startsAt),
+          tag: "agendamento-link",
+        },
+        only,
+      ),
+    );
   } catch (e) {
     log("warn", "public_book_push_failed", errCode(e));
   }

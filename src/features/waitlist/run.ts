@@ -5,6 +5,9 @@ import { tenants, waitlistEntries, waitlistOffers } from "@/db/schema";
 import { waitlistAvisos } from "@/features/notifications/core";
 import { sendToAll, type PushRun } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
+import { appointmentRecipients } from "@/features/push/recipients";
+import { membersOf } from "@/features/team/membership";
+import { firstProfessionalId } from "@/features/team/professional";
 import { errCode } from "@/lib/log";
 import { matchWaitlist } from "./match";
 
@@ -16,8 +19,14 @@ const TENANT = sql`nullif(current_setting('app.tenant_id', true), '')::uuid`;
  * Uma rodada de um estúdio: vence as entradas velhas, acha os horários que servem e avisa só o que ainda não foi
  * avisado. Vários horários novos viram um único push, para não encher a tela. A oferta só é gravada depois que o
  * push chegou a alguém: sem aparelho inscrito ou com falha de envio, a próxima rodada tenta de novo.
+ * `only` limita os logins avisados (ausente = todos os aparelhos).
  */
-export async function notifyWaitlist(tx: Tx, port: PushPort, now: Date): Promise<PushRun> {
+export async function notifyWaitlist(
+  tx: Tx,
+  port: PushPort,
+  now: Date,
+  only?: ReadonlySet<string>,
+): Promise<PushRun> {
   await tx
     .update(waitlistEntries)
     .set({ status: "expired" })
@@ -44,13 +53,20 @@ export async function notifyWaitlist(tx: Tx, port: PushPort, now: Date): Promise
   if (fresh.length === 0) return { sent: 0, removed: 0, failed: 0 };
 
   const [first] = waitlistAvisos(fresh);
-  const result = await sendToAll(tx, port, {
-    title: "bubbly",
-    body:
-      fresh.length === 1 ? `${first.title}. ${first.hint}` : `Abriram ${fresh.length} horários para a lista de espera.`,
-    url: `/calendario?d=${fresh[0].date}`,
-    tag: "waitlist",
-  });
+  const result = await sendToAll(
+    tx,
+    port,
+    {
+      title: "bubbly",
+      body:
+        fresh.length === 1
+          ? `${first.title}. ${first.hint}`
+          : `Abriram ${fresh.length} horários para a lista de espera.`,
+      url: `/calendario?d=${fresh[0].date}`,
+      tag: "waitlist",
+    },
+    only,
+  );
   if (result.sent > 0) {
     await tx
       .insert(waitlistOffers)
@@ -66,7 +82,16 @@ export async function runWaitlist(port: PushPort, now = new Date()): Promise<Pus
   const total: PushRun = { sent: 0, removed: 0, failed: 0 };
   for (const t of all) {
     try {
-      const r = await withTenant(t.id, (tx) => notifyWaitlist(tx, port, now));
+      const members = await membersOf(t.id).catch(() => null);
+      // Os horários livres são os da profissional padrão (`loadFreeSlots`): o aviso vai a ela, dona e gerente
+      const r = await withTenant(t.id, async (tx) =>
+        notifyWaitlist(
+          tx,
+          port,
+          now,
+          members?.length ? appointmentRecipients(members, await firstProfessionalId(tx)) : undefined,
+        ),
+      );
       total.sent += r.sent;
       total.removed += r.removed;
       total.failed += r.failed;

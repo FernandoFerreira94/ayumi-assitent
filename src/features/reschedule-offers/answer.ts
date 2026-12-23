@@ -9,6 +9,7 @@ import { ANSWER_WINDOW_HOURS } from "@/features/messaging/ai-policy";
 import type { InboundDeps } from "@/features/messaging/inbound";
 import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import { sendToAll } from "@/features/push/core";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { recordMessage } from "@/features/messaging/store";
 import { formatTime } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
@@ -97,6 +98,17 @@ export async function rescheduleOfferBeatsReminder(
   return offer.questionAt.getTime() > latest;
 }
 
+/** Quem recebe o push desta oferta: a profissional do horário, dona e gerente. Chamar fora de `withTenant`. */
+async function offerRecipients(tenantId: string, appointmentId: string) {
+  const [a] = await withTenant(tenantId, (tx) =>
+    tx
+      .select({ professionalId: appointments.professionalId })
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId)),
+  );
+  return appointmentRecipientsOf(tenantId, a?.professionalId ?? null);
+}
+
 type Ctx = {
   tenantId: string;
   client: { id: string; name: string; phone: string };
@@ -152,27 +164,22 @@ export async function answerRescheduleOffer(c: Ctx, deps: InboundDeps & { now: D
       await syncAppointmentSafe(c.tenantId, offer.appointmentId).catch(() => undefined);
     }
     const push = deps.push;
-    if (push && outcome !== "accepted")
-      await withTenant(c.tenantId, (tx) =>
-        sendToAll(tx, push, {
-          title:
-            outcome === "busy"
-              ? `${who} escolheu ${label}, mas o horário foi ocupado`
-              : `${who} escolheu ${label}`,
-          body: outcome === "busy" ? "Nada foi remarcado. Ofereça outro horário." : "Toque para remarcar.",
-          url: "/pendencias",
-          tag: `reschedule-offer-${offer.appointmentId}`,
-        }),
-      );
-    else if (push)
-      await withTenant(c.tenantId, (tx) =>
-        sendToAll(tx, push, {
-          title: `${who} escolheu ${label}`,
-          body: "O horário foi remarcado.",
-          url: "/agenda",
-          tag: `reschedule-offer-${offer.appointmentId}`,
-        }),
-      );
+    if (!push) return;
+    const only = await offerRecipients(c.tenantId, offer.appointmentId);
+    const tag = `reschedule-offer-${offer.appointmentId}`;
+    const notice =
+      outcome === "accepted"
+        ? { title: `${who} escolheu ${label}`, body: "O horário foi remarcado.", url: "/agenda", tag }
+        : {
+            title:
+              outcome === "busy"
+                ? `${who} escolheu ${label}, mas o horário foi ocupado`
+                : `${who} escolheu ${label}`,
+            body: outcome === "busy" ? "Nada foi remarcado. Ofereça outro horário." : "Toque para remarcar.",
+            url: "/pendencias",
+            tag,
+          };
+    await withTenant(c.tenantId, (tx) => sendToAll(tx, push, notice, only));
   } catch (e) {
     log("warn", "reschedule_offer_answer_failed", errCode(e));
   }
@@ -216,15 +223,22 @@ async function declineRescheduleOffer(c: Ctx, deps: InboundDeps & { now: Date })
       }
     }
     const push = deps.push;
-    if (push)
+    if (push) {
+      const only = await offerRecipients(c.tenantId, offer.appointmentId);
       await withTenant(c.tenantId, (tx) =>
-        sendToAll(tx, push, {
-          title: `${firstName(c.client.name)}: nenhum dos horários serve`,
-          body: "Veja o dia que ela pedir e ofereça outros horários.",
-          url: "/pendencias",
-          tag: `reschedule-offer-${offer.appointmentId}`,
-        }),
+        sendToAll(
+          tx,
+          push,
+          {
+            title: `${firstName(c.client.name)}: nenhum dos horários serve`,
+            body: "Veja o dia que ela pedir e ofereça outros horários.",
+            url: "/pendencias",
+            tag: `reschedule-offer-${offer.appointmentId}`,
+          },
+          only,
+        ),
       );
+    }
   } catch (e) {
     log("warn", "reschedule_offer_decline_failed", errCode(e));
   }
