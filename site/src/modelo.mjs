@@ -13,8 +13,8 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 8;
-const VERSAO_JS = 8;
+const VERSAO_CSS = 9;
+const VERSAO_JS = 9;
 
 /* ---------- peças pequenas ---------- */
 
@@ -147,11 +147,16 @@ export function secaoTexto(texto) {
   return `<section class="pg litbox" id="texto"><p class="lit">${html}</p></section>`;
 }
 
+/** Parte do dia de um horário "HH:MM": decide a cor do cartão. */
+const parteDoDia = (hora) => (hora < "12:00" ? "manha" : hora < "18:30" ? "tarde" : "noite");
+// O céu atrás do dia: paginas.js move o sol e a lua e muda as cores conforme o relógio.
+const CEU = '<div class="ceu" aria-hidden="true"><i class="estrelas"></i><i class="sol"></i><i class="lua"></i><i class="nuvem"></i><i class="nuvem"></i></div>';
+
 /** O dia que anda para o lado, com o mascote pulando de cartão em cartão. Sem JavaScript rola com o dedo. */
 export function secaoDia(p, id) {
   const titulo = p.dt.replace(/(segunda|terça|quarta|quinta|sexta|sábado|domingo)/, '<em>$1</em>');
-  return `<section class="pg hs" id="${id}" data-mascot="${p.mascote}"><div class="hs-in" tabindex="0" role="region" aria-label="${p.dt}"><h2>${titulo}</h2><div class="pista"><div class="m3 rola" data-r3="${p.mascote}">${masc(p.mascote)}</div><ol class="track">${p.day
-    .map((d) => `<li class="mo"><time>${d[0]}</time><h3>${d[1]}</h3><div class="ui">${d[2]}</div></li>`)
+  return `<section class="pg hs" id="${id}" data-mascot="${p.mascote}"><div class="hs-in" tabindex="0" role="region" aria-label="${p.dt}">${CEU}<h2>${titulo}</h2><p class="relogio" aria-hidden="true"><b>${p.day[0][0]}</b><span></span></p><div class="pista"><div class="m3 rola" data-r3="${p.mascote}">${masc(p.mascote)}</div><ol class="track">${p.day
+    .map((d) => `<li class="mo ${parteDoDia(d[0])}"><time>${d[0]}</time><h3>${d[1]}</h3><div class="ui">${d[2]}</div></li>`)
     .join("")}</ol></div><div class="pontos" aria-hidden="true">${p.day.map(() => "<i></i>").join("")}</div></div></section>`;
 }
 
@@ -163,7 +168,7 @@ const RABISCOS = '<svg class="rabiscos" viewBox="0 0 120 70" fill="none" aria-hi
 export function secaoCaderno(p) {
   const linhas = p.note.map((n, i) => `<p class="${i === 2 ? "duvida" : ""}" style="--i:${i}"><span>${n}</span>${i === 2 ? CIRCULO : ""}</p>`).join("");
   const baloes = p.baloes.map(([titulo, det], i) => `<li style="--i:${i}"><i></i><span><b>${titulo}</b><small>${det}</small></span></li>`).join("");
-  return `<section class="pg cmpx" id="caderno" data-mascot="${p.mascote}"><h2>Do caderno para o Bubbly, no mesmo dia.</h2><div class="ad"><figure class="caderno"><figcaption>Antes, no caderno</figcaption><div class="folha">${linhas}${RABISCOS}</div></figure><figure class="agora"><figcaption>Agora, no Bubbly</figcaption><div class="cel">${carrossel(p.mascote)}<ul class="baloes">${baloes}</ul></div></figure></div></section>`;
+  return `<section class="pg cmpx roxo" id="caderno" data-mascot="${p.mascote}"><h2>Do caderno para o Bubbly, no mesmo dia.</h2><div class="ad"><figure class="caderno"><figcaption>Antes, no caderno</figcaption><div class="folha">${linhas}${RABISCOS}</div></figure><figure class="agora"><figcaption>Agora, no Bubbly</figcaption><div class="cel">${carrossel(p.mascote)}<ul class="baloes">${baloes}</ul></div></figure></div></section>`;
 }
 
 function secaoCartoes(p) {
@@ -354,8 +359,8 @@ function pagina({ p, corpo }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700${p.note ? "&family=Caveat:wght@600;700" : ""}&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=9">
-<link rel="stylesheet" href="/css/home.css?v=7">
+<link rel="stylesheet" href="/css/site.css?v=10">
+<link rel="stylesheet" href="/css/home.css?v=8">
 <link rel="stylesheet" href="/css/mascotes.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/paginas.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/menu.css?v=${VERSAO_CSS}">

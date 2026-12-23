@@ -84,3 +84,12 @@ it("nenhum texto promete o que o app não faz (ver promessas-conferidas.md)", ()
   for (const re of [/Nenhuma mensagem automática sai de madrugada/, /Das 21h às 6h, nada é enviado/, /Resumo da semana/, /Fibra só entra na agenda com sinal/, /avisa quem está/i, /<span>4<\/span><span>8<\/span><span>1<\/span><span class="on">7<\/span>/])
     expect(todo).not.toMatch(re);
 });
+
+it("o dia de cada profissão entra pela noite, com os horários em ordem", () => {
+  for (const slug of ["unhas", "cabelo", "cilios-e-sobrancelhas", "estetica", "barbearia"]) {
+    const doc = new DOMParser().parseFromString(saida.get(`site/public/${slug}.html`)!, "text/html");
+    const horas = [...doc.querySelectorAll(".hs .mo time")].map((t) => t.textContent!);
+    expect(horas, slug).toEqual([...horas].sort());
+    expect(doc.querySelectorAll(".hs .mo.noite").length, slug).toBeGreaterThanOrEqual(2);
+  }
+});

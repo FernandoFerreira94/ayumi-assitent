@@ -125,7 +125,7 @@ main{overflow-x:clip}
 /* o dia: cartões flutuantes em fundo claro; o ativo fica inteiro e o mascote pula de um para o outro */
 .pg.hs{position:relative;color:var(--fg);background:linear-gradient(180deg,var(--bg),var(--soft) 50%,var(--bg))}
 .pg .hs-in{padding:64px 0 24px}
-.pg.hs h2{padding:0 var(--g);font-size:clamp(27px,3.1vw,46px);letter-spacing:-.035em;line-height:1.08}
+.pg.hs h2{padding:0 var(--g);font-size:clamp(30px,3.6vw,56px);letter-spacing:-.035em;line-height:1.08;text-align:center}
 .pg.hs h2 em{font-style:normal;color:var(--primary-text)}
 .pg .pista{position:relative;width:max-content;padding:128px 0 52px}
 .pg .track{display:flex;gap:24px;padding:0 var(--g);width:max-content}
@@ -134,18 +134,26 @@ main{overflow-x:clip}
 .pg.hs:not([data-m=pin]) h2{position:sticky;left:0;width:100vw}
 .pg.hs[data-m=pin] .hs-in{position:sticky;top:0;height:100svh;display:flex;flex-direction:column;justify-content:center;padding:72px 0 12px;overflow-x:clip}
 .pg.hs[data-m=pin] .pista{will-change:transform}
-.pg .mo{position:relative;flex:none;width:360px;height:370px;padding:22px 20px 20px;border-radius:36px;display:flex;flex-direction:column;gap:8px;background:linear-gradient(180deg,#fff 40%,color-mix(in srgb,var(--soft) 80%,#fff));color:var(--fg)}
-.pg.hs[data-m=pin] .mo{scale:calc(.96 + var(--a,0)*.04);opacity:calc(.72 + var(--a,0)*.28)}
+.pg .mo{position:relative;flex:none;width:380px;height:430px;padding:12px 12px 22px;border-radius:38px;display:flex;flex-direction:column;gap:8px;background:#fff;color:var(--fg)}
+/* cor do cartão pela parte do dia; à noite ele inteiro usa o roxo do cartão Bubbly IA */
+.pg .mo.manha{--painel:linear-gradient(150deg,#ffe6d2,#ffd0dc 60%,#e9dcff);--astro:#ffb43d}
+.pg .mo.tarde{--painel:linear-gradient(150deg,#d5e4ff,#dcd6ff 60%,#ffdcc9);--astro:#ff8a4c}
+.pg .mo.noite{--painel:linear-gradient(150deg,rgba(255,255,255,.16),rgba(255,255,255,.07));color:#fff;background:var(--roxo-ia)}
+.pg.hs[data-m=pin] .mo{scale:calc(.9 + var(--a,0)*.1);opacity:calc(.8 + var(--a,0)*.2)}
 .pg.hs[data-m=pin] .mo:not(.ativo){box-shadow:inset 0 1px 0 #fff,0 2px 4px -1px rgba(23,20,43,.08),0 18px 28px -20px rgba(23,20,43,.3)}
-.pg .mo time{font-weight:700;font-size:40px;letter-spacing:-.05em;line-height:1;color:var(--primary-text);font-variant-numeric:tabular-nums;padding:0 4px}
-.pg .mo h3{font-size:19px;line-height:1.22;letter-spacing:-.02em;min-height:2.44em;padding:0 4px}
-.pg .mo .ui{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:12px;border-radius:24px;background:color-mix(in srgb,var(--primary) 6%,#fff)}
-.pg .mo .ui>p:not(.val){color:var(--muted);font-size:15px;line-height:1.4;padding:0 4px}
+.pg .mo time{display:flex;align-items:center;gap:10px;margin-top:10px;font-weight:700;font-size:34px;letter-spacing:-.045em;line-height:1;color:var(--primary-text);font-variant-numeric:tabular-nums;padding:0 12px}
+.pg .mo time:before{content:"";width:20px;height:20px;border-radius:50%;background:var(--astro);box-shadow:0 0 0 5px color-mix(in srgb,var(--astro) 24%,transparent)}
+.pg .mo.noite time{color:#fff}
+.pg .mo.noite time:before{background:none;box-shadow:inset -6px -3px 0 0 #ffe9b0;rotate:-20deg}
+.pg .mo h3{font-size:21px;line-height:1.24;letter-spacing:-.02em;min-height:2.48em;padding:0 12px}
+.pg .mo .ui{order:-1;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:9px;padding:18px;border-radius:28px;background:var(--painel)}
+.pg .mo.noite .ui>p:not(.val){color:#e4dcff}
+.pg .mo .ui>p:not(.val){color:#4d4866;font-size:15px;font-weight:600;line-height:1.4;padding:0 4px}
 .pg .mo .ui>.val{padding:0 4px}
 .pg .mo .ui>.tag{align-self:flex-start;margin-left:2px}
 .pg .mo .ui>.val,.pg .mo .ui>.val+p{text-align:center}
 .pg .mo .zap{font-size:14px;background:none;padding:0}
-.pg .mo .zap p{box-shadow:0 1px 2px rgba(23,20,43,.12)}
+.pg .mo .zap p{color:#17142b;box-shadow:0 1px 2px rgba(23,20,43,.12)}
 .pg .mo .row{border-radius:16px;padding:11px 12px;font-size:14.5px;box-shadow:0 1px 2px rgba(23,20,43,.06),0 10px 18px -14px rgba(23,20,43,.35)}
 .pg .mo .row small{font-size:12px}
 .pg .mo .tag{font-size:12px;padding:4px 10px;line-height:1.3}
@@ -173,9 +181,9 @@ main{overflow-x:clip}
 .pg .rola.amassa>.masc{animation:amassa .34s var(--ease)}
 @keyframes amassa{40%{scale:1.1 .86;translate:0 7%}}
 .pg .pontos{display:flex;justify-content:center;gap:7px;height:8px;margin-top:-18px}
-.pg .pontos i{width:calc(8px + var(--a,0)*18px);height:8px;border-radius:9px;background:color-mix(in srgb,var(--primary) calc(24% + var(--a,0)*76%),#fff)}
+.pg .pontos i{width:calc(8px + var(--a,0)*18px);height:8px;border-radius:9px;background:color-mix(in srgb,var(--primary) calc(36% + var(--a,0)*64%),transparent)}
 .pg.hs:not([data-m=pin]) .pontos{display:none}
-@media(max-width:860px){.pg .mo{width:min(82vw,340px);padding:20px 16px 16px;border-radius:32px}
+@media(max-width:860px){.pg .mo{width:min(82vw,340px);height:390px;border-radius:34px}
 .pg .track{gap:16px;padding:0 calc((100vw - min(82vw,340px))/2)}
 .pg .pista{padding:92px 0 44px}
 .pg .m3.rola{left:calc((100vw - 110px)/2);width:110px;height:110px}
@@ -492,3 +500,54 @@ main{overflow-x:clip}
 @media(max-width:860px){.pg .stage{--p:-24px}.pg .ad .folha{--p:16px}.pg .ad .cel{--p:-10px}.pg .card .sai{--p:14px}}
 }}
 @keyframes fundo{from{translate:0 var(--p)}to{translate:0 calc(var(--p)*-1)}}
+/* O dia: o céu acompanha o relógio (paginas.js escreve as cores e --noite em .ceu). Parado (sem script ou com menos movimento), fica o degradê claro da seção. */
+.pg .ceu,.pg .relogio{display:none}
+.pg.hs[data-m=pin]{background:#ffe0d2}
+.pg.hs[data-m=pin] :is(h2,.relogio,.pista,.pontos){position:relative;z-index:1}
+.pg.hs h2,.pg.hs h2 em{transition:color .5s}
+.pg.hs.escuro h2{color:#fff}
+.pg.hs.escuro h2 em{color:#d3c6ff}
+.pg.hs[data-m=pin] .relogio{display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 32px);margin:18px auto 0;padding:9px 20px 9px 18px;border-radius:99px;background:rgba(255,255,255,.72);color:var(--fg);box-shadow:inset 0 1px 0 #fff,0 14px 24px -14px rgba(23,20,43,.4);transition:background .5s,color .5s,box-shadow .5s}
+.pg .relogio b{font-size:24px;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;min-width:2.7em}
+.pg .relogio span{font-size:15px;font-weight:600;line-height:1.25}
+.pg.hs.escuro .relogio{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.pg.hs[data-m=pin] .ceu{display:block;contain:strict;position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.pg .ceu i{position:absolute;display:block}
+.pg .sol,.pg .lua{will-change:transform;left:0;top:0;width:var(--d);height:var(--d);margin:calc(var(--d)/-2);border-radius:50%;--d:clamp(74px,8vw,130px)}
+.pg .sol{background:radial-gradient(circle at 38% 34%,#fff3c4,#ffd05c 60%,#ffb03a);box-shadow:0 0 60px 20px rgba(255,205,96,.5),0 0 160px 70px rgba(255,205,96,.28);opacity:calc(1 - var(--noite,0))}
+.pg .lua{background:radial-gradient(circle at 66% 60%,rgba(160,140,230,.45) 0 9%,transparent 10%),radial-gradient(circle at 38% 68%,rgba(160,140,230,.35) 0 7%,transparent 8%),radial-gradient(circle at 44% 32%,rgba(160,140,230,.3) 0 11%,transparent 12%),radial-gradient(circle at 36% 32%,#fff,#e6dcff 70%,#c9b8ff);box-shadow:0 0 50px 14px rgba(201,184,255,.4),0 0 150px 60px rgba(140,110,255,.3);opacity:var(--noite,0)}
+.pg .estrelas{inset:0;opacity:var(--noite,0);background:radial-gradient(1.6px 1.6px at 12% 18%,#fff,transparent),radial-gradient(1.2px 1.2px at 28% 62%,#fff,transparent),radial-gradient(2.2px 2.2px at 44% 12%,#fff,transparent),radial-gradient(1.2px 1.2px at 63% 40%,#fff,transparent),radial-gradient(1.8px 1.8px at 78% 76%,#fff,transparent),radial-gradient(1.4px 1.4px at 92% 30%,#fff,transparent);background-size:440px 380px}
+.pg .nuvem{top:20%;left:-24vw;width:clamp(150px,17vw,320px);aspect-ratio:3.4;border-radius:99px;background:radial-gradient(closest-side at 30% 60%,#fff,rgba(255,255,255,0)),radial-gradient(closest-side at 56% 44%,#fff,rgba(255,255,255,0)),radial-gradient(closest-side at 74% 66%,#fff,rgba(255,255,255,0));opacity:calc(.85*(1 - var(--noite,0)));animation:nuvem 70s linear infinite}
+.pg .nuvem+.nuvem{top:70%;scale:1.4;animation-duration:96s;animation-delay:-52s}
+.pg .nuvem:nth-of-type(4){animation-delay:-20s}
+@keyframes nuvem{to{transform:translate3d(150vw,0,0)}}
+.pg.hs.escuro .pontos i{background:color-mix(in srgb,#fff calc(34% + var(--a,0)*66%),transparent)}
+@media(max-width:860px){.pg.hs[data-m=pin] .relogio{margin-top:12px}
+.pg .relogio b{font-size:20px}
+.pg .relogio span{font-size:13.5px}
+}
+@media(min-width:861px) and (max-height:820px){.pg .mo{height:372px;width:360px}
+.pg .mo h3{font-size:19px}
+.pg .pista{padding:112px 0 44px}
+.pg .m3.rola{top:-14px}
+}
+/*
+ * Fundo do cartão Bubbly IA, em movimento: começa no tom em que a noite termina e clareia para o roxo da marca.
+ * As duas luzes são o ::before e o ::after da seção e só mudam de lugar (transform), sem desfoque.
+ */
+.roxo.roxo.roxo{position:relative;isolation:isolate;overflow:clip;max-width:none;margin:0;color:#fff;border-radius:0 0 clamp(36px,5vw,72px) clamp(36px,5vw,72px);background:linear-gradient(180deg,#1b1340,#3b22b8 34%,#6d4aff 78%,#8a5cff)}
+.steps.roxo.roxo{padding-inline:max(20px,calc(50% - 530px))}
+.pg.cmpx.roxo.roxo{padding-inline:max(var(--g),calc(50% - 620px + var(--g)))}
+.roxo.roxo.roxo:before,.roxo.roxo.roxo:after{content:"";position:absolute;z-index:-1;inset:auto;width:max(90vw,700px);aspect-ratio:1;rotate:none;opacity:1;border-radius:50%;-webkit-mask:none;mask:none;pointer-events:none;animation:luz-a 16s ease-in-out infinite alternate;animation-timeline:auto;animation-range:normal}
+.roxo.roxo.roxo:before{right:-30vw;top:-6%;background:radial-gradient(closest-side,rgba(255,143,177,.62),rgba(255,143,177,0))}
+.roxo.roxo.roxo:after{left:-36vw;bottom:-8%;background:radial-gradient(closest-side,rgba(176,140,255,.8),rgba(176,140,255,0));animation-name:luz-b;animation-duration:21s}
+@keyframes luz-a{from{transform:translate3d(6%,-8%,0)}to{transform:translate3d(-34%,26%,0) scale(1.15)}}
+@keyframes luz-b{from{transform:translate3d(-4%,10%,0)}to{transform:translate3d(38%,-24%,0) scale(1.2)}}
+.roxo>h2{color:#fff}
+.steps.roxo>h2{max-width:none;text-align:center}
+.steps.roxo .st{color:var(--fg)}
+.pg.roxo .baloes{color:var(--fg)}
+.pg.roxo .carro-nav b{color:#fff}
+.pg.roxo .carro-nav button:before{background:rgba(255,255,255,.45)}
+.pg.roxo .carro-nav button[aria-current=true]:before{background:#fff}
+@media(prefers-reduced-motion:reduce){.roxo.roxo.roxo:before,.roxo.roxo.roxo:after{animation:none}}

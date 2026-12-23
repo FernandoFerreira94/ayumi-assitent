@@ -155,7 +155,7 @@ h1 em{font-style:normal;color:var(--primary)}
 .tile p{color:var(--muted);font-size:15px}
 .tile .ico{width:46px;height:46px;border-radius:14px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 .tile .ico svg{width:24px;height:24px}
-.k-cal{grid-column:span 4}.k-ia{grid-column:span 2;background:radial-gradient(120% 80% at 100% 0%,rgba(255,143,177,.35),transparent 55%),radial-gradient(100% 70% at 0% 100%,rgba(109,74,255,.55),transparent 60%),#1b1340;color:#fff;border:0}
+.k-cal{grid-column:span 4}.k-ia{grid-column:span 2;background:var(--roxo-ia);color:#fff;border:0}
 .k-ia p,.k-ia li{color:#d8d1f5}.k-fin{grid-column:span 2}.k-cli{grid-column:span 2}.k-vag{grid-column:span 2}
 .week{display:grid;grid-template-columns:42px repeat(5,minmax(0,1fr));gap:6px;font-size:12px}
 .week .hh{font:700 11px/1 var(--mono);color:var(--muted);padding-top:4px}

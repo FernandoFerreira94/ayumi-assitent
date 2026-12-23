@@ -55,3 +55,5 @@ html.mn-on .seg-nav .mn-b{display:inline-flex}
 @media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 html.mn-lock{overflow:hidden}
+/* mais opaco ao rolar: o menu passa por cima da noite e do roxo e o texto precisa continuar legível */
+.top.stuck .seg .seg-p{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.86))}

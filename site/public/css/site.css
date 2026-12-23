@@ -3,6 +3,7 @@
 @font-face{font-family:"Quicksand Fallback";src:local("Arial Bold"),local("Arial-BoldMT"),local("Helvetica Neue Bold"),local("Helvetica Bold");font-weight:600 900;size-adjust:100%;ascent-override:100%;descent-override:25%;line-gap-override:0%}
 /* Tokens da marca (tema sempre claro, como o app) */
 :root{
+  --roxo-ia:radial-gradient(120% 80% at 100% 0%,rgba(255,143,177,.55),transparent 58%),radial-gradient(110% 80% at 0% 100%,rgba(138,92,255,.9),transparent 65%),linear-gradient(160deg,#3a20b4,#5c36ea);
   --bg:#f8f7fc; --page:#efecf8; --surface:#fff; --fg:#17142b; --muted:#5a5670; --line:#e6e2f3;
   --primary:#6d4aff; --primary-text:#5535e6; --ink:#3b22b8; --soft:#eee9ff; --lilac:#b9a6ff; --pink:#ff8fb1; --rose:#e5547f;
   --chat-bg:#efeae2; --chat-out:#d9fdd3; --ok:#1c6b48; --ok-bg:#ddf3e7;
@@ -58,3 +59,8 @@ a{color:inherit}
 .play{display:inline-block;line-height:0;text-decoration:none}
 .play img{display:block;height:72px;width:auto}
 .ft-brand .play img,.lg-foot .play img{height:60px}
+/* "O que é o Bubbly": o roxo do cartão Bubbly IA */
+.about-card.bolha-ia{color:#fff;background:var(--roxo-ia);box-shadow:0 30px 50px -24px rgba(59,34,184,.6)}
+.about-card.bolha-ia p{color:#ece6ff}
+.about-card.bolha-ia strong{color:#fff}
+.about-card.bolha-ia .eyebrow{background:rgba(255,255,255,.16);color:#fff}

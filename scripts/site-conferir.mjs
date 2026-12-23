@@ -256,6 +256,8 @@ async function conferirPulos(browser, base, slug, id, minimo) {
   await page.evaluate((y) => scrollTo(0, y), ini);
   await page.waitForFunction((k) => document.querySelector(`#${k} [data-r3]`)?.classList.contains("on3"), id, { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(1500);
+  // o céu, o relógio e a cor do fundo também mudam com a rolagem: ficam de fora do filme, que mede só o mascote
+  await page.addStyleTag({ content: `#${id} :is(.ceu,.relogio){visibility:hidden!important} #${id}{background:#fff!important}` });
   // da base do título até o topo dos cartões: só o mascote passa ali
   const { y0, y1 } = await page.evaluate((k) => ({
     y0: Math.ceil(document.querySelector(`#${k} h2`).getBoundingClientRect().bottom) + 4,

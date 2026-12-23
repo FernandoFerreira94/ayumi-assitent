@@ -33,6 +33,40 @@
    * O dia: a rolagem escolhe o cartão (p, de 0 a n-1) e p a persegue com atraso e velocidade máxima. Tudo o que se mexe
    * (trilha, cartão ativo, pontinhos, mascote) sai de p, que é contínuo: o mascote nunca passa por cima de um cartão.
    */
+  // O céu ao longo do dia: minuto, cor de cima, cor de baixo. Passa de meia-noite somando 1440.
+  var CEU = [[360, "#ffd3c4", "#fff1e6"], [540, "#ffe0d2", "#f3ecff"], [720, "#c9deff", "#f4f8ff"], [930, "#d3dcff", "#fff0dc"], [1065, "#ffc79a", "#ffe3d6"], [1125, "#f58f8b", "#c9a0f0"], [1185, "#4a2ea0", "#9a5fd6"], [1290, "#1f1450", "#4a2aa8"], [1427, "#120c2e", "#1b1340"]];
+  var ESCURECE = 1150;
+  function mistura(a, b, k) {
+    var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+    return "rgb(" + [16, 8, 0].map(function (d) { var u = (x >> d) & 255; return Math.round(u + (((y >> d) & 255) - u) * k); }).join(",") + ")";
+  }
+  function fase(m) {
+    return m < 720 ? "Manhã · o dia começa" : m < 1110 ? "Tarde · você atende" : m < 1260 ? "Noite · você fecha o dia" : "Noite · a agenda não para";
+  }
+  /* Pinta a hora: relógio, cores, sol (6h às 19h) e lua (das 18h30 em diante). Tudo sai do minuto, que segue a rolagem. */
+  function relogio(hs, cartoes) {
+    var ceu = $(".ceu", hs), hora = $(".relogio b", hs), texto = $(".relogio span", hs), sol = $(".sol", hs), lua = $(".lua", hs), antes = -1, escuro = "";
+    var minutos = cartoes.map(function (c) { var h = $("time", c).textContent.split(":"); return +h[0] * 60 + +h[1]; });
+    return function (i, f) {
+      var m = Math.round(minutos[i] + (minutos[i + 1] - minutos[i]) * f);
+      if (m === antes) return;
+      antes = m;
+      hora.textContent = ("0" + Math.floor(m / 60) % 24).slice(-2) + ":" + ("0" + m % 60).slice(-2);
+      if (texto.textContent !== fase(m)) texto.textContent = fase(m);
+      var j = 1;
+      while (j < CEU.length - 1 && m > CEU[j][0]) j++;
+      var a = CEU[j - 1], b = CEU[j], k = limita((m - a[0]) / (b[0] - a[0]), 0, 1);
+      // só no céu: escrever na seção faria o navegador recalcular o estilo de todos os cartões a cada quadro
+      ceu.style.backgroundImage = "linear-gradient(180deg," + mistura(a[1], b[1], k) + "," + mistura(a[2], b[2], k) + ")";
+      var noite = limita((m - 1110) / 150, 0, 1).toFixed(2);
+      if (noite !== escuro) ceu.style.setProperty("--noite", escuro = noite);
+      hs.classList.toggle("escuro", m >= ESCURECE);
+      var d = (m - 360) / 780, n = limita((m - 1110) / 320, 0, 1);
+      sol.style.transform = "translate3d(" + (6 + d * 88) + "vw," + (62 - Math.sin(Math.PI * limita(d, 0, 1)) * 28 + Math.max(0, d - 1) * 300) + "svh,0)";
+      lua.style.transform = "translate3d(" + (92 - n * 14) + "vw," + (70 - suave(n) * (innerWidth > 860 ? 54 : 41)) + "svh,0)";
+    };
+  }
+
   function dia(hs, fim) {
     var interno = $(".hs-in", hs), pista = $(".pista", hs), trilha = $(".track", hs);
     var cartoes = $$(".mo", hs), pontos = $$(".pontos i", hs), e = $("[data-r3]", hs), vivo = null;
@@ -45,10 +79,23 @@
     hs.dataset.m = "pin";
     interno.removeAttribute("tabindex");
 
-    var n = cartoes.length, p = null, quadro = 0, antes = 0, parado = 0, perto = true, voava = false, medidas = [], vw = 0, vh = 0;
+    var n = cartoes.length, p = null, quadro = 0, antes = 0, parado = 0, perto = true, voava = false, medidas = [], vw = 0, vh = 0, ecos = [], luz = [];
+    var pinta = relogio(hs, cartoes);
+    // O dia dá a volta: antes do primeiro cartão aparece a noite de ontem, depois do último a manhã seguinte. São cópias de enfeite.
+    function ecoar(quantos) {
+      if (ecos.length === quantos * 2) return;
+      ecos.forEach(function (x) { x.remove(); });
+      ecos = [];
+      function copia(c) { var x = c.cloneNode(true); x.classList.remove("ativo"); x.classList.add("eco"); x.style.removeProperty("--a"); x.setAttribute("aria-hidden", "true"); ecos.push(x); return x; }
+      for (var k = 0; k < quantos; k++) {
+        trilha.insertBefore(copia(cartoes[n - 1 - k]), trilha.firstChild);
+        trilha.appendChild(copia(cartoes[k]));
+      }
+    }
     function medir() {
       // a barra do navegador do celular muda a altura a toda hora: só refaz a seção quando muda de verdade
-      if (innerWidth !== vw || Math.abs(innerHeight - vh) > 120) { vw = innerWidth; vh = innerHeight; hs.style.height = Math.round(vh * (1 + (n - 1) * 0.65)) + "px"; }
+      if (innerWidth !== vw || Math.abs(innerHeight - vh) > 120) { vw = innerWidth; vh = innerHeight; hs.style.height = Math.round(vh * (1 + (n - 1) * 0.55)) + "px"; }
+      ecoar(Math.min(n, Math.ceil(hs.clientWidth / 2 / (cartoes[0].offsetWidth + 16))));
       medidas = cartoes.map(function (c) { return { x: c.offsetLeft + trilha.offsetLeft, w: c.offsetWidth }; });
       acorda();
     }
@@ -64,12 +111,13 @@
       var i = Math.min(n - 2, Math.floor(p)), f = p - i, a = medidas[i], c = medidas[i + 1];
       var ca = a.x + a.w / 2, salto = c.x + c.w / 2 - ca;
       var meio = ca + salto * f;
-      var largura = hs.clientWidth, total = trilha.offsetWidth, g = medidas[0].x;
-      var vai = largura <= 860 ? meio - largura / 2 : meio + a.w / 2 - (largura - g);
-      vai = limita(vai, 0, Math.max(0, total - largura));
-      pista.style.transform = "translate3d(" + -vai + "px,0,0)";
+      // o cartão da vez fica sempre no meio da tela, em qualquer largura
+      pista.style.transform = "translate3d(" + (hs.clientWidth / 2 - meio) + "px,0,0)";
+      pinta(i, f);
       cartoes.forEach(function (x, k) {
         var ativo = 1 - Math.min(1, Math.abs(k - p));
+        if (ativo === luz[k]) return;
+        luz[k] = ativo;
         x.style.setProperty("--a", ativo.toFixed(3));
         x.classList.toggle("ativo", ativo > 0.5);
         if (pontos[k]) pontos[k].style.setProperty("--a", ativo.toFixed(3));
@@ -115,7 +163,7 @@
     ro.observe(trilha);
     var io = new IntersectionObserver(function (es) { perto = es[es.length - 1].isIntersecting; acorda(); }, { rootMargin: "200px" });
     io.observe(hs);
-    fim.push(function () { removeEventListener("scroll", rolou); removeEventListener("resize", medir); ro.disconnect(); io.disconnect(); cancelAnimationFrame(quadro); });
+    fim.push(function () { removeEventListener("scroll", rolou); removeEventListener("resize", medir); ro.disconnect(); io.disconnect(); cancelAnimationFrame(quadro); ecos.forEach(function (x) { x.remove(); }); });
   }
 
   /* Entrada ao aparecer, uma vez só: `data-anima` esconde, `.on` mostra. Sem JavaScript ou com reduzir movimento nada é escondido. */
