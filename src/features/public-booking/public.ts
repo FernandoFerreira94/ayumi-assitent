@@ -1,10 +1,12 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { getDb, withTenant } from "@/db/client";
-import { services, tenants } from "@/db/schema";
+import { getDb, withTenant, type Tx } from "@/db/client";
+import { professionals, services, tenants } from "@/db/schema";
 import { payAmount, payOptions, type PublicPay } from "./pay-rules";
 import { payOnlineFor } from "./settings";
+import { getHours } from "@/features/hours/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import { addDays, isDateStr, todayStr } from "@/lib/dates";
+import { hoursLines, mergeWeeks, todayText, type SalonInfo } from "./salon-info";
 import { normalizeSlug, slugProblem } from "./slug";
 
 export type PublicService = {
@@ -27,6 +29,8 @@ export type PublicPage = {
   windowDays: number;
   waitlistOn: boolean;
   services: PublicService[];
+  /** "Sobre o salão". Aqui qualquer visitante lê: só bairro e cidade, porque muita profissional atende em casa. */
+  info: SalonInfo;
 };
 
 /**
@@ -45,19 +49,33 @@ export async function tenantBySlug(slug: string) {
       payFull: tenants.publicPayFull,
       waitlistOn: tenants.publicWaitlistOn,
       needsOk: tenants.publicNeedsOk,
+      address: tenants.address,
+      district: tenants.addressDistrict,
+      city: tenants.addressCity,
+      instagram: tenants.instagram,
+      noticeHours: tenants.cancelNoticeHours,
+      keepsDeposit: tenants.lateCancelKeepsDeposit,
     })
     .from(tenants)
     .where(and(eq(tenants.publicSlug, slug), eq(tenants.publicBookingOn, true), isNull(tenants.readOnlySince), isNull(tenants.closedAt)));
   return t ?? null;
 }
 
-/** Página pública `/s/<nome>`: nome do estabelecimento e serviços visíveis. Link desligado ou inexistente → null. */
-// `now` faz parte do contrato (as Tasks 7 e 8 passam o mesmo relógio); a leitura de hoje não depende dele.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+/** Expediente somado das profissionais ativas; sem nenhuma, o padrão de `getHours`. */
+async function salonWeek(tx: Tx) {
+  const active = await tx.select({ id: professionals.id }).from(professionals).where(eq(professionals.active, true));
+  if (!active.length) return getHours(tx);
+  const weeks = [];
+  // uma de cada vez: a transação usa uma conexão só
+  for (const p of active) weeks.push(await getHours(tx, p.id));
+  return mergeWeeks(weeks);
+}
+
+/** Página pública `/s/<nome>`: nome do estabelecimento, serviços visíveis e "Sobre o salão". Link desligado ou inexistente → null. */
 export async function loadPublicPage(slug: string, now: Date): Promise<PublicPage | null> {
   const t = await tenantBySlug(slug);
   if (!t) return null;
-  const list = await withTenant(t.id, async (tx) => {
+  const { list, week } = await withTenant(t.id, async (tx) => {
     const payOnline = await payOnlineFor(tx, t.id);
     const [{ pct }] = await tx.select({ pct: tenants.depositPct }).from(tenants).where(eq(tenants.id, t.id));
     const rows = await tx
@@ -71,7 +89,7 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
       .from(services)
       .where(and(eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)))
       .orderBy(services.position, services.name);
-    return rows.map((s) => ({
+    const list = rows.map((s) => ({
       ...s,
       payOptions: payOptions(
         { depositRequired: s.needsDeposit },
@@ -79,8 +97,24 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
       ),
       depositCents: payAmount("deposit", s.priceCents, pct),
     }));
+    return { list, week: await salonWeek(tx) };
   });
-  return { tenantId: t.id, name: t.name, contactPhone: t.businessPhone, windowDays: t.windowDays, waitlistOn: t.waitlistOn, services: list };
+  const info: SalonInfo = {
+    todayText: todayText(week, now),
+    hours: hoursLines(week),
+    area: [t.district, t.city].filter(Boolean).join(", ") || null,
+    instagram: t.instagram?.replace(/^@/, "") || null,
+    noticeHours: t.noticeHours,
+  };
+  return {
+    tenantId: t.id,
+    name: t.name,
+    contactPhone: t.businessPhone,
+    windowDays: t.windowDays,
+    waitlistOn: t.waitlistOn,
+    services: list,
+    info,
+  };
 }
 
 /**

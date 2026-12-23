@@ -24,7 +24,10 @@ export type ClientActions = {
   cancel: boolean;
 };
 
-/** Tabela "Regras" do desenho: o que vale na hora, o que vira pedido e o que vai para o WhatsApp. */
+/**
+ * Tabela "Regras" do desenho: o que vale na hora, o que vira pedido e o que vai para o WhatsApp.
+ * Pressupõe um horário futuro (`startsAt > now`): quem chama filtra antes, como `findNext`.
+ */
 export function clientActions(f: ChangeFacts, now: Date): ClientActions {
   // esperando o salão ou o pagamento, o horário ainda não é do cliente para mexer
   if (f.awaitingOwner || f.onHold) return { reschedule: null, swap: null, cancel: false };

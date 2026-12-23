@@ -1,20 +1,176 @@
 import "server-only";
-import { and, count, desc, eq, gt, inArray, asc } from "drizzle-orm";
-import { withTenant } from "@/db/client";
-import { appointments, services } from "@/db/schema";
+import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { withTenant, type Tx } from "@/db/client";
+import { appointmentServices, appointments, services, tenants } from "@/db/schema";
+import { serviceLabel } from "@/features/appointments/core";
+import { listBookable } from "@/features/services/core";
+import { bookableFor } from "@/features/services/team-core";
+import { paidCentsSql } from "@/features/wallet/core";
 import { formatTime, todayStr } from "@/lib/dates";
+import { clientActions, type ChangeFacts, type ClientActions } from "./change-rules";
 import { deviceIdentity } from "./identity";
 import { matchClients } from "./otp";
 import { tenantBySlug } from "./public";
 
+export type NextAppointment = {
+  date: string;
+  time: string;
+  service: string;
+  durationMin: number;
+  priceCents: number;
+  state: "confirmed" | "pending" | "awaiting" | "paying" | "asked_reschedule" | "asked_cancel";
+  asked: { date: string; time: string | null } | null;
+  actions: ClientActions;
+  /** Centavos já pagos que podem ficar com o salão se cancelar agora; 0 = sem aviso */
+  depositAtRisk: number;
+};
+
 export type ClientHome = {
   firstName: string;
-  next: { date: string; time: string; service: string } | null;
+  next: NextAppointment | null;
+  /** Endereço completo: só aqui, para quem está identificado */
+  address: string | null;
   visits: { date: string; service: string; serviceId: string | null; priceCents: number }[];
   total: number;
 };
 
 const LIVE = ["pending_confirmation", "confirmed", "reschedule_requested"] as const;
+
+/** Próximo horário como o servidor o vê (com ids): nunca vai para o navegador. */
+export type NextRow = {
+  id: string;
+  professionalId: string;
+  serviceId: string;
+  startsAt: Date;
+  endsAt: Date;
+  bufferMin: number;
+  service: string;
+  priceCents: number;
+  status: (typeof LIVE)[number];
+  linkRequestAt: Date | null;
+  prefDate: string | null;
+  prefTime: string | null;
+  cancelAskedAt: Date | null;
+  facts: ChangeFacts;
+};
+
+/**
+ * Serviços para os quais o horário pode ser trocado pelo link: visíveis, sem sinal, que quem atende faz pelo mesmo
+ * preço e tempo do catálogo. Assim a troca não muda o que foi combinado. Serve à tela e à gravação.
+ */
+export async function swapCandidates(tx: Tx, row: Pick<NextRow, "professionalId" | "serviceId">) {
+  const base = new Map((await listBookable(tx)).map((s) => [s.id, s]));
+  return (await bookableFor(tx, row.professionalId)).filter(
+    (s) =>
+      s.id !== row.serviceId &&
+      s.publicVisible &&
+      !s.depositRequired &&
+      s.priceCents === base.get(s.id)?.priceCents &&
+      s.durationMin === base.get(s.id)?.durationMin,
+  );
+}
+
+/** Próximo horário vivo do cliente, com os fatos que decidem o que ele pode mudar. Fonte única da tela e da gravação. */
+export async function findNext(tx: Tx, tenantId: string, clientId: string, now: Date): Promise<NextRow | null> {
+  const [row] = await tx
+    .select({
+      id: appointments.id,
+      professionalId: appointments.professionalId,
+      serviceId: appointments.serviceId,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      bufferMin: appointments.bufferMin,
+      service: serviceLabel,
+      priceCents: appointments.priceCents,
+      status: appointments.status,
+      linkRequestAt: appointments.linkRequestAt,
+      prefDate: appointments.reschedulePrefDate,
+      prefTime: appointments.reschedulePrefTime,
+      cancelAskedAt: appointments.cancelAskedAt,
+      awaitingOwner: appointments.awaitingOwner,
+      holdUntil: appointments.publicHoldUntil,
+      paidCents: paidCentsSql,
+      depositRequestedCents: appointments.depositRequestedCents,
+      clientPackageId: appointments.clientPackageId,
+      discountCents: appointments.discountCents,
+      extraCents: appointments.extraCents,
+      promotionId: appointments.promotionId,
+      birthdayGiftId: appointments.birthdayGiftId,
+      serviceCount: sql<number>`(select count(*) from ${appointmentServices} where ${appointmentServices.appointmentId} = ${appointments.id})`.mapWith(
+        Number,
+      ),
+    })
+    .from(appointments)
+    .innerJoin(services, eq(services.id, appointments.serviceId))
+    .where(and(eq(appointments.clientId, clientId), gt(appointments.startsAt, now), inArray(appointments.status, [...LIVE])))
+    .orderBy(asc(appointments.startsAt))
+    .limit(1);
+  if (!row) return null;
+  const [salon] = await tx
+    .select({ noticeHours: tenants.cancelNoticeHours, needsOk: tenants.publicNeedsOk, phone: tenants.businessPhone })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  const {
+    awaitingOwner,
+    holdUntil,
+    paidCents,
+    depositRequestedCents,
+    clientPackageId,
+    discountCents,
+    extraCents,
+    promotionId,
+    birthdayGiftId,
+    serviceCount,
+    ...next
+  } = row;
+  const status = next.status as NextRow["status"];
+  return {
+    ...next,
+    status,
+    facts: {
+      status,
+      awaitingOwner,
+      onHold: holdUntil !== null && holdUntil > now,
+      // `cancelAskedAt` sozinho é só a pergunta "cancelar ou remarcar?"; pedido é quando o status também mudou
+      cancelAsked: status === "reschedule_requested" && next.cancelAskedAt !== null,
+      startsAt: next.startsAt,
+      noticeHours: salon.noticeHours,
+      needsOk: salon.needsOk,
+      paidCents,
+      depositRequested: !!depositRequestedCents,
+      packaged: clientPackageId !== null,
+      serviceCount,
+      adjusted: discountCents > 0 || extraCents > 0 || promotionId !== null || birthdayGiftId !== null,
+      otherServices: (await swapCandidates(tx, next)).length,
+      hasPhone: !!salon.phone,
+    },
+  };
+}
+
+function stateOf({ facts }: NextRow): NextAppointment["state"] {
+  if (facts.awaitingOwner) return "awaiting";
+  if (facts.onHold) return "paying";
+  if (facts.cancelAsked) return "asked_cancel";
+  if (facts.status === "reschedule_requested") return "asked_reschedule";
+  return facts.status === "confirmed" ? "confirmed" : "pending";
+}
+
+/** O que do horário vai para o navegador: nenhum id e nenhum dos fatos usados nas regras. */
+function toNextAppointment(row: NextRow, keepsDeposit: boolean, now: Date): NextAppointment {
+  const state = stateOf(row);
+  const late = row.startsAt.getTime() - now.getTime() < row.facts.noticeHours * 3_600_000;
+  return {
+    date: todayStr(row.startsAt),
+    time: formatTime(row.startsAt),
+    service: row.service,
+    durationMin: Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000),
+    priceCents: row.priceCents,
+    state,
+    asked: state === "asked_reschedule" && row.prefDate ? { date: row.prefDate, time: row.prefTime } : null,
+    actions: clientActions(row.facts, now),
+    depositAtRisk: keepsDeposit && late ? Math.max(0, row.facts.paidCents) : 0,
+  };
+}
 
 /**
  * Início da cliente que voltou: próximo horário e as últimas visitas (2 por padrão; `visitsLimit` para a folha "Ver todas"). Só funciona com o aparelho lembrado (token cru do cookie):
@@ -33,15 +189,8 @@ export async function loadClientHome(
     if (!dev) return null;
     const { client } = await matchClients(tx, dev.phone);
     if (!client) return null;
-    const mine = eq(appointments.clientId, client.id);
-    const [next] = await tx
-      .select({ startsAt: appointments.startsAt, service: services.name })
-      .from(appointments)
-      .innerJoin(services, eq(services.id, appointments.serviceId))
-      .where(and(mine, gt(appointments.startsAt, now), inArray(appointments.status, [...LIVE])))
-      .orderBy(asc(appointments.startsAt))
-      .limit(1);
-    const done = and(mine, eq(appointments.status, "done"));
+    const next = await findNext(tx, t.id, client.id, now);
+    const done = and(eq(appointments.clientId, client.id), eq(appointments.status, "done"));
     const visits = await tx
       .select({ startsAt: appointments.startsAt, service: services.name, serviceId: appointments.serviceId, priceCents: appointments.priceCents })
       .from(appointments)
@@ -52,7 +201,8 @@ export async function loadClientHome(
     const [{ n }] = await tx.select({ n: count() }).from(appointments).where(done);
     return {
       firstName: client.name.trim().split(/\s+/)[0] ?? client.name,
-      next: next ? { date: todayStr(next.startsAt), time: formatTime(next.startsAt), service: next.service } : null,
+      next: next ? toNextAppointment(next, t.keepsDeposit, now) : null,
+      address: t.address || null,
       visits: visits.map((v) => ({ date: todayStr(v.startsAt), service: v.service, serviceId: v.serviceId, priceCents: v.priceCents })),
       total: n,
     };
