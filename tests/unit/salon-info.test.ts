@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Day } from "@/features/hours/slots";
-import { hoursLines, mergeWeeks, todayText } from "@/features/public-booking/salon-info";
+import { hoursLines, mergeWeeks, today } from "@/features/public-booking/salon-info";
 
 const d = (opens: string, closes: string): Day => ({ opens, closes });
 const nine = d("09:00", "18:00");
@@ -41,14 +41,15 @@ describe("mergeWeeks", () => {
   });
 });
 
-describe("todayText", () => {
+describe("today", () => {
   // 2030-05-13 é segunda, 2030-05-12 é domingo
   it("antes de fechar diz até quando atende", () => {
-    expect(todayText(monSat, new Date("2030-05-13T17:59:00-03:00"))).toBe("Atende hoje até 18:00");
+    expect(today(monSat, new Date("2030-05-13T17:59:00-03:00")).openToday).toBe(true);
+    expect(today(monSat, new Date("2030-05-13T17:59:00-03:00")).todayText).toBe("Atende hoje até 18:00");
   });
 
   it("depois de fechar ou em dia fechado não atende", () => {
-    expect(todayText(monSat, new Date("2030-05-13T18:00:00-03:00"))).toBe("Hoje não atende");
-    expect(todayText(monSat, new Date("2030-05-12T10:00:00-03:00"))).toBe("Hoje não atende");
+    expect(today(monSat, new Date("2030-05-13T18:00:00-03:00")).todayText).toBe("Hoje não atende");
+    expect(today(monSat, new Date("2030-05-12T10:00:00-03:00")).todayText).toBe("Hoje não atende");
   });
 });

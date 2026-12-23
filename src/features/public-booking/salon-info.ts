@@ -4,6 +4,7 @@ import { formatTime, todayStr } from "@/lib/dates";
 
 export type SalonInfo = {
   todayText: string; // "Atende hoje até 18:00" | "Hoje não atende"
+  openToday: boolean; // ainda atende hoje (cor do texto acima)
   hours: { days: string; time: string }[]; // { days: "Seg a sáb", time: "09:00 às 18:00" }
   area: string | null; // "Centro, São José dos Campos"
   instagram: string | null; // sem @
@@ -43,7 +44,8 @@ export function hoursLines(week: Day[]): SalonInfo["hours"] {
   });
 }
 
-export function todayText(week: Day[], now: Date): string {
+export function today(week: Day[], now: Date): Pick<SalonInfo, "openToday" | "todayText"> {
   const day = week[weekdayOf(todayStr(now))];
-  return day && formatTime(now) < day.closes ? `Atende hoje até ${day.closes}` : "Hoje não atende";
+  const openToday = !!day && formatTime(now) < day.closes;
+  return { openToday, todayText: openToday ? `Atende hoje até ${day!.closes}` : "Hoje não atende" };
 }

@@ -6,7 +6,7 @@ import { payOnlineFor } from "./settings";
 import { getHours, getHoursOfEach } from "@/features/hours/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import { addDays, isDateStr, todayStr } from "@/lib/dates";
-import { hoursLines, mergeWeeks, todayText, type SalonInfo } from "./salon-info";
+import { hoursLines, mergeWeeks, today, type SalonInfo } from "./salon-info";
 import { normalizeSlug, slugProblem } from "./slug";
 
 export type PublicService = {
@@ -96,7 +96,7 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
     return { list, week: await salonWeek(tx) };
   });
   const info: SalonInfo = {
-    todayText: todayText(week, now),
+    ...today(week, now),
     hours: hoursLines(week),
     area: [t.district, t.city].filter(Boolean).join(", ") || null,
     instagram: t.instagram?.replace(/^@/, "") || null,

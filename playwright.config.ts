@@ -34,8 +34,8 @@ export default defineConfig({
     },
     {
       name: "desktop",
-      // A página pública /s/<nome> (agendamento-online) também roda em tela larga
-      testMatch: /(largura|agendamento-online|tour-paginas)\.spec\.ts/,
+      // A página pública /s/<nome> (agendamento-online, link-acoes) também roda em tela larga
+      testMatch: /(largura|agendamento-online|link-acoes|tour-paginas)\.spec\.ts/,
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 900 },

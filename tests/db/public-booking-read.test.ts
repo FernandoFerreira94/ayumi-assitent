@@ -99,6 +99,7 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
   it("sobre o salão: só bairro e cidade, nunca a rua", async () => {
     const empty = (await loadPublicPage("studio-ana", EARLY))!.info;
     expect(empty).toEqual({
+      openToday: false,
       todayText: "Hoje não atende", // EARLY é quarta e o salão só abre terça
       hours: [{ days: "Ter", time: "09:00 às 12:00" }],
       area: null,

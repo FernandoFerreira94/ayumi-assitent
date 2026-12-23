@@ -9,6 +9,7 @@ import type { SalonInfo } from "@/features/public-booking/salon-info";
 
 vi.mock("@/app/s/[slug]/actions", () => ({}));
 vi.mock("@/lib/use-media", () => ({ useIsWide: () => false }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 afterEach(() => cleanup());
 
@@ -87,13 +88,14 @@ describe("NextAppointment", () => {
 });
 
 const info: SalonInfo = {
+  openToday: true,
   todayText: "Atende hoje até 18:00",
   hours: [{ days: "Seg a sáb", time: "08:00 às 18:00" }],
   area: "Centro, São José dos Campos",
   instagram: "studioanalima",
   noticeHours: 24,
 };
-const empty: SalonInfo = { todayText: "Hoje não atende", hours: [], area: null, instagram: null, noticeHours: 0 };
+const empty: SalonInfo = { openToday: false, todayText: "Hoje não atende", hours: [], area: null, instagram: null, noticeHours: 0 };
 
 describe("SalonInfoCard", () => {
   it("sem endereço mostra só bairro e cidade, sem mapa", () => {
