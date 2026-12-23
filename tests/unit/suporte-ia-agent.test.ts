@@ -220,6 +220,17 @@ describe("runSupportAgent", () => {
     expect(deps.tools.account).toHaveBeenCalledWith("t9");
   });
 
+  it.each(["123456", " 123 456 "])("mensagem com o código (%s) não dispara outro código de e-mail", async (msg) => {
+    const { deps, requests } = setup(
+      [tool("iniciar_vinculo_email", { email: "carla@exemplo.com" }), final({ kind: "template", id: "codigo_errado", fields: {} })],
+      { email: "t9" },
+    );
+    await runSupportAgent(input(unknown, msg), deps);
+    expect(deps.emailCode.sendEmail).not.toHaveBeenCalled();
+    expect(deps.emailCode.codes.put).not.toHaveBeenCalled();
+    expect(JSON.stringify(requests[1]!.messages.at(-1))).toContain("use_confirmar_codigo");
+  });
+
   it("ferramentas de vínculo não servem para quem já foi identificado", async () => {
     const { deps } = setup([tool("iniciar_vinculo_email", { email: "x@y.com" }), final({ kind: "reply", text: "ok" })]);
     await runSupportAgent(input(owner), deps);

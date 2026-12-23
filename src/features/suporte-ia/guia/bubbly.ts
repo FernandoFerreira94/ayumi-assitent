@@ -30,7 +30,7 @@ export const bubbly: readonly Ficha[] = [
   {
     id: "o-que-nao-faz",
     titulo: "O que o Bubbly não faz",
-    resumo: "Funções que o app não tem, para não prometer errado.",
+    resumo: "Nota fiscal, maquininha de cartão, mensagem em massa e atendimento por ligação: o app não tem.",
     quem: "todos",
     plano: "todos",
     telas: [],

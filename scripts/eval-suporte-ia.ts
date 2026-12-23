@@ -96,7 +96,7 @@ async function main() {
     tokens += run.inputTokens + run.outputTokens + run.cacheReadTokens;
     micros += run.costMicros;
     console.log(`${errors.length ? "ERRO" : "ok  "} [${c.grupo}] ${c.nome} (${run.latencyMs} ms; ${run.tools.join(", ") || "sem ferramenta"})`);
-    if (errors.length) console.log(`     ${errors.join("; ")}\n     resposta: ${toText(output)}`);
+    if (errors.length || process.argv.includes("--respostas")) console.log(`     ${errors.join("; ")}\n     resposta: ${toText(output)}`);
   }
   const ok = results.filter((r) => r.ok).length;
   const pass = passed(results);
