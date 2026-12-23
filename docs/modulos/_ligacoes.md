@@ -72,6 +72,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 - **Vagas**: `hours/slots` (expediente − agendamentos − bloqueios − eventos Google) → `ShareSheet`/`CustomSheet` → texto `share-text`.
 - **Retorno da cliente**: Concluir → `appointments/core.setStatus` grava `return_due_on` → `returns/ReturnPrompt` sugere dias/horários (`freeSlots`) → agendar normal; "Para chamar" em Clientes lista quem está no prazo.
 - **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push à dona e a quem abriu (`sendToAll`).
+- **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp.
 - **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` (código de uso único, 2 min) → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
 - **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar ao app; recarrega só sem sheet/diálogo/campo em foco; depois só o toast "App atualizado".
 
