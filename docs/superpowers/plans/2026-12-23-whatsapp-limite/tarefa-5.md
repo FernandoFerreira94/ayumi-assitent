@@ -27,6 +27,10 @@ export function paidByBubbly(provider: WaTenant["provider"]): boolean; // só "g
 - Em `meta.ts`, `notSent = true` para limite de taxa (429 e `RATE_LIMIT_CODES`); em `provider.ts`, para `window_lookup` e `template_lookup`. Timeout, rede e 5xx ficam `false`.
 - `messagingForTenant` separa a porta crua e a envolve quando `paidByBubbly(t.provider)`.
 
+**Envios que abrem a Evolution direto:** `fixed-slots/actions.ts`, `payments/package-link.ts` e `public-booking/otp.ts` chamam `messagingForInstance` sem olhar o provedor. Um salão `gupshup` com instância antiga sairia pela Evolution, fora do saldo. Os três passam a usar `messagingForTenant`, com teste de que o salão `gupshup` não envia pela Evolution. O convite de equipe continua na Evolution, como a spec manda.
+
+**Já pronto (commit `c8ba0568`):** `metered.ts`, erros, `notSent` e `payPush`. `Reservation` e o formato de `settle` moram em `metered.ts`; `usage.ts` os importa.
+
 **Erros novos em `errors.ts`:**
 - `MESSAGES_EXHAUSTED: "As mensagens do mês acabaram. Compre um pacote para voltar a enviar."`
 - `MESSAGES_PAUSED: "Os envios estão pausados por causa do seu plano. Confira em Meu plano."`
