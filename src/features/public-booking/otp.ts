@@ -66,8 +66,11 @@ export async function matchClients(tx: Tx, phone: string) {
   return { blocked: rows.some((r) => r.optedOut || r.anon), name: best?.name ?? null, client };
 }
 
-/** Conta 1 uso desta chave (hash) na hora, atômico, e devolve quantos já foram. */
-async function bump(key: string, now: Date): Promise<number> {
+/** A mesma chave para o número com e sem o nono dígito (senão digitar as duas formas dobraria um limite). */
+export const canonicalPhone = (phone: string) => [...phoneCandidates(phone)].sort()[0];
+
+/** Conta 1 uso desta chave (hash) na hora, atômico, e devolve quantos já foram. Usa outra conexão: chame fora de transação. */
+export async function bump(key: string, now: Date): Promise<number> {
   const [r] = await getDb()
     .insert(publicBookingAttempts)
     .values({ keyHash: sha256(key), hour: hourStart(now) })
@@ -100,9 +103,7 @@ export async function requestCode(
     if (!port) return fail("WHATSAPP_OFF");
 
     if ((await bump(`ip:${ip}`, now)) > MAX_CODES_PER_IP_HOUR) return fail("CODE_RATE_LIMITED");
-    // Mesma cota para o número com e sem o nono dígito (senão digitar os dois formas dobraria o limite)
-    const canonical = [...phoneCandidates(phone)].sort()[0];
-    if ((await bump(`phone:${t.id}:${canonical}`, now)) > MAX_CODES_PER_PHONE_HOUR) return fail("CODE_RATE_LIMITED");
+    if ((await bump(`phone:${t.id}:${canonicalPhone(phone)}`, now)) > MAX_CODES_PER_PHONE_HOUR) return fail("CODE_RATE_LIMITED");
     // Limpeza barata: horas de ontem para trás não servem mais
     await getDb().delete(publicBookingAttempts).where(lt(publicBookingAttempts.hour, new Date(now.getTime() - 86_400_000)));
 

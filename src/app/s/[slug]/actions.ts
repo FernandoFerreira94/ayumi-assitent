@@ -4,6 +4,14 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { bookPublic, joinWaitlistPublic } from "@/features/public-booking/book";
+import {
+  loadChangeSlots,
+  loadSwapOptions,
+  requestCancelPublic,
+  reschedulePublic,
+  swapServicePublic,
+  type Seen,
+} from "@/features/public-booking/change";
 import { loadClientHome, type ClientHome } from "@/features/public-booking/home";
 import { DEVICE_DAYS, deviceCookieName, forgetDevice } from "@/features/public-booking/identity";
 import { requestCode, verifyCode } from "@/features/public-booking/otp";
@@ -122,4 +130,45 @@ export async function joinWaitlistAction(raw: unknown): Promise<ActionResult> {
   if (!p.success) return fail("VALIDATION");
   const { slug, ...input } = p.data;
   return joinWaitlistPublic(slug, await withWho(slug, input), new Date());
+}
+
+/** O horário que a pessoa está vendo na tela; o servidor acha o agendamento pelo cookie e confere se ainda é este. */
+const seenSchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/) });
+const changeSchema = z.object({ slug: slugSchema, seen: seenSchema });
+
+/** Quem muda o horário é sempre o aparelho lembrado: o token sai do cookie aqui, nunca vem do navegador. */
+async function deviceWho(slug: string, seen: Seen) {
+  return { device: (await cookies()).get(deviceCookieName(slug))?.value, seen };
+}
+
+export async function loadChangeSlotsAction(slug: string, seen: Seen) {
+  const p = changeSchema.safeParse({ slug, seen });
+  if (!p.success) return fail("VALIDATION");
+  return loadChangeSlots(p.data.slug, await deviceWho(p.data.slug, p.data.seen), new Date());
+}
+
+export async function loadSwapOptionsAction(slug: string, seen: Seen) {
+  const p = changeSchema.safeParse({ slug, seen });
+  if (!p.success) return fail("VALIDATION");
+  return loadSwapOptions(p.data.slug, await deviceWho(p.data.slug, p.data.seen), new Date());
+}
+
+export async function rescheduleAction(raw: unknown) {
+  const p = changeSchema.extend(seenSchema.shape).safeParse(raw);
+  if (!p.success) return fail("VALIDATION");
+  const { slug, seen, date, time } = p.data;
+  return reschedulePublic(slug, { ...(await deviceWho(slug, seen)), date, time }, new Date());
+}
+
+export async function swapServiceAction(raw: unknown) {
+  const p = changeSchema.extend({ serviceId: idSchema }).safeParse(raw);
+  if (!p.success) return fail("VALIDATION");
+  const { slug, seen, serviceId } = p.data;
+  return swapServicePublic(slug, { ...(await deviceWho(slug, seen)), serviceId }, new Date());
+}
+
+export async function requestCancelAction(raw: unknown) {
+  const p = changeSchema.safeParse(raw);
+  if (!p.success) return fail("VALIDATION");
+  return requestCancelPublic(p.data.slug, await deviceWho(p.data.slug, p.data.seen), new Date());
 }

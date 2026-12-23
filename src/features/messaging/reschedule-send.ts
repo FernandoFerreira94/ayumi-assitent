@@ -22,6 +22,10 @@ export const RETRY_MS = 5 * 60_000;
  * Idempotência: o pendente (`reschedule_notice_at`) é tomado num UPDATE atômico; quem chega depois (outra aba, o
  * worker) encontra nada a fazer. Só avisa se o horário for diferente do que a cliente conhece
  * (`notified_starts_at`): arrastar e Desfazer não manda nada.
+ *
+ * `confirmed`: a cliente escolheu o horário e já o viu confirmado na tela (remarcação pelo link). O horário segue
+ * confirmado, o aviso não pede 1/2/3 e a falha temporária não volta para a fila: a nova rodada, sem esta opção,
+ * reabriria a confirmação.
  */
 export async function sendRescheduleNotice(
   tx: Tx,
@@ -29,6 +33,7 @@ export async function sendRescheduleNotice(
   appointmentId: string,
   port: MessagingPort | null,
   now = new Date(),
+  opts: { confirmed?: boolean } = {},
 ): Promise<RescheduleNoticeResult> {
   try {
     const [claimed] = await tx
@@ -67,8 +72,9 @@ export async function sendRescheduleNotice(
       if (a.startsAt <= now) return "none";
       // O horário mudou de verdade: o que a cliente respondeu/recebeu era do horário antigo (vale mesmo sem aviso:
       // desligado, SAIR ou sem WhatsApp). Antes disso o arraste não mexeu em nada, para o Desfazer não custar nada.
-      await tx.update(appointments).set(SCHEDULE_RESET).where(eq(appointments.id, appointmentId));
-      a.status = SCHEDULE_RESET.status;
+      const reset = opts.confirmed ? { ...SCHEDULE_RESET, status: "confirmed" as const } : SCHEDULE_RESET;
+      await tx.update(appointments).set(reset).where(eq(appointments.id, appointmentId));
+      a.status = reset.status;
       const [t] = await tx
         .select({
           on: tenants.rescheduleNotice,
@@ -127,6 +133,7 @@ export async function sendRescheduleNotice(
         log("warn", "reschedule_notice_send_failed", { appointment: appointmentId, reason: sendFailReason(e) });
         if (e instanceof MessagingOfflineError) return "offline";
         if (e instanceof MessagingRejectedError) return "invalid_number";
+        if (opts.confirmed) return "error";
         // Temporária: volta para a fila; o worker tenta de novo (o horário novo continua valendo)
         await tx
           .update(appointments)

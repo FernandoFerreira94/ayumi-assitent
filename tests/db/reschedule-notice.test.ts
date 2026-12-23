@@ -107,6 +107,16 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     }
   });
 
+  it("confirmed: a cliente já viu confirmado; segue confirmado e falha temporária não volta para a fila", async () => {
+    const id = await insert("2030-03-09T13:00:00Z");
+    await edit(id, "2030-03-14", "16:00");
+    fail = new MessagingTransientError("rede");
+    const now = new Date();
+    expect(await withTenant(T, (tx) => send.sendRescheduleNotice(tx, T, id, port, now, { confirmed: true }))).toBe("error");
+    const [a] = await admin`select status, reschedule_notice_at from appointments where id = ${id}`;
+    expect(a).toEqual({ status: "confirmed", reschedule_notice_at: null });
+  });
+
   it("só trocar o serviço (mesmo horário) não gera aviso", async () => {
     const id = await insert("2030-03-11T13:00:00Z");
     expect(await edit(id, "2030-03-11", "10:00")).toEqual({ ok: true, data: { moved: false, linkCleared: false } });
