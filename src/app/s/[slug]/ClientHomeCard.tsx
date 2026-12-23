@@ -3,19 +3,22 @@
 import { useState } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { Icon, TileTitle } from "@/components/ui/Icon";
+import { TileTitle } from "@/components/ui/Icon";
 import type { ClientHome } from "@/features/public-booking/home";
 import { formatBRL } from "@/lib/dates";
 import { messageFor } from "@/lib/errors";
 import { loadVisitsAction } from "./actions";
-import { dayMonth, weekdayShort } from "./dates";
+import { dayMonth } from "./dates";
+import { NextAppointment, type ChangeKind } from "./NextAppointment";
 
 type Visit = ClientHome["visits"][number];
 
-/** "Olá, Ana", próximo horário (cartão roxo) e as últimas visitas com "Repetir"; "Ver todas (N)" abre a folha com a lista inteira. */
+/** "Olá, Ana", próximo horário com as ações e as últimas visitas com "Repetir"; "Ver todas (N)" abre a folha com a lista inteira. */
 export function ClientHomeCard({
   slug,
   home,
+  contactPhone,
+  onChange,
   canRepeat,
   busy,
   onRepeat,
@@ -23,6 +26,8 @@ export function ClientHomeCard({
 }: {
   slug: string;
   home: ClientHome;
+  contactPhone: string | null;
+  onChange: (kind: ChangeKind) => void;
   /** Só repete serviço que ainda está na página (ativo, visível e agendável pelo link). */
   canRepeat: (serviceId: string | null) => boolean;
   busy: boolean;
@@ -81,16 +86,7 @@ export function ClientHomeCard({
         </button>
       </div>
       {home.next ? (
-        <div className="flex items-center gap-3 rounded-2xl bg-primary px-4 py-3 text-on-primary">
-          <Icon name="calendar" size={22} />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold opacity-90">Seu próximo horário</p>
-            <p className="font-bold">
-              {weekdayShort(home.next.date)[0].toUpperCase() + weekdayShort(home.next.date).slice(1)}, {dayMonth(home.next.date)} · {home.next.time}
-            </p>
-            <p className="truncate text-sm font-semibold opacity-90">{home.next.service}</p>
-          </div>
-        </div>
+        <NextAppointment next={home.next} contactPhone={contactPhone} address={home.address} busy={busy} onChange={onChange} />
       ) : null}
       {home.visits.length > 0 ? (
         <>

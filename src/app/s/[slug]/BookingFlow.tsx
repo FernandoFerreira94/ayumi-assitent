@@ -6,6 +6,7 @@ import { Icon, TileTitle } from "@/components/ui/Icon";
 import { fieldClass, maskBirthday } from "@/features/clients/ContactFields";
 import type { ClientHome } from "@/features/public-booking/home";
 import { canPayFor, payChoices, type PublicPay } from "@/features/public-booking/pay-rules";
+import type { SalonInfo } from "@/features/public-booking/salon-info";
 import { SHIFT_LABEL, type Shift } from "@/features/waitlist/rules";
 import { formatBRL, toInstant } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -13,8 +14,10 @@ import { firstName } from "@/lib/names";
 import { maskPhone } from "@/lib/phone";
 import { bookAction, forgetDeviceAction, joinWaitlistAction, loadSlotsAction, requestCodeAction, verifyCodeAction } from "./actions";
 import { ClientHomeCard } from "./ClientHomeCard";
-import { dayMonth, monthLong, weekdayShort, when, WEEKDAYS } from "./dates";
+import { dayMonth, monthLong, weekdayShort, whatsappLink, when, WEEKDAYS } from "./dates";
+import type { ChangeKind } from "./NextAppointment";
 import { asksPayment, PayStep } from "./PayStep";
+import { SalonInfoCard } from "./SalonInfo";
 
 type Service = {
   id: string;
@@ -53,11 +56,6 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join("");
 
-function whatsappLink(phone: string | null, text: string): string | null {
-  const digits = phone?.replace(/\D/g, "");
-  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
-}
-
 /** Os passos numa tela só (estado no cliente): serviço → dia e horário → telefone e código (só 1ª vez no celular) → confirmar e pagar. Sem login. */
 export function BookingFlow({
   slug,
@@ -66,6 +64,7 @@ export function BookingFlow({
   windowDays,
   waitlistOn,
   services,
+  info,
   home: initialHome,
   preselect,
 }: {
@@ -75,6 +74,7 @@ export function BookingFlow({
   windowDays: number;
   waitlistOn: boolean;
   services: Service[];
+  info: SalonInfo;
   /** Resumo da cliente do aparelho lembrado (lido no servidor pelo cookie; o token nunca chega aqui). */
   home: ClientHome | null;
   preselect: Preselect;
@@ -158,6 +158,8 @@ export function BookingFlow({
   const needsName = knownName === null;
   const identified = home !== null || ticket !== null;
   const summary = service ? (mode === "book" && date ? `${when(date, time)} · ${service.name}` : service.name) : "";
+  // TEMPORÁRIO: as folhas de remarcar, trocar e cancelar (ChangeSheets) ligam aqui antes de a branch ir ao ar
+  const openChange: (kind: ChangeKind) => void = () => {};
   /** Serviço com sinal sem como cobrar online só se agenda pelo WhatsApp. */
   const bookable = (s: Service) => !s.needsDeposit || s.payOptions.length > 0;
 
@@ -412,7 +414,10 @@ export function BookingFlow({
         <span aria-hidden="true" className="grid size-10 flex-none place-items-center rounded-full bg-soft text-sm font-bold text-primary-text">
           {initials(salon)}
         </span>
-        <h1 className="text-xl font-bold">{salon}</h1>
+        <div className="min-w-0 break-words">
+          <h1 className="text-xl font-bold">{salon}</h1>
+          <p className={`text-sm font-semibold ${info.todayText.startsWith("Atende") ? "text-ok" : "text-muted"}`}>{info.todayText}</p>
+        </div>
       </header>
 
       {step === "service" ? (
@@ -421,6 +426,8 @@ export function BookingFlow({
             <ClientHomeCard
               slug={slug}
               home={home}
+              contactPhone={contactPhone}
+              onChange={openChange}
               busy={pending}
               canRepeat={(id) => services.some((s) => s.id === id && bookable(s))}
               onRepeat={(id) => {
@@ -432,7 +439,7 @@ export function BookingFlow({
           ) : null}
           <section className={card}>
             <TileTitle icon="scissors" tint="pink" as="h2">
-              Escolha o serviço
+              {home?.next ? "Agendar outro horário" : "Escolha o serviço"}
             </TileTitle>
             {alert}
             {preselect && !services.some((x) => x.id === preselect.serviceId) ? (
@@ -479,6 +486,7 @@ export function BookingFlow({
               </ul>
             )}
           </section>
+          <SalonInfoCard info={info} address={home?.address ?? null} />
         </>
       ) : null}
 
