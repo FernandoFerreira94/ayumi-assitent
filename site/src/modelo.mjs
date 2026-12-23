@@ -13,8 +13,8 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
-const VERSAO_CSS = 9;
-const VERSAO_JS = 9;
+const VERSAO_CSS = 10;
+const VERSAO_JS = 10;
 
 /* ---------- peças pequenas ---------- */
 
@@ -149,8 +149,8 @@ export function secaoTexto(texto) {
 
 /** Parte do dia de um horário "HH:MM": decide a cor do cartão. */
 const parteDoDia = (hora) => (hora < "12:00" ? "manha" : hora < "18:30" ? "tarde" : "noite");
-// O céu atrás do dia: paginas.js move o sol e a lua e muda as cores conforme o relógio.
-const CEU = '<div class="ceu" aria-hidden="true"><i class="estrelas"></i><i class="sol"></i><i class="lua"></i><i class="nuvem"></i><i class="nuvem"></i></div>';
+// O céu atrás do dia: js/ceu.js enche e paginas.js diz a hora.
+const CEU = '<div class="ceu" aria-hidden="true"></div>';
 
 /** O dia que anda para o lado, com o mascote pulando de cartão em cartão. Sem JavaScript rola com o dedo. */
 export function secaoDia(p, id) {
@@ -360,7 +360,7 @@ function pagina({ p, corpo }) {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700${p.note ? "&family=Caveat:wght@600;700" : ""}&display=swap">
 <link rel="stylesheet" href="/css/site.css?v=10">
-<link rel="stylesheet" href="/css/home.css?v=8">
+<link rel="stylesheet" href="/css/home.css?v=9">
 <link rel="stylesheet" href="/css/mascotes.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/paginas.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/menu.css?v=${VERSAO_CSS}">
@@ -375,6 +375,7 @@ ${corpo}
 </main>
 ${RODAPE()}
 <script src="/js/lugar3d.js?v=${VERSAO_JS}" defer></script>
+<script src="/js/ceu.js?v=1" defer></script>
 <script src="/js/paginas.js?v=${VERSAO_JS}" defer></script>
 <script src="/js/menu.js?v=${VERSAO_JS}" defer></script>
 </body>

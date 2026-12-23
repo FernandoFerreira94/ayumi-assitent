@@ -93,3 +93,11 @@ it("o dia de cada profissão entra pela noite, com os horários em ordem", () =>
     expect(doc.querySelectorAll(".hs .mo.noite").length, slug).toBeGreaterThanOrEqual(2);
   }
 });
+
+it("as peças do céu não herdam estilo das páginas (a folha ao vento já virou folha de caderno)", () => {
+  const ceu = readFileSync("site/public/js/ceu.js", "utf8");
+  const css = readFileSync("site/public/css/paginas.css", "utf8");
+  const classes = new Set([...ceu.matchAll(/class="([a-z-]+)"/g)].map((m) => m[1]));
+  expect(classes.size).toBeGreaterThan(5);
+  for (const c of classes) expect(css, c).not.toMatch(new RegExp(`\\.${c}(?![\\w-])`));
+});

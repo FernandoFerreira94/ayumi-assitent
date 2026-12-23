@@ -33,37 +33,24 @@
    * O dia: a rolagem escolhe o cartão (p, de 0 a n-1) e p a persegue com atraso e velocidade máxima. Tudo o que se mexe
    * (trilha, cartão ativo, pontinhos, mascote) sai de p, que é contínuo: o mascote nunca passa por cima de um cartão.
    */
-  // O céu ao longo do dia: minuto, cor de cima, cor de baixo. Passa de meia-noite somando 1440.
-  var CEU = [[360, "#ffd3c4", "#fff1e6"], [540, "#ffe0d2", "#f3ecff"], [720, "#c9deff", "#f4f8ff"], [930, "#d3dcff", "#fff0dc"], [1065, "#ffc79a", "#ffe3d6"], [1125, "#f58f8b", "#c9a0f0"], [1185, "#4a2ea0", "#9a5fd6"], [1290, "#1f1450", "#4a2aa8"], [1427, "#120c2e", "#1b1340"]];
-  var ESCURECE = 1150;
-  function mistura(a, b, k) {
-    var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
-    return "rgb(" + [16, 8, 0].map(function (d) { var u = (x >> d) & 255; return Math.round(u + (((y >> d) & 255) - u) * k); }).join(",") + ")";
-  }
   function fase(m) {
     return m < 720 ? "Manhã · o dia começa" : m < 1110 ? "Tarde · você atende" : m < 1260 ? "Noite · você fecha o dia" : "Noite · a agenda não para";
   }
-  /* Pinta a hora: relógio, cores, sol (6h às 19h) e lua (das 18h30 em diante). Tudo sai do minuto, que segue a rolagem. */
+  /* A hora da vez: o relógio e o céu (js/ceu.js). Tudo sai do minuto, que segue a rolagem. */
   function relogio(hs, cartoes) {
-    var ceu = $(".ceu", hs), hora = $(".relogio b", hs), texto = $(".relogio span", hs), sol = $(".sol", hs), lua = $(".lua", hs), antes = -1, escuro = "";
+    var hora = $(".relogio b", hs), texto = $(".relogio span", hs), antes = -1;
     var minutos = cartoes.map(function (c) { var h = $("time", c).textContent.split(":"); return +h[0] * 60 + +h[1]; });
+    var pinta = window.ceu($(".ceu", hs), {
+      sol: function (d) { return [6 + d * 88, 60 - Math.sin(Math.PI * limita(d, 0, 1)) * 28 + Math.max(0, d - 1) * 300]; },
+      lua: function (n) { return innerWidth > 860 ? [94 - n * 14, 74 - suave(n) * 52] : [97 - n * 8, 70 - suave(n) * 51.5]; },
+    });
     return function (i, f) {
       var m = Math.round(minutos[i] + (minutos[i + 1] - minutos[i]) * f);
       if (m === antes) return;
       antes = m;
       hora.textContent = ("0" + Math.floor(m / 60) % 24).slice(-2) + ":" + ("0" + m % 60).slice(-2);
       if (texto.textContent !== fase(m)) texto.textContent = fase(m);
-      var j = 1;
-      while (j < CEU.length - 1 && m > CEU[j][0]) j++;
-      var a = CEU[j - 1], b = CEU[j], k = limita((m - a[0]) / (b[0] - a[0]), 0, 1);
-      // só no céu: escrever na seção faria o navegador recalcular o estilo de todos os cartões a cada quadro
-      ceu.style.backgroundImage = "linear-gradient(180deg," + mistura(a[1], b[1], k) + "," + mistura(a[2], b[2], k) + ")";
-      var noite = limita((m - 1110) / 150, 0, 1).toFixed(2);
-      if (noite !== escuro) ceu.style.setProperty("--noite", escuro = noite);
-      hs.classList.toggle("escuro", m >= ESCURECE);
-      var d = (m - 360) / 780, n = limita((m - 1110) / 320, 0, 1);
-      sol.style.transform = "translate3d(" + (6 + d * 88) + "vw," + (62 - Math.sin(Math.PI * limita(d, 0, 1)) * 28 + Math.max(0, d - 1) * 300) + "svh,0)";
-      lua.style.transform = "translate3d(" + (92 - n * 14) + "vw," + (70 - suave(n) * (innerWidth > 860 ? 54 : 41)) + "svh,0)";
+      hs.classList.toggle("escuro", pinta(m));
     };
   }
 

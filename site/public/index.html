@@ -28,9 +28,9 @@
 <link rel="preload" href="/video/nao-dorme.jpg" as="image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Bubbly","applicationCategory":"BusinessApplication","operatingSystem":"iOS, Android, Web","url":"https://bubbly.app.br/","description":"Agenda, lembretes no WhatsApp com IA, clientes e financeiro para quem atende com hora marcada.","inLanguage":"pt-BR","offers":{"@type":"Offer","name":"Individual","price":"39.90","priceCurrency":"BRL","description":"Plano mensal do Bubbly"},"publisher":{"@type":"Organization","name":"WEB CODE DESENVOLVIMENTO SOFTWARE LTDA","taxID":"67.637.219/0001-77","address":{"@type":"PostalAddress","streetAddress":"Rua Anna Ortega Traballi, 430","addressLocality":"São José dos Campos","addressRegion":"SP","addressCountry":"BR"}}}</script>
 <script>document.documentElement.classList.add("js")</script>
-<link rel="stylesheet" href="/css/home.css?v=8">
-<link rel="stylesheet" href="/css/menu.css?v=9">
-<script src="/js/transicao.js?v=9"></script>
+<link rel="stylesheet" href="/css/home.css?v=9">
+<link rel="stylesheet" href="/css/menu.css?v=10">
+<script src="/js/transicao.js?v=10"></script>
 </head>
 <body>
 <div class="splash" id="splash">
@@ -106,7 +106,7 @@
 <!--/parte:profissoes-->
 
 <section id="dia" aria-labelledby="h-dia">
-  <div class="stars" id="stars" aria-hidden="true"></div>
+  <div class="ceu" aria-hidden="true"></div>
   <div class="dia-in gut">
     <div class="clockbig"><span class="lbl">UM DIA NO SEU NEGÓCIO</span><div class="t" id="clk">07:00</div><h2 id="h-dia">Enquanto o dia corre, a Bolha resolve.</h2>
       <div class="kpis" aria-live="off"><div><b id="k1">0</b><span>confirmadas</span></div><div><b id="k2">0</b><span>vagas preenchidas</span></div><div><b id="k3">R$ 0</b><span>recebido</span></div></div></div>
@@ -366,12 +366,13 @@
 </main>
 
 <!-- seções novas ficam abaixo da dobra: estes estilos não seguram a primeira pintura (LCP) -->
-<link rel="stylesheet" href="/css/mascotes.css?v=9">
-<link rel="stylesheet" href="/css/paginas.css?v=9">
+<link rel="stylesheet" href="/css/mascotes.css?v=10">
+<link rel="stylesheet" href="/css/paginas.css?v=10">
 <script src="/js/gsap.min.js"></script>
 <script src="/js/ScrollTrigger.min.js"></script>
 <script src="/js/lenis.min.js"></script>
 <script src="/js/bolha.js?v=2"></script>
+<script src="/js/ceu.js?v=1"></script>
 <script>
 (function(){
   var $=function(s){return document.querySelector(s)}, reduce=matchMedia("(prefers-reduced-motion: reduce)").matches, mob=matchMedia("(max-width:820px)").matches;
@@ -446,9 +447,11 @@
 
   /* relógio do dia: curto, 5 horários */
   var dia=$("#dia"), hm={m:420};
-  var skies=[[0,"#ffe3ec","#fff6f0",0],[.3,"#ece6ff","#f8f7fc",0],[.6,"#ffd0de","#ded3ff",0],[.8,"#3a2690","#5b3fc4",1],[1,"#120c2e","#1b1340",1]];
-  function mix(a,b,k){var pa=parseInt(a.slice(1),16),pb=parseInt(b.slice(1),16);return "rgb("+[16,8,0].map(function(x){var p=(pa>>x)&255,q=(pb>>x)&255;return Math.round(p+(q-p)*k)}).join(",")+")";}
-  function paint(p){for(var i=1;i<skies.length;i++){if(p<=skies[i][0]){var A=skies[i-1],B=skies[i],k=(p-A[0])/(B[0]-A[0]);dia.style.setProperty("--s1",mix(A[1],B[1],k));dia.style.setProperty("--s2",mix(A[2],B[2],k));dia.style.setProperty("--t",(k>.5?B[3]:A[3])?"#fff":"var(--fg)");break;}}$("#stars").style.opacity=Math.max(0,(p-.7)/.25);}
+  /* sol e lua passam ao lado do relógio e dos avisos, não por trás do texto */
+  var pinta=ceu($("#dia .ceu"),mob?{sol:function(d){return [20+d*70,13-Math.sin(Math.PI*Math.min(1,Math.max(0,d)))*3]},lua:function(n){return [98-n*14,30-n*13]}}
+    :{sol:function(d){return [44+d*48,30-Math.sin(Math.PI*Math.min(1,Math.max(0,d)))*13]},lua:function(n){return [96-n*6,60-n*37]}});
+  function paint(m){dia.classList.toggle("escuro",pinta(Math.round(m)));}
+  paint(420);
   function fmt(m){m=Math.round(m);return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");}
   var T=[].map.call(evcs,function(e){var p=e.dataset.t.split(":");return +p[0]*60+ +p[1];});
   /* o que cada cartão soma nos números da esquerda */
@@ -463,13 +466,12 @@
     gsap.fromTo("#mini .bolha-svg",{y:0},{y:-14,duration:.18,yoyo:true,repeat:1,ease:"power2.out",overwrite:"auto"});}
   var dp={p:0};
   gsap.set(feed,{y:targetY(0)}); setNow(0);
-  var dl=gsap.timeline({defaults:{ease:"none"},scrollTrigger:{trigger:"#dia",start:"top top",end:mob?"+=2000":"+=2300",scrub:.5,pin:true,anticipatePin:1,invalidateOnRefresh:true,
-    onUpdate:function(s){paint(s.progress);}}});
+  var dl=gsap.timeline({defaults:{ease:"none"},scrollTrigger:{trigger:"#dia",start:"top top",end:mob?"+=2000":"+=2300",scrub:.5,pin:true,anticipatePin:1,invalidateOnRefresh:true}});
   dl.to(dp,{p:N-1,duration:N-1,onUpdate:function(){
       var k=Math.min(N-1,Math.round(dp.p)), f=Math.floor(dp.p), r=dp.p-f, g=Math.min(N-1,f+1);
       var y=targetY(f)+(targetY(g)-targetY(f))*gsap.parseEase("power2.inOut")(r);
       gsap.set(feed,{y:y}); setNow(k);
-      $("#clk").textContent=fmt(T[f]+(T[g]-T[f])*r);
+      var agora=T[f]+(T[g]-T[f])*r; $("#clk").textContent=fmt(agora); paint(agora);
       evcs.forEach(function(e,i){var d=i-dp.p;gsap.set(e,{opacity:d>0.6?0:Math.max(.35,1-Math.abs(d)*.18)});});
     }},0)
     .to("#rfill",{width:"100%",duration:N-1},0).to("#mini",{left:"100%",duration:N-1},0)
@@ -507,7 +509,7 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){var
 </script>
 <script src="/js/planos.js?v=4" defer></script>
 <script src="/js/stories.js?v=2" defer></script>
-<script src="/js/menu.js?v=9" defer></script>
-<script src="/js/lugar3d.js?v=9" defer></script>
-<script src="/js/paginas.js?v=9" defer></script>
+<script src="/js/menu.js?v=10" defer></script>
+<script src="/js/lugar3d.js?v=10" defer></script>
+<script src="/js/paginas.js?v=10" defer></script>
 </body></html>

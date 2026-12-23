@@ -500,7 +500,7 @@ main{overflow-x:clip}
 @media(max-width:860px){.pg .stage{--p:-24px}.pg .ad .folha{--p:16px}.pg .ad .cel{--p:-10px}.pg .card .sai{--p:14px}}
 }}
 @keyframes fundo{from{translate:0 var(--p)}to{translate:0 calc(var(--p)*-1)}}
-/* O dia: o céu acompanha o relógio (paginas.js escreve as cores e --noite em .ceu). Parado (sem script ou com menos movimento), fica o degradê claro da seção. */
+/* O dia: o céu acompanha o relógio (js/ceu.js, estilo em home.css). Parado (sem script ou com menos movimento), fica o degradê claro da seção. */
 .pg .ceu,.pg .relogio{display:none}
 .pg.hs[data-m=pin]{background:#ffe0d2}
 .pg.hs[data-m=pin] :is(h2,.relogio,.pista,.pontos){position:relative;z-index:1}
@@ -511,16 +511,7 @@ main{overflow-x:clip}
 .pg .relogio b{font-size:24px;line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;min-width:2.7em}
 .pg .relogio span{font-size:15px;font-weight:600;line-height:1.25}
 .pg.hs.escuro .relogio{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
-.pg.hs[data-m=pin] .ceu{display:block;contain:strict;position:absolute;inset:0;overflow:hidden;pointer-events:none}
-.pg .ceu i{position:absolute;display:block}
-.pg .sol,.pg .lua{will-change:transform;left:0;top:0;width:var(--d);height:var(--d);margin:calc(var(--d)/-2);border-radius:50%;--d:clamp(74px,8vw,130px)}
-.pg .sol{background:radial-gradient(circle at 38% 34%,#fff3c4,#ffd05c 60%,#ffb03a);box-shadow:0 0 60px 20px rgba(255,205,96,.5),0 0 160px 70px rgba(255,205,96,.28);opacity:calc(1 - var(--noite,0))}
-.pg .lua{background:radial-gradient(circle at 66% 60%,rgba(160,140,230,.45) 0 9%,transparent 10%),radial-gradient(circle at 38% 68%,rgba(160,140,230,.35) 0 7%,transparent 8%),radial-gradient(circle at 44% 32%,rgba(160,140,230,.3) 0 11%,transparent 12%),radial-gradient(circle at 36% 32%,#fff,#e6dcff 70%,#c9b8ff);box-shadow:0 0 50px 14px rgba(201,184,255,.4),0 0 150px 60px rgba(140,110,255,.3);opacity:var(--noite,0)}
-.pg .estrelas{inset:0;opacity:var(--noite,0);background:radial-gradient(1.6px 1.6px at 12% 18%,#fff,transparent),radial-gradient(1.2px 1.2px at 28% 62%,#fff,transparent),radial-gradient(2.2px 2.2px at 44% 12%,#fff,transparent),radial-gradient(1.2px 1.2px at 63% 40%,#fff,transparent),radial-gradient(1.8px 1.8px at 78% 76%,#fff,transparent),radial-gradient(1.4px 1.4px at 92% 30%,#fff,transparent);background-size:440px 380px}
-.pg .nuvem{top:20%;left:-24vw;width:clamp(150px,17vw,320px);aspect-ratio:3.4;border-radius:99px;background:radial-gradient(closest-side at 30% 60%,#fff,rgba(255,255,255,0)),radial-gradient(closest-side at 56% 44%,#fff,rgba(255,255,255,0)),radial-gradient(closest-side at 74% 66%,#fff,rgba(255,255,255,0));opacity:calc(.85*(1 - var(--noite,0)));animation:nuvem 70s linear infinite}
-.pg .nuvem+.nuvem{top:70%;scale:1.4;animation-duration:96s;animation-delay:-52s}
-.pg .nuvem:nth-of-type(4){animation-delay:-20s}
-@keyframes nuvem{to{transform:translate3d(150vw,0,0)}}
+.pg.hs[data-m=pin] .ceu{display:block}
 .pg.hs.escuro .pontos i{background:color-mix(in srgb,#fff calc(34% + var(--a,0)*66%),transparent)}
 @media(max-width:860px){.pg.hs[data-m=pin] .relogio{margin-top:12px}
 .pg .relogio b{font-size:20px}
