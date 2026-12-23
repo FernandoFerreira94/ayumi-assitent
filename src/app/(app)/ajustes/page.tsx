@@ -8,6 +8,7 @@ import { LegacyHashRedirect } from "@/features/settings/LegacyHashRedirect";
 import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsList";
 import { loadSettingsSummary } from "@/features/settings/summary";
 import { canEditSalon } from "@/features/team/access";
+import { can } from "@/features/team/permissions";
 import { ReplayTourButton } from "@/features/tour/ReplayTourButton";
 import { UpdateButton } from "@/features/update/UpdateButton";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
@@ -38,7 +39,7 @@ export default async function AjustesPage() {
                 title={g.title}
                 lines={g.lines}
                 bodies={{
-                  whatsapp: <WhatsAppBody tenantId={tenantId} professionalId={professionalId} />,
+                  whatsapp: <WhatsAppBody tenantId={tenantId} professionalId={professionalId} paysPlan={can(role, "billing.manage")} />,
                   calendarios: (
                     <CalendarsBody
                       tenantId={tenantId}

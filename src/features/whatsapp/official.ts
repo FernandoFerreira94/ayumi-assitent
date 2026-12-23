@@ -4,16 +4,23 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants, whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
 import { getPlan } from "@/features/billing/plans";
 import { liveSubscription, loadSubscriptions } from "@/features/billing/view";
+import { paidByBubbly, type WaTenant } from "@/features/messaging/provider";
 import { IN_REVIEW } from "@/features/messaging/meta-events";
 import type { TemplateKey } from "@/features/messaging/notice";
 import { isSendable, TEMPLATES, UTILITY_KEYS } from "@/features/messaging/templates";
 
 type Env = Record<string, string | undefined>;
 
-/** O salão fala pelo WhatsApp oficial: já migrou (provedor Meta) ou tem assinatura Empresa vigente. */
+const paysWithBalance = (provider: string | undefined) => !!provider && paidByBubbly(provider as WaTenant["provider"]);
+
+/**
+ * O salão fala pelo WhatsApp oficial: já migrou (Meta ou Gupshup) ou tem assinatura Empresa vigente.
+ * O da Gupshup vale mesmo sem a chave da Meta, para a tela nunca oferecer o QR code a ele.
+ */
 export async function usesOfficialWhatsApp(tenantId: string, env: Env = process.env): Promise<boolean> {
-  if (env.WHATSAPP_META_ENABLED !== "1") return false;
   const [t] = await getDb().select({ provider: tenants.whatsappProvider }).from(tenants).where(eq(tenants.id, tenantId));
+  if (paysWithBalance(t?.provider)) return true;
+  if (env.WHATSAPP_META_ENABLED !== "1") return false;
   if (t?.provider === "meta") return true;
   const sub = liveSubscription(await withTenant(tenantId, (tx) => loadSubscriptions(tx, tenantId)));
   return !!sub && getPlan(sub.planId)?.kind === "empresa";
@@ -22,6 +29,8 @@ export async function usesOfficialWhatsApp(tenantId: string, env: Env = process.
 type NoticeState = "ok" | "pending" | "rejected";
 
 export type OfficialView = {
+  /** A Bubbly paga o envio: a tela mostra o saldo de mensagens */
+  paidByBubbly: boolean;
   status: "off" | "connected" | "down";
   phone: string | null;
   name: string | null;
@@ -45,7 +54,10 @@ function signupConfig(env: Env): OfficialView["signup"] {
 
 /** Só do banco: a tela nunca espera a Meta (o webhook e o worker mantêm o estado). */
 export async function loadOfficialView(tenantId: string, env: Env = process.env): Promise<OfficialView> {
-  const [tenant] = await getDb().select({ birthday: tenants.birthdayAutoSend }).from(tenants).where(eq(tenants.id, tenantId));
+  const [tenant] = await getDb()
+    .select({ birthday: tenants.birthdayAutoSend, provider: tenants.whatsappProvider })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
   const { account, rows } = await withTenant(tenantId, async (tx) => ({
     account: (await tx.select().from(whatsappMetaAccounts).where(eq(whatsappMetaAccounts.tenantId, tenantId)))[0],
     rows: await tx.select().from(whatsappMetaTemplates).where(eq(whatsappMetaTemplates.tenantId, tenantId)),
@@ -61,6 +73,7 @@ export async function loadOfficialView(tenantId: string, env: Env = process.env)
   const utility = notices.filter((n) => n.key !== "aniversario");
   const down = !!account?.disconnectedAt;
   return {
+    paidByBubbly: paysWithBalance(tenant?.provider),
     status: !account ? "off" : down ? "down" : "connected",
     phone: account?.displayPhone ?? null,
     name: account?.verifiedName ?? null,

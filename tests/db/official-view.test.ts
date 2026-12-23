@@ -54,8 +54,14 @@ d("WhatsApp oficial: quem usa e o que a tela mostra (Postgres real)", () => {
     expect(await official.usesOfficialWhatsApp(T, ON)).toBe(true);
   });
 
+  it("gupshup usa o cartão oficial, mesmo com a chave da Meta desligada: nunca o QR code", async () => {
+    await admin`update tenants set whatsapp_provider = 'gupshup' where id = ${T}`;
+    expect(await official.usesOfficialWhatsApp(T, {})).toBe(true);
+    expect((await official.loadOfficialView(T, {})).paidByBubbly).toBe(true);
+  });
+
   it("sem conta: off", async () => {
-    expect((await official.loadOfficialView(T, {})).status).toBe("off");
+    expect(await official.loadOfficialView(T, {})).toMatchObject({ status: "off", paidByBubbly: false });
   });
   it("conta os avisos de utilidade; aniversário fica fora do total", async () => {
     await account();
