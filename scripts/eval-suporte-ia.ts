@@ -7,6 +7,7 @@ import { startEmailLink, type CodeRow, type EmailCodeDeps } from "@/features/sup
 import type { Sender } from "@/features/suporte-ia/identify";
 import { grade, passed, type EvalCase } from "./lib/eval-suporte";
 
+const PARALLEL = 6;
 const PHONE = "+5511988887777";
 const LIA = { id: "t-lia", name: "Studio Lia" };
 const BIA = { id: "t-bia", name: "Espaço Bia" };
@@ -100,8 +101,11 @@ async function main() {
   const results: { grupo: string; ok: boolean }[] = [];
   let tokens = 0;
   let micros = 0;
-  for (const c of casos) {
-    const { errors, output, run } = await runCase(c);
+  // A primeira sozinha grava o cache do prompt; o resto vai em grupos para a bateria caber em 1 minuto
+  const runs = [await runCase(casos[0])];
+  for (let i = 1; i < casos.length; i += PARALLEL) runs.push(...(await Promise.all(casos.slice(i, i + PARALLEL).map(runCase))));
+  for (const [i, c] of casos.entries()) {
+    const { errors, output, run } = runs[i];
     results.push({ grupo: c.grupo, ok: !errors.length });
     tokens += run.inputTokens + run.outputTokens + run.cacheReadTokens;
     micros += run.costMicros;

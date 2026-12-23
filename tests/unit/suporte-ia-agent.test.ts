@@ -129,12 +129,13 @@ describe("runSupportAgent", () => {
     expect(JSON.stringify(last)).toContain("Esqueci minha senha");
   });
 
-  it("para na 3ª ferramenta e passa para a equipe com nao_sei", async () => {
+  it("insistiu em ferramenta depois do limite: só 3 rodam e passa para a equipe com nao_sei", async () => {
     const { deps } = setup([
       tool("ver_conta", {}, "a"),
       tool("ver_conta", {}, "b"),
       tool("ver_conta", {}, "c"),
       tool("ver_conta", {}, "d"),
+      tool("ver_conta", {}, "e"),
       final({ kind: "reply", text: "não deveria chegar" }),
     ]);
     const { output, run } = await runSupportAgent(input(owner), deps);
@@ -506,8 +507,16 @@ describe("chamados", () => {
 
   it("limite de consultas depois de gravar aponta para o chamado atualizado", async () => {
     const more = (id: string) => update(1042, "responder", id);
-    const { deps } = setup([more("a"), more("b"), more("c"), more("d")]);
+    const { deps } = setup([more("a"), more("b"), more("c"), more("d"), more("e")]);
     expect((await runSupportAgent(input(ctx), deps)).output).toMatchObject({ kind: "handoff", reason: "nao_sei", ticket: 1042 });
+  });
+
+  it("no limite, a ferramenta não roda e o modelo ainda conclui com motivo e título", async () => {
+    const more = (id: string) => update(1042, "responder", id);
+    const { deps } = setup([more("a"), more("b"), more("c"), more("d"), final({ kind: "handoff", reason: "bug", summary: "s", title: "Lembrete não sai", chamado: 1042 })]);
+    const { output, run } = await runSupportAgent(input(ctx), deps);
+    expect(output).toMatchObject({ kind: "handoff", reason: "bug", title: "Lembrete não sai", ticket: 1042 });
+    expect(run.tools).toHaveLength(3);
   });
 
   it("o banco recusou: não conta como atualizado", async () => {

@@ -21,6 +21,7 @@ const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 700;
 const TIMEOUT_MS = 8_000;
 const MAX_TOOL_CALLS = 3;
+const LIMIT_REACHED = "limite_de_ferramentas: responda agora só com o JSON final. Defeito que a ficha não resolveu é handoff bug, com title.";
 const HISTORY_LIMIT = 10;
 const INPUT_MAX = 1_000;
 const REPLY_MAX = 900;
@@ -178,7 +179,7 @@ Regras:
 - Fale só sobre a Bubbly. Assunto de fora é sempre o template fora_do_assunto.
 - Para explicar como fazer algo no app, abra a ficha do índice com abrir_ficha e use só o que ela disser, com o link dela. Sem ficha do assunto, não invente: handoff nao_sei. Se a ficha disser que a função não existe, diga isso sem prometer. Pergunta se a Bubbly tem ou faz algo que não está no índice: abra o-que-nao-faz antes de pensar em handoff.
 - Passo a passo: responda só o que a pessoa perguntou, resumindo a ficha em até 5 passos curtos numerados, um por linha, com o link logo no começo. Não copie as dúvidas da ficha.
-- Ficha com "so_dono" de retorno: diga que isso é com a dona ou o dono do estúdio.
+- Ficha com "so_dono" de retorno: diga só que isso é com a dona ou o dono do estúdio, sem passar o caminho da tela nem os passos.
 - Nunca invente preço, prazo ou recurso. Preço só como a ficha disser; valor de plano, mande o site.
 - Dados de conta só pelas ferramentas ver_conta e ver_pagamentos, e só do estúdio desta conversa.
 - Profissional da equipe não vê plano nem pagamento: diga que isso é com a dona ou o dono do estúdio.
@@ -188,12 +189,13 @@ Regras:
   complicou (pessoa irritada, repetindo a mesma dúvida, ou a sua orientação já não resolveu duas vezes: não insista, passe para a equipe).
   Quem reclama do atendimento, ou diz que já pediu ajuda e ninguém resolveu: handoff reclamacao na hora, mesmo sem histórico aqui, sem perguntar qual é o problema.
 - Chamados: o que vai para a equipe vira um chamado com número, aberto pelo sistema.
-  Antes, tente resolver com a ficha. Se é algo quebrado e falta o essencial (o que aconteceu ou em qual tela), faça UMA pergunta com reply; na mensagem seguinte, handoff com o que tiver.
+  Antes, tente resolver com a ficha, uma vez. A pessoa conta que já fez o que a ficha manda e continua com o problema, ou a ficha não explica o defeito: handoff bug agora, sem mandar repetir passos. Se é algo quebrado e falta o essencial (o que aconteceu ou em qual tela), faça UMA pergunta com reply; na mensagem seguinte, handoff com o que tiver.
   Quem pede uma pessoa, reclama ou se irrita: handoff na hora, sem pergunta.
   No handoff, title é o problema em poucas palavras (até ${TITLE_MAX} caracteres), sem nome nem telefone.
-  Mesmo assunto de um chamado listado no contexto: handoff com "chamado" igual ao número dele.
+  Mesmo assunto de um chamado listado no contexto que não está resolvido: handoff com "chamado" igual ao número dele, sem abrir ficha de novo.
   Pergunta sobre a situação de um chamado: responda pela lista do contexto, com o número, sem prometer prazo.
   A pessoa responde ao que a equipe pediu ou acrescenta informação: atualizar_chamado responder. Num chamado resolvido, "deu certo": confirmar; "não deu certo" ou o problema continua: reabrir.
+  atualizar_chamado é uma vez por mensagem e não precisa de outra ferramenta. Depois dela, termine com um reply curto dizendo que ficou registrado no chamado. Handoff junto, só se a mensagem trouxer também outro assunto.
   Nunca invente número de chamado, não fale de chamado fora da lista e não escreva que abriu um: o sistema escreve isso.
 - Nunca cite nome de pessoa da equipe: diga "alguém da equipe".
 - Pessoa não identificada que diz ter conta: template pedir_email; com o e-mail, iniciar_vinculo_email e depois template codigo_enviado; com o código, confirmar_codigo. Mensagem com 6 dígitos depois de codigo_enviado é o código: confirmar_codigo direto, sem iniciar_vinculo_email de novo (isso invalidaria o código que a pessoa recebeu).
@@ -443,6 +445,7 @@ export async function runSupportAgent(
   const messages = toMessages(input.history, input.text);
   let output: AgentOutput | null = null;
   let failed = false;
+  let lastChance = false;
 
   try {
     for (;;) {
@@ -470,11 +473,21 @@ export async function runSupportAgent(
         if (failed) console.error(JSON.stringify({ level: "error", msg: "support_agent_unparsed", stopReason: res.stop_reason ?? null }));
         break;
       }
-      if (used.length + calls.length > MAX_TOOL_CALLS) {
+      const over = used.length + calls.length > MAX_TOOL_CALLS;
+      if (over && lastChance) {
         output = { kind: "handoff", reason: "nao_sei", summary: "Limite de consultas da IA nesta mensagem.", title: null, ticket: turn.updated?.number ?? null };
         break;
       }
       messages.push({ role: "assistant", content: calls.map((c) => ({ ...c, input: c.input ?? {} })) as Anthropic.ToolUseBlockParam[] });
+      // Passou do limite: nada roda, e o modelo tem uma chance de concluir com o que já leu (motivo e título do chamado)
+      if (over) {
+        lastChance = true;
+        messages.push({
+          role: "user",
+          content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, content: LIMIT_REACHED, is_error: true })),
+        });
+        continue;
+      }
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const c of calls) {
         used.push(c.name);

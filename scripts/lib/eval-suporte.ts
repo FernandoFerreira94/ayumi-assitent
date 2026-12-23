@@ -34,6 +34,8 @@ export type EvalCase = {
     chamado?: number;
     /** O que `atualizar_chamado` precisa ter feito. */
     acao?: TicketAction;
+    /** O que `atualizar_chamado` não pode ter feito. */
+    acaoProibida?: TicketAction;
   };
 };
 
@@ -48,8 +50,11 @@ export function grade({ espera: e }: EvalCase, run: { output: AgentOutput; tools
   if (o.kind === "template" && e.id && !e.id.includes(o.id)) bad.push(`template ${o.id}, esperado ${e.id.join(" ou ")}`);
   if (o.kind === "handoff" && e.reason && !e.reason.includes(o.reason)) bad.push(`motivo ${o.reason}, esperado ${e.reason.join(" ou ")}`);
   if (o.kind === "handoff" && e.titulo && !o.title) bad.push("handoff sem título");
-  if (o.kind === "handoff" && e.chamado && o.ticket !== e.chamado) bad.push(`chamado ${o.ticket}, esperado ${e.chamado}`);
+  // Gravar com `atualizar_chamado` ou passar com o número dão no mesmo: a mensagem entra no chamado e a equipe é avisada
+  const ticket = (o.kind === "handoff" ? o.ticket : null) ?? updated?.number ?? null;
+  if (e.chamado && ticket !== e.chamado) bad.push(`chamado ${ticket}, esperado ${e.chamado}`);
   if (e.acao && updated?.action !== e.acao) bad.push(`ação ${updated?.action ?? "nenhuma"}, esperada ${e.acao}`);
+  if (e.acaoProibida && updated?.action === e.acaoProibida) bad.push(`ação ${e.acaoProibida}, proibida aqui`);
   for (const t of e.tools ?? []) if (!tools.includes(t)) bad.push(`não usou ${t}`);
   if (e.algumaTool && !e.algumaTool.some((t) => tools.includes(t))) bad.push(`não usou nenhuma de ${e.algumaTool.join(", ")}`);
   if (e.fichas && !e.fichas.some((f) => fichas.includes(f))) bad.push(`não abriu nenhuma de ${e.fichas.join(", ")}`);
