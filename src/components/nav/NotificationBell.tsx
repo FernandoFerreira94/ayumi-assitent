@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { withTenant } from "@/db/client";
-import { bellChangeFor } from "@/features/appointment-history/changes";
+import { bellItems } from "@/features/appointment-history/changes";
 import { bellChangesSince, listAgendaChanges, professionalNames } from "@/features/appointment-history/store";
 import { shareOf } from "@/features/contacts/share";
 import { listUnread } from "@/features/messaging/store";
@@ -30,6 +30,7 @@ async function BellWithAvisos() {
   const { tenantId } = me;
   const now = new Date();
   const myPro = me.role === "professional" ? me.professionalId : null;
+  const publicRows = withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS, ownAgendaId(me)));
   const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings, share, joins, agendaChanges] = await Promise.all([
     whatsappState(tenantId),
     // Profissional: sÃ³ as conversas das clientes dela
@@ -41,20 +42,17 @@ async function BellWithAvisos() {
       const found = await matchWaitlist(tx, now, BELL_HORIZON_DAYS);
       return { found, offers: await loadOpeningOffers(tx, found) };
     }),
-    withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS, ownAgendaId(me))),
+    publicRows,
     // Só a profissional: a dona pediu os clientes dela
     myPro ? withTenant(tenantId, async (tx) => (await shareOf(tx, myPro)).status) : ("none" as const),
     // Só quem cuida da equipe: quem entrou nas últimas 72 h
     canAs(me, "team.manage") ? withTenant(tenantId, (tx) => listRecentJoins(tx, now)) : [],
     // O que mudou na agenda de quem está olhando, feito por outra pessoa
-    withTenant(tenantId, async (tx) => {
+    publicRows.then((rows) => withTenant(tenantId, async (tx) => {
       const groups = await listAgendaChanges(tx, now, bellChangesSince(now));
-      const items = groups.flatMap((group) => {
-        const net = bellChangeFor(me, group.rows);
-        return net ? [{ group, net }] : [];
-      });
+      const items = bellItems(me, groups, new Set(rows.map((r) => r.id)));
       return items.length ? agendaChangeAvisos(items, await professionalNames(tx)) : [];
-    }),
+    })),
   ]);
   const avisos = [...shareAvisos(share), ...joinedAvisos(joins, now), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...agendaChanges, ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;

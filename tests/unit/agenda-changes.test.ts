@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bellChangeFor, changeText, netChangeFor, SCHEDULE_KINDS, sinceOwnChange } from "@/features/appointment-history/changes";
+import { bellChangeFor, bellItems, changeText, netChangeFor, SCHEDULE_KINDS, sinceOwnChange } from "@/features/appointment-history/changes";
 import type { EventRow } from "@/features/appointment-history/text";
 import type { Member } from "@/features/push/recipients";
 
@@ -137,11 +137,35 @@ describe("bellChangeFor", () => {
     expect(bellChangeFor(bia, rows)).toBeNull();
   });
 
-  it("link e sistema antes da primeira mudança são ignorados e, por último, escondem tudo", () => {
+  it("marcado pelo link ou pelo sistema já teve aviso próprio; o sistema por último esconde tudo", () => {
     expect(bellChangeFor(ana, [created(h14, link), moved(h14, h15)])).toMatchObject({ effect: "moved", from: h14 });
+    expect(bellChangeFor(ana, [created(h14, link)])).toBeNull();
+    expect(bellChangeFor(owner, [created(h14, link)])).toBeNull();
     expect(bellChangeFor(ana, [created(h14, system)])).toBeNull();
-    expect(bellChangeFor(ana, [moved(h14, h15), moved(h15, h16, link)])).toBeNull();
     expect(bellChangeFor(ana, [moved(h14, h15), moved(h15, h16, system)])).toBeNull();
+  });
+
+  it("remarcado pelo link: a profissional, a dona e a gerente veem", () => {
+    for (const viewer of [ana, owner, admin]) {
+      expect(bellChangeFor(viewer, [moved(h14, h15, link)])).toMatchObject({ effect: "moved", from: h14, to: h15 });
+    }
+    expect(bellChangeFor(bia, [moved(h14, h15, link)])).toBeNull();
+    // A marcação pelo link fica de fora; a comparação parte da remarcação
+    expect(bellChangeFor(ana, [created(h14, link), moved(h14, h15, link)])).toMatchObject({
+      effect: "moved",
+      from: h14,
+      to: h15,
+    });
+    expect(bellChangeFor(ana, [moved(h14, h15), moved(h15, h16, link)])).toMatchObject({ from: h14, to: h16 });
+  });
+
+  it("horário que já tem a linha do agendamento pelo link não ganha outra quando o link remarca", () => {
+    const group = { appointmentId: "a1", client: { id: "c1", name: "Lia" }, rows: [moved(h14, h15, link)] };
+    expect(bellItems(ana, [group], new Set())).toMatchObject([{ group, net: { effect: "moved" } }]);
+    expect(bellItems(ana, [group], new Set(["a1"]))).toEqual([]);
+    // Mudança de outra pessoa continua com a linha própria
+    const team = { ...group, rows: [moved(h14, h15)] };
+    expect(bellItems(ana, [team], new Set(["a1"]))).toHaveLength(1);
   });
 
   it("recepção nunca vê", () => {
@@ -179,6 +203,7 @@ describe("changeText", () => {
     const by = (authorKind: EventRow["authorKind"]) =>
       text("ana", [created(h14, { authorKind, authorUserId: null, authorName: null })]).body;
     expect(by("client_whatsapp")).toBe("qui 24/12 · 14h. Pelo WhatsApp.");
+    expect(by("client_link")).toBe("qui 24/12 · 14h. Pelo link.");
     expect(by("ai")).toBe("qui 24/12 · 14h. Pela IA.");
     expect(by("staff")).toBe("qui 24/12 · 14h. Por alguém da equipe.");
   });

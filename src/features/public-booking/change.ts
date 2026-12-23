@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, inArray, sql, type AnyColumn } from "drizzle-orm";
+import { CLIENT_LINK } from "@/db/author";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments } from "@/db/schema";
 import { editAppointment, moveAppointment } from "@/features/appointments/core";
@@ -135,7 +136,7 @@ async function changing<T>(
       // Nem tudo que o salão faz passa pela trava dele (ex.: cancelar): segura a linha até o commit
       const [held] = await tx.select({ id: appointments.id }).from(appointments).where(stillSeen(found.row)).for("update");
       return held ? run(tx, found, t) : fail("APPOINTMENT_CLOSED");
-    });
+    }, CLIENT_LINK);
     if (!done.ok) return done;
     await announce(t.id, done.data.change, now, deps);
     return ok(done.data.value);

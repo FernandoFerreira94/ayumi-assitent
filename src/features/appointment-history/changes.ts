@@ -1,4 +1,5 @@
 import type { Member } from "@/features/push/recipients";
+import type { ChangeGroup } from "./store";
 import { authorText, professionalName, slotText, type EventKind, type EventRow } from "./text";
 
 /** Tipos que mudam o que está na agenda; confirmar e aprovar ficam só no histórico. */
@@ -54,25 +55,54 @@ export function sinceOwnChange(userId: string, rows: readonly EventRow[]): reado
 export function bellChangeFor(viewer: Member, rows: readonly EventRow[]): NetChange | null {
   if (viewer.role === "reception") return null;
   const news = sinceOwnChange(viewer.userId, rows);
-  // O que veio do link ou do sistema antes da primeira mudança já teve aviso próprio
-  const start = news.findIndex((r) => r.authorKind === "staff" || r.authorKind === "client_whatsapp");
+  // O que o link marcou ou o sistema fez antes da primeira mudança já teve aviso próprio
+  const start = news.findIndex(
+    (r) =>
+      r.authorKind === "staff" ||
+      r.authorKind === "client_whatsapp" ||
+      (r.authorKind === "client_link" && r.kind !== "created"),
+  );
   if (start < 0) return null;
   const cut = news.slice(start);
   const last = cut[cut.length - 1];
-  if (last.authorKind === "client_link" || last.authorKind === "system") return null;
+  if (last.authorKind === "system") return null;
 
-  if (last.authorKind === "client_whatsapp" && (viewer.role === "owner" || viewer.role === "admin")) {
+  // Mudança feita pela cliente: dona e gerente também precisam saber
+  const byClient = last.authorKind === "client_whatsapp" || last.authorKind === "client_link";
+  if (byClient && (viewer.role === "owner" || viewer.role === "admin")) {
     return netChangeFor(null, cut);
   }
   return viewer.professionalId ? netChangeFor(viewer.professionalId, cut) : null;
 }
+
+/**
+ * Horários com novidade para quem olha. `withOwnRow`: horários que já têm linha própria no sino (marcados pelo link,
+ * que mostra o horário atual); a mudança que a cliente fez neles pelo link não vira uma segunda linha.
+ */
+export function bellItems(
+  viewer: Member,
+  groups: readonly ChangeGroup[],
+  withOwnRow: ReadonlySet<string>,
+): { group: ChangeGroup; net: NetChange }[] {
+  return groups.flatMap((group) => {
+    const net = bellChangeFor(viewer, group.rows);
+    if (!net || (net.last.authorKind === "client_link" && withOwnRow.has(group.appointmentId))) return [];
+    return [{ group, net }];
+  });
+}
+
+/** Quem fez, quando foi a cliente: o sino e o push já dizem de quem é o horário no título. */
+const CLIENT_CHANNEL: Partial<Record<EventRow["authorKind"], string>> = {
+  client_whatsapp: "Pelo WhatsApp",
+  client_link: "Pelo link",
+};
 
 export function changeText(
   n: NetChange,
   clientName: string,
   names: ReadonlyMap<string, string>,
 ): { title: string; body: string } {
-  const who = n.last.authorKind === "client_whatsapp" ? "Pelo WhatsApp" : authorText(n.last);
+  const who = CLIENT_CHANNEL[n.last.authorKind] ?? authorText(n.last);
   const from = n.from ? slotText(n.from) : "";
   const to = n.to ? slotText(n.to) : "";
   switch (n.effect) {

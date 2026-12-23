@@ -311,6 +311,14 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
     expect(await pending(id)).toBe(0);
   });
 
+  it("a cliente remarcou por último pelo link: resolve sem tocar, o link já avisou", async () => {
+    const id = await book("Ana");
+    await change(id, { startsAt: hoursAfter(SLOT, 2) }, CLIENT_LINK);
+    await run(port, NOW);
+    expect(sent).toEqual([]);
+    expect(await pending(id)).toBe(0);
+  });
+
   it("confirmar ou aprovar pelo app: resolve sem tocar e o salão não volta na rodada seguinte", async () => {
     const confirmed = await settled("Ana", { extra: { status: "pending_confirmation" } });
     const approved = await settled("Bia", { extra: { status: "pending_confirmation", awaitingOwner: true } });
