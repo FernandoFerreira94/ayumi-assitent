@@ -15,10 +15,11 @@ test("login no Android oferece a Play Store e deixa continuar", async ({ page })
   await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
 });
 
-test("Contratar: continua no cadastro com o plano guardado", async ({ page, context }) => {
+test("Contratar: abre na tela de entrada, nunca no cadastro, com o plano guardado", async ({ page, context }) => {
   await page.goto("/login?criar=1&plano=individual&ia=0&periodo=m");
   await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
-  await expect(page.getByRole("heading", { name: "Criar sua conta" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Criar sua conta" })).toHaveCount(0);
   expect((await context.cookies()).some((c) => c.name === SITE_PLAN_COOKIE)).toBe(true);
 });
 
@@ -73,6 +74,8 @@ test("app da loja (BubblyApp) não vê a tela da Play Store", async ({ browser }
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Voltar ao site" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Termos de uso" })).toBeVisible();
   await context.close();
 });
 

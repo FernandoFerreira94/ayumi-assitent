@@ -1,6 +1,6 @@
 # Apps da loja (Android e iPhone)
 
-Atualizado em 22/12/2026 (PR 458).
+Atualizado em 23/12/2026.
 
 **Em linguagem simples:** são as versões do Bubbly para baixar na Google Play e na App Store. É o mesmo app de sempre dentro de uma casca de celular: o que muda no site chega ao app sozinho, e o app ganha avisos, contatos do celular e vibração.
 
@@ -14,6 +14,8 @@ Atualizado em 22/12/2026 (PR 458).
   - `android/`, `ios/` (SPM, sem CocoaPods): projetos nativos gerados por `npx cap add`; refaça `npx cap sync` após mudar config ou plugin.
 - `codemagic.yaml` (raiz, 3 workflows): `android-debug` (APK de teste), `android-release` (AAB assinado com a keystore `bubbly_upload`; `versionCode` = número do build do Codemagic, local fica 1; Capacitor 8.6.3) e `ios-testflight` (precisa da conta Apple e da integração "Bubbly App Store Connect" + variável `APP_STORE_APPLE_ID`; envia ao TestFlight). Os três rodam em `mac_mini_m2` (único tipo de máquina do plano grátis, #246) e carregam o grupo de variáveis do Firebase; sem `GOOGLE_SERVICES_JSON` o Android compila mas não registra push.
 - Web: `features/install/platform.ts` (`isNativeShell`: user agent com `BubblyApp/`), `useInstall` trata o app da loja como já instalado (não ensina a instalar o PWA).
+- **Sem service worker no app (23/12):** `ServiceWorkerRegister` não registra e remove o que existir. No Android, a página que passa pelo service worker chega ao servidor **sem** o `BubblyApp/`, e a login mostrava "Baixe o Bubbly" para quem já estava no app. Regra: o user agent do servidor é só palpite; na tela, use `useNativeShell(palpite)` ou `BrowserOnly`.
+- **O app não leva ao site (23/12):** "Voltar ao site" e o selo da loja somem no app; privacidade e termos abrem por cima do app (`NativeBridge` + `native/site-links.ts`, `@capacitor/browser`).
 - Web: `features/native/well-known.ts` + rotas `app/.well-known/assetlinks.json` e `app/.well-known/apple-app-site-association` (links do domínio abrem o app). Variáveis no Railway (web): `ANDROID_CERT_SHA256` (impressões SHA-256, vírgula) e `APPLE_TEAM_ID`; sem elas, lista vazia/404. `proxy.ts` deixa `.well-known` passar sem login. O `assetlinks.json` também publica `get_login_creds` (senhas salvas no Google valem no site e no app).
 
 ## Login do Google no app (Bloco 2)

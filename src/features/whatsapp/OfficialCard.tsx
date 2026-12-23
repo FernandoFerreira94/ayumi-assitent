@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { TileTitle } from "@/components/ui/Icon";
-import { isNativeShell } from "@/features/install/platform";
+import { useNativeShell } from "@/features/install/useNativeShell";
 import { messageFor } from "@/lib/errors";
 import { ConnectSheet } from "./ConnectSheet";
 import { NoticesSheet } from "./NoticesSheet";
@@ -21,12 +21,10 @@ const DANGER = "min-h-11 rounded-full px-4 font-bold text-fail";
 // Navegação completa de propósito: só este documento tem a política que libera o SDK da Meta
 const CONNECT_URL = "/ajustes/whatsapp?conectar=1";
 
-const noSubscription = () => () => {};
-
 /** WhatsApp oficial (Meta) em Ajustes: conectar, acompanhar os avisos e desconectar (telas 1 a 7). */
 export function OfficialCard({ view, autoOpen }: { view: OfficialView; autoOpen?: boolean }) {
   const router = useRouter();
-  const native = useSyncExternalStore(noSubscription, () => isNativeShell(navigator.userAgent), () => false);
+  const native = useNativeShell();
   const [sheet, setSheet] = useState<"connect" | "notices" | "disconnect" | null>(autoOpen ? "connect" : null);
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, start] = useTransition();

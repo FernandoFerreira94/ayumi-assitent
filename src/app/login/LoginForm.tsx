@@ -10,6 +10,7 @@ import { readRememberedEmail, saveRememberedEmail } from "@/features/auth/rememb
 import { offerToSavePassword } from "@/features/auth/save-password";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { isNativeShell } from "@/features/install/platform";
+import { useNativeShell } from "@/features/install/useNativeShell";
 import { authClient } from "@/lib/auth-client";
 import { ERROR_MESSAGES } from "@/lib/errors";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
@@ -112,15 +113,19 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
 export function LoginForm({
   children,
   mascot = "bolha",
+  inApp = false,
 }: {
   children?: React.ReactNode;
   /** Topete no aparelho de barbearia; Bolha no resto. */
   mascot?: "bolha" | "topete";
+  /** Palpite do servidor: aberto pelo app da loja. */
+  inApp?: boolean;
 }) {
+  const native = useNativeShell(inApp);
   const router = useRouter();
   const params = useSearchParams();
-  // ?criar=1 vem do "Testar grátis" do site: abre direto no cadastro (cadastro público desde 01/12/2026)
-  const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : params.get("criar") ? "signup" : "start");
+  // Sempre começa na tela de entrada, mesmo com o ?criar=1 dos links "Contratar" do site (decisão de 23/12/2026)
+  const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : "start");
   // E-mail digitado numa tela já vem preenchido na outra (entrar ↔ esqueci a senha)
   const [email, setEmail] = useState("");
   // "Lembrar meu e-mail": o e-mail salvo neste aparelho já vem preenchido (e a caixa marcada)
@@ -476,7 +481,7 @@ export function LoginForm({
 
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),24px)] lg:min-h-0">
         <div className="grid gap-5">
-          {view === "start" && (
+          {view === "start" && !native && (
             <a
               href={SITE_URL}
               className="flex min-h-11 items-center gap-1 self-start justify-self-start text-sm font-bold text-muted"
