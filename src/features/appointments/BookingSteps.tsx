@@ -113,10 +113,15 @@ type Pay = {
   choice: "none" | "request" | "deposit" | "full";
   amount: string;
   method: PaymentMethod | null;
+  /** Valor escolhido como % do total (100 = total): o pedido é recalculado quando o total muda. Digitado = vazio */
+  pct?: number;
   /** Dia (AAAA-MM-DD) e hora (HH:MM) em que o link do pedido sai; vazio = na hora (só com "request") */
   linkDate?: string;
   linkTime?: string;
 };
+
+const depositForPct = (totalCents: number, pct: number) =>
+  pct === 100 ? totalCents : suggestedDeposit(totalCents, pct);
 
 /** "qua 9/12 · 9h": quando o link sai, curto para a pílula da linha do sinal. */
 const linkPill = (date: string, time: string) =>
@@ -202,7 +207,7 @@ export function BookingSteps(p: BookingStepsProps) {
   const [custom, setCustom] = useState(false);
   const [kind, setKind] = useState<DiscountKind | "">("");
   const [raw, setRaw] = useState("");
-  const [pay, setPay] = useState<Pay>({ choice: "none", amount: "", method: null });
+  const [chosenPay, setPay] = useState<Pay>({ choice: "none", amount: "", method: null });
   const [notes, setNotes] = useState("");
   /** Duração ajustada no "Tudo certo?" (null = a do catálogo). Trocar os serviços volta ao padrão. */
   const [dur, setDur] = useState<number | null>(null);
@@ -484,14 +489,14 @@ export function BookingSteps(p: BookingStepsProps) {
   const pickKey = `${date}|${time}|${minutes}`;
   const replaceNow = replace && replace.key === `${date}|${time}` ? replace : null;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
+  // Pedido em %: o valor sai do total de agora (desconto, adicional, serviço ou pacote mudam o total)
+  const pay =
+    chosenPay.choice === "request" && chosenPay.pct
+      ? { ...chosenPay, amount: centsToField(depositForPct(owedCents, chosenPay.pct)) }
+      : chosenPay;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
-  // Marcou ou desmarcou o pacote (ou mudou o desconto dele): o Sinal que passa do novo valor a pagar volta a "Sem sinal"
-  const saleKey = sale ? `${sale.id}|${salePrice}` : "";
-  const [prevSaleKey, setPrevSaleKey] = useState(saleKey);
-  if (saleKey !== prevSaleKey) {
-    setPrevSaleKey(saleKey);
-    if (depositCents !== null && depositCents > owedCents) setPay({ choice: "none", amount: "", method: null });
-  }
+  // Valor digitado ou já recebido não muda sozinho: se o total baixou e ele ficou maior, avisa e não deixa agendar
+  const depositOver = depositCents !== null && depositCents > owedCents;
   const startMin = time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : 0;
   const outside =
     !!week &&
@@ -638,7 +643,7 @@ export function BookingSteps(p: BookingStepsProps) {
           if (canContinue(step)) go(nextAfter(step));
           return;
         }
-        if (conflictHit || payoutPending) return;
+        if (conflictHit || payoutPending || depositOver) return;
         if (pause && pauseOk !== pickKey) return setAskPause(true);
         if (askTell) return setAskNotify(true);
         p.onSubmit(new FormData(e.currentTarget));
@@ -1010,7 +1015,7 @@ export function BookingSteps(p: BookingStepsProps) {
             <button
               type="submit"
               disabled={
-                p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig || payoutPending
+                p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig || payoutPending || depositOver
               }
               className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold disabled:opacity-50"
             >
@@ -1743,6 +1748,7 @@ function ReviewStep(props: {
   const { payout, status: payoutStatus } = props.payoutState;
   const expires = sale && props.validDays ? packageExpiresOn(props.today, props.validDays) : null;
   const depositCents = pay.choice === "request" || pay.choice === "deposit" ? fieldToCents(pay.amount) : null;
+  const depositOver = depositCents !== null && depositCents > props.owedCents;
 
   return (
     <div>
@@ -2034,7 +2040,7 @@ function ReviewStep(props: {
           value={props.discountCents ? `− ${formatBRL(props.discountCents)}` : null}
           onClick={() => setSheet("discount")}
         />
-        {pay.choice === "full" || props.owedCents === 0 ? null : (
+        {pay.choice === "full" || (props.owedCents === 0 && !depositOver) ? null : (
           <OptionButton
             icon="💜"
             label="Sinal"
@@ -2089,7 +2095,16 @@ function ReviewStep(props: {
         ) : null}
       </div>
 
-      {props.fieldErr && !["discountValue", "depositAmount", "time", "date"].includes(props.fieldErr.field ?? "") ? (
+      {depositOver ? (
+        <p role="alert" className="mt-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold text-fail">
+          O sinal de {formatBRL(depositCents)} é maior que o total de {formatBRL(props.owedCents)}. Toque em Sinal
+          para ajustar.
+        </p>
+      ) : null}
+
+      {props.fieldErr &&
+      !["discountValue", "time", "date"].includes(props.fieldErr.field ?? "") &&
+      !(props.fieldErr.field === "depositAmount" && (depositOver || sheet === "deposit")) ? (
         <p role="alert" className="mt-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
           {props.fieldErr.field === "depositLinkDate"
             ? "Esse horário do link já passou. Escolha outro."
@@ -2480,7 +2495,12 @@ function DepositSheet({
   const initial = (): Pay =>
     pay.choice === "request" || pay.choice === "deposit"
       ? pay
-      : { choice: "request", amount: centsToField(suggestedDeposit(totalCents, depositPct)), method: null };
+      : {
+          choice: "request",
+          amount: centsToField(suggestedDeposit(totalCents, depositPct)),
+          method: null,
+          pct: depositPct,
+        };
   const [draft, setDraft] = useState<Pay>(initial);
   const [wasOpen, setWasOpen] = useState(open);
   // Hora de referência dos horários do link (a de abrir a folha de agendar; o servidor confere de novo ao salvar)
@@ -2516,7 +2536,8 @@ function DepositSheet({
                 ? { choice: "none", amount: "", method: null }
                 : draft.choice === "request" && later && draft.linkTime
                   ? draft
-                  : { ...draft, linkDate: "", linkTime: "" },
+                  : // Já recebido é dinheiro na mão: não guarda %
+                    { ...draft, pct: draft.choice === "request" ? draft.pct : undefined, linkDate: "", linkTime: "" },
             );
             onOpenChange(false);
           }}
@@ -2542,7 +2563,9 @@ function DepositSheet({
               setDraft({
                 ...draft,
                 choice: c,
-                amount: draft.amount || centsToField(suggestedDeposit(totalCents, depositPct)),
+                ...(draft.amount
+                  ? null
+                  : { amount: centsToField(suggestedDeposit(totalCents, depositPct)), pct: depositPct }),
               })
             }
             className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
@@ -2566,7 +2589,7 @@ function DepositSheet({
               aria-invalid={bad || serverError || undefined}
               value={draft.amount}
               placeholder="0,00"
-              onChange={(e) => setDraft({ ...draft, amount: maskMoney(e.target.value) })}
+              onChange={(e) => setDraft({ ...draft, amount: maskMoney(e.target.value), pct: undefined })}
               className="min-h-15 w-full rounded-2xl border border-line bg-surface pl-12 pr-4 text-center text-3xl font-bold tabular-nums text-primary-text"
             />
           </label>
@@ -2588,16 +2611,14 @@ function DepositSheet({
           <div className="flex justify-center gap-2 pt-3" role="group" aria-label="Atalhos do valor">
             {[...new Set([...DEPOSIT_PCTS, depositPct])]
               .sort((a, b) => a - b)
-              .map((pct) => ({ key: `${pct}`, label: `${pct}%`, v: centsToField(suggestedDeposit(totalCents, pct)) }))
-              .concat(
-                requesting && totalCents > 0 ? [{ key: "total", label: "Total", v: centsToField(totalCents) }] : [],
-              )
-              .map(({ key, label, v }) => (
+              .map((pct) => ({ pct, label: `${pct}%`, v: centsToField(suggestedDeposit(totalCents, pct)) }))
+              .concat(requesting && totalCents > 0 ? [{ pct: 100, label: "Total", v: centsToField(totalCents) }] : [])
+              .map(({ pct, label, v }) => (
                 <button
-                  key={key}
+                  key={label}
                   type="button"
                   aria-pressed={draft.amount === v}
-                  onClick={() => setDraft({ ...draft, amount: v })}
+                  onClick={() => setDraft({ ...draft, amount: v, pct })}
                   className={`${chip} flex-col gap-0 py-1.5 leading-tight`}
                 >
                   {label}

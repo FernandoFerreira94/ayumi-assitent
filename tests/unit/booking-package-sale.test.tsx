@@ -238,22 +238,63 @@ describe("link só com Mercado Pago ativo", () => {
   });
 });
 
-describe("Sinal ao marcar o pacote", () => {
-  it("o Sinal que passa do novo valor a pagar volta a Sem sinal", async () => {
+describe("Sinal acompanha o total", () => {
+  const value = (n: string) => (document.querySelector(`input[name="${n}"]`) as HTMLInputElement).value;
+  const deposit = () => value("depositAmount");
+  const click = async (name: RegExp | string) =>
+    fireEvent.click(await screen.findByRole("button", { name, hidden: true }));
+
+  async function toReview() {
     open({ time: "09:00" });
-    fireEvent.click(await screen.findByRole("button", { name: /^Escova/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Unha/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Continuar", hidden: true }));
-    fireEvent.click(await screen.findByRole("button", { name: /Sinal/ }));
-    fireEvent.change(await screen.findByLabelText("Valor do sinal"), { target: { value: "100,00" } });
-    fireEvent.click(screen.getByRole("button", { name: "Pronto" }));
-    const deposit = () => (document.querySelector('input[name="depositAmount"]') as HTMLInputElement).value;
-    await waitFor(() => expect(deposit()).toBe("100,00"));
-    fireEvent.click(await screen.findByRole("button", { name: "Trocar serviços", hidden: true }));
-    fireEvent.click(await screen.findByRole("button", { name: /Pacote à venda/, hidden: true }));
-    fireEvent.click(screen.getByRole("button", { name: "Continuar", hidden: true }));
-    await screen.findByText("Pagamento do pacote");
-    expect(deposit()).toBe("");
+    await click(/^Escova/);
+    await click("Continuar");
+    await screen.findByText("Tudo certo?");
+  }
+  async function askDeposit(typed?: string, segment?: string) {
+    await click(/Sinal/);
+    if (segment) await click(segment);
+    if (typed) fireEvent.change(await screen.findByLabelText("Valor do sinal"), { target: { value: typed } });
+    await click("Pronto");
+  }
+  async function discount(pct: string) {
+    await click(/Desconto/);
+    fireEvent.change(await screen.findByLabelText("Desconto em porcentagem"), { target: { value: pct } });
+    await click("Aplicar");
+  }
+
+  it("o sinal em % é recalculado quando entra um desconto", async () => {
+    await toReview();
+    await askDeposit();
+    await waitFor(() => expect(deposit()).toBe("24,00"));
+    await discount("50");
+    await waitFor(() => expect(deposit()).toBe("12,00"));
+  });
+
+  it("o sinal em % é recalculado quando muda o serviço", async () => {
+    await toReview();
+    await askDeposit();
+    await click("Trocar serviços");
+    await click(/^Unha/);
+    await click("Continuar");
+    await waitFor(() => expect(deposit()).toBe("39,00"));
+  });
+
+  it("o valor digitado não muda; acima do total avisa e bloqueia o Agendar", async () => {
+    await toReview();
+    await askDeposit("50,00");
+    await discount("50");
+    expect(deposit()).toBe("50,00");
+    expect(screen.getByText(/O sinal de .* é maior que o total/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Agendar", hidden: true })).toBeDisabled();
+  });
+
+  it("o já recebido não muda; acima do total avisa e bloqueia o Agendar", async () => {
+    await toReview();
+    await askDeposit(undefined, "Já recebi");
+    await discount("80");
+    expect(deposit()).toBe("24,00");
+    expect(screen.getByText(/O sinal de .* é maior que o total/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Agendar", hidden: true })).toBeDisabled();
   });
 });
 

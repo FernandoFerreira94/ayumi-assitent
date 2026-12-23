@@ -32,7 +32,7 @@ d("pagamento do agendamento (Postgres real)", () => {
     (await admin`select paid_at, payment_method, status from appointments where id = ${id}`)[0];
 
   let hour = 10;
-  const book = (payment?: { method: "pix" | null } | null) =>
+  const book = (payment?: { method: "pix" | null; amountCents?: number } | null) =>
     withTenant(T, (tx) =>
       core.insertAppointment(tx, T, { clientId: cli, serviceIds: [svc], date: "2030-04-10", time: `${hour++}:00`, payment }),
     );
@@ -68,6 +68,11 @@ d("pagamento do agendamento (Postgres real)", () => {
       }),
     );
     expect(over).toMatchObject({ ok: false, code: "VALIDATION", field: "depositAmount" });
+  });
+
+  it("já recebido acima do total é erro (não grava como pago por inteiro)", async () => {
+    const r = await book({ method: "pix", amountCents: 5001 });
+    expect(r).toMatchObject({ ok: false, code: "VALIDATION", field: "depositAmount" });
   });
 
   it("Sinal recebido com o total de um pedido total quita e confirma", async () => {
