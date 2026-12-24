@@ -2,12 +2,27 @@
 
 import { useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Icon } from "@/components/ui/Icon";
 import { createBlock, deleteBlock } from "./actions";
+import { daysLabel, periodText, type DayRange } from "./days";
 
-type Props = { id: string; date: string; start: string; end: string; reason: string | null };
+type Props = {
+  id: string;
+  date: string;
+  start: string;
+  end: string;
+  reason: string | null;
+  /** De quem é o bloqueio (null = o salão todo): o Desfazer devolve à mesma pessoa. */
+  professionalId?: string | null;
+  /** Dia inteiro: o cartão fala do período e remove tudo. */
+  range?: DayRange | null;
+  /** Clientes ainda marcados no período. */
+  clashes?: number;
+};
 
-export function BlockCard({ id, date, start, end, reason }: Props) {
+export function BlockCard({ id, date, start, end, reason, professionalId, range, clashes = 0 }: Props) {
   const [pending, startT] = useTransition();
+  const removeLabel = !range ? "Remover" : range.days === 1 ? "Remover o dia" : `Remover os ${range.days} dias`;
 
   function remove() {
     startT(async () => {
@@ -15,10 +30,18 @@ export function BlockCard({ id, date, start, end, reason }: Props) {
       if (!res.ok) return void notify.error(res.code, remove);
       notify.undoable("Bloqueio removido", async () => {
         const fd = new FormData();
-        fd.set("date", date);
-        fd.set("start", start);
-        fd.set("end", end);
+        if (range) {
+          fd.set("mode", "days");
+          fd.set("date", range.from);
+          fd.set("endDate", range.to);
+          fd.set("force", "1"); // os clientes já estavam marcados quando o período foi bloqueado
+        } else {
+          fd.set("date", date);
+          fd.set("start", start);
+          fd.set("end", end);
+        }
         if (reason) fd.set("reason", reason);
+        if (professionalId) fd.set("professionalId", professionalId);
         const back = await createBlock(null, fd);
         if (back.ok) notify.success("Bloqueio restaurado");
         else notify.error(back.code);
@@ -27,39 +50,45 @@ export function BlockCard({ id, date, start, end, reason }: Props) {
   }
 
   return (
-    <li className="glass flex items-center gap-3 rounded-2xl px-4 py-3" aria-busy={pending}>
+    <li className="glass flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3" aria-busy={pending}>
       <span
         className="grid size-10 shrink-0 place-content-center rounded-full bg-soft/70 text-primary-text"
         aria-hidden="true"
       >
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-        >
-          <rect x="5" y="10.5" width="14" height="10" rx="3" />
-          <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
-        </svg>
+        <Icon name="lock" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-bold">
-          <span className="text-primary-text">
-            {start}–{end}
-          </span>{" "}
-          · Bloqueado
-        </p>
-        {reason ? <p className="text-sm font-semibold text-muted">{reason}</p> : null}
+        {range ? (
+          <>
+            <p className="font-bold text-primary-text">
+              {periodText(range.from, range.to)} · {daysLabel(range.days)}
+            </p>
+            {reason ? <p className="text-sm font-semibold text-muted">{reason}</p> : null}
+            {clashes ? (
+              <p className="text-sm font-semibold">
+                {clashes === 1 ? "1 cliente ainda marcado" : `${clashes} clientes ainda marcados`} nesses dias.
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <p className="font-bold">
+              <span className="text-primary-text">
+                {start}–{end}
+              </span>{" "}
+              · Bloqueado
+            </p>
+            {reason ? <p className="text-sm font-semibold text-muted">{reason}</p> : null}
+          </>
+        )}
       </div>
       <button
         type="button"
         onClick={remove}
         disabled={pending}
-        className="btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60"
+        className={`btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60 ${range ? "w-full" : ""}`}
       >
-        {pending ? "Removendo…" : "Remover"}
+        {pending ? "Removendo…" : removeLabel}
       </button>
     </li>
   );

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments, blocks, clients, professionals, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
@@ -104,7 +104,8 @@ async function feedRows(tx: Tx, ownerId: string, [from, to]: [Date, Date], salon
         and(
           eq(blocks.source, "app"),
           or(isNull(blocks.professionalId), eq(blocks.professionalId, ownerId)),
-          gte(blocks.startsAt, from),
+          // pelo fim: um bloqueio longo (férias) pode ter começado antes da janela e ainda valer
+          gt(blocks.endsAt, from),
           lt(blocks.startsAt, to),
         ),
       ),

@@ -58,7 +58,7 @@ export async function DeskSide({
       <PendingCard pend={d.pend} />
       <ReturnsCard due={d.due} />
       <SlotsCard slots={d.slots} />
-      <ShortcutsCard today={d.today} block={block} />
+      <ShortcutsCard today={d.today} block={{ ...block, week: d.hours }} />
     </>
   );
 }

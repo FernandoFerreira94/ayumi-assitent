@@ -9,7 +9,8 @@ import { parseSessionUse } from "@/features/wallet/session-use";
 import { fixedLabel } from "@/features/fixed-slots/rules";
 import { minuteOf } from "@/features/appointments/timeline";
 import { WeekStrip } from "@/features/appointments/WeekStrip";
-import { listBlocks } from "@/features/blocks/core";
+import { listBlocks, listClashes } from "@/features/blocks/core";
+import { clipToDay, wholeDays, type DayRange } from "@/features/blocks/days";
 import { guessAppointment } from "@/features/calendar-feed/match";
 import { syncExternalCalendars } from "@/features/blocks/external-sync";
 import { getHours } from "@/features/hours/core";
@@ -71,18 +72,34 @@ export async function DaySchedule({
   // Opções com o expediente de cada uma: "Todas" junta os expedientes e o agendar avisa pelo de quem atende
   const team = scope ? await withWeeks(tenantId, scope) : undefined;
   const all = !prof && team?.choices.length ? team.choices.map((c) => c.week!) : null;
-  const { weekRows, dayBlocks, clients, services, byPro, openHours, wallet, staff } = await withTenant(tenantId, async (tx) => ({
-    // Expediente: o da filtrada; em "Todas", o do salão (do primeiro começo ao último fim, pausa só a comum)
-    openHours: all ? teamWeek(all) : await getHours(tx, prof ?? scope?.defaultId),
-    dayBlocks: await listBlocks(tx, dayRange(date), prof),
-    weekRows: await listDay(tx, weekRange, prof),
-    clients: await searchClients(tx, "", clientScopeId),
-    services: await listBookable(tx),
-    byPro: team ? await teamServices(tx, team.choices.map((c) => c.id)) : undefined,
-    wallet: await getWalletSettings(tx),
-    // Só em "Todas": nome de quem foi desativada e ainda tem atendimento ou bloqueio no dia
-    staff: all ? await listProfessionals(tx) : [],
-  }));
+  const { weekRows, dayBlocks, periods, clients, services, byPro, openHours, wallet, staff } = await withTenant(tenantId, async (tx) => {
+    const blocksOfDay = await listBlocks(tx, dayRange(date), prof);
+    return {
+      // Expediente: o da filtrada; em "Todas", o do salão (do primeiro começo ao último fim, pausa só a comum)
+      openHours: all ? teamWeek(all) : await getHours(tx, prof ?? scope?.defaultId),
+      dayBlocks: blocksOfDay,
+      // Dias inteiros do app (vão para a faixa): o período e quantos clientes ainda estão marcados nele.
+      // Com filtro ou login de profissional, um bloqueio do salão todo conta só os dela.
+      periods: await (async () => {
+        const found = new Map<string, { range: DayRange; clashes: number }>();
+        for (const b of blocksOfDay) {
+          const range = b.source === "app" ? wholeDays(b) : null;
+          if (!range) continue;
+          const who = b.professionalId ?? prof ?? null;
+          const clashes = await listClashes(tx, { date: range.from, endDate: range.to }, who);
+          found.set(b.id, { range, clashes: clashes.length });
+        }
+        return found;
+      })(),
+      weekRows: await listDay(tx, weekRange, prof),
+      clients: await searchClients(tx, "", clientScopeId),
+      services: await listBookable(tx),
+      byPro: team ? await teamServices(tx, team.choices.map((c) => c.id)) : undefined,
+      wallet: await getWalletSettings(tx),
+      // Só em "Todas": nome de quem foi desativada e ainda tem atendimento ou bloqueio no dia
+      staff: all ? await listProfessionals(tx) : [],
+    };
+  });
 
   const rows = weekRows.filter((r) => todayStr(r.startsAt) === date);
   const version = dayVersion(rows, dayBlocks);
@@ -155,7 +172,9 @@ export async function DaySchedule({
     const external: ExternalSource | undefined = b.source === "google" || b.source === "icloud" ? b.source : undefined;
     return {
       kind: "block" as const,
-      ...span(b.startsAt, b.endsAt),
+      // Recortado no dia mostrado: um bloqueio que passa da meia-noite não estica a grade
+      ...clipToDay(b, date),
+      ...periods.get(b.id),
       id: b.id,
       reason: b.reason,
       professionalId: b.professionalId,
@@ -199,7 +218,7 @@ export async function DaySchedule({
         <AgendaDay
           key={date}
           date={date}
-          win={gridWindow([...appointments, ...blocks])}
+          win={gridWindow([...appointments, ...blocks.filter((b) => !b.range)])}
           hours={hours}
           shifts={shifts}
           pause={breakSpan(openHours[weekdayOf(date)])}
@@ -216,7 +235,7 @@ export async function DaySchedule({
           openId={openId}
           blockButton={
             actions ? (
-              <NewBlockSheet date={date} today={today} choices={team?.choices} defaultId={scope?.filterId} />
+              <NewBlockSheet date={date} today={today} choices={team?.choices} defaultId={scope?.filterId} week={openHours} />
             ) : undefined
           }
         />

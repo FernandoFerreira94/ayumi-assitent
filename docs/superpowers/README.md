@@ -15,4 +15,5 @@ Aqui ficam só os planos em aberto. Entregues em `arquivo/`. Não leia para sabe
 | Primeiro acesso, Instagram e tours | Saída do Instagram (teste no aparelho) e tour de Pagamentos/Equipe | sem PR | [plano](plans/2026-12-16-primeiro-acesso-instagram-tours.md) · [desenho](specs/2026-12-16-primeiro-acesso-instagram-tours-design.md) |
 | Salão Empresa e agendamento online | Itens do roteiro: avaliação no Google, anamnese, Agenda automática | sem PR | [plano](plans/2026-12-02-salao-empresa-agendamento-online.md) · [desenho](specs/2026-12-02-salao-empresa-agendamento-online-design.md) |
 | Cobrança do assinante | Teste no sandbox do Mercado Pago e e2e com a cobrança ligada | #406 | [plano](plans/2026-12-04-planos-cobranca-assinante.md) · [desenho](specs/2026-12-04-planos-cobranca-assinante-design.md) |
+| Bloquear dias | Conferir na tela, PR e merge | sem PR | [plano](plans/2026-12-23-bloquear-dias/README.md) · [desenho](specs/2026-12-23-bloquear-dias-design.md) |
 | Separar os textos | Juntar o PR | este | [plano](plans/2026-12-22-separar-textos.md) |
