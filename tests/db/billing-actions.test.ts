@@ -71,6 +71,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     Object.values(gw).forEach((f) => f.mockReset());
     gw.createPreapproval.mockResolvedValue({ id: "pre-new", initPoint: "https://mp.test/checkout/pre-new" });
     vi.stubEnv("BILLING_ENABLED", "true");
+    vi.stubEnv("BILLING_CHECKOUT_ENABLED", "");
     vi.stubEnv("BILLING_COURTESY_EMAILS", "");
     vi.stubEnv("BETTER_AUTH_URL", "https://app.bubbly.app.br");
   });
@@ -86,6 +87,29 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
     expect(await rows()).toHaveLength(0);
     expect(gw.createPreapproval).not.toHaveBeenCalled();
+  });
+
+  describe("só a chave do cadastro ligada", () => {
+    beforeEach(() => {
+      vi.stubEnv("BILLING_ENABLED", "");
+      vi.stubEnv("BILLING_CHECKOUT_ENABLED", "true");
+    });
+
+    it("assina normalmente", async () => {
+      expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: true });
+      expect(await rows()).toHaveLength(1);
+    });
+
+    it("conta sem assinatura aparece em teste", async () => {
+      await admin`update tenants set trial_ends_at = ${new Date(Date.now() + 5 * 24 * 3_600_000)} where id = ${T}`;
+      expect((await view.loadPlanView(T, session.userEmail)).state).toBe("trial");
+    });
+
+    it("quem assinou consegue cancelar", async () => {
+      await live();
+      expect(await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false })).toMatchObject({ ok: true });
+      expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-live");
+    });
   });
 
   it("cortesia (e-mail de qualquer membro, com caixa e espaços): BILLING_COURTESY", async () => {

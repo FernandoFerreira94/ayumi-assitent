@@ -13,7 +13,7 @@ import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
-import { billingEnabledFor, canCheckout, isTestAccount } from "./tenant-flag";
+import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "./tenant-flag";
 import { MpApiError, type BillingGateway } from "./gateway";
 import { billingCollectorId } from "./receiver";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
@@ -287,7 +287,7 @@ export async function cancelSubscriptionAction(input: {
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId } = me;
-  if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
+  if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const p = cancelInput.safeParse(input);
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -350,7 +350,7 @@ export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextP
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId } = me;
-  if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
+  if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const r = await grantCourtesy(
       getDb(),
@@ -427,7 +427,7 @@ export async function syncMySubscriptionAction(): Promise<ActionResult<PlanView>
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId, userEmail } = me;
-  if (!(await billingEnabledFor(tenantId))) return fail("BILLING_UNAVAILABLE");
+  if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const db = getDb();
     const [pending] = await db

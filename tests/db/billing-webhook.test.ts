@@ -110,6 +110,14 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
     expect((await row(id)).status).toBe("pending");
   });
 
+  it("só a chave do cadastro ligada: aviso de preapproval autorizada ativa", async () => {
+    const id = await sub("pending");
+    const only = { BILLING_CHECKOUT_ENABLED: "true", MP_BILLING_WEBHOOK_SECRET: secret };
+    const r = await wh.handleBillingWebhook(request(), gwWith(pre(id)), only);
+    expect(r).toEqual({ status: 200, result: "activated" });
+    expect((await row(id)).status).toBe("active");
+  });
+
   it("subscription_preapproval ativa a assinatura relendo na API e marca processed_at", async () => {
     const id = await sub("pending");
     const gw = gwWith(pre(id));

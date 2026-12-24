@@ -45,6 +45,11 @@ d("loadPlanView: teste grátis e só consulta pós-teste (Postgres real)", () =>
     });
   });
 
+  it("só a chave do cadastro ligada: conta sem assinatura aparece em teste", async () => {
+    await trialEnds(new Date(Date.now() + 5 * DAY));
+    expect((await view.loadPlanView(T, "x@y.local", { BILLING_CHECKOUT_ENABLED: "true" })).state).toBe("trial");
+  });
+
   it("cobrança desligada ou cortesia por e-mail: nunca trial", async () => {
     await trialEnds(new Date(Date.now() + 5 * DAY));
     expect((await view.loadPlanView(T, "x@y.local", {})).state).toBe("off");

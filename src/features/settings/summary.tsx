@@ -2,7 +2,7 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { icloudCalendars, tenants } from "@/db/schema";
-import { billingEnabledFor } from "@/features/billing/tenant-flag";
+import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { planStatusLine, storePlanBadge } from "@/features/billing/ui/status-line";
 import { loadPlanView } from "@/features/billing/view";
 import { calendarSettings } from "@/features/calendar-feed/server";
@@ -126,8 +126,8 @@ export const loadSettingsSummary = cache(async (
     // o link do iPhone é da profissional do login (owner/admin sem ligação: a padrão do salão)
     calendarProfessionalId({ tenantId, professionalId }).then((id) => calendarSettings(tenantId, id)),
   ]);
-  // Plano só existe com a cobrança ligada: desligada, nem consulta nem mostra a linha
-  const plan = (await billingEnabledFor(tenantId)) ? await loadPlanView(tenantId, "") : null;
+  // Plano só existe com o cadastro do pagamento aberto: fechado, nem consulta nem mostra a linha
+  const plan = (await checkoutOpenFor(tenantId)) ? await loadPlanView(tenantId, "") : null;
   return settingsGroups(
     {
       whatsapp,

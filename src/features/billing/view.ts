@@ -3,7 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schema";
 import { activeCourtesy } from "./courtesy";
-import { billingEnabled, isCourtesyEmail } from "./flags";
+import { checkoutOpen, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
 import { isTestAccount } from "./tenant-flag";
 import { trialInfo } from "./trial";
@@ -88,7 +88,7 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     defaultPayerEmail: userEmail,
   };
   const test = await isTestAccount(tenantId);
-  if (!billingEnabled(env) && !test) return { ...base, state: "off" };
+  if (!checkoutOpen(env) && !test) return { ...base, state: "off" };
   // Na conta de teste a cortesia por e-mail não esconde o estado que o admin escolheu
   if (!test && (await tenantInCourtesy(tenantId, env))) return { ...base, state: "courtesy" };
 

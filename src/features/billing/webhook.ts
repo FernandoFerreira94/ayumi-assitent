@@ -5,7 +5,7 @@ import { billingEvents } from "@/db/schema";
 import { errCode } from "@/lib/log";
 import { verifyMpSignature } from "@/features/payments/signature";
 import { applyAuthorizedPayment, applyPreapproval, settlePendingChange, type Applied, type PendingSettle } from "./apply";
-import { billingEnabled } from "./flags";
+import { checkoutOpen } from "./flags";
 import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
 import { billingCollectorId } from "./receiver";
@@ -45,7 +45,7 @@ export async function handleBillingWebhook(
     now,
   });
   if (!ok) return { status: 401 };
-  if (!billingEnabled(env)) return { status: 200, result: "disabled" };
+  if (!checkoutOpen(env)) return { status: 200, result: "disabled" };
 
   const topic = String(body.type ?? body.topic ?? q.get("type") ?? q.get("topic") ?? "");
   if (topic !== "subscription_preapproval" && topic !== "subscription_authorized_payment") {
