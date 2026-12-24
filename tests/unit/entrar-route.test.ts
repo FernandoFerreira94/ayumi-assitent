@@ -82,4 +82,14 @@ describe("proxy", () => {
     const res = proxy(new NextRequest(`http://localhost${PAY}`));
     expect(res.headers.get("location")).toBeNull();
   });
+
+  it("logado que volta do link de confirmação vai ao /entrar já com o plano guardado", () => {
+    const res = proxy(
+      new NextRequest("http://localhost/login?confirmado=1&plano=individual&ia=0&periodo=a", {
+        headers: { cookie: "better-auth.session_token=x.y" },
+      }),
+    );
+    expect(res.headers.get("location")).toBe("http://localhost/entrar");
+    expect(res.headers.get("set-cookie")).toContain("bubbly_plano=individual.a.0");
+  });
 });

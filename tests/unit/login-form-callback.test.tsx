@@ -1,16 +1,25 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** O link de confirmação de e-mail leva o plano junto: funciona até em outro navegador, sem o cookie da escolha. */
 
 let query = "";
 const signUp = vi.fn<(input: { callbackURL: string }) => Promise<{ error: null }>>(async () => ({ error: null }));
+const replace = vi.fn();
+const signIn = vi.fn<(input: { callbackURL: string }) => Promise<{ error: { code: string } }>>(async () => ({
+  error: { code: "EMAIL_NOT_VERIFIED" },
+}));
+const resend = vi.fn<(input: { callbackURL: string }) => Promise<{ error: null }>>(async () => ({ error: null }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace }),
   useSearchParams: () => new URLSearchParams(query),
 }));
 vi.mock("@/lib/auth-client", () => ({
-  authClient: { signUp: { email: (input: { callbackURL: string }) => signUp(input) } },
+  authClient: {
+    signUp: { email: (input: { callbackURL: string }) => signUp(input) },
+    signIn: { email: (input: { callbackURL: string }) => signIn(input) },
+    sendVerificationEmail: (input: { callbackURL: string }) => resend(input),
+  },
 }));
 vi.mock("@/features/auth/save-password", () => ({ offerToSavePassword: vi.fn() }));
 
@@ -37,7 +46,10 @@ beforeEach(() => {
     removeEventListener() {},
   })) as unknown as typeof window.matchMedia;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("retorno da confirmação de e-mail", () => {
   it("com plano na URL, leva plano, ia e período", async () => {
@@ -53,5 +65,32 @@ describe("retorno da confirmação de e-mail", () => {
   it("plano desconhecido não entra no endereço", async () => {
     query = "plano=premium&next=https://mal.example";
     expect(await createAccount()).toBe("/login?confirmado=1");
+  });
+});
+
+describe("entrar, reenviar e link vencido", () => {
+  const PLAN = "plano=individual&ia=0&periodo=m";
+
+  it("entrar e reenviar levam o plano no link", async () => {
+    query = PLAN;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<LoginForm />);
+    fireEvent.click(screen.getByRole("button", { name: "Continuar com e-mail" }));
+    fireEvent.change(document.querySelector('input[name="email"]')!, { target: { value: "bia@x.com" } });
+    fireEvent.change(document.querySelector('input[type="password"]')!, { target: { value: "Senha-forte-123" } });
+    fireEvent.submit(document.querySelector('input[name="email"]')!.closest("form")!);
+    await waitFor(() => expect(signIn).toHaveBeenCalled());
+    expect(signIn.mock.calls[0]![0].callbackURL).toBe(`/login?confirmado=1&${PLAN}`);
+    // O botão de reenviar libera depois da contagem de 60 s (um passo por segundo)
+    for (let i = 0; i < 61; i++) await act(() => vi.advanceTimersByTimeAsync(1000));
+    fireEvent.click(screen.getByRole("button", { name: /Reenviar/ }));
+    await waitFor(() => expect(resend).toHaveBeenCalled());
+    expect(resend.mock.calls[0]![0].callbackURL).toBe(`/login?confirmado=1&${PLAN}`);
+  });
+
+  it("link vencido limpa o erro do endereço sem perder o plano", () => {
+    query = `confirmado=1&${PLAN}&error=TOKEN_EXPIRED`;
+    render(<LoginForm />);
+    expect(replace).toHaveBeenCalledWith(`/login?${PLAN}`);
   });
 });

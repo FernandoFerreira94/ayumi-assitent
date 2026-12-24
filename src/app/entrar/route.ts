@@ -32,11 +32,11 @@ export async function GET() {
   // No app da loja não existe caminho para /assinar (regra das lojas)
   const canPay = checkoutOpen() && !isNativeShell((await headers()).get("user-agent") ?? "");
   const to = invite ? `/convite/${invite}` : afterLoginTarget({ landing, stop: first, choice, canPay });
-  const response = new Headers({ Location: to, "Cache-Control": "no-store" });
+  const responseHeaders = new Headers({ Location: to, "Cache-Control": "no-store" });
   if (!invite && jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
-    response.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+    responseHeaders.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
   }
-  return new Response(null, { status: 307, headers: response });
+  return new Response(null, { status: 307, headers: responseHeaders });
 }
 
 /**

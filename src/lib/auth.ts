@@ -14,6 +14,7 @@ import {
   VERIFY_LINK_HOURS,
   verifyEmailEmail,
 } from "@/features/auth/emails";
+import { SITE_PLAN_COOKIE, decodeSiteChoice, siteChoiceQuery } from "@/features/billing/site-choice";
 import { CALENDAR_SCOPE, CONTACTS_SCOPE } from "@/features/google/scope";
 import { INVITE_COOKIE, isInviteToken } from "@/features/team/invite";
 import { isEmailAllowed } from "./allowed-emails";
@@ -51,10 +52,22 @@ async function alertSignup() {
   }
 }
 
+/** Volta do link de confirmação com o plano escolhido no site, para valer também em outro navegador (sem o cookie). */
+async function verifyCallbackFromCookie(): Promise<string> {
+  const base = "/login?confirmado=1";
+  try {
+    const choice = decodeSiteChoice((await cookies()).get(SITE_PLAN_COOKIE)?.value);
+    return choice ? `${base}&${siteChoiceQuery(choice)}` : base;
+  } catch {
+    // Fora de um pedido (ex.: script): sem cookie
+    return base;
+  }
+}
+
 /** Reenvia o link de confirmação (mesmo caminho do botão "Reenviar e-mail"). Nunca lança. */
 async function resendVerification(email: string) {
   try {
-    await auth.api.sendVerificationEmail({ body: { email, callbackURL: "/login?confirmado=1" } });
+    await auth.api.sendVerificationEmail({ body: { email, callbackURL: await verifyCallbackFromCookie() } });
   } catch {
     // extra: a tela já responde igual
   }

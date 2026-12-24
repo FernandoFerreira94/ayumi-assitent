@@ -8,7 +8,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { readRememberedEmail, saveRememberedEmail } from "@/features/auth/remember-email";
 import { offerToSavePassword } from "@/features/auth/save-password";
-import { parseSiteChoice, siteChoiceQuery } from "@/features/billing/site-choice";
+import { loginHref, parseSiteChoice, siteChoiceQuery } from "@/features/billing/site-choice";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { isNativeShell } from "@/features/install/platform";
 import { useNativeShell } from "@/features/install/useNativeShell";
@@ -67,7 +67,10 @@ const REACTIONS = ["pulo", "gelatina", "piscadinha", "coracoes", "bolhinhas", "r
 const REACT_MS = 1300;
 /** Espera para reenviar o e-mail de confirmação. */
 const RESEND_WAIT_S = 60;
-/** Para onde o link de confirmação volta: com sessão, o /login leva ao Painel; com erro, mostra o aviso aqui. */
+/**
+ * Para onde o link de confirmação volta: com sessão, o /login leva ao /entrar (Painel, ou /assinar se há plano
+ * escolhido); com erro, mostra o aviso aqui.
+ */
 const VERIFY_CALLBACK = "/login?confirmado=1";
 /** Quanto tempo a Bolha fica preocupada depois de um erro. */
 const WORRY_MS = 2200;
@@ -156,7 +159,8 @@ export function LoginForm({
     const text = authErrorText(params.get("error"));
     if (!text) return;
     notify.problem(text);
-    router.replace("/login");
+    // Sai o erro, fica o plano escolhido: quem entrar ou reenviar a partir daqui ainda o leva
+    router.replace(choice ? loginHref(choice) : "/login");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só na chegada à tela
   }, []);
 
