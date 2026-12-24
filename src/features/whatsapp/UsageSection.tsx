@@ -26,6 +26,7 @@ export function UsageSection({ view, paysPlan }: { view: UsageView; paysPlan: bo
   useEffect(() => {
     if (!wantsBuy) return;
     window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- o endereço é limpo acima; a folha fica aberta
     if (sells) setOpen(true);
   }, [wantsBuy, sells]);
 
