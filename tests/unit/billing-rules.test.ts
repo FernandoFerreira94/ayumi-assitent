@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapPreapprovalStatus, matchesPlan, type SubStatus } from "@/features/billing/rules";
+import { mapPreapprovalStatus, matchesPlan, type SubStatus, pendingLinkAction } from "@/features/billing/rules";
 
 describe("mapPreapprovalStatus", () => {
   it("traduz o status lido no Mercado Pago", () => {
@@ -63,5 +63,32 @@ describe("matchesPlan", () => {
 
   it("recusa plano desconhecido", () => {
     expect(matchesPlan({ ...sub, planId: "gratis" }, ok)).toBe(false);
+  });
+});
+
+describe("pendingLinkAction: o que fazer com o link pendente que o Mercado Pago já conhece", () => {
+  const createdAt = new Date("2026-12-24T12:00:00Z");
+  const link = { status: "pending" as const, initPoint: "https://mp.test/c", startAt: null };
+  const ask = { sameChoice: true, wantedStart: null, createdAt };
+
+  it("mesma escolha, com link e data certa: reaproveita", () => {
+    expect(pendingLinkAction(link, ask)).toBe("reuse");
+  });
+
+  it.each(["authorized", "paused"] as const)("%s: já está sendo confirmada, nunca nasce outro link", (status) => {
+    for (const sameChoice of [true, false]) {
+      expect(pendingLinkAction({ ...link, status }, { ...ask, sameChoice })).toBe("confirming");
+    }
+  });
+
+  it("outra escolha, data vencida ou link sem endereço: cancela e troca", () => {
+    expect(pendingLinkAction(link, { ...ask, sameChoice: false })).toBe("replace");
+    expect(pendingLinkAction(link, { ...ask, wantedStart: new Date("2027-01-08T03:00:00Z") })).toBe("replace");
+    expect(pendingLinkAction({ status: "pending", startAt: null }, ask)).toBe("replace");
+  });
+
+  it("cancelado no MP ou desconhecido dele: link morto, nada a cancelar", () => {
+    expect(pendingLinkAction({ ...link, status: "cancelled" }, ask)).toBe("dead");
+    expect(pendingLinkAction(null, ask)).toBe("dead");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstChargeAt, linkStartStillRight } from "@/features/billing/first-charge";
+import { firstChargeAt, linkStartStillRight, notTooSoon } from "@/features/billing/first-charge";
 import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
 
 const at = (iso: string) => firstChargeAt(LAUNCH_TRIAL_END, new Date(iso))?.toISOString() ?? null;
@@ -51,5 +51,21 @@ describe("linkStartStillRight: o link pendente ainda serve?", () => {
   it("sem teste, serve o link sem data ou com a data que o MP põe na criação", () => {
     expect(linkStartStillRight(null, null, MADE)).toBe(true);
     expect(linkStartStillRight(after(MADE, 1), null, MADE)).toBe(true);
+  });
+});
+
+describe("notTooSoon: a data de início nunca chega no passado ao Mercado Pago", () => {
+  const END = new Date("2027-01-07T12:00:00.000Z");
+
+  it("longe do fim do período: cobra no fim dele", () => {
+    expect(notTooSoon(END, new Date("2026-12-24T12:00:00Z"))).toEqual(END);
+  });
+
+  it("nos últimos segundos: usa a folga de 10 min, sem cobrar antes do fim do período", () => {
+    expect(notTooSoon(END, new Date("2027-01-07T11:59:59Z"))).toEqual(new Date("2027-01-07T12:09:59.000Z"));
+  });
+
+  it("período já vencido: agora mais a folga", () => {
+    expect(notTooSoon(END, new Date("2027-01-07T13:00:00Z"))).toEqual(new Date("2027-01-07T13:10:00.000Z"));
   });
 });

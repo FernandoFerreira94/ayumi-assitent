@@ -359,6 +359,147 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     expect((await rows())[0]).toMatchObject({ auto_agenda: true, amount_cents: 7980 });
   });
 
+  describe("nunca duas assinaturas pagáveis", () => {
+    const pendingRow = async (mp = "pre-old") => {
+      await admin`update tenants set trial_ends_at = '2026-12-01T00:00:00Z' where id = ${T}`;
+      const [{ id }] = await admin`insert into billing_subscriptions
+        (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id)
+        values (${T}, 'individual', 'month', 'pending', 3990, ${mp}) returning id`;
+      return id as string;
+    };
+    const atMp = (id: string, o: Partial<MpPreapproval> = {}): MpPreapproval => ({
+      id: "pre-old",
+      status: "pending",
+      initPoint: "https://mp.test/checkout/pre-old",
+      externalReference: id,
+      amountCents: 3990,
+      currency: "BRL",
+      interval: "month",
+      nextPaymentAt: new Date("2027-01-24T12:00:00Z"),
+      ...o,
+    });
+    const statuses = async () => (await rows()).map((s) => [s.status, s.mp_preapproval_id]);
+
+    it.each(["month", "year"])("link já autorizado no MP (%s): ativa e não cria outro", async (interval) => {
+      const id = await pendingRow();
+      gw.getPreapproval.mockResolvedValue(atMp(id, { status: "authorized" }));
+      expect(await act.startSubscriptionAction(input({ interval }))).toMatchObject({
+        ok: false,
+        code: "BILLING_ALREADY_ACTIVE",
+      });
+      expect(gw.createPreapproval).not.toHaveBeenCalled();
+      expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+      expect(await statuses()).toEqual([["active", "pre-old"]]);
+    });
+
+    it("link pausado no MP: não cria outro e a linha continua com ele", async () => {
+      const id = await pendingRow();
+      gw.getPreapproval.mockResolvedValue(atMp(id, { status: "paused" }));
+      expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_ALREADY_ACTIVE" });
+      expect(gw.createPreapproval).not.toHaveBeenCalled();
+      expect(await statuses()).toEqual([["pending", "pre-old"]]);
+    });
+
+    it("link pendente sem endereço: cancela antes de criar o novo", async () => {
+      const id = await pendingRow();
+      gw.getPreapproval.mockResolvedValue(atMp(id, { initPoint: undefined }));
+      expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: true });
+      expect(gw.cancelPreapproval).toHaveBeenCalledExactlyOnceWith("pre-old");
+      expect(await statuses()).toEqual([["expired", "pre-old"], ["pending", "pre-new"]]);
+    });
+
+    it("outra escolha e o MP não cancela o antigo: nada é criado e a linha fica como estava", async () => {
+      const id = await pendingRow();
+      gw.getPreapproval.mockResolvedValue(atMp(id));
+      gw.cancelPreapproval.mockRejectedValueOnce(new MpApiError(500));
+      expect(await act.startSubscriptionAction(input({ interval: "year" }))).toMatchObject({
+        ok: false,
+        code: "BILLING_UNAVAILABLE",
+      });
+      expect(gw.createPreapproval).not.toHaveBeenCalled();
+      expect(await statuses()).toEqual([["pending", "pre-old"]]);
+    });
+
+    it("outra escolha no limite por hora: não cancela nada", async () => {
+      const id = await pendingRow();
+      for (let i = 0; i < 4; i++) {
+        await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents)
+          values (${T}, 'individual', 'month', 'expired', 3990)`;
+      }
+      gw.getPreapproval.mockResolvedValue(atMp(id));
+      expect(await act.startSubscriptionAction(input({ interval: "year" }))).toMatchObject({ ok: false, code: "RATE_LIMITED" });
+      expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+      expect((await rows()).filter((s) => s.status === "pending")).toHaveLength(1);
+    });
+
+    it("outra escolha e o MP não conhece o link antigo: cria o novo", async () => {
+      await pendingRow();
+      gw.getPreapproval.mockRejectedValue(new MpApiError(404));
+      expect(await act.startSubscriptionAction(input({ interval: "year" }))).toMatchObject({ ok: true });
+      expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+      expect(await statuses()).toEqual([["expired", "pre-old"], ["pending", "pre-new"]]);
+    });
+
+    // Outra conexão ativa a pendente e só confirma depois que a action já está esperando por ela
+    const activatingMeanwhile = async <R>(activate: (sql: postgres.TransactionSql) => Promise<void>, run: () => Promise<R>) => {
+      const other = postgres(url!, { max: 1, onnotice: () => {} });
+      try {
+        let result!: Promise<R>;
+        await other.begin(async (sql) => {
+          await activate(sql);
+          result = run();
+          await new Promise((r) => setTimeout(r, 500));
+        });
+        return await result;
+      } finally {
+        await other.end();
+      }
+    };
+
+    it("ativação no meio da abertura: BILLING_ALREADY_ACTIVE, sem segundo link", async () => {
+      const id = await pendingRow();
+      const r = await activatingMeanwhile(
+        async (sql) => {
+          await sql`update billing_subscriptions set status = 'active' where id = ${id}`;
+        },
+        () => act.startSubscriptionAction(input()),
+      );
+      expect(r).toMatchObject({ ok: false, code: "BILLING_ALREADY_ACTIVE" });
+      expect(gw.createPreapproval).not.toHaveBeenCalled();
+      expect(await statuses()).toEqual([["active", "pre-old"]]);
+    });
+
+    it("anual ativada no meio do novo pedido de troca: não nasce outra anual", async () => {
+      const month = await live();
+      const [{ id }] = await admin`insert into billing_subscriptions
+        (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, replaces_id)
+        values (${T}, 'individual', 'year', 'pending', 39900, 'pre-y', ${month}) returning id`;
+      const r = await activatingMeanwhile(
+        async (sql) => {
+          await sql`update billing_subscriptions set status = 'canceled' where id = ${month}`;
+          await sql`update billing_subscriptions set status = 'active' where id = ${id}`;
+        },
+        () => act.switchToYearlyAction(),
+      );
+      expect(r).toMatchObject({ ok: false, code: "BILLING_ALREADY_ACTIVE" });
+      expect(gw.createPreapproval).not.toHaveBeenCalled();
+      expect((await rows()).filter((s) => s.status === "pending")).toHaveLength(0);
+    });
+
+    it("trocar para anual nos últimos segundos do período: início com folga, nunca antes do fim", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-07T11:59:59Z") });
+      try {
+        await live();
+        expect(await act.switchToYearlyAction()).toMatchObject({ ok: true });
+        expect(gw.createPreapproval).toHaveBeenCalledWith(
+          expect.objectContaining({ startAt: new Date("2027-01-07T12:09:59Z") }),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe("changePlanAction", () => {
     const change = (o: Record<string, unknown> = {}) =>
       act.changePlanAction({ planId: "individual", interval: "month", autoAgenda: false, ...o });

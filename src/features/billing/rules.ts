@@ -1,3 +1,4 @@
+import { linkStartStillRight } from "./first-charge";
 import type { MpPreapproval } from "./gateway";
 import { autoAgendaPriceCents, getPlan, priceCents, type BillingInterval } from "./plans";
 
@@ -39,4 +40,22 @@ export function matchesPlan(
     mp.amountCents ===
       priceCents(plan, sub.interval) + (sub.autoAgenda ? autoAgendaPriceCents(plan.id, sub.interval) : 0)
   );
+}
+
+export type PendingLinkAction = "reuse" | "replace" | "confirming" | "dead";
+
+/**
+ * O que fazer com o link pendente que já existe no Mercado Pago (`null` = o MP não o conhece).
+ * `reuse`: devolve o mesmo. `replace`: cancela no MP, confirmado, antes de criar outro.
+ * `confirming`: já autorizado (ou pausado) lá, nunca nasce outro. `dead`: nada a cancelar.
+ */
+export function pendingLinkAction(
+  link: Pick<MpPreapproval, "status" | "initPoint" | "startAt"> | null,
+  ask: { sameChoice: boolean; wantedStart: Date | null; createdAt: Date },
+): PendingLinkAction {
+  if (!link || link.status === "cancelled") return "dead";
+  if (link.status !== "pending") return "confirming";
+  const usable =
+    ask.sameChoice && !!link.initPoint && linkStartStillRight(link.startAt ?? null, ask.wantedStart, ask.createdAt);
+  return usable ? "reuse" : "replace";
 }

@@ -1,12 +1,17 @@
 import { trialInfo } from "./trial";
 
-/** Folga para a data de início não chegar no passado ao Mercado Pago quando o teste está no fim. */
+/** Folga para a data de início não chegar no passado ao Mercado Pago (fim do teste ou do período pago). */
 const MIN_AHEAD_MS = 10 * 60_000;
+
+/** A data de início pedida, nunca antes dela nem a menos de 10 min de agora (o MP recusa data passada). */
+export function notTooSoon(at: Date, now: Date): Date {
+  return new Date(Math.max(at.getTime(), now.getTime() + MIN_AHEAD_MS));
+}
 
 /** Data da primeira cobrança de quem assina durante o teste grátis; null = teste encerrado, cobra na hora. */
 export function firstChargeAt(trialEndsAt: Date, now: Date): Date | null {
   if (!trialInfo(trialEndsAt, now).active) return null;
-  return new Date(Math.max(trialEndsAt.getTime() + 1, now.getTime() + MIN_AHEAD_MS));
+  return notTooSoon(new Date(trialEndsAt.getTime() + 1), now);
 }
 
 /** Diferença aceita entre a data de um link e a de agora; menor que a folga, para o link reaproveitado não vencer na mão. */
