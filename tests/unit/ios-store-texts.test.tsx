@@ -6,7 +6,6 @@ import type { PlanView } from "@/features/billing/view";
 import { DEFAULT_FEATURES } from "@/features/salon/features";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
-vi.mock("@/features/billing/free-plan-action", () => ({ setFreePlanAction: vi.fn() }));
 vi.mock("@/features/billing/actions", () => ({ restartAccountAction: vi.fn() }));
 vi.mock("@/features/salon/actions", () => ({ saveFeatures: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { success: vi.fn(), error: vi.fn(), problem: vi.fn() } }));
@@ -51,16 +50,16 @@ const view = (state: PlanView["state"]): PlanView => ({
 });
 
 const seat = (limit: number, billingOn: boolean, canManage = true) => (
-  <SeatUpgradeSheet open onOpenChange={() => {}} limit={limit} billingOn={billingOn} canManage={canManage} onUpgraded={() => {}} />
+  <SeatUpgradeSheet open onOpenChange={() => {}} limit={limit} billingOn={billingOn} canManage={canManage} />
 );
 const closed = <AccountClosed closedAt={null} planName="Individual" amountCents={3990} interval="month" />;
 
 describe("app do iPhone: telas sem preço nem convite a assinar", () => {
-  it("sem vaga e sem cobrança: muda para Empresa na hora, sem tamanho nem preço", async () => {
+  it("sem vaga e sem cobrança: leva ao suporte, sem trocar de plano nem mostrar preço", async () => {
     iosApp();
     render(seat(1, false));
-    expect(await screen.findByRole("button", { name: "Mudar para Empresa" })).toBeInTheDocument();
-    expect(screen.getByText("Muda na hora.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Falar com o suporte" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mudar/ })).toBeNull();
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(text()).not.toMatch(FORBIDDEN);
   });
@@ -133,10 +132,10 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
 describe("Safari no iPhone e PWA: igual a antes", () => {
   it("folha de vagas com faixa de preço", async () => {
     safari();
-    render(seat(1, false));
+    render(seat(1, true));
     expect(await screen.findByRole("radiogroup", { name: "Tamanho da equipe" })).toBeInTheDocument();
     expect(text()).toMatch(/R\$/);
-    expect(text()).toContain("Grátis até 31/12, sem cartão.");
+    expect(text()).toContain("Continuar para o pagamento");
   });
 
   it("conta encerrada, faixa, perfil, recursos e aviso", () => {

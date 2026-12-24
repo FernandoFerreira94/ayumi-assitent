@@ -1,12 +1,9 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
-const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: vi.fn() }) }));
-const setFree = vi.hoisted(() => vi.fn());
-vi.mock("@/features/billing/free-plan-action", () => ({ setFreePlanAction: setFree }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   changePlanAction: vi.fn(),
@@ -65,33 +62,21 @@ describe("Meu plano (variação A)", () => {
     expect(screen.getByRole("button", { name: /^Individual/ })).toHaveTextContent("R$ 399,00/ano");
   });
 
-  it("Mudar para Empresa troca de graça pelo servidor e atualiza a tela", async () => {
-    setFree.mockResolvedValue({ ok: true, data: undefined });
-    render(<MyPlan view={off} />);
-    await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Mudar para Empresa" }));
-    await waitFor(() => expect(setFree).toHaveBeenCalledWith({ kind: "empresa" }));
-    expect(toast.success).toHaveBeenCalledWith("Agora você está no Empresa");
-    expect(refresh).toHaveBeenCalled();
-  });
+  for (const state of ["off", "courtesy"] as const) {
+    it(`${state}: a folha do Empresa só informa, sem botão de mudar`, async () => {
+      render(<MyPlan view={{ ...off, state }} />);
+      await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
+      await screen.findByRole("radiogroup", { name: "Tamanho da equipe" });
+      expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
+    });
 
-  it("voltar ao Individual com equipe: explica e leva à Equipe, sem desativar ninguém", async () => {
-    setFree.mockResolvedValue({ ok: false, code: "BILLING_SEATS_EXCEED", field: "3" });
-    render(<MyPlan view={{ ...off, accountPlan: "empresa" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Individual. Ver detalhes" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Mudar para Individual" }));
-    expect(await screen.findByText(/Sua equipe tem 3 pessoas/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ver minha equipe" })).toHaveAttribute("href", "/equipe");
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-
-  it("erro inesperado vira toast com tentar de novo", async () => {
-    setFree.mockResolvedValue({ ok: false, code: "UNKNOWN" });
-    render(<MyPlan view={off} />);
-    await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Mudar para Empresa" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("UNKNOWN", expect.any(Function)));
-  });
+    it(`${state}: quem está no Empresa também não volta ao Individual sozinho`, async () => {
+      render(<MyPlan view={{ ...off, state, accountPlan: "empresa" }} />);
+      await userEvent.click(screen.getByRole("button", { name: "Individual. Ver detalhes" }));
+      await screen.findByRole("dialog", { name: "Individual" });
+      expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
+    });
+  }
 
   it("cobrança ligada e ativa: o cartão de sempre no topo e a folha só informa", async () => {
     render(

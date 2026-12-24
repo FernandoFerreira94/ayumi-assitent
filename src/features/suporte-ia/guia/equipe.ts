@@ -25,7 +25,7 @@ export const equipe: readonly Ficha[] = [
     duvidas: [
       { p: "O convite venceu ou não chegou.", r: "O link vale uma vez e por 48 horas. Na Equipe, abra a pessoa e gere outro convite (o link antigo deixa de valer). Dá para usar “Mandar pelo WhatsApp” ou “Copiar link”." },
       { p: "O convite fica travado.", r: "Com 5 códigos errados o convite trava e aparece “Convite travado”. Gere outro convite ou use “Cancelar convite”." },
-      { p: "Meu plano não deixa adicionar.", r: "O plano Individual é para uma profissional só. Ao tentar adicionar, o app mostra como mudar para o Empresa." },
+      { p: "Meu plano não deixa adicionar.", r: "O plano Individual é para uma profissional só. Para mudar para o Empresa, abra um chamado em “Ajustes”, “Ajuda e suporte”: quem muda o plano é a equipe do Bubbly." },
       { p: "Como sei que ela entrou?", r: "A dona e a gerente recebem o aviso “entrou na equipe”." },
     ],
     fonte: "equipe/convite-e-acesso.md",

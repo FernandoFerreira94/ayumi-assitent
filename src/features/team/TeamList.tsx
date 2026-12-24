@@ -370,7 +370,6 @@ function NewForm({
         limit={seatLimit ?? 1}
         billingOn={seats.billingOn}
         canManage={seats.canManage}
-        onUpgraded={onChanged}
       />
       <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
         Nome
