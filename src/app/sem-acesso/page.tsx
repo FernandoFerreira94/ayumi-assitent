@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Mascot } from "@/components/brand/Mascot";
 import { LeaveAccount } from "@/components/nav/LeaveAccount";
 import { hasMembershipRow, membershipOf } from "@/features/team/membership";
+import { isEmailAllowed } from "@/lib/allowed-emails";
 import { requireSession } from "@/lib/session";
 import { StartOwnStudio } from "./StartOwnStudio";
 
@@ -31,7 +32,8 @@ export default async function SemAcessoPage() {
         <p className="break-all text-sm font-semibold text-muted">{user.email}</p>
       </div>
       <div className="grid gap-3">
-        {deactivated ? null : <StartOwnStudio />}
+        {/* Cadastro fechado (ALLOWED_EMAILS): o botão só daria erro, então não aparece */}
+        {!deactivated && isEmailAllowed(user.email) ? <StartOwnStudio /> : null}
         <LeaveAccount />
       </div>
     </main>

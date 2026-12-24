@@ -15,6 +15,10 @@ async function profissionalLogada(browser: import("@playwright/test").Browser) {
 
 test("dona excluiu a conta: a profissional vê a saída e cria o próprio estabelecimento", async ({ browser }) => {
   const { sql, tid, ctx, page } = await profissionalLogada(browser);
+  // E-mail liberado no playwright.config; numa repetição, sai o login da rodada anterior
+  const email = "sem-acesso@e2e.test";
+  await sql`delete from "user" where email = ${email}`;
+  await sql`update "user" set email = ${email} where id = (select user_id from memberships where tenant_id = ${tid})`;
   await sql`delete from tenants where id = ${tid}`; // o que "Excluir minha conta" da dona faz
   await page.goto("/agenda");
   await expect(page).toHaveURL(/\/sem-acesso$/);
