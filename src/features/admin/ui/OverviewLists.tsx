@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { EmptyState } from "@/components/feedback/EmptyState";
-import { Icon, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
+import { Icon, type IconName, type Tint } from "@/components/ui/Icon";
 import type { Bucket } from "../metrics";
 import type { OverviewRow, SubscriptionEventRow } from "../types";
 import { fmtPct, fmtShort, formatBRL } from "./format";
-import { adminCard, adminFigure } from "./styles";
+import { AdminBlock, AdminCount, adminRow, adminRows } from "./AdminBlock";
+import { adminFigure } from "./styles";
 
 const href = (tenantId: string) => `/admin/assinantes?salao=${encodeURIComponent(tenantId)}`;
 
@@ -24,42 +24,28 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className={`${adminCard} content-start`} aria-labelledby={id}>
-      <div className="flex items-center justify-between gap-2">
-        <TileTitle as="h2" id={id} icon={icon} tint={tint} className="text-lg">
-          {title}
-        </TileTitle>
-        {count ? (
-          <span className="rounded-full bg-soft px-2.5 py-0.5 text-sm font-bold text-primary-text tabular-nums">{count}</span>
-        ) : null}
-      </div>
+    <AdminBlock id={id} title={title} icon={icon} tint={tint} aside={count ? <AdminCount n={count} /> : null}>
       {children}
-    </section>
+    </AdminBlock>
   );
 }
 
 function Rows({
   items,
   empty,
-  icon,
 }: {
   items: { id: string; name: string; right: string; sub?: string; alert?: boolean; strong?: boolean }[];
   empty: string;
-  icon: IconName;
 }) {
   if (!items.length)
-    return (
-      <div className="-my-8">
-        <EmptyState icon={icon} title={empty} />
-      </div>
-    );
+    return <p className="p-4 font-semibold text-muted">{empty}</p>;
   return (
-    <ul className="-mx-2 grid">
+    <ul className={adminRows}>
       {items.map((i) => (
         <li key={i.id}>
           <Link
             href={href(i.id)}
-            className="flex min-h-12 items-center justify-between gap-3 rounded-xl px-2 py-1.5 hover:bg-soft focus-visible:outline-2 focus-visible:outline-primary"
+            className={`flex items-center justify-between gap-3 hover:bg-soft focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${adminRow}`}
           >
             <span className="flex min-w-0 items-center gap-3">
               <span
@@ -91,7 +77,6 @@ export function DueSoonCard({ rows }: { rows: OverviewRow[] }) {
   return (
     <Card id="ov-due" title="Vencem em 7 dias" icon="calendar" tint="blue" count={rows.length}>
       <Rows
-        icon="calendar"
         empty="Nada vence nesta semana"
         items={rows.map((r) => ({
           id: r.tenantId,
@@ -108,7 +93,7 @@ export function DueSoonCard({ rows }: { rows: OverviewRow[] }) {
 export function OverdueCard({ buckets, rows }: { buckets: Bucket[]; rows: OverviewRow[] }) {
   return (
     <Card id="ov-late" title="Em atraso" icon="alert" tint="red" count={rows.length}>
-      <dl className="grid grid-cols-3 gap-2">
+      <dl className="grid grid-cols-3 gap-2 border-b border-line p-4">
         {buckets.map((b) => (
           <div key={b.label} className={`grid rounded-2xl px-3 py-2 ${b.count ? "bg-fail-bg" : "bg-bg"}`}>
             <dt className="text-xs font-bold text-muted">{b.label}</dt>
@@ -118,7 +103,6 @@ export function OverdueCard({ buckets, rows }: { buckets: Bucket[]; rows: Overvi
         ))}
       </dl>
       <Rows
-        icon="checkCircle"
         empty="Ninguém em atraso"
         items={rows.map((r) => ({
           id: r.tenantId,
@@ -142,7 +126,7 @@ export function TrialsCard({
 }) {
   return (
     <Card id="ov-trial" title="Testes acabando (3 dias)" icon="sparkles" tint="pink" count={rows.length}>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-soft px-3 py-2.5 text-sm font-semibold">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line bg-soft px-4 py-3 text-sm font-semibold">
         <Icon name="arrowUp" size={16} className="text-primary-text" />
         Conversão do teste em 30 dias:
         {conversion.rate === null ? (
@@ -157,7 +141,6 @@ export function TrialsCard({
         )}
       </p>
       <Rows
-        icon="sparkles"
         empty="Nenhum teste acaba nestes dias"
         items={rows.map((r) => ({
           id: r.tenantId,
@@ -174,7 +157,6 @@ export function CancellationsCard({ events }: { events: SubscriptionEventRow[] }
   return (
     <Card id="ov-cancel" title="Cancelamentos (30 dias)" icon="userX" tint="orange" count={events.length}>
       <Rows
-        icon="userX"
         empty="Nenhum cancelamento"
         items={events.map((e) => ({
           id: e.tenantId,

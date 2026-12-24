@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
+import { AdminBlock, AdminBlockBody, adminRow, adminRows } from "@/features/admin/ui/AdminBlock";
 import { setTicketAgentAction } from "@/features/chamados/admin-actions";
 import { QrImage } from "@/features/whatsapp/QrImage";
 import { phoneLabel } from "@/lib/phone";
@@ -121,17 +122,16 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
   const btn = "btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60";
 
   return (
-    <div className="grid gap-3 border-b border-line pb-4">
-      <div className="flex items-start justify-between gap-3">
+    <>
+    <AdminBlock id="whatsapp-suporte" title="Conexão do WhatsApp" icon="phone" tint="teal">
+      <AdminBlockBody>
         <div className="min-w-0">
-          <h2 className="font-bold">WhatsApp do suporte</h2>
           <p className={`flex items-center gap-1.5 text-sm font-bold ${TONE[label.tone]}`}>
             <Icon name={label.tone === "ok" ? "checkCircle" : label.tone === "wait" ? "clock" : "alert"} size={16} />
             {label.text}
           </p>
-          {"phone" in wa ? <p className="text-sm font-semibold text-muted">{phoneLabel(wa.phone)}</p> : null}
+          {"phone" in wa ? <p className="font-bold">{phoneLabel(wa.phone)}</p> : null}
         </div>
-      </div>
 
       {missing ? <p className="text-sm font-semibold text-muted">{MISSING_HELP[missing]}</p> : null}
 
@@ -187,8 +187,13 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
         </div>
       ) : null}
 
+      </AdminBlockBody>
+    </AdminBlock>
+
+    <AdminBlock id="respostas-automaticas" title="Respostas automáticas" icon="sparkles" tint="lavender">
+      <div className={adminRows}>
       {"agentEnabled" in wa ? (
-        <div className="flex items-center justify-between gap-3">
+        <div className={`flex items-center justify-between gap-3 ${adminRow}`}>
           <div>
             <p className="font-bold">IA de suporte</p>
             <p className="text-sm font-semibold text-muted">
@@ -205,7 +210,7 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between gap-3">
+      <div className={`flex items-center justify-between gap-3 ${adminRow}`}>
         <div>
           <p className="font-bold">Agente dos chamados</p>
           <p className="text-sm font-semibold text-muted">
@@ -214,6 +219,8 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
         </div>
         <Switch checked={ticketAgentOn} onChange={toggleTicketAgent} label="Agente dos chamados" busy={savingAgent} />
       </div>
-    </div>
+      </div>
+    </AdminBlock>
+    </>
   );
 }

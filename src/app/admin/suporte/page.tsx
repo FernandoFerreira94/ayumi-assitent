@@ -70,17 +70,18 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
           O WhatsApp de suporte está sem conexão e a Bubbly não está respondendo. Toque para conectar.
         </a>
       ) : null}
-      <AdminTickets tab={tab} needsTeam={needsTeam} tickets={tickets} now={new Date()} />
-      <div className="mt-5">
-        <HumanConversations items={humanConversations} />
-      </div>
-      <section id="whatsapp-suporte" aria-label="Contato do suporte" className="mt-5 scroll-mt-4 rounded-2xl bg-surface p-4">
-        {/* A chave do agente fica fora do key: ligar não pode apagar o código de pareamento na tela */}
-        <SupportWhatsAppCard key={JSON.stringify({ ...wa, ticketAgentOn: undefined })} initial={wa} />
-        <div className="pt-4">
+      {/* Trabalho do dia de um lado, configuração do outro */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          <AdminTickets tab={tab} needsTeam={needsTeam} tickets={tickets} now={new Date()} />
+          <HumanConversations items={humanConversations} />
+        </div>
+        <div className="grid min-w-0 grid-cols-1 gap-4">
+          {/* A chave do agente fica fora do key: ligar não pode apagar o código de pareamento na tela */}
+          <SupportWhatsAppCard key={JSON.stringify({ ...wa, ticketAgentOn: undefined })} initial={wa} />
           <SupportPhoneForm key={supportPhone} current={supportPhone} />
         </div>
-      </section>
+      </div>
       <AdminTicketSheet ticket={ticket} closeHref={ticketsHref(tab)} />
     </AdminShell>
   );
