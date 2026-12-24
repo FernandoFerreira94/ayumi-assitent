@@ -47,6 +47,15 @@ async function avisoComDesfazer(page: Page, hora: number) {
   await page.getByLabel("Motivo (opcional)").fill(`Vidro ${hora}`);
   await page.getByRole("button", { name: "Bloquear", exact: true }).last().click();
   await page.getByRole("button", { name: new RegExp(`Bloqueado · Vidro ${hora}`) }).click();
+  // O foco no aviso segura os 6 s dele. Sem GPU cada passo do teste demora segundos: foca assim que ele aparece
+  await page.evaluate(() => {
+    const timer = setInterval(() => {
+      const desfazer = [...document.querySelectorAll<HTMLElement>(".avisos-app button")].find((b) => b.textContent === "Desfazer");
+      if (!desfazer) return;
+      desfazer.focus();
+      if (document.activeElement === desfazer) clearInterval(timer);
+    }, 50);
+  });
   await page.getByRole("button", { name: "Remover" }).click();
   // Dentro da pilha: o kit repete o texto num aviso só para leitor de tela
   await expect(page.locator(".avisos-app").getByText("Bloqueio removido")).toBeVisible();
@@ -106,7 +115,7 @@ test("aviso em vidro: claro no modo escuro e com Desfazer que funciona", async (
   await avisoComDesfazer(page, hora);
   const pilha = page.locator(".avisos-app");
   await expect(pilha).toHaveCSS("color", "rgb(23, 20, 43)");
-  // Sem GPU o aviso ainda está se mexendo quando some (6 s): pelo teclado não depende da posição. O toque está no teste de unidade
+  // Sem GPU o aviso ainda está se mexendo: pelo teclado não depende da posição. O toque está no teste de unidade
   await pilha.getByRole("button", { name: "Desfazer" }).press("Enter");
   await expect(page.getByRole("button", { name: new RegExp(`Bloqueado · Vidro ${hora}`) })).toBeVisible({ timeout: 15_000 });
 });
