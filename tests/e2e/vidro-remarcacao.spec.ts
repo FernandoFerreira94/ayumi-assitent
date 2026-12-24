@@ -42,7 +42,7 @@ test.beforeEach(async ({ context }) => {
   await sql.end();
 });
 
-test("folha do dia em vidro: roleta não fecha a folha e aceitar o pedido confirma", async ({ page }) => {
+test("folha do dia em vidro: cabe na tela e a roleta não fecha a folha", async ({ page }) => {
   await page.goto(`/agenda?d=${day(3)}`);
   await page.getByRole("button", { name: /Bia Souza/ }).first().click();
   const sheet = page.getByRole("dialog");
@@ -67,9 +67,25 @@ test("folha do dia em vidro: roleta não fecha a folha e aceitar o pedido confir
   await page.mouse.move(box.x + box.width / 2 - 24, box.y + box.height / 2 - 84, { steps: 6 });
   await page.mouse.up();
   await expect(accept).toBeVisible();
-  await sheet.getByRole("button", { name: "Outro", exact: true }).click();
+});
 
-  await accept.click();
+// Sem o motor (WebGL2 indisponível): cada quadro do vidro custa segundos sem placa de vídeo e o que se testa aqui é o fluxo
+test("aceitar o pedido confirma, também em aparelho sem WebGL2", async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type === "webgl2" ? null : (get as (...a: unknown[]) => unknown).call(this, type, ...rest);
+    } as typeof get;
+    if ("OffscreenCanvas" in window) {
+      const off = OffscreenCanvas.prototype.getContext;
+      OffscreenCanvas.prototype.getContext = function (this: OffscreenCanvas, type: string, ...rest: unknown[]) {
+        return type === "webgl2" ? null : (off as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      } as typeof off;
+    }
+  });
+  await page.goto(`/agenda?d=${day(3)}`);
+  await page.getByRole("button", { name: /Bia Souza/ }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: /^Aceitar .* às 12:00$/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remarcar", exact: true }).click();
   await expect(page.getByText(/^Remarcado para/)).toBeVisible(SLOW);
 });
