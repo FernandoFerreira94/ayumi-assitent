@@ -22,9 +22,9 @@ async function main() {
   let tokens = 0;
   let micros = 0;
   for (const [i, c] of casos.entries()) {
-    const { errors, diagnosis: d, usage } = runs[i]!;
+    const { errors, diagnosis: d, usage, cacheWriteTokens } = runs[i]!;
     results.push({ grupo: c.grupo, ok: !errors.length });
-    tokens += usage.inputTokens + usage.outputTokens + usage.cacheReadTokens;
+    tokens += usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + cacheWriteTokens;
     micros += usage.costMicros;
     console.log(`${errors.length ? "ERRO" : "ok  "} [${c.grupo}] ${c.nome} (${usage.latencyMs} ms)`);
     if (errors.length) console.log(`     ${errors.join("; ")}`);

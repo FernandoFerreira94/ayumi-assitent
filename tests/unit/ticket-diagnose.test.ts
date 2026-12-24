@@ -177,6 +177,7 @@ describe("diagnose", () => {
       "O nome do produto é Bubbly",
       "no máximo 2 fichas",
       "só se escolher o conserto",
+      "falha de envio em 3 ou mais outros salões, o resultado é defeito",
     ])
       expect(rules).toContain(rule);
   });

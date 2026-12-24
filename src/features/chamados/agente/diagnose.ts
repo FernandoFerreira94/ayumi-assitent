@@ -69,6 +69,7 @@ ${indiceGuia()}
 
 Regras:
 - Só afirme uma causa que apareça numa linha das conferências. Sem linha que mostre a causa, diga que as conferências não mostram o motivo. "Não consegui conferir" nunca quer dizer que está tudo certo, e sem falha registrada não quer dizer que não houve falha.
+- Em chamado sobre mensagem que não saiu: se a conferência mostrar falha de envio em 3 ou mais outros salões, o resultado é defeito (problema do lado da Bubbly).
 - Não prometa prazo. Não cite valor em dinheiro.
 - Não diga que a mensagem chegou: no reenvio, diga só que ela está saindo de novo.
 - Não escreva "Deu certo?": o sistema acrescenta essa pergunta.
