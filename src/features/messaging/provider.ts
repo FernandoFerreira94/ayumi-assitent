@@ -1,16 +1,15 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { readToken } from "@/features/google/token-crypto";
-import { tenants, whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
+import { tenants, whatsappMetaAccounts } from "@/db/schema";
 import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
 import { meteredPort } from "./metered";
-import { MessagingTransientError, type MessagingPort } from "./port";
-import { isSendable } from "./templates";
+import { officialRules } from "./official-account";
+import type { MessagingPort } from "./port";
 import { reserveUsage, settleUsage } from "./usage";
-import { isWindowOpen, lastInboundAt } from "./window";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -115,32 +114,7 @@ async function providerPort(t: WaTenant, env: NodeJS.ProcessEnv): Promise<Messag
   if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta || t.meta.disconnectedAt) return null;
   const accessToken = await readToken(t.meta.accessToken).catch(() => null);
   if (!accessToken) return null;
-  return metaMessaging({
-    graphVersion,
-    phoneNumberId: t.meta.phoneNumberId,
-    accessToken,
-    // Falha do banco aqui não é recusa da Meta: o envio volta para a fila em vez de subir erro sem classe
-    windowOpen: async (to) => {
-      try {
-        return isWindowOpen(await withTenant(t.id, (tx) => lastInboundAt(tx, t.id, to)), new Date());
-      } catch {
-        throw new MessagingTransientError("window_lookup", true);
-      }
-    },
-    templateReady: async (kind) => {
-      try {
-        const [row] = await withTenant(t.id, (tx) =>
-          tx
-            .select({ status: whatsappMetaTemplates.status, category: whatsappMetaTemplates.category })
-            .from(whatsappMetaTemplates)
-            .where(and(eq(whatsappMetaTemplates.tenantId, t.id), eq(whatsappMetaTemplates.key, kind))),
-        );
-        return isSendable(kind, row);
-      } catch {
-        throw new MessagingTransientError("template_lookup", true);
-      }
-    },
-  });
+  return metaMessaging({ graphVersion, phoneNumberId: t.meta.phoneNumberId, accessToken, ...officialRules(t.id) });
 }
 
 /**

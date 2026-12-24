@@ -6,6 +6,7 @@ import { templateAlert } from "@/features/admin/alerts-text";
 import { sendToAll } from "@/features/push/core";
 import type { PushPayload, PushPort } from "@/features/push/port";
 import { errCode, log } from "@/lib/log";
+import type { OfficialProvider } from "./official-account";
 import { keyOfTemplate, TEMPLATES, UTILITY_KEYS } from "./templates";
 
 /** Eventos da conta na Meta (modelo, número, desconexão), tirados do corpo do webhook. */
@@ -83,8 +84,19 @@ async function pushSalon(tenantId: string, push: PushPort, payload: PushPayload)
   }
 }
 
+/** A conta da Gupshup ainda não tem tabela: recusar evita gravar na conta da Meta de um salão que já mudou de provedor. */
+function assertMetaAccount(provider: OfficialProvider): void {
+  if (provider !== "meta") throw new Error("wa_provider_unsupported");
+}
+
 /** Grava que a Meta encerrou o acesso. Só avisa o salão na primeira vez (o webhook se repete). */
-export async function markDisconnected(tenantId: string, reason: string | null, push: PushPort | null): Promise<void> {
+export async function markDisconnected(
+  tenantId: string,
+  reason: string | null,
+  push: PushPort | null,
+  provider: OfficialProvider = "meta",
+): Promise<void> {
+  assertMetaAccount(provider);
   const first = await withTenant(tenantId, (tx) =>
     tx
       .update(whatsappMetaAccounts)
@@ -102,7 +114,8 @@ export async function markDisconnected(tenantId: string, reason: string | null, 
 }
 
 /** Um push só, quando a Meta já decidiu os avisos de utilidade; a marca no banco impede repetir. */
-export async function notifyTemplatesDone(tenantId: string, push: PushPort | null): Promise<void> {
+export async function notifyTemplatesDone(tenantId: string, push: PushPort | null, provider: OfficialProvider = "meta"): Promise<void> {
+  assertMetaAccount(provider);
   if (!push) return;
   const first = await withTenant(tenantId, async (tx) => {
     const rows = await tx
@@ -153,15 +166,16 @@ async function applyTemplate(tenantId: string, e: Extract<MetaEvent, { type: "te
 }
 
 /** Aplica no banco os eventos da conta. Conta que nenhum salão usa é ignorada. */
-export async function applyMetaEvents(events: MetaEvent[], push: PushPort | null): Promise<void> {
+export async function applyMetaEvents(events: MetaEvent[], push: PushPort | null, provider: OfficialProvider = "meta"): Promise<void> {
+  assertMetaAccount(provider);
   for (const e of events) {
     const owners = await getDb()
       .select({ id: tenants.id })
       .from(whatsappMetaAccounts)
       .innerJoin(tenants, eq(tenants.id, whatsappMetaAccounts.tenantId))
-      .where(and(eq(whatsappMetaAccounts.wabaId, e.wabaId), eq(tenants.whatsappProvider, "meta")));
+      .where(and(eq(whatsappMetaAccounts.wabaId, e.wabaId), eq(tenants.whatsappProvider, provider)));
     for (const { id } of owners) {
-      if (e.type === "removed") await markDisconnected(id, e.reason, push);
+      if (e.type === "removed") await markDisconnected(id, e.reason, push, provider);
       else if (e.type === "reconnected")
         await withTenant(id, (tx) =>
           tx
@@ -172,7 +186,7 @@ export async function applyMetaEvents(events: MetaEvent[], push: PushPort | null
       else {
         // Sem nome de salão: o push passa pelos servidores da Apple/Google
         if ((await applyTemplate(id, e)) && push) await notifyAdmins(push, templateAlert(e.name));
-        await notifyTemplatesDone(id, push);
+        await notifyTemplatesDone(id, push, provider);
       }
     }
   }
