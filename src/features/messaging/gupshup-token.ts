@@ -17,6 +17,16 @@ const RENEW_BEFORE_MS = 2 * HOUR;
 /** Token recém-trocado não é descartado por um 401 atrasado, senão cada envio em curso pediria outro. */
 const MIN_AGE_TO_DROP_MS = 10 * 60_000;
 
+/** Falha ao obter o token: nada saiu. `status` é o da resposta da Gupshup, quando houve uma (0 = rede). */
+export class GupshupTokenError extends MessagingTransientError {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message, true);
+  }
+}
+
 /** O token guardado, se ainda tem folga e decifra; null = precisa trocar. */
 async function usable(row: { appToken: string | null; appTokenExpiresAt: Date | null }, now: Date): Promise<string | null> {
   if (!row.appTokenExpiresAt || row.appTokenExpiresAt.getTime() - now.getTime() < RENEW_BEFORE_MS) return null;
@@ -74,7 +84,7 @@ export async function appToken(
     // Falha que não é da Gupshup (banco, cifra) não aparece em lugar nenhum se não for registrada aqui
     if (!(e instanceof GupshupError)) log("warn", "gupshup_token_failed", errCode(e));
     // Sem token nada saiu: o envio volta para a fila. Erro do banco não é repassado (leva os parâmetros da consulta)
-    throw new MessagingTransientError(e instanceof GupshupError ? e.message : "gupshup_token", true);
+    throw e instanceof GupshupError ? new GupshupTokenError(e.message, e.status) : new GupshupTokenError("gupshup_token");
   }
 }
 

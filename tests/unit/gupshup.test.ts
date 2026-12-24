@@ -131,6 +131,10 @@ describe("tradução dos erros", () => {
     ["código 4001", json({ code: 4001 }, 400)],
     ["código 4001 em texto", json({ error: { code: "4001" } }, 400)],
     ["4001 num 2xx", json({ status: "error", code: 4001 })],
+    ["código 4 da Meta", json({ error: { code: 4 } }, 400)],
+    ["código 80007 da Meta", json({ error: { code: 80007 } }, 400)],
+    ["código 130429 da Meta", json({ error: { code: 130429 } }, 400)],
+    ["código 131056 da Meta", json({ error: { code: 131056 } }, 400)],
   ])("limite de taxa (%s): temporário e nada saiu", async (_, res) => {
     const { e } = await send(res);
     expect(e).toBeInstanceOf(MessagingTransientError);

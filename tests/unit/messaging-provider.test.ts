@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WhatsAppAdminError } from "@/features/messaging/evolution-admin";
 import {
   adminForTenant,
   chargedPort,
@@ -14,6 +15,34 @@ const usage = vi.hoisted(() => ({
   settleUsage: vi.fn(async () => {}),
 }));
 vi.mock("@/features/messaging/usage", () => usage);
+
+// Banco de mentira: nenhum teste daqui pode chegar num banco de verdade, mesmo com DATABASE_URL no ambiente
+const db = vi.hoisted(() => ({
+  /** A conta Gupshup do salão, como o token do app a lê. */
+  account: { appId: "app-1", appToken: null as string | null, appTokenExpiresAt: null as Date | null },
+  updates: [] as Record<string, unknown>[],
+  lockError: null as Error | null,
+}));
+vi.mock("@/db/client", () => {
+  const tx = {
+    select: () => ({
+      from: () => ({
+        where: async () => [db.account],
+        // Janela de 24h: a cliente acabou de escrever
+        innerJoin: () => ({ where: async () => [{ at: new Date() }] }),
+      }),
+    }),
+    execute: async () => {
+      if (db.lockError) throw db.lockError;
+    },
+    update: () => ({ set: (v: Record<string, unknown>) => ({ where: async () => void db.updates.push(v) }) }),
+  };
+  return { getDb: () => tx, withTenant: async (_: string, fn: (t: unknown) => unknown) => fn(tx) };
+});
+vi.mock("@/features/google/token-crypto", () => ({
+  readToken: async (v: string | null) => v,
+  writeToken: async (v: string) => v,
+}));
 
 const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null, gupshup: null });
 const meta = (withAccount: boolean): WaTenant => ({
@@ -61,7 +90,7 @@ describe("salão gupshup", () => {
     meta: null,
     gupshup: over && { ...account, ...over },
   });
-  const on = { ...evoEnv, WHATSAPP_GUPSHUP_ENABLED: "1" } as unknown as NodeJS.ProcessEnv;
+  const on = { ...evoEnv, WHATSAPP_GUPSHUP_ENABLED: "1", GUPSHUP_PARTNER_TOKEN: "geral" } as unknown as NodeJS.ProcessEnv;
   const offline = [gupshup(null), gupshup({ connectedAt: null }), gupshup({ disconnectedAt: new Date() })];
 
   it("conectado só com connected_at e sem disconnected_at", () => {
@@ -75,17 +104,86 @@ describe("salão gupshup", () => {
   });
 
   it("conectado e com a chave ligada: porta que nunca sai pela instância antiga da Evolution", async () => {
-    const f = vi.fn();
+    const f = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ messages: [{ id: "gs-1" }] })));
     vi.stubGlobal("fetch", f);
+    db.account = { appId: "app-1", appToken: "sk_app", appTokenExpiresAt: new Date(Date.now() + 20 * 3_600_000) };
     try {
       const port = (await messagingForTenant(gupshup(), on))!;
-      expect(port).not.toBeNull();
-      // Sem banco aqui a consulta da janela falha: nada pode ter saído, nem pela Evolution
-      await expect(port.sendText("+5511999990001", "oi")).rejects.toThrow();
+      expect(await port.sendText("+5511999990001", "oi")).toEqual({ id: "gs-1" });
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(f).not.toHaveBeenCalled();
+    expect(f.mock.calls.map(([url]) => url)).toEqual(["https://partner.gupshup.io/partner/app/app-1/v3/message"]);
+  });
+
+  describe("desconectar quando o token do app falha", () => {
+    const env = { GUPSHUP_PARTNER_TOKEN: "geral" } as unknown as NodeJS.ProcessEnv;
+    const json = (status: number) => async () => new Response(JSON.stringify({ message: "+5511999990001" }), { status });
+    const disconnect = async (answer: () => Promise<Response>, e: NodeJS.ProcessEnv = env) => {
+      const f = vi.fn<typeof fetch>(() => answer());
+      vi.stubGlobal("fetch", f);
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+      try {
+        const error = await adminForTenant(gupshup(), e)!
+          .disconnect()
+          .then(
+            () => null,
+            (x: Error) => x,
+          );
+        return { error, urls: f.mock.calls.map(([url]) => url) };
+      } finally {
+        log.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    };
+    const tokenUrl = "https://partner.gupshup.io/partner/app/app-1/token";
+
+    beforeEach(() => {
+      db.account = { appId: "app-1", appToken: null, appTokenExpiresAt: null };
+      db.updates = [];
+      db.lockError = null;
+    });
+
+    it.each([
+      ["500", json(500)],
+      ["401 (o token geral é que não vale)", json(401)],
+      [
+        "rede",
+        async () => {
+          throw new TypeError("fetch failed");
+        },
+      ],
+      ["resposta sem token", json(200)],
+    ])("%s: erro de administração e o salão continua conectado", async (_, answer) => {
+      const { error, urls } = await disconnect(answer);
+      expect(error).toBeInstanceOf(WhatsAppAdminError);
+      expect(error!.message).not.toMatch(/999990001|geral/);
+      expect(urls).toEqual([tokenUrl]);
+      expect(db.updates).toEqual([]);
+    });
+
+    it("lock_timeout: erro de administração, sem rede, e o salão continua conectado", async () => {
+      db.lockError = Object.assign(new Error("params: +5511999990001"), { code: "55P03" });
+      const { error, urls } = await disconnect(json(500));
+      expect(error).toBeInstanceOf(WhatsAppAdminError);
+      expect(error!.message).not.toMatch(/999990001|geral/);
+      expect(urls).toEqual([]);
+      expect(db.updates).toEqual([]);
+    });
+
+    it.each([403, 404])("%i no token: não há o que cancelar, só marca como desligado", async (status) => {
+      const { error, urls } = await disconnect(json(status));
+      expect(error).toBeNull();
+      expect(urls).toEqual([tokenUrl]);
+      expect(db.updates).toEqual([expect.objectContaining({ disconnectReason: "OWNER", appToken: null })]);
+    });
+
+    it("sem token geral (null): só marca como desligado, sem rede", async () => {
+      const { error, urls } = await disconnect(json(500), {} as unknown as NodeJS.ProcessEnv);
+      expect(error).toBeNull();
+      expect(urls).toEqual([]);
+      expect(db.updates).toEqual([expect.objectContaining({ disconnectReason: "OWNER" })]);
+    });
   });
 
   it("administração: sem conta é null; desconectado responde close sem chamar ninguém", async () => {

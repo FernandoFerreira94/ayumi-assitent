@@ -2,11 +2,11 @@ import { and, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { readToken } from "@/features/google/token-crypto";
 import { tenants, whatsappGupshupAccounts, whatsappMetaAccounts } from "@/db/schema";
-import { adminFromEnv, type WaState } from "./evolution-admin";
+import { adminFromEnv, WhatsAppAdminError, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
 import { gupshupTransport } from "./gupshup";
 import { gupshupAdmin } from "./gupshup-admin";
-import { appToken, dropAppToken } from "./gupshup-token";
+import { appToken, dropAppToken, GupshupTokenError } from "./gupshup-token";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
 import { meteredPort } from "./metered";
@@ -214,6 +214,16 @@ function metaAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin 
   };
 }
 
+/**
+ * Na hora de desconectar: 403 ou 404 ao pedir o token = o app não é mais nosso, não há inscrição a cancelar. Qualquer
+ * outra falha (inclusive 401, que é o nosso token geral inválido) deixa o salão conectado, para tentar de novo.
+ */
+function noTokenToCancel(e: unknown): null {
+  const status = e instanceof GupshupTokenError ? e.status : undefined;
+  if (status === 403 || status === 404) return null;
+  throw new WhatsAppAdminError(e instanceof GupshupTokenError ? e.message : "gupshup_token");
+}
+
 /** Administração do salão na Gupshup. A flag geral não é exigida (desconectar sempre pode). */
 function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin | null {
   const account = t.gupshup;
@@ -241,8 +251,8 @@ function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdm
       return account.connectedAt ? build(await token()).state() : "connecting";
     },
     number: async () => (account.disconnectedAt ? null : build(await token()).number()),
-    // Sem token o salão ainda precisa poder ser desconectado
-    disconnect: async () => build(await token().catch(() => null)).disconnect(),
+    // Sem conta ou sem token geral (null) o salão ainda precisa poder ser desconectado
+    disconnect: async () => build(await token().catch(noTokenToCancel)).disconnect(),
   };
 }
 

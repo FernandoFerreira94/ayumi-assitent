@@ -1,6 +1,6 @@
 import { errCode, log } from "@/lib/log";
 import { gupshupCall, GupshupError } from "./gupshup-api";
-import type { OfficialTransport } from "./official-port";
+import { RATE_LIMIT_CODES, type OfficialTransport } from "./official-port";
 import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError } from "./port";
 
 type Config = {
@@ -43,7 +43,9 @@ export function gupshupTransport(cfg: Config, fetchImpl: typeof fetch = fetch): 
       if (status === 401) await cfg.onUnauthorized().catch((x) => log("warn", "gupshup_token_drop_failed", errCode(x)));
       return new MessagingOfflineError(String(status));
     }
-    if (status === 429 || code === RATE_LIMIT_CODE) return new MessagingTransientError(String(code ?? status), true);
+    // Os códigos de limite da Meta chegam repassados, num 4xx: sem isto o aviso contaria como recusado
+    if (status === 429 || code === RATE_LIMIT_CODE || (code !== undefined && RATE_LIMIT_CODES.has(code)))
+      return new MessagingTransientError(String(code ?? status), true);
     // Rede, tempo esgotado ou 5xx: pode ter saído
     if (status === 0 || status >= 500) return new MessagingTransientError(e.message);
     // Só o código: official-port reconhece "131047" pela mensagem exata

@@ -22,6 +22,8 @@ export type OfficialRules = {
 
 /** Código da Meta: passou de 24h desde a última mensagem da cliente (texto livre não é mais aceito). */
 const WINDOW_CLOSED_CODE = 131047;
+/** Limites de taxa da Meta: voltam a funcionar sozinhos, então vale tentar de novo. */
+export const RATE_LIMIT_CODES: ReadonlySet<number> = new Set([4, 80007, 130429, 131056]);
 
 export function officialPort(transport: OfficialTransport, rules: OfficialRules): MessagingPort {
   const post = (toE164: string, payload: Record<string, unknown>) =>

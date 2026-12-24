@@ -1,5 +1,5 @@
 import { SEND_TIMEOUT_MS } from "./evolution";
-import { officialPort, type OfficialRules } from "./official-port";
+import { officialPort, RATE_LIMIT_CODES, type OfficialRules } from "./official-port";
 import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError, type MessagingPort } from "./port";
 
 type Config = {
@@ -10,8 +10,6 @@ type Config = {
 
 /** Código da Meta: token de acesso inválido ou expirado. */
 const TOKEN_EXPIRED_CODE = 190;
-/** Limites de taxa da Meta: voltam a funcionar sozinhos, então vale tentar de novo. */
-const RATE_LIMIT_CODES = new Set([4, 80007, 130429, 131056]);
 
 /** WhatsApp Cloud API (Meta). `fetch` injetável para teste. */
 export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): MessagingPort {
