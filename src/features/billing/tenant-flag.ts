@@ -14,7 +14,7 @@ export async function isTestAccount(tenantId: string): Promise<boolean> {
 
 /**
  * A cobrança aparece para este estabelecimento? Chave global ligada, ou conta de teste.
- * Só para o que a própria conta vê e é da cobrança inteira: o caminho do pagamento usa `checkoutOpenFor`.
+ * Para o que depende da cobrança inteira; o caminho do pagamento usa checkoutOpenFor
  */
 export async function billingEnabledFor(tenantId: string, env: Env = process.env): Promise<boolean> {
   return billingEnabled(env) || (await isTestAccount(tenantId));

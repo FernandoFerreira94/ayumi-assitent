@@ -109,6 +109,15 @@ describe("PlanCard: estados da prancha", () => {
     expect(screen.getByRole("button", { name: "Cancelar assinatura" })).toBeInTheDocument();
   });
 
+  it("assinou no teste: Primeira cobrança no fim dele, no lugar de Próxima cobrança", () => {
+    render(
+      <PlanCard view={{ ...active, trialEndsAt: LAUNCH_TRIAL_END.toISOString(), nextPaymentAt: "2027-01-08T03:00:00.000Z" }} />,
+    );
+    expect(screen.getByText("Primeira cobrança")).toBeInTheDocument();
+    expect(screen.getByText("08/01/2027")).toBeInTheDocument();
+    expect(screen.queryByText("Próxima cobrança")).toBeNull();
+  });
+
   it("ativo anual não oferece mudar para anual", () => {
     render(<PlanCard view={{ ...active, interval: "year", amountCents: 39900 }} />);
     expect(screen.getByText("Individual · Anual")).toBeInTheDocument();

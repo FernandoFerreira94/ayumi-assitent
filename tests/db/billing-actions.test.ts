@@ -1,6 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
 import { MpApiError, type BillingGateway, type MpPreapproval } from "@/features/billing/gateway";
 
@@ -105,10 +105,62 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect((await view.loadPlanView(T, session.userEmail)).state).toBe("trial");
     });
 
+    it("começar de novo segue indisponível", async () => {
+      await admin`update tenants set closed_at = now() where id = ${T}`;
+      expect(await act.restartAccountAction()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+    });
+
+    it("conferir a volta do Mercado Pago funciona", async () => {
+      expect(await act.syncMySubscriptionAction()).toMatchObject({ ok: true });
+    });
+
+    it("a oferta de 14 dias funciona", async () => {
+      await live();
+      expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: true });
+    });
+
     it("quem assinou consegue cancelar", async () => {
       await live();
       expect(await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false })).toMatchObject({ ok: true });
       expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-live");
+    });
+  });
+
+  describe("assinar durante o teste grátis", () => {
+    const FIRST = "2027-01-08T03:00:00.000Z";
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T12:00:00Z") });
+      await admin`update tenants set trial_ends_at = '2027-01-08T02:59:59.999Z' where id = ${T}`;
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("a primeira cobrança é pedida ao MP para o fim do teste", async () => {
+      expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: true });
+      expect(gw.createPreapproval).toHaveBeenCalledWith(expect.objectContaining({ startAt: new Date(FIRST) }));
+    });
+
+    it("teste vencido: sem data de início, cobra na hora", async () => {
+      await admin`update tenants set trial_ends_at = '2026-12-20T00:00:00Z' where id = ${T}`;
+      await act.startSubscriptionAction(input());
+      expect(gw.createPreapproval.mock.calls[0][0].startAt).toBeUndefined();
+    });
+
+    it("cancelar logo depois de assinar: usa até o fim do teste", async () => {
+      await act.startSubscriptionAction(input());
+      const [s] = await rows();
+      gw.getPreapproval.mockResolvedValue({
+        id: "pre-new",
+        status: "authorized",
+        externalReference: s.id,
+        amountCents: 3990,
+        currency: "BRL",
+        interval: "month",
+        nextPaymentAt: null,
+      } satisfies MpPreapproval);
+      await act.syncMySubscriptionAction();
+      const r = await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false });
+      expect(r).toMatchObject({ ok: true, data: { usableUntil: FIRST } });
+      expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-new");
     });
   });
 

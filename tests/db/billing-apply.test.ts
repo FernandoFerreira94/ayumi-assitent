@@ -64,6 +64,8 @@ d("transições da assinatura (Postgres real)", () => {
   beforeEach(async () => {
     await admin`delete from billing_payments`;
     await admin`delete from billing_subscriptions`;
+    // Teste grátis já encerrado: a data da cobrança é só a do MP
+    await admin`update tenants set trial_ends_at = '2026-12-01T00:00:00Z'`;
   });
   afterAll(async () => {
     await admin`truncate tenants cascade`;
@@ -79,6 +81,31 @@ d("transições da assinatura (Postgres real)", () => {
     expect(s.mp_preapproval_id).toBe("pre-1");
     expect(s.next_payment_at).toEqual(NEXT);
     expect(s.current_period_end).toEqual(NEXT);
+  });
+
+  describe("autorizada durante o teste grátis", () => {
+    const FIRST = new Date("2027-01-08T03:00:00.000Z");
+    beforeEach(async () => {
+      await admin`update tenants set trial_ends_at = '2027-01-08T02:59:59.999Z' where id = ${A}`;
+    });
+
+    it.each([
+      ["sem data", null],
+      ["com data anterior ao fim do teste", NOW],
+    ])("MP %s: o período vai até o fim do teste, também no reenvio", async (_n, nextPaymentAt) => {
+      const id = await sub(A, "pending");
+      expect((await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt }), NOW)).applied).toBe("activated");
+      expect(await row(id)).toMatchObject({ next_payment_at: FIRST, current_period_end: FIRST });
+      expect((await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt }), NOW)).applied).toBe("unchanged");
+      expect(await row(id)).toMatchObject({ next_payment_at: FIRST, current_period_end: FIRST });
+    });
+
+    it("data do MP posterior ao fim do teste prevalece", async () => {
+      const later = new Date("2027-02-08T03:00:00.000Z");
+      const id = await sub(A, "pending");
+      await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt: later }), NOW);
+      expect(await row(id)).toMatchObject({ next_payment_at: later, current_period_end: later });
+    });
   });
 
   it("o mesmo aviso aplicado duas vezes não muda nada", async () => {

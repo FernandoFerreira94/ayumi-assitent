@@ -13,6 +13,7 @@ import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
+import { firstChargeAt } from "./first-charge";
 import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "./tenant-flag";
 import { MpApiError, type BillingGateway } from "./gateway";
 import { billingCollectorId } from "./receiver";
@@ -211,9 +212,12 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
 
 const sqlLock = (tenantId: string) => sql`select pg_advisory_xact_lock(hashtext(${`billing:${tenantId}`}))`;
 
-async function isClosed(tenantId: string): Promise<boolean> {
-  const [t] = await getDb().select({ closedAt: tenants.closedAt }).from(tenants).where(eq(tenants.id, tenantId));
-  return !!t?.closedAt;
+async function accountDates(tenantId: string) {
+  const [t] = await getDb()
+    .select({ closedAt: tenants.closedAt, trialEndsAt: tenants.trialEndsAt })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  return t;
 }
 
 /** Assinar o plano escolhido. O valor vem do plans.json; nada do que o navegador mandar entra na conta. */
@@ -230,7 +234,8 @@ export async function startSubscriptionAction(input: {
   try {
     if (await tenantInCourtesy(tenantId)) return fail("BILLING_COURTESY");
     // "Só consulta" assina normalmente (a ativação zera as datas); conta encerrada precisa "Começar de novo" antes
-    if (await isClosed(tenantId)) return fail("NOT_ALLOWED");
+    const account = await accountDates(tenantId);
+    if (account.closedAt) return fail("NOT_ALLOWED");
 
     const p = startInput.safeParse(input);
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -243,6 +248,7 @@ export async function startSubscriptionAction(input: {
     const team = (await teamEmails(tenantId)).length;
     if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
 
+    const now = new Date();
     const r = await openCheckout(
       db,
       createMercadoPagoBilling(),
@@ -254,8 +260,10 @@ export async function startSubscriptionAction(input: {
         amountCents: amountFor(plan, interval, autoAgenda),
         payerEmail,
         reason: reasonFor(plan, interval, autoAgenda),
+        // Quem assina no teste só é cobrado quando ele termina
+        startAt: firstChargeAt(account.trialEndsAt, now) ?? undefined,
       },
-      new Date(),
+      now,
     );
     done();
     return "url" in r ? ok({ url: r.url }) : fail(r.code);

@@ -1,6 +1,7 @@
 import { and, eq, gt, isNotNull } from "drizzle-orm";
 import type { getDb } from "@/db/client";
 import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
+import { firstChargeAt } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { mapPreapprovalStatus, matchesPlan } from "./rules";
 
@@ -11,6 +12,8 @@ export type Applied = "activated" | "past_due" | "canceled" | "unchanged" | "ign
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pagamento devolvido/contestado não volta a "aprovado" por uma leitura atrasada. */
 const FINAL_PAY: readonly BillingPayStatus[] = ["refunded", "charged_back"];
+
+const laterOf = (a: Date | null, b: Date | null): Date | null => (a && b ? (a > b ? a : b) : (a ?? b));
 
 /**
  * Aplica o preapproval lido na API do MP. Decide só pelo objeto lido (nunca pela ordem
@@ -52,8 +55,17 @@ export async function applyPreapproval(
       .limit(1);
     if (courtesy && target === "past_due") next = sub.status;
 
+    // Assinou no teste: vale grátis até o fim dele, mesmo que o MP não devolva a data ou devolva uma anterior
+    const [tenant] = await tx
+      .select({ trialEndsAt: tenants.trialEndsAt })
+      .from(tenants)
+      .where(eq(tenants.id, sub.tenantId));
+    const trialCharge = courtesy ? null : firstChargeAt(tenant.trialEndsAt, now);
+    const activeNextPayment = laterOf(mp.nextPaymentAt, trialCharge);
+
     if (next === sub.status) {
-      const nextPaymentAt = (sub.status === "active" || sub.status === "past_due") && !courtesy ? mp.nextPaymentAt : null;
+      const paying = (sub.status === "active" || sub.status === "past_due") && !courtesy;
+      const nextPaymentAt = !paying ? null : sub.status === "active" ? activeNextPayment : mp.nextPaymentAt;
       const changed =
         Object.keys(adopt).length > 0 || (nextPaymentAt && nextPaymentAt.getTime() !== sub.nextPaymentAt?.getTime());
       if (changed) {
@@ -112,8 +124,8 @@ export async function applyPreapproval(
       .set({
         ...adopt,
         status: "active",
-        nextPaymentAt: mp.nextPaymentAt,
-        currentPeriodEnd: mp.nextPaymentAt ?? sub.currentPeriodEnd,
+        nextPaymentAt: activeNextPayment,
+        currentPeriodEnd: activeNextPayment ?? sub.currentPeriodEnd,
         updatedAt: now,
       })
       .where(eq(billingSubscriptions.id, sub.id));

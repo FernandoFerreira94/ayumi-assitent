@@ -60,16 +60,17 @@ d("loadPlanView: teste grátis e só consulta pós-teste (Postgres real)", () =>
     );
   });
 
-  it("com assinatura (active, pending ou cancelada em curso) o teste não aparece", async () => {
-    await trialEnds(new Date(Date.now() + 5 * DAY));
+  it("com assinatura (pending, cancelada em curso ou active) o estado é o dela, com o fim do teste", async () => {
+    const end = new Date(Date.now() + 5 * DAY);
+    await trialEnds(end);
     await sub("pending");
     expect((await view.loadPlanView(T, "x@y.local", ON)).state).toBe("pending");
     await admin`delete from billing_subscriptions`;
     await sub("canceled", new Date(Date.now() + 3 * DAY), "pre-1");
-    expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ state: "canceled", trialEndsAt: null });
+    expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ state: "canceled", trialEndsAt: end.toISOString() });
     await admin`delete from billing_subscriptions`;
     await sub("active", new Date(Date.now() + 20 * DAY), "pre-2");
-    expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ state: "active", trialEndsAt: null });
+    expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ state: "active", trialEndsAt: end.toISOString() });
   });
 
   it("teste vencido sem assinatura e ainda fora do só consulta: none (o job leva a só consulta)", async () => {

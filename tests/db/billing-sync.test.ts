@@ -84,6 +84,8 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
     [{ id: A }] = await admin`insert into tenants (name) values ('Estúdio A') returning id`;
     [{ id: B }] = await admin`insert into tenants (name) values ('Estúdio B') returning id`;
     [{ id: C }] = await admin`insert into tenants (name) values ('Estúdio C') returning id`;
+    // Teste grátis já encerrado: a data da cobrança é só a do MP
+    await admin`update tenants set trial_ends_at = '2026-12-01T00:00:00Z'`;
   });
   beforeEach(async () => {
     await admin`delete from billing_payments`;

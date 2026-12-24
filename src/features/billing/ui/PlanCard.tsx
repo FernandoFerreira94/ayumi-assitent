@@ -176,7 +176,7 @@ export function PlanCard({
           ) : (
             <dl>
               {view.courtesyUntil ? <Row label="Grátis até">{fmtPlanDate(view.courtesyUntil)}</Row> : null}
-              <Row label="Próxima cobrança">{fmtPlanDate(view.nextPaymentAt)}</Row>
+              <Row label={view.trialEndsAt ? "Primeira cobrança" : "Próxima cobrança"}>{fmtPlanDate(view.nextPaymentAt)}</Row>
               <Row label="Valor">{view.amountCents != null ? formatBRL(view.amountCents) : "-"}</Row>
               <Row label="Forma">Cartão pelo Mercado Pago</Row>
             </dl>
