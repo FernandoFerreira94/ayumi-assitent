@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: vi.fn() }) }));
+// O roteador do Next é estável entre renderizações; um objeto novo a cada uma reiniciaria os efeitos
+const router = { refresh, replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   switchToYearlyAction: vi.fn(),
@@ -186,7 +188,20 @@ describe("PayPage", () => {
     show(returnedPending);
     await wait(4000);
     expect(screen.getAllByRole("listitem").map((li) => li.dataset.s)).toEqual(states);
-    expect(refresh).toHaveBeenCalledOnce();
+    // Ativada: as etapas completas ficam à vista um instante antes de trocar a tela
+    if (data.state === "active") expect(refresh).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  });
+
+  it("consulta travada não segura o prazo, e a resposta atrasada ainda vale", async () => {
+    let answer!: (r: Awaited<ReturnType<typeof actions.syncMySubscriptionAction>>) => void;
+    vi.mocked(actions.syncMySubscriptionAction).mockReturnValue(new Promise((ok) => (answer = ok)));
+    show(returnedPending);
+    await wait(64_000);
+    expect(screen.getByRole("status")).toHaveTextContent("Ainda não confirmou");
+    await act(async () => answer({ ok: true, data: active() }));
+    expect(screen.getAllByRole("listitem").map((li) => li.dataset.s)).toEqual(["done", "done", "done"]);
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   });
 
   it("volta do pagamento sem confirmar em 60 s: diz com calma e mantém o Continuar", async () => {
