@@ -43,6 +43,7 @@ Atualizado em 23/12/2026 (chamados com número).
 - A migration copia cada conversa de `support_messages` para um chamado "Conversa anterior" e não altera a tabela antiga. Exige superusuário ou BYPASSRLS. Desenho: `docs/superpowers/specs/2026-12-23-suporte-chamados-design.md`.
 
 - Agente dos chamados, conferências sem IA (`agente/findings.ts`, ainda sem chamador): como dono do banco e com `tenant_id` explícito; cada uma falha sozinha (5 s). A conta só é lida com a dona comprovada: `opened_by` owner ou, sem ele, telefone do login owner ou contato com o e-mail da dona confirmado para este salão (`business_phone` nunca vale). `setContactTenant` apaga `verified_email_at` quando o salão muda.
+- Interpretação (`agente/diagnose.ts`, ainda sem chamador): até 3 chamadas ao modelo, só com `abrir_ficha`; `settle` (`agente/rules.ts`) decide resultado, conserto e resposta.
 
 ## Cuidados
 - Push nunca leva nome de salão nem trecho da conversa (passa pela Apple/Google).

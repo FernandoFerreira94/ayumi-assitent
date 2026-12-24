@@ -365,7 +365,14 @@ export function toText(o: AgentOutput): string {
 /** Preço do Haiku 5.5 em micro-dólares por token (US$/MTok): entrada, leitura e escrita de cache (5 min), saída. */
 const PRICE = { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 };
 
-type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
+/** Custo das chamadas em micro-dólares. */
+export function costOf(usage: Usage): number {
+  return Math.round(
+    usage.input * PRICE.input + usage.cacheRead * PRICE.cacheRead + usage.cacheWrite * PRICE.cacheWrite + usage.output * PRICE.output,
+  );
+}
 
 /** Compara sem acento nem maiúscula: a pessoa escreve "espaco bia" para "Espaço Bia". */
 function mentions(text: string, name: string): boolean {
@@ -511,9 +518,7 @@ export async function runSupportAgent(
     inputTokens: usage.input,
     outputTokens: usage.output,
     cacheReadTokens: usage.cacheRead,
-    costMicros: Math.round(
-      usage.input * PRICE.input + usage.cacheRead * PRICE.cacheRead + usage.cacheWrite * PRICE.cacheWrite + usage.output * PRICE.output,
-    ),
+    costMicros: costOf(usage),
     latencyMs: deps.now().getTime() - started,
     promptVersion: PROMPT_VERSION,
   };
