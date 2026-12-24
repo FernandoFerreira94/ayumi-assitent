@@ -66,11 +66,12 @@ test("alvos de toque da barra têm pelo menos 44 px", async ({ page }) => {
   await page.goto("/agenda");
   const nav = page.getByRole("navigation", { name: "Navegação" });
   for (const el of [...TABS.map((t) => tab(page, t.name)), nav.getByRole("button", { name: "Novo agendamento", exact: true })]) {
-    // boundingBox não espera a tela terminar de montar: sem isto devolve null de vez em quando no CI
-    await expect(el).toBeVisible();
-    const box = await el.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
-    expect(box!.width).toBeGreaterThanOrEqual(44);
+    // A barra provisória troca pela definitiva quando o papel chega: medir no meio da troca devolve null
+    await expect(async () => {
+      const box = await el.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+    }).toPass({ timeout: 10_000 });
   }
 });
 

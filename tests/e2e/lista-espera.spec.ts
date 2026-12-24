@@ -33,12 +33,13 @@ test("lista de espera: aviso no sino, Agendar, salvar e a linha some da ficha", 
   }
 
   await page.goto("/clientes");
-  // O sino chega por streaming: um clique antes de ele estar pronto se perde, então repete até a folha abrir
   const sino = page.getByRole("dialog", { name: "Notificações" });
+  // O sino provisório troca pelo definitivo quando os avisos chegam: o toque dado no meio da troca se perde
   await expect(async () => {
-    if (!(await sino.isVisible())) await page.getByRole("button", { name: /^Notificações, \d+ novas/ }).click({ timeout: 1000 });
-    await expect(sino.getByText(/^Abriu /).first()).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 15_000 });
+    await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
+    await expect(sino).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await expect(sino.getByText(/^Abriu /).first()).toBeVisible();
   await sino.getByRole("button", { name: "Agendar" }).first().click();
 
   // Cliente, serviço e horário já vêm do aviso: cai direto no "Tudo certo?"
