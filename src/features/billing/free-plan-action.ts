@@ -9,13 +9,16 @@ import { canAs } from "@/features/team/permissions";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { writableOrReadOnly } from "@/lib/writable";
-import { countActiveProfessionals, lockTenantPlan } from "./seats";
+import { lockTenantPlan } from "./seats";
 import { billingEnabledFor } from "./tenant-flag";
-import { tenantInCourtesy } from "./view";
+import { liveSubscription, loadSubscriptions, tenantInCourtesy } from "./view";
 
-const input = z.object({ kind: z.enum(["individual", "empresa"]) });
+const input = z.object({ kind: z.literal("empresa") });
 
-/** Troca de plano sem pagamento: só enquanto a cobrança está desligada ou a conta está em cortesia. */
+/**
+ * Ir para o Empresa sem pagar: só enquanto a cobrança está desligada ou a conta está em cortesia, e sem assinatura
+ * vigente (com ela, o plano segue o que é pago).
+ */
 export async function setFreePlanAction(raw: { kind: unknown }): Promise<ActionResult> {
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
@@ -27,12 +30,9 @@ export async function setFreePlanAction(raw: { kind: unknown }): Promise<ActionR
   try {
     if ((await billingEnabledFor(tenantId)) && !(await tenantInCourtesy(tenantId))) return fail("BILLING_UNAVAILABLE");
     const res = await withTenant(tenantId, async (tx): Promise<ActionResult> => {
-      // Mesma trava de quem cria profissional: a equipe não cresce entre a contagem e a troca
+      // Mesma trava de quem cria profissional e de quem mexe no plano
       await lockTenantPlan(tx, tenantId);
-      if (kind === "individual") {
-        const team = await countActiveProfessionals(tx);
-        if (team > 1) return fail("BILLING_SEATS_EXCEED", String(team));
-      }
+      if (liveSubscription(await loadSubscriptions(tx, tenantId))) return fail("BILLING_UNAVAILABLE");
       await tx.update(tenants).set({ plan: kind }).where(eq(tenants.id, tenantId));
       return ok();
     });

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL } from "@/lib/dates";
+import { canBuy } from "@/features/billing/buyable";
 import { setFreePlanAction } from "@/features/billing/free-plan-action";
 import { PLANS, priceCents, type PlanId } from "@/features/billing/plans";
-import { planSheetHref } from "@/features/billing/site-choice";
+import { payHref } from "@/features/billing/site-choice";
 import { PlanSheetShell, Spinner } from "@/features/billing/ui/PlanSheetShell";
-import { useIosStoreApp } from "@/features/install/useNativeShell";
+import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
 
 const TEAM = PLANS.filter((p) => p.kind === "empresa");
 const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6", empresa_7_10: "7 a 10" };
@@ -16,7 +17,7 @@ const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6
 const BY_SEATS: Record<number, PlanId> = { 3: "empresa_2_3", 6: "empresa_4_6", 10: "empresa_7_10" };
 
 const monthly = (id: PlanId) => formatBRL(priceCents(PLANS.find((p) => p.id === id)!, "month"));
-const payHref = (planId: PlanId) => planSheetHref({ planId, interval: "month", autoAgenda: false });
+const checkoutHref = (planId: PlanId) => payHref({ planId, interval: "month", autoAgenda: false });
 
 const primary = "btn-tint flex min-h-13 items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70";
 const ghost = "btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold";
@@ -24,9 +25,10 @@ const ghost = "btn-glass flex min-h-12 items-center justify-center rounded-2xl p
 /**
  * Folha que abre quando o plano não tem vaga para mais uma pessoa (prancha meu plano e pacotes, telas t1 e t2).
  * `limit` é o número de vagas do plano atual. Sem cobrança (desligada ou cortesia), o Empresa vem de graça na hora e
- * `onUpgraded` repete o cadastro, sem perder o nome digitado. Com cobrança, leva à folha de assinar da faixa.
- * Quem não paga a conta (gerente) só vê o recado para a dona.
- * No app do iPhone não há preço nem caminho para assinar: só a troca grátis, ou o aviso de que não há vaga.
+ * `onUpgraded` repete o cadastro, sem perder o nome digitado. Com cobrança, leva a /assinar; para quem está no
+ * Individual, só quando o Empresa estiver à venda. Quem não paga a conta (gerente) só vê o recado para a dona.
+ * Nos apps da loja (e antes de saber o aparelho) não há preço nem caminho para pagar: só a troca grátis, ou o aviso
+ * de que não há vaga.
  */
 export function SeatUpgradeSheet({
   open,
@@ -45,7 +47,9 @@ export function SeatUpgradeSheet({
 }) {
   const [size, setSize] = useState<PlanId>(TEAM[0]!.id);
   const [busy, setBusy] = useState(false);
-  const ios = useIosStoreApp();
+  const native = useNativeShell();
+  const settled = useSettled();
+  const sell = settled && !native;
 
   async function upgrade() {
     if (busy) return;
@@ -84,11 +88,19 @@ export function SeatUpgradeSheet({
 
   let title: string;
   let body: React.ReactNode;
-  if (ios && (billingOn || limit > 1)) {
+  if (!sell && (billingOn || limit > 1)) {
     title = "Plano sem vaga";
     body = (
       <>
         <p className="text-sm font-semibold text-muted">O plano desta conta não tem vaga para mais uma pessoa.</p>
+        {close("Entendi")}
+      </>
+    );
+  } else if (limit <= 1 && billingOn && !TEAM.some((p) => canBuy(p, "individual"))) {
+    title = "O Empresa chega em breve.";
+    body = (
+      <>
+        <p className="text-sm font-semibold text-muted">O Individual é para uma profissional só.</p>
         {close("Entendi")}
       </>
     );
@@ -102,7 +114,7 @@ export function SeatUpgradeSheet({
       </>
     ) : (
       <>
-        {ios ? null : (
+        {sell ? (
           <div className="grid gap-2">
             <span className="text-sm font-bold text-muted">Quantas pessoas atendem, contando você?</span>
             <div role="radiogroup" aria-label="Tamanho da equipe" className="grid grid-cols-3 gap-1 rounded-full bg-soft p-1">
@@ -120,17 +132,13 @@ export function SeatUpgradeSheet({
               ))}
             </div>
           </div>
-        )}
-        {ios ? null : band(size)}
+        ) : null}
+        {sell ? band(size) : null}
         <p className="text-sm font-semibold text-muted">
-          {ios
-            ? "Muda na hora."
-            : billingOn
-              ? "Sem período de teste. O que você já pagou vira dias no Empresa."
-              : "Grátis até 31/12, sem cartão."}
+          {!sell ? "Muda na hora." : billingOn ? "Você conclui a troca na página de pagamento." : "Grátis até 31/12, sem cartão."}
         </p>
         {billingOn ? (
-          <Link href={payHref(size)} className={primary}>
+          <Link href={checkoutHref(size)} className={primary}>
             Continuar para o pagamento
           </Link>
         ) : (
@@ -158,7 +166,7 @@ export function SeatUpgradeSheet({
         {canManage ? (
           <>
             {band(next)}
-            <Link href={payHref(next)} className={primary}>
+            <Link href={checkoutHref(next)} className={primary}>
               Mudar para {SIZE[next]}
             </Link>
           </>

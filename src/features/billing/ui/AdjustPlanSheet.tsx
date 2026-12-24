@@ -6,10 +6,9 @@ import { notify } from "@/components/feedback/toast";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { changePlanAction } from "../actions";
+import { canBuy, type AccountPlan } from "../buyable";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, monthlyEquivalentCents, PLANS, totalCents, type BillingInterval, type Plan } from "../plans";
 import { PlanSheetShell, Spinner } from "./PlanSheetShell";
-
-const SELLABLE = PLANS.filter((p) => p.sellable);
 
 /**
  * "Ajustar plano": trocar de faixa ou ligar/desligar a Agenda automática na assinatura vigente (mesma cobrança).
@@ -22,19 +21,22 @@ export function AdjustPlanSheet({
   planId,
   interval,
   autoAgenda: currentAgenda,
+  accountPlan,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   planId: Plan["id"];
   interval: BillingInterval;
   autoAgenda: boolean;
+  accountPlan: AccountPlan;
 }) {
   const router = useRouter();
   const [pick, setPick] = useState<Plan["id"]>(planId);
   const [agenda, setAgenda] = useState(currentAgenda);
   const [busy, setBusy] = useState(false);
 
-  const plan = SELLABLE.find((p) => p.id === pick) ?? SELLABLE[0];
+  const offered = PLANS.filter((p) => canBuy(p, accountPlan));
+  const plan = offered.find((p) => p.id === pick) ?? offered[0];
   if (!plan) return null;
   const total = totalCents(plan, interval, agenda);
   const unchanged = pick === planId && agenda === currentAgenda;
@@ -68,7 +70,7 @@ export function AdjustPlanSheet({
     >
       <div className="grid gap-4 pb-2">
         <div role="radiogroup" aria-label="Faixa do plano" className="grid gap-2">
-          {SELLABLE.map((p) => {
+          {offered.map((p) => {
             const on = p.id === plan.id;
             return (
               <button

@@ -1,11 +1,12 @@
 import { and, eq, gt, isNotNull } from "drizzle-orm";
-import type { getDb } from "@/db/client";
+import type { getDb, Tx } from "@/db/client";
 import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
 import { reportBillingProblem } from "./alert";
 import { chargeStartAt } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { log } from "@/lib/log";
 import { loadPaidPeriod } from "./paid-period";
+import { getPlan } from "./plans";
 import { isStrayPreapproval, mapPreapprovalStatus, matchesPlan } from "./rules";
 
 type Db = ReturnType<typeof getDb>;
@@ -17,6 +18,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FINAL_PAY: readonly BillingPayStatus[] = ["refunded", "charged_back"];
 
 const laterOf = (a: Date | null, b: Date | null): Date | null => (a && b ? (a > b ? a : b) : (a ?? b));
+
+/** `tenants.plan` segue o que é pago: gravar sempre na mesma transação que muda o plano da assinatura. */
+export async function syncAccountPlan(tx: Tx, tenantId: string, planId: string): Promise<void> {
+  const kind = getPlan(planId)?.kind;
+  if (kind) await tx.update(tenants).set({ plan: kind }).where(eq(tenants.id, tenantId));
+}
 
 /**
  * Aplica o preapproval lido na API do MP. Decide só pelo objeto lido (nunca pela ordem
@@ -150,6 +157,7 @@ export async function applyPreapproval(
       .update(tenants)
       .set({ readOnlySince: null, purgeAt: null, purgeWarnedAt: null })
       .where(eq(tenants.id, sub.tenantId));
+    await syncAccountPlan(tx, sub.tenantId, sub.planId);
     return { applied: "activated" as const, tenantId: sub.tenantId, cancelOldMpId };
   });
   // Depois do commit e sem aguardar: o aviso não atrasa a resposta ao MP
@@ -247,14 +255,18 @@ export type PendingSettle = { subscriptionId: string; mpPreapprovalId: string; c
  */
 export async function settlePendingChange(db: Db, gw: BillingGateway, s: PendingSettle, now: Date): Promise<void> {
   await gw.updatePreapprovalAmount(s.mpPreapprovalId, s.change.amountCents);
-  await db
-    .update(billingSubscriptions)
-    .set({
-      planId: s.change.planId,
-      autoAgenda: s.change.autoAgenda,
-      amountCents: s.change.amountCents,
-      pendingChange: null,
-      updatedAt: now,
-    })
-    .where(and(eq(billingSubscriptions.id, s.subscriptionId), isNotNull(billingSubscriptions.pendingChange)));
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(billingSubscriptions)
+      .set({
+        planId: s.change.planId,
+        autoAgenda: s.change.autoAgenda,
+        amountCents: s.change.amountCents,
+        pendingChange: null,
+        updatedAt: now,
+      })
+      .where(and(eq(billingSubscriptions.id, s.subscriptionId), isNotNull(billingSubscriptions.pendingChange)))
+      .returning({ tenantId: billingSubscriptions.tenantId, status: billingSubscriptions.status });
+    if (row?.status === "active" || row?.status === "past_due") await syncAccountPlan(tx, row.tenantId, s.change.planId);
+  });
 }

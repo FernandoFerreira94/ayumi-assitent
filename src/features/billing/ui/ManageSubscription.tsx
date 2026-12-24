@@ -108,6 +108,7 @@ export function ManageSubscription({
           planId={view.planId}
           interval={view.interval}
           autoAgenda={view.autoAgenda}
+          accountPlan={view.accountPlan}
         />
       ) : null}
     </div>

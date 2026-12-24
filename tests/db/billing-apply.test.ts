@@ -1,6 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
 import type { MpAuthorizedPayment, MpPreapproval } from "@/features/billing/gateway";
 
@@ -333,5 +333,38 @@ d("transições da assinatura (Postgres real)", () => {
     const [a] = await admin`select read_only_since, purge_at from tenants where id = ${A}`;
     expect(a.read_only_since).toEqual(NOW);
     expect(a.purge_at).toEqual(NEXT);
+  });
+
+  describe("o plano da conta segue o pagamento", () => {
+    const planOf = async () => (await admin`select plan from tenants where id = ${A}`)[0]!.plan;
+    beforeEach(async () => {
+      await admin`update tenants set plan = 'empresa' where id = ${A}`;
+    });
+
+    it("pendente não muda nada; ativar o Individual passa a conta para Individual", async () => {
+      const id = await sub(A, "pending");
+      await apply.applyPreapproval(db, pre("pre-1", id, { status: "pending" }), NOW);
+      expect(await planOf()).toBe("empresa");
+      expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("activated");
+      expect(await planOf()).toBe("individual");
+    });
+
+    it("descida agendada: o plano muda junto com a assinatura, na cobrança aprovada", async () => {
+      const [{ id }] = await admin`insert into billing_subscriptions
+        (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id)
+        values (${A}, 'empresa_2_3', 'month', 'active', 12990, 'pre-e') returning id`;
+      const change = {
+        planId: "individual" as const,
+        interval: "month" as const,
+        autoAgenda: false,
+        amountCents: 3990,
+        requestedAt: NOW.toISOString(),
+      };
+      await admin`update billing_subscriptions set pending_change = ${admin.json(change)} where id = ${id}`;
+      const gw = { updatePreapprovalAmount: vi.fn() };
+      await apply.settlePendingChange(db, gw as never, { subscriptionId: id, mpPreapprovalId: "pre-e", change }, NOW);
+      expect((await row(id)).plan_id).toBe("individual");
+      expect(await planOf()).toBe("individual");
+    });
   });
 });

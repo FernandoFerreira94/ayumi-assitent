@@ -1,5 +1,4 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
@@ -170,10 +169,9 @@ describe("Safari no iPhone e PWA: igual a antes", () => {
     expect(text()).toContain("liberado para teste");
   });
 
-  it("escolha de vaga com cobrança ainda leva ao pagamento", async () => {
+  it("escolha de vaga com cobrança ainda leva ao pagamento", () => {
     safari();
-    render(seat(1, true));
-    await userEvent.click(await screen.findByRole("radio", { name: "4 a 6" }));
-    expect(screen.getByRole("link", { name: "Continuar para o pagamento" })).toBeInTheDocument();
+    render(seat(3, true));
+    expect(screen.getByRole("link", { name: "Mudar para 4 a 6" })).toHaveAttribute("href", "/assinar?plano=empresa_4_6&ia=0&periodo=m");
   });
 });

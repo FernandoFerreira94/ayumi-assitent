@@ -8,6 +8,8 @@ import { Mascot } from "@/components/brand/Mascot";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { startSubscriptionAction } from "../actions";
+import { canBuy, type AccountPlan } from "../buyable";
+import { entitlementsFor } from "../entitlements";
 import {
   AUTO_AGENDA_AVAILABLE,
   autoAgendaPriceCents,
@@ -24,7 +26,25 @@ import { Spinner } from "./PlanSheetShell";
 import { fmtPlanDate } from "./status-line";
 import { useServerNow } from "./useServerNow";
 
-const SELLABLE = PLANS.filter((p) => p.sellable);
+function TeamTooBig({ plan, team, onBack }: { plan: Plan; team: number; onBack: () => void }) {
+  const { seats } = entitlementsFor(plan.id, false);
+  return (
+    <div className="m-auto grid w-full max-w-sm justify-items-center gap-4 text-center">
+      <Mascot size={112} />
+      <h1 className="text-balance text-3xl font-bold">Sua equipe não cabe nesse plano</h1>
+      <p className="font-semibold text-muted">
+        Sua equipe tem {team} pessoas e o plano {plan.name} é para {seats === 1 ? "1 pessoa" : `até ${seats}`}. Nada foi
+        cobrado e ninguém foi desativado.
+      </p>
+      <Link href="/equipe" className={primary}>
+        Ver minha equipe
+      </Link>
+      <button type="button" onClick={onBack} className="btn-glass min-h-12 w-full rounded-2xl px-5 font-bold">
+        Escolher outro plano
+      </button>
+    </div>
+  );
+}
 
 /**
  * Preço, Mensal/Anual e o botão da vez. Com `payerEmail` cadastra o cartão no Mercado Pago; sem ele (visitante)
@@ -37,8 +57,10 @@ export function PayForm({
   paidApproved,
   serverNow,
   payerEmail,
+  accountPlan,
 }: {
   initial: SiteChoice;
+  accountPlan: AccountPlan;
   trialEndsAt: string | null;
   /** Fim do período já pago de uma assinatura cancelada. */
   paidUntil: string | null;
@@ -50,6 +72,8 @@ export function PayForm({
   const [interval, setInterval] = useState<BillingInterval>(initial.interval);
   const [autoAgenda, setAutoAgenda] = useState(initial.autoAgenda);
   const [email, setEmail] = useState(payerEmail ?? "");
+  // Equipe maior que o plano escolhido: o servidor recusou e a tela explica
+  const [tooBig, setTooBig] = useState<number | null>(null);
   const router = useRouter();
   const emailHelpId = useId();
   const { now, read, refresh } = useServerNow(serverNow);
@@ -66,6 +90,10 @@ export function PayForm({
         return false;
       },
       handled: (r) => {
+        if (r.code === "BILLING_SEATS_EXCEED") {
+          setTooBig(Number(r.field));
+          return true;
+        }
         if (r.field !== "shownDay") return false;
         notify.problem("A data da cobrança mudou. Confira e toque de novo.");
         router.refresh();
@@ -74,8 +102,10 @@ export function PayForm({
     },
   );
 
-  const plan = SELLABLE.find((p) => p.id === planId) ?? SELLABLE[0];
+  const offered = PLANS.filter((p) => canBuy(p, accountPlan));
+  const plan = offered.find((p) => p.id === planId) ?? offered[0];
   if (!plan) return null;
+  if (tooBig !== null) return <TeamTooBig plan={plan} team={tooBig} onBack={() => setTooBig(null)} />;
   const total = totalCents(plan, interval, autoAgenda);
   const perMonth = interval === "year" ? Math.round(total / 12) : total;
 
@@ -91,9 +121,9 @@ export function PayForm({
       </div>
 
       <div className="grid gap-4 md:rounded-[2rem] md:bg-surface/80 md:p-7 md:shadow-(--shadow)">
-        {SELLABLE.length > 1 ? (
+        {offered.length > 1 ? (
           <div role="radiogroup" aria-label="Faixa do plano" className="grid gap-2">
-            {SELLABLE.map((p) => (
+            {offered.map((p) => (
               <button
                 key={p.id}
                 type="button"

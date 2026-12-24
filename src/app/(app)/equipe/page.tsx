@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { billingEnabledFor } from "@/features/billing/tenant-flag";
-import { tenantInCourtesy } from "@/features/billing/view";
+import { liveSubscription, loadSubscriptions, tenantInCourtesy } from "@/features/billing/view";
 import { servedCounts } from "@/features/clients/core";
 import { shareSummaries } from "@/features/contacts/share";
 import { monthRange } from "@/features/finance/period";
@@ -39,7 +39,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
   const ym = todayStr(now).slice(0, 7);
   // `memberships` só o dono do banco lê: antes da transação do salão
   const members = await membersOf(me.tenantId);
-  const { pros, invites, hours, terms, payouts, features, shares, served, overview } = await withTenant(me.tenantId, async (tx) => {
+  const { pros, invites, hours, terms, payouts, features, shares, served, overview, subscribed } = await withTenant(me.tenantId, async (tx) => {
     const pros = await listProfessionals(tx);
     const hours = new Map<string, Awaited<ReturnType<typeof getHours>>>();
     for (const p of pros) hours.set(p.id, await getHours(tx, p.id));
@@ -51,6 +51,7 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
       // "Como recebe" (chave Pix, conta): só a dona; a gerente nem recebe o dado
       payouts: owner ? await listPayouts(tx) : null,
       features: await getFeatures(tx),
+      subscribed: !!liveSubscription(await loadSubscriptions(tx, me.tenantId)),
       // "Clientes dela" (só a dona, e só quando há equipe)
       shares: owner ? await shareSummaries(tx) : null,
       served: owner && pros.filter((p) => p.active).length > 1 ? await servedCounts(tx) : null,
@@ -108,8 +109,9 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
     };
   });
   const managers: TeamManager[] = managerRows(members);
-  // Sem vaga, a folha de troca precisa saber se o Empresa vem de graça (cobrança desligada ou cortesia) ou pelo pagamento
-  const billingOn = (await billingEnabledFor(me.tenantId)) && !(await tenantInCourtesy(me.tenantId));
+  // Sem vaga, a folha de troca precisa saber se o Empresa vem de graça (cobrança desligada ou cortesia) ou pelo
+  // pagamento. Com assinatura vigente nunca é de graça.
+  const billingOn = subscribed || ((await billingEnabledFor(me.tenantId)) && !(await tenantInCourtesy(me.tenantId)));
   // Convites sem agenda (gerente e recepção): os com profissional aparecem na linha dela
   const adminInvites = invites.flatMap((i) =>
     (i.role === "admin" || i.role === "reception") && !i.professionalId

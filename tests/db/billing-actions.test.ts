@@ -42,6 +42,12 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     await admin`insert into "user" (id, name, email) values (${id}, ${id}, ${email}) on conflict do nothing`;
     await admin`insert into memberships (user_id, tenant_id, role) values (${id}, ${T}, 'professional') on conflict do nothing`;
   };
+  /** Profissionais ativas: é o que conta vaga (login não conta). */
+  const pros = async (n: number) => {
+    for (let i = 0; i < n; i++)
+      await admin`insert into professionals (tenant_id, display_name, position, active) values (${T}, ${`P${i}`}, ${i}, true)`;
+  };
+  const planOf = async () => (await admin`select plan from tenants where id = ${T}`)[0]!.plan;
   const input = (o: Record<string, unknown> = {}) => ({
     planId: "individual",
     interval: "month",
@@ -294,7 +300,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   });
 
   it("faixa menor que a equipe: BILLING_SEATS_EXCEED com o tamanho da equipe", async () => {
-    await member("u-b", "b@teste.local");
+    await pros(2);
     const r = await act.startSubscriptionAction(input({ planId: "individual" }));
     expect(r).toMatchObject({ ok: false, code: "BILLING_SEATS_EXCEED", field: "2" });
     expect(view.seatsExceedMessage(2)).toBe("Sua equipe tem 2 pessoas. Escolha a faixa de 2 ou mais.");
@@ -569,12 +575,38 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     );
   });
 
+  it("login sem agenda não conta vaga: o Individual segue à venda", async () => {
+    await member("u-b", "b@teste.local");
+    await pros(1);
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: true });
+  });
+
+  describe("conta Empresa", () => {
+    beforeEach(async () => {
+      await admin`update tenants set plan = 'empresa' where id = ${T}`;
+      await pros(4);
+    });
+
+    it("paga a faixa da equipe; abrir e desistir não muda o plano da conta", async () => {
+      expect(await act.startSubscriptionAction(input({ planId: "empresa_4_6" }))).toMatchObject({ ok: true });
+      expect(gw.createPreapproval).toHaveBeenCalledWith(expect.objectContaining({ amountCents: 21990 }));
+      expect(await planOf()).toBe("empresa");
+    });
+
+    it("Individual com 4 pessoas é recusado, sem cobrar nem desativar ninguém", async () => {
+      expect(await act.startSubscriptionAction(input({ planId: "individual" }))).toEqual({
+        ok: false,
+        code: "BILLING_SEATS_EXCEED",
+        field: "4",
+      });
+      expect(await rows()).toHaveLength(0);
+      expect((await admin`select count(*)::int as n from professionals where tenant_id = ${T} and active`)[0]!.n).toBe(4);
+    });
+  });
+
   describe("changePlanAction", () => {
     const change = (o: Record<string, unknown> = {}) =>
       act.changePlanAction({ planId: "individual", interval: "month", autoAgenda: false, ...o });
-    const team = async (n: number) => {
-      for (let i = 0; i < n; i++) await member(`u-t${i}`, `t${i}@teste.local`);
-    };
 
     it("ligar Agenda (subir): atualiza o valor no MP na hora e na linha", async () => {
       const id = await live();
@@ -585,7 +617,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
 
     it("subir para Empresa (fora de venda): BILLING_PLAN_UNAVAILABLE; faixa pequena demais: BILLING_SEATS_EXCEED", async () => {
       await live();
-      await team(2);
+      await pros(3);
       expect(await change({ planId: "empresa_2_3" })).toMatchObject({ ok: false, code: "BILLING_PLAN_UNAVAILABLE" });
       expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
       expect(await change({ planId: "individual" })).toMatchObject({ ok: false, code: "BILLING_SEATS_EXCEED", field: "3" });

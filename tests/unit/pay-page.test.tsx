@@ -344,3 +344,38 @@ describe("PayPage", () => {
     expect(screen.getByRole("link", { name: /Trocar cartão no Mercado Pago/ })).toBeInTheDocument();
   });
 });
+
+describe("PayPage na conta Empresa", () => {
+  const emp = () => view({ accountPlan: "empresa" });
+  const choice = { planId: "empresa_4_6", interval: "month", autoAgenda: false } as const;
+
+  it("mostra as faixas do Empresa e o Individual, com a faixa sugerida marcada", () => {
+    show({ view: emp(), choice });
+    expect(screen.getByRole("radio", { name: /Empresa 4 a 6/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Individual/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Empresa 7 a 10/ })).toBeInTheDocument();
+    expect(text()).toMatch(/R\$\s219,90/);
+  });
+
+  it("conta Individual não vê faixa Empresa", () => {
+    show();
+    expect(screen.queryByRole("radio", { name: /Empresa/ })).toBeNull();
+  });
+
+  it("Individual com equipe maior que 1: tela que explica, com o caminho para a equipe", async () => {
+    vi.mocked(actions.startSubscriptionAction).mockResolvedValueOnce({
+      ok: false,
+      code: "BILLING_SEATS_EXCEED",
+      field: "4",
+    });
+    show({ view: emp(), choice: { ...choice, planId: "individual" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cadastrar cartão" })));
+    expect(screen.getByRole("heading", { name: "Sua equipe não cabe nesse plano" })).toBeInTheDocument();
+    expect(text()).toContain("Sua equipe tem 4 pessoas");
+    expect(text()).toContain("Nada foi cobrado e ninguém foi desativado.");
+    expect(screen.getByRole("link", { name: "Ver minha equipe" })).toHaveAttribute("href", "/equipe");
+    expect(problem).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Escolher outro plano" })));
+    expect(screen.getByRole("button", { name: "Cadastrar cartão" })).toBeEnabled();
+  });
+});

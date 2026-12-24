@@ -3,14 +3,16 @@
 import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { billingSubscriptions, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
 import { nativeShellRequest } from "@/features/install/server";
 import { canAs } from "@/features/team/permissions";
-import { applyPreapproval } from "./apply";
+import { applyPreapproval, syncAccountPlan } from "./apply";
+import { canBuy } from "./buyable";
+import { countActiveProfessionals } from "./seats";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
@@ -30,7 +32,7 @@ import {
   type Plan,
 } from "./plans";
 import { CANCEL_REASON_IDS } from "./ui/cancel-reasons";
-import { loadPaid, loadPlanView, teamEmails, tenantInCourtesy, type PlanView } from "./view";
+import { loadPaid, loadPlanView, tenantInCourtesy, type PlanView } from "./view";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -256,7 +258,7 @@ const sqlLock = (tenantId: string) => sql`select pg_advisory_xact_lock(hashtext(
 
 async function accountDates(tenantId: string) {
   const [t] = await getDb()
-    .select({ closedAt: tenants.closedAt, trialEndsAt: tenants.trialEndsAt })
+    .select({ closedAt: tenants.closedAt, trialEndsAt: tenants.trialEndsAt, plan: tenants.plan })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
   return t;
@@ -285,10 +287,11 @@ export async function startSubscriptionAction(input: {
     const { interval, autoAgenda, payerEmail } = p.data;
 
     const plan = getPlan(p.data.planId);
-    if (!plan || !plan.sellable || (autoAgenda && !AUTO_AGENDA_AVAILABLE)) return fail("BILLING_PLAN_UNAVAILABLE");
+    if (!plan || !canBuy(plan, account.plan) || (autoAgenda && !AUTO_AGENDA_AVAILABLE)) return fail("BILLING_PLAN_UNAVAILABLE");
 
     const db = getDb();
-    const team = (await teamEmails(tenantId)).length;
+    // Mesma regra das vagas: conta profissional ativa, não login
+    const team = await withTenant(tenantId, countActiveProfessionals);
     if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
 
     const now = new Date();
@@ -535,7 +538,8 @@ export async function changePlanAction(input: {
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
     const { interval, autoAgenda } = p.data;
     const plan = getPlan(p.data.planId);
-    if (!plan || !plan.sellable || (autoAgenda && !AUTO_AGENDA_AVAILABLE)) return fail("BILLING_PLAN_UNAVAILABLE");
+    const account = await accountDates(tenantId);
+    if (!plan || !canBuy(plan, account.plan) || (autoAgenda && !AUTO_AGENDA_AVAILABLE)) return fail("BILLING_PLAN_UNAVAILABLE");
 
     const db = getDb();
     const now = new Date();
@@ -554,7 +558,7 @@ export async function changePlanAction(input: {
       return switchToYearlyAction();
     }
 
-    const team = (await teamEmails(tenantId)).length;
+    const team = await withTenant(tenantId, countActiveProfessionals);
     if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
 
     const amountCents = totalCents(plan, interval, autoAgenda);
@@ -589,10 +593,13 @@ export async function changePlanAction(input: {
         return fail("BILLING_UNAVAILABLE");
       }
     }
-    await db
-      .update(billingSubscriptions)
-      .set({ planId: plan.id, autoAgenda, amountCents, pendingChange: null, updatedAt: now })
-      .where(eq(billingSubscriptions.id, s.id));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(billingSubscriptions)
+        .set({ planId: plan.id, autoAgenda, amountCents, pendingChange: null, updatedAt: now })
+        .where(eq(billingSubscriptions.id, s.id));
+      await syncAccountPlan(tx, tenantId, plan.id);
+    });
     done();
     return ok({});
   } catch (e) {

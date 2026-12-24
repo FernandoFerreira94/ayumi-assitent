@@ -4,16 +4,17 @@ import Link from "next/link";
 import { IconTile } from "@/components/ui/Icon";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
+import { canBuy } from "../buyable";
 import { getPlan } from "../plans";
 import { payHref } from "../site-choice";
 import type { PlanView } from "../view";
 import { primary } from "./pay-shared";
 import { fmtPlanDay } from "./status-line";
 
-/** /assinar já marcada com o plano que a pessoa tinha; se ele saiu de venda, sem escolha. */
+/** /assinar já marcada com o plano que a pessoa tinha; se a conta não pode mais pagá-lo, sem escolha. */
 export function previousPlanHref(view: PlanView): string {
   const plan = view.planId ? getPlan(view.planId) : null;
-  if (!plan?.sellable) return payHref();
+  if (!plan || !canBuy(plan, view.accountPlan)) return payHref();
   return payHref({ planId: plan.id, interval: view.interval ?? "month", autoAgenda: view.autoAgenda });
 }
 

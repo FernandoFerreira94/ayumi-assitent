@@ -1,3 +1,4 @@
+import { canBuy, type AccountPlan } from "./buyable";
 import { AUTO_AGENDA_AVAILABLE, getPlan, type BillingInterval, type PlanId } from "./plans";
 
 /**
@@ -12,9 +13,14 @@ export const SITE_PLAN_COOKIE = "bubbly_plano";
 /** Um dia: dá tempo de criar a conta e confirmar o e-mail, sem a escolha ficar grudada no aparelho. */
 export const SITE_PLAN_MAX_AGE = 60 * 60 * 24;
 
-function build(plano: string | null, ia: string | null, periodo: string | null): SiteChoice | null {
+function build(
+  plano: string | null,
+  ia: string | null,
+  periodo: string | null,
+  accountPlan: AccountPlan = "individual",
+): SiteChoice | null {
   const plan = plano ? getPlan(plano) : null;
-  if (!plan || !plan.sellable) return null;
+  if (!plan || !canBuy(plan, accountPlan)) return null;
   return {
     planId: plan.id,
     interval: periodo === "a" ? "year" : "month",
@@ -22,9 +28,9 @@ function build(plano: string | null, ia: string | null, periodo: string | null):
   };
 }
 
-/** Lê a escolha dos parâmetros do link do site; sem plano conhecido e vendável, devolve null. */
-export function parseSiteChoice(params: URLSearchParams): SiteChoice | null {
-  return build(params.get("plano"), params.get("ia"), params.get("periodo"));
+/** Lê a escolha dos parâmetros do link; sem plano que a conta possa pagar, devolve null. O cookie só guarda o que está à venda. */
+export function parseSiteChoice(params: URLSearchParams, accountPlan: AccountPlan = "individual"): SiteChoice | null {
+  return build(params.get("plano"), params.get("ia"), params.get("periodo"), accountPlan);
 }
 
 /** Valor do cookie: `plano.periodo.ia`, ex.: `individual.m.0`. */
@@ -52,11 +58,6 @@ export function payHref(c?: SiteChoice): string {
 
 export function loginHref(c: SiteChoice): string {
   return `/login?${siteChoiceQuery(c)}`;
-}
-
-/** Meu plano com a escolha na URL: só o SeatUpgradeSheet ainda usa (a página não a lê; dali segue-se para /assinar). */
-export function planSheetHref(c: SiteChoice): string {
-  return `/ajustes/plano?${siteChoiceQuery(c)}`;
 }
 
 /**

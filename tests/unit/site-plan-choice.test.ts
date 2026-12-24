@@ -7,7 +7,6 @@ import {
   loginHref,
   parseSiteChoice,
   payHref,
-  planSheetHref,
 } from "@/features/billing/site-choice";
 
 const q = (s: string) => new URLSearchParams(s);
@@ -45,12 +44,6 @@ describe("escolha de plano vinda do site", () => {
     expect(decodeSiteChoice(undefined)).toBeNull();
     expect(decodeSiteChoice("admin.a.1")).toBeNull();
     expect(decodeSiteChoice("lixo")).toBeNull();
-  });
-
-  it("monta o endereço de Ajustes › Plano com a escolha", () => {
-    expect(planSheetHref({ planId: "individual", interval: "year", autoAgenda: true })).toBe(
-      "/ajustes/plano?plano=individual&ia=1&periodo=a",
-    );
   });
 
   it("monta os endereços da página de pagamento e do login com a escolha", () => {

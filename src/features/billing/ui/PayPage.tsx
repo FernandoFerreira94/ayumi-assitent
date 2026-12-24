@@ -165,6 +165,7 @@ function Body({
       return (
         <PayForm
           initial={choice ?? DEFAULT_CHOICE}
+          accountPlan={view?.accountPlan ?? "individual"}
           trialEndsAt={trialEndsAt}
           paidUntil={paidUntil}
           paidApproved={paidApproved}

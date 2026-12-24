@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { eq } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { suggestedPlan } from "@/features/billing/buyable";
 import { checkoutOpen } from "@/features/billing/flags";
+import { countActiveProfessionals } from "@/features/billing/seats";
 import { parseSiteChoice } from "@/features/billing/site-choice";
 import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { trialEndFor } from "@/features/billing/trial";
@@ -56,6 +58,14 @@ async function Assinar({ searchParams }: Pick<PageProps<"/assinar">, "searchPara
   const trialEndsAt = me ? (view?.trialEndsAt ?? null) : trialEndFor(now).toISOString();
   const query = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
 
+  const accountPlan = view?.accountPlan ?? "individual";
+  let choice = parseSiteChoice(query, accountPlan);
+  // Conta Empresa sem escolha no link: já vem a faixa do tamanho da equipe
+  if (!choice && me && accountPlan === "empresa") {
+    const team = await withTenant(me.tenantId, countActiveProfessionals);
+    choice = { planId: suggestedPlan(accountPlan, team), interval: "month", autoAgenda: false };
+  }
+
   return (
     <PayPage
       native={native}
@@ -67,7 +77,7 @@ async function Assinar({ searchParams }: Pick<PageProps<"/assinar">, "searchPara
       yearlyReturn={query.get("voltou") === "anual"}
       noStudio={!!session && !me}
       view={view}
-      choice={parseSiteChoice(query)}
+      choice={choice}
       trialEndsAt={trialEndsAt}
       paidUntil={paid?.until.toISOString() ?? null}
       paidApproved={!!paid?.approved}

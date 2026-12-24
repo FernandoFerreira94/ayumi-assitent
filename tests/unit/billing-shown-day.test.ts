@@ -7,6 +7,8 @@ vi.mock("@/db/client", () => ({
     select: () => ({ from: () => ({ where: async () => [{ closedAt: null, trialEndsAt: new Date("2027-01-08T02:59:59.999Z") }] }) }),
     transaction,
   }),
+  // Equipe de uma pessoa: cabe no Individual
+  withTenant: async () => 1,
 }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -21,7 +23,6 @@ vi.mock("@/features/billing/tenant-flag", () => ({
 }));
 vi.mock("@/features/billing/view", () => ({
   tenantInCourtesy: async () => false,
-  teamEmails: async () => [],
   loadPaid: async () => null,
   loadPlanView: vi.fn(),
 }));
