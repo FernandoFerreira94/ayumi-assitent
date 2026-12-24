@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { TileTitle } from "@/components/ui/Icon";
+import { Icon, TileTitle } from "@/components/ui/Icon";
 import { WA_UNITS } from "@/features/billing/wa-balance";
 import { useNativeShell } from "@/features/install/useNativeShell";
 import { PAUSED_TEXT } from "./usage-text";
@@ -39,7 +39,8 @@ function Used({ view }: { view: UsageView }) {
         <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${width}%` }} />
       </div>
       {view.packCount > 0 && view.packLastDay ? (
-        <p className="font-semibold">
+        <p className="flex gap-2 text-sm font-semibold text-muted">
+          <Icon name="ticket" size={18} className="mt-0.5 flex-none text-primary-text" />
           {view.packCount === 1
             ? `Inclui ${count(view.packLimit)} do pacote, que vale até ${dayMonth(view.packLastDay)}.`
             : `Inclui ${count(view.packLimit)} de pacotes. O primeiro vence em ${dayMonth(view.packLastDay)}.`}

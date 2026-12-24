@@ -19,7 +19,7 @@ import { groupsBrief } from "@/features/reminders/center";
 import { getMessageSettings } from "@/features/reminders/core";
 import { OfficialCard } from "@/features/whatsapp/OfficialCard";
 import { loadOfficialView, usesOfficialWhatsApp } from "@/features/whatsapp/official";
-import { UsageCard } from "@/features/whatsapp/UsageCard";
+import { UsageSection } from "@/features/whatsapp/UsageSection";
 import { loadUsageView } from "@/features/whatsapp/usage-view";
 import { WhatsAppCard } from "@/features/whatsapp/WhatsAppCard";
 import { maskPhone } from "@/lib/phone";
@@ -49,7 +49,7 @@ export async function WhatsAppBody({
       : null;
     return (
       <section id="whatsapp" aria-label="WhatsApp" className="grid scroll-mt-6 gap-4">
-        {usage ? <UsageCard view={usage} paysPlan={paysPlan} /> : null}
+        {usage ? <UsageSection view={usage} paysPlan={paysPlan} /> : null}
         <OfficialCard view={view} stopped={!!usage && !usage.paused && usage.level === "stop"} />
       </section>
     );
