@@ -115,7 +115,9 @@ export function phraseProblem(group: BankKey | "greeting", text: string): string
   if (/\bbolha\b/i.test(text)) return "Não pode citar a Bolha.";
   if (says(text, "Boa tarde")) return 'Não pode dizer "Boa tarde".';
   const allowed = isGreeting ? "{salao}" : group.startsWith("hello.") ? "{nome}" : null;
-  const rest = allowed ? text.split(allowed).join("") : text;
+  const parts = allowed ? text.split(allowed) : [text];
+  if (parts.length > 2) return `Use ${allowed} uma vez só.`;
+  const rest = parts.join("");
   if (/[{}]/.test(rest)) return "Tem um marcador que este grupo não aceita.";
   if (isGreeting) return text.includes("{salao}") ? null : "Falta o marcador {salao}.";
   const prefix = HELLO_PREFIX[group];

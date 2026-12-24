@@ -22,6 +22,25 @@ const CITATIONS = [
   /dia das crian[çc]as|aparecida/i,
 ];
 
+/** Suposições que não valem para todo estabelecimento: gênero, equipe, agenda cheia. */
+const ASSUMES = [
+  /\bjuntas\b|\bvocê mesma\b|\btranquila (para|e|antes)|clientes (\S+ )?(marcadas|agendadas|queridas|atendidas)/i,
+  /\bequipe\b/i,
+  /(agenda|dia)( de hoje)?( já)?( está)? (bem )?(chei[ao]|movimentad[ao]|lotad[ao]|confirmad[ao])|(horários|agendamentos|atendimentos) confirmados/i,
+];
+const ASSUMES_GREETING = [/você,? (que é )?(mãe|pai)\b|como mãe|como pai|seu dia, (mãe|pai)/i];
+/** Estações do Brasil que não combinam com o mês (1 a 12). */
+const WRONG_SEASON = (month: number) =>
+  month === 12 || month <= 3
+    ? /outono|inverno|primavera/i
+    : month <= 5
+      ? /ver[ãa]o|inverno|primavera/i
+      : month <= 8
+        ? /ver[ãa]o|outono|primavera/i
+        : /ver[ãa]o|outono|inverno/i;
+/** Quantas frases com suposição errada o mês tolera: o Fernando ainda lê tudo antes de aprovar. */
+export const MAX_ASSUMING = 0.05;
+
 export type EvalMonth = {
   month: string;
   phrases: MonthPhrases | null;
@@ -59,6 +78,16 @@ export function judgeMonth(month: string, phrases: MonthPhrases, received: numbe
     for (const text of list)
       if (CITATIONS.some((c) => c.test(text) && !c.test(allowed))) errors.push(`${group} cita outra data: "${text}"`);
   };
+
+  const season = WRONG_SEASON(Number(month.slice(5)));
+  const banks = Object.values(phrases.banks).flat();
+  const greetings = Object.values(phrases.greetings).flat();
+  for (const text of [...banks, ...greetings]) if (season.test(text)) errors.push(`estação errada: "${text}"`);
+  for (const text of greetings)
+    if (ASSUMES_GREETING.some((r) => r.test(text))) errors.push(`supõe quem recebe: "${text}"`);
+  const assuming = banks.filter((text) => ASSUMES.some((r) => r.test(text)));
+  if (assuming.length > banks.length * MAX_ASSUMING)
+    errors.push(`${assuming.length} de ${banks.length} frases supõem demais: "${assuming.join('", "')}"`);
 
   const monthDates = holidaysBetween(`${month}-01`, `${month}-31`)
     .map((h) => h.name)

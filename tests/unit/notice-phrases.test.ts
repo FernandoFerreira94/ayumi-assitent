@@ -22,6 +22,7 @@ describe("regras de cada frase", () => {
     expect(phraseProblem("opener", "Veja em bubbly.com.br")).toMatch(/link/);
     expect(phraseProblem("opener", "A Bolha te deseja sorte")).toMatch(/Bolha/);
     expect(phraseProblem("opener", "Oi, {nome}")).toMatch(/marcador/);
+    expect(phraseProblem("hello.noite", "Boa noite, {nome}! Parabéns, {nome}.")).toMatch(/uma vez/);
     expect(phraseProblem("greeting", "Oi, {nome}! {salao}")).toMatch(/marcador/);
     expect(phraseProblem("hello.noite", "Bom dia, {nome}!")).toMatch(/Boa noite/);
     expect(phraseProblem("hello.manha", "Oi, {nome}!")).toMatch(/Bom dia/);
