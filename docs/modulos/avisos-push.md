@@ -2,24 +2,44 @@
 
 Atualizado em 07/12/2026 (main em #384).
 
-**Em linguagem simples:** são os avisos que chegam no celular da profissional mesmo com o app fechado: bom dia antes da primeira cliente, dia de folga, fim do expediente, resumo da semana, datas especiais e, quando tem, aniversariantes. Também avisa quando uma cliente confirma, pede para remarcar ou não responde. Só funciona no celular com o Bubbly instalado.
+**Em linguagem simples:** são os avisos que chegam no celular da profissional mesmo com o app fechado: bom dia antes da primeira cliente, dia de folga, fim do expediente, resumo da semana, datas especiais e, quando tem, aniversariantes. Também avisa quando uma cliente confirma, pede para remarcar ou não responde, e quando mudam a agenda de quem atende. Só funciona no celular com o Bubbly instalado.
 
-**Finalidade:** notificações no celular da profissional (Web Push, funciona com o app fechado): bom dia 2 h antes da 1ª cliente, folga (com clima), fim do expediente, roteiro da semana, feriados/datas comemorativas; além dos avisos de WhatsApp (confirmou, quer remarcar, não respondeu).
+**Finalidade:** notificações no celular da profissional (Web Push, funciona com o app fechado): bom dia 2 h antes da 1ª cliente, folga (com clima), fim do expediente, roteiro da semana, feriados/datas comemorativas; além dos avisos de WhatsApp (confirmou, quer remarcar, não respondeu) e de mudança na agenda.
 
 ## Arquivos
 - Push: `features/push/webpush.ts` (`pushFromEnv`; emoji do mascote da pessoa no título, cache 5 min), `port.ts` (mesma `tag` substitui o aviso anterior), `core.ts` (`saveSubscription`, `sendToAll`, `notifyPendencias`), `claim.ts` (`saveDeviceSubscription`), `actions.subscribePush`/`unsubscribePush`, `PushToggle.tsx` (no computador não há o que ativar: mostra só a explicação, #358), `PushCard.tsx` (cartão de Ajustes > Notificação, igual no navegador e no app da loja), `NativePushToggle.tsx` (app da loja), `run.ts` (`runPushPendencias`), `enable.ts` (`enablePush`, `disablePushOnSignOut`).
 - Avisos: `features/owner-notices/run.ts` (`runOwnerNotices`), `plan.ts` (regra pura: `dueNotices`, `isDayOff`, `dayEndMin`), `core.ts` (`runTenantNotices`, `daySummary`, `testNotice`), `texts.ts` (banco de frases, `pickVariant`), `ai.ts` (texto maior pela IA; sem chave cai no texto pronto), `weather.ts` (Open-Meteo), `holidays.ts`, `device-location.ts` (GPS + BigDataCloud), `mascots.ts`.
 - UI: `PushToggle` (`features/push`, `/ajustes/notificacoes`, sem texto longo nem botão de teste desde 13/11; a action `sendTestNotice` ficou sem tela), `LocationToggle.tsx` (Ajustes > Notificações), `NoticeHost.tsx` (`?aviso=<id>` abre o texto num diálogo).
-- Worker: fila `owner-notices` a cada 5 min. O parabéns automático à cliente (`birthdays`, 09:00 BRT) é outra fila: ver [clientes.md](clientes.md).
+- Mudança na agenda: `features/appointment-history/` (`changes.ts` e `push-rules.ts` puros, `bell.ts` para o sino, `push-run.ts` para o celular).
+- Worker: fila `agenda-changes` a cada 1 min e `owner-notices` a cada 5 min. O parabéns automático à cliente (`birthdays`, 09:00 BRT) é outra fila: ver [clientes.md](clientes.md).
 
 ## Por pessoa (equipe, A5)
-- `push/recipients.ts` (regra pura): `appointmentRecipients(members, professionalId)` = login ligado à profissional do atendimento + owner/admin (Set, sem duplicar); sem login dela, só owner/admin. `noticeScope(member)`: owner/admin = salão; profissional = só a própria agenda (D5); sem agenda ligada = sem aviso do dia.
+- `push/recipients.ts` (regra pura): `appointmentRecipients(members, professionalId)` = login ligado à profissional do atendimento + owner/admin (Set, sem duplicar); sem login dela, só owner/admin (vale para o que vem do cliente e do sistema; mudança feita pela equipe segue a tabela abaixo). `noticeScope(member)`: owner/admin = salão; profissional = só a própria agenda (D5); sem agenda ligada = sem aviso do dia.
 - `sendToAll(tx, port, payload, only?)`: `only` = ids de login. Push de resposta da cliente (`messaging/inbound.ts`) e "não respondeu" (`reminders/no-reply.ts`) usam o atendimento; conversa sem atendimento vai só para owner/admin. `team/membership.membersOf(tenantId)` lê os logins (papel dono do banco).
 - Avisos do dia: horário e registro (`owner_notices`, uma linha por tipo/dia) seguem o salão; o conteúdo é por login: owner/admin recebem o resumo do salão, profissional o da própria agenda (e só se trabalha no dia). Roteiro da semana da profissional não usa IA nem abre o diálogo (texto compartilhado); datas comemorativas (mensagem para clientes) só para owner/admin.
 - Limitação: sem migration não há aviso por profissional em `owner_notices` (unique por salão/tipo/dia), então a hora do aviso da profissional é a do salão. Pendências (`notifyPendencias`, contagem do salão todo) não vão aos aparelhos de profissionais (`members` vindo de `membersOf` em `push/run.ts`). Aparelho de login que não está na equipe (sem vínculo no salão) recebe o aviso do dia e as pendências do salão, como antes da equipe.
 
+## Mudança na agenda e quem recebe o quê
+Sino e celular comparam só o antes e o depois do horário (`netChangeFor`): o que foi desfeito não conta. Cada pessoa compara com o que já sabe, a partir da última mudança que ela mesma fez (`sinceOwnChange`). "Própria" = só a agenda ligada ao login; dona ou gerente sem agenda própria não recebe o que é "própria".
+
+| Evento | Profissional (celular · sino) | Dona e gerente | Recepção |
+| --- | --- | --- | --- |
+| Equipe marca, muda, passa, cancela, recusa ou reabre | própria, inclusive o que saiu dela · igual | própria · igual | nada |
+| Equipe confirma, aprova, conclui ou marca falta | nada | nada | nada |
+| Cliente marca pelo link | sim · própria | sim · todas | sem celular · todas |
+| Cliente remarca na hora pelo link | sim · própria | sim · todas | sem celular · só a linha do link |
+| Cliente troca serviço ou pede remarcar/cancelar pelo link | sim · sem linha de mudança | igual | sem celular |
+| Cliente aceita oferta de horário ou vaga (WhatsApp) | sim · própria | sim · todas | sem celular · sem linha de mudança |
+| Resposta ao lembrete, "não respondeu", oferta sem resposta | sim · própria ou cliente dela | sim · todas (conversa sem horário: celular só delas) | sem celular · linhas de mensagem |
+| Sinal pago, reserva do link vencida, horário fixo | sim · sem linha de mudança | igual | sem celular |
+
+- Recepção ligada a uma profissional ("Também atende clientes") recebe no celular o que vem do cliente e do sistema como profissional do horário; mudança da equipe, nunca. Se a leitura da equipe falhar, esses avisos (não os de mudança da equipe) vão a todos os aparelhos.
+- **Sino** (`loadAgendaChangeAvisos`): horários futuros mexidos nas últimas 72 h, até 10 linhas; o que o sistema fez por último não vira linha.
+- **Remarcação pelo link no sino:** linha própria "Pelo link.", menos quando o horário já tem "Novo agendamento pelo link" para quem olha (marcado pelo link nos últimos 7 dias ou esperando o ok), que mostra o horário atual (`bellItems`).
+- **Celular** (`runAgendaChangePush`, só mudança da equipe): espera 20 s pelo Desfazer; entre 21h e 6h espera as 6h, menos quando o horário (o antigo ou o novo) é antes das 9h dessa manhã. **Um push por pessoa por rodada** (várias viram "N mudanças na sua agenda"). Marca `notified_at` **antes** de enviar: melhor perder um push que repetir. Horário que passou, mudança com mais de 24 h ou seguida de outra que não é da equipe: sem push.
+
 ## Dados
-- `push_subscriptions`, `owner_notices` (kind, day, variant: garante uma vez por dia), `tenants` (localização, `location_source`).
+- `appointment_events` (ver [cartao-e-status.md](agenda/cartao-e-status.md)), `push_subscriptions`, `owner_notices` (kind, day, variant: garante uma vez por dia), `tenants` (localização, `location_source`).
 
 ## Ligações
 - **Usa:** hours (expediente/folga), appointments e blocks (resumo do dia), push.
@@ -40,11 +60,11 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Avisos de WhatsApp para a dona (conferido em 07/12/2026)
 - Resposta da cliente ao lembrete: `messaging/inbound` manda push (`sendToAll`) com título "{nome} confirmou o horário", "quer cancelar", "quer remarcar" (com o dia pedido, abre `/pendencias`), "precisa de você" (IA sem certeza, uma vez por pergunta) ou "mais de um horário em aberto"; o corpo é o texto da cliente cortado em 140 caracteres e toca para `/agenda?conversa=<id>`. Não há push quando a dona escreveu para a cliente nas últimas 12 h.
-- Sino (`notifications/core.ts`): mensagens (só confirmou/cancelar/remarcar), "não respondeu" (60 min depois do 2º aviso), pendências, aniversário que não saiu, WhatsApp e Google desconectados.
+- Sino (`notifications/core.ts`): mudança na agenda e agendamento pelo link (seções acima), mensagens (só confirmou/cancelar/remarcar), "não respondeu" (60 min depois do 2º aviso), pendências, aniversário que não saiu, WhatsApp e Google desconectados.
 - Bolha da Bubbly: quem pede uma pessoa gera push só aos admins (`admin/alerts.notifyAdmins`, tag `bolha-human`, sem telefone nem texto). Ver [bolha.md](bolha.md) (Parte B).
 - Não existe configuração por tipo de aviso de WhatsApp: o push liga/desliga junto de Ajustes > Notificações.
 
 ## Lista de espera: horário aberto (08/12/2026, onda 2)
-- Detecção no job, não em gancho: fila `waitlist-offers` do worker (a cada 5 min) chama `waitlist/run.ts` (`runWaitlist` → `notifyWaitlist` por estúdio): vence entradas velhas, `matchWaitlist` acha os horários livres (14 dias, via `loadFreeSlots`) que servem (`fits`, duração = soma dos serviços + maior intervalo, 1º horário por entrada por dia) e grava `waitlist_offers` (UNIQUE `entry_id, slot_start`, migration 0126) com `ON CONFLICT DO NOTHING`; só o que entrou é avisado, num único push (tag `waitlist`).
+- Detecção no job, não em gancho: fila `waitlist-offers` do worker (a cada 5 min) chama `waitlist/run.ts` (`runWaitlist` → `notifyWaitlist` por estúdio): vence entradas velhas, `matchWaitlist` acha os horários livres (14 dias, via `loadFreeSlots`) que servem (`fits`, duração = soma dos serviços + maior intervalo, 1º horário por entrada por dia) e grava `waitlist_offers` (UNIQUE `entry_id, slot_start`, migration 0126) com `ON CONFLICT DO NOTHING`; só o que entrou é avisado, num único push (tag `waitlist`) para a profissional padrão, dona e gerente.
 - Sino: `waitlistAvisos` (tom info, "Abriu quinta 14h" + quem quer) usa o `matchWaitlist` ao vivo; some quando o horário é ocupado. Botões **Agendar** e **Oferecer** (abre `features/waitlist/OfferSheet`: escolhe a pessoa da fila, chave do sinal com máscara de dinheiro, prévia do `offerDraftAction`, envia com `offerWaitlistSlotAction`; "Abrir no meu WhatsApp" na folha faz o antigo **Chamar**: `openConversation`, conversa com convite pronto). Oferta aberta (`offered`/`declined`/`ask_day`) da 1ª da fila vem de `loadOpeningOffers` (`waitlist/offers-state.ts`, por `offerKey`) e vira "Oferta enviada há X min" e botão **Ver oferta** (folha em leitura, com "Oferecer a outra pessoa"). O botão **Agendar** é o de antes (`openNewAppointment` já preenchido, com `waitlistEntryId`, que o agendar grava: ver agenda.md). O sino olha só 7 dias (`BELL_HORIZON_DAYS`), o worker 14. "Chamar" com a conversa dessa cliente já aberta troca o texto (`key` no `ChatSheet`).
 - Mudou aqui: Redeploy do **worker** e da web. Testes: `tests/unit/waitlist-avisos.test.ts`, `tests/db/waitlist-match.test.ts`.
