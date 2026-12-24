@@ -91,9 +91,9 @@ async function guard<T>(ticket: number, run: () => Promise<T>): Promise<Check<T>
 /**
  * A dona é quem abriu no app com o login `owner`. Sem `opened_by` (WhatsApp): o telefone do chamado é o do login
  * de uma `owner`, ou o contato desse telefone confirmou por código o e-mail de uma `owner` deste salão.
- * O telefone comercial (`business_phone`) nunca conta: pode ser o da recepção.
+ * O telefone comercial (`business_phone`) nunca conta: pode ser o da recepção. Usado de novo na aprovação.
  */
-async function isProvenOwner(tenantId: string, t: TicketFacts): Promise<boolean> {
+export async function isProvenOwner(tenantId: string, t: Pick<TicketFacts, "openedBy" | "phone">): Promise<boolean> {
   if (t.openedBy) {
     const rows = await getDb().execute(sql`
       select 1 from memberships where user_id = ${t.openedBy} and tenant_id = ${tenantId} and role = 'owner'`);

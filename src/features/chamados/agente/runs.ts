@@ -5,6 +5,7 @@ import "server-only";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { errCode, log } from "@/lib/log";
+import { customerWroteAfter } from "../admin-write";
 import { DiagnoseError, TICKET_PROMPT_VERSION, type DiagnoseUsage, type TicketMessageIn } from "./diagnose";
 import { findingLines, type Findings } from "./findings";
 import type { Diagnosis, Fix, RunResult, TicketFacts } from "./rules";
@@ -265,8 +266,7 @@ export async function latestSuggestion(ticketId: string): Promise<Suggestion | n
     Omit<Suggestion, "cause" | "lines" | "failingSalons"> & { cause: string | null; findings: Findings | null }
   >(sql`
     select r.id, r.status, r.result, r.cause, r.findings, r.fix, r.draft, r.decision,
-      exists (select 1 from support_ticket_messages m
-        where m.ticket_id = r.ticket_id and m.author = 'customer' and m.created_at > r.seen_until) as stale,
+      ${customerWroteAfter} as stale,
       (select count(*)::int from support_ticket_runs x where x.ticket_id = r.ticket_id) as runs
     from support_ticket_runs r where r.ticket_id = ${ticketId}
     order by r.started_at desc, r.id desc limit 1`);

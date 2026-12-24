@@ -9,6 +9,13 @@ export type TeamKind = "reply" | "ask" | "resolve" | "check";
 export type ManualKind = Exclude<TeamKind, "check">;
 
 /**
+ * O cliente escreveu depois do que a investigação leu (`r` = support_ticket_runs). Comparado no banco: um Date
+ * perderia os microssegundos.
+ */
+export const customerWroteAfter = sql`exists (select 1 from support_ticket_messages m
+  where m.ticket_id = r.ticket_id and m.author = 'customer' and m.created_at > r.seen_until)`;
+
+/**
  * Envio da equipe: grava a mensagem e muda a situação. `null` = chamado não existe ou a situação não aceita
  * (resolvido). Tudo na transação de quem chama: não peça outra conexão aqui dentro.
  */
@@ -55,7 +62,19 @@ export async function teamWrite(
   body: string,
   now: Date,
 ): Promise<{ tenantId: string | null; openedBy: string | null } | null> {
-  return getDb().transaction((tx) => teamWriteTx(tx, number, kind, userId, body, now));
+  return getDb().transaction(async (tx) => {
+    const done = await teamWriteTx(tx, number, kind, userId, body, now);
+    // Quem respondeu à mão dispensou a sugestão que esperava (o chamado já está travado)
+    if (done) {
+      await tx.execute(sql`
+        update support_ticket_runs r set
+          decision = case when ${customerWroteAfter} then 'superseded' else 'manual' end,
+          decided_by = ${userId}, decided_at = ${now.toISOString()}::timestamptz
+        from support_tickets t
+        where t.id = r.ticket_id and t.number = ${number} and r.decision = 'waiting'`);
+    }
+    return done;
+  });
 }
 
 /**
