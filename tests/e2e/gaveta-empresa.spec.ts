@@ -31,7 +31,7 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   const pBia = await pro(bia, 1, "rosa");
   const pCarla = await pro(carla, 2, "lav");
   const [{ id: svc }] =
-    await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${tid}, 'Escova', 60, 8000) returning id`;
+    await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${tid}, 'Escova modelada com hidratação profunda', 60, 8000) returning id`;
   const tail = String(Date.now()).slice(-8);
   const cliente = async (n: string, fone: string) =>
     (await sql`insert into clients (tenant_id, name, phone_e164) values (${tid}, ${n}, ${fone}) returning id`)[0]!.id as string;
@@ -47,6 +47,11 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   await marca(await cliente("Lívia Prado", "+55118" + tail), pCarla);
 
   await page.goto("/agenda");
+  // Serviço de nome longo na lista do dia não pode alargar a página: a lingueta sairia da tela
+  await expect(page.locator("[data-appointment]").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const box = (await page.locator("[data-appointment]").first().boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   const gaveta = await abrirGaveta(page, 2);
   await expect(gaveta.getByRole("tab", { name: "Todas · 2" })).toHaveAttribute("aria-selected", "true");
   await expect(gaveta.getByText(`2 atendimentos às ${hora}`)).toBeVisible();
