@@ -3,6 +3,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { requireAdmin } from "@/features/admin/guard";
+import { latestSuggestion, type Suggestion } from "./agente/runs";
 import type { TicketMessage } from "./core";
 import type { TicketReason, TicketStatus } from "./rules";
 
@@ -23,7 +24,13 @@ export type WaStatus = "none" | "pending" | "sending" | "sent" | "failed" | "ski
 /** `noRetry`: pergunta de um chamado que já não espera resposta. */
 export type AdminTicketMessage = TicketMessage & { waStatus: WaStatus; noRetry?: boolean };
 /** `tenantId` é nulo para quem escreveu pelo WhatsApp sem conta. */
-export type AdminTicketDetail = AdminTicket & { tenantId: string | null; summary: string; messages: AdminTicketMessage[] };
+export type AdminTicketDetail = AdminTicket & {
+  tenantId: string | null;
+  summary: string;
+  messages: AdminTicketMessage[];
+  /** Última investigação do agente; nula = nunca investigado. */
+  suggestion: Suggestion | null;
+};
 
 type Row = {
   number: string | number;
@@ -88,6 +95,7 @@ export async function getAdminTicket(number: number): Promise<AdminTicketDetail 
     ...toTicket(t),
     tenantId: t.tenant_id,
     summary: t.summary,
+    suggestion: await latestSuggestion(t.id),
     messages: messages.map((m) => ({
       id: m.id,
       author: m.author,

@@ -27,7 +27,8 @@ export function Switch({
       aria-busy={busy}
       disabled={disabled || busy}
       onClick={() => onChange(!checked)}
-      className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 disabled:opacity-60 ${
+      // O ::after estende o toque para 44 px de altura sem mudar o desenho
+      className={`relative h-8 w-[52px] shrink-0 rounded-full transition-colors duration-200 after:absolute after:inset-x-0 after:-inset-y-1.5 disabled:opacity-60 ${
         checked ? "bg-[#34c759]" : "bg-[#d4d1de]"
       }`}
     >

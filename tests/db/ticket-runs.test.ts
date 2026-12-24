@@ -304,4 +304,12 @@ d("fila das investigações (Postgres real)", () => {
     });
     expect(s.lines).toContain("WhatsApp do salão: desconectado.");
   });
+
+  it("rodando há mais de 10 minutos aparece como falha (agente desligado no meio da espera)", async () => {
+    const id = await ticket();
+    await pendingRetry(id);
+    // A tentativa começou em at(-60)
+    expect((await mod.latestSuggestion(id, at(500)))!.status).toBe("running");
+    expect((await mod.latestSuggestion(id, at(600)))!.status).toBe("failed");
+  });
 });

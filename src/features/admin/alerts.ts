@@ -2,6 +2,7 @@
 // notificações). Rotina de plataforma: roda como dono do banco (worker e hook de cadastro), sem requireAdmin.
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { customerWroteAfter } from "@/features/chamados/admin-write";
 import { loadWaTenants, waConnectedSql, type TenantWaAdmin, type WaTenant } from "@/features/messaging/provider";
 import { PushGoneError, type PushPayload, type PushPort } from "@/features/push/port";
 import { errCode, log } from "@/lib/log";
@@ -39,6 +40,7 @@ export async function collectDigest(now: Date, adminFor: ((t: WaTenant) => Tenan
     msgs: number;
     idle: number;
     stale: number;
+    pending: number;
   }>(sql`
     with y as (
       select (date_trunc('day', ${now.toISOString()}::timestamptz at time zone 'America/Sao_Paulo') - interval '1 day')
@@ -63,7 +65,10 @@ export async function collectDigest(now: Date, adminFor: ((t: WaTenant) => Tenan
         where t.created_at < ${now.toISOString()}::timestamptz - interval '7 days'
           and (seen.last_seen is null or seen.last_seen < ${now.toISOString()}::timestamptz - interval '7 days')) as idle,
       (select count(*)::int from support_tickets
-        where status <> 'resolved' and waiting_since < ${now.toISOString()}::timestamptz - interval '24 hours') as stale`);
+        where status <> 'resolved' and waiting_since < ${now.toISOString()}::timestamptz - interval '24 hours') as stale,
+      (select count(*)::int from support_ticket_runs r join support_tickets st on st.id = r.ticket_id
+        where r.status = 'done' and r.decision = 'waiting' and r.result <> 'so_equipe' and st.status <> 'resolved'
+          and not ${customerWroteAfter}) as pending`);
 
   let whatsappDown = 0;
   if (adminFor) {
@@ -83,5 +88,6 @@ export async function collectDigest(now: Date, adminFor: ((t: WaTenant) => Tenan
     whatsappDown,
     idleSalons: r.idle,
     staleTickets: r.stale,
+    pendingSuggestions: r.pending,
   };
 }

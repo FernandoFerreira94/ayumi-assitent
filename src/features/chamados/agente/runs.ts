@@ -41,6 +41,8 @@ const QUIET_MS = 45_000;
 /** Rodando há mais que isto, o processo caiu no meio. */
 const STUCK_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
+/** Na tela, "investigando" há mais que isto é falha: com o agente desligado ninguém encerra a linha. */
+const SHOW_RUNNING_MS = 10 * 60_000;
 
 export async function runTicketAgent(deps: RunDeps, store: RunStore = dbRunStore()): Promise<{ done: number; failed: number }> {
   const run = { done: 0, failed: 0 };
@@ -261,11 +263,13 @@ export type Suggestion = {
   decision: string | null;
 };
 
-export async function latestSuggestion(ticketId: string): Promise<Suggestion | null> {
+export async function latestSuggestion(ticketId: string, now = new Date()): Promise<Suggestion | null> {
   const [r] = await getDb().execute<
     Omit<Suggestion, "cause" | "lines" | "failingSalons"> & { cause: string | null; findings: Findings | null }
   >(sql`
-    select r.id, r.status, r.result, r.cause, r.findings, r.fix, r.draft, r.decision,
+    select r.id,
+      case when r.status = 'running' and r.started_at <= ${ago(now, SHOW_RUNNING_MS)} then 'failed' else r.status end as status,
+      r.result, r.cause, r.findings, r.fix, r.draft, r.decision,
       ${customerWroteAfter} as stale,
       (select count(*)::int from support_ticket_runs x where x.ticket_id = r.ticket_id) as runs
     from support_ticket_runs r where r.ticket_id = ${ticketId}

@@ -16,6 +16,8 @@ export type Digest = {
   idleSalons: number;
   /** Chamados não resolvidos em que a pessoa espera a equipe há mais de 24 h. */
   staleTickets: number;
+  /** Sugestões do agente dos chamados que ainda dá para aprovar. */
+  pendingSuggestions: number;
 };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -86,6 +88,8 @@ export function digestAlert(d: Digest): PushPayload {
   if (d.whatsappDown) parts.push(`⚠️ ${plural(d.whatsappDown, "estabelecimento com WhatsApp caído", "estabelecimentos com WhatsApp caído")}`);
   if (d.staleTickets)
     parts.push(plural(d.staleTickets, "chamado esperando há mais de 24 h", "chamados esperando há mais de 24 h"));
+  if (d.pendingSuggestions)
+    parts.push(plural(d.pendingSuggestions, "sugestão esperando você", "sugestões esperando você"));
   if (d.newSalons) parts.push(plural(d.newSalons, "estabelecimento novo", "estabelecimentos novos"));
   parts.push(`${plural(d.activeSalons, "estabelecimento usou", "estabelecimentos usaram")} o app ontem`);
   parts.push(`${plural(d.appointments, "agendamento", "agendamentos")} e ${plural(d.messagesOut, "mensagem", "mensagens")}`);

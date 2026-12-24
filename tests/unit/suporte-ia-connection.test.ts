@@ -116,6 +116,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/features/support/contact", () => ({
   getSupportPhone: async () => "+5511987654321",
   getSupportAgentEnabled: async () => false,
+  getTicketAgentSince: async () => null,
   setSupportAgentEnabled: (...a: unknown[]) => calls.setAgent(...a),
 }));
 vi.mock("@/features/messaging/evolution-admin", async (orig) => ({
@@ -159,7 +160,7 @@ describe("ações do suporte (admin)", () => {
   it("sem Evolution o status diz o que falta e nenhuma ação funciona", async () => {
     evolution = null;
     const a = await import("@/features/suporte-ia/admin-actions");
-    expect(await a.supportWhatsappStatus()).toEqual({ ok: true, data: { missing: "evolution" } });
+    expect(await a.supportWhatsappStatus()).toEqual({ ok: true, data: { missing: "evolution", ticketAgentOn: false } });
     expect(await a.pairSupportWhatsapp()).toMatchObject({ ok: false, code: "WHATSAPP_UNAVAILABLE" });
     expect(await a.disconnectSupportWhatsapp()).toMatchObject({ ok: false, code: "WHATSAPP_UNAVAILABLE" });
   });
@@ -169,7 +170,7 @@ describe("ações do suporte (admin)", () => {
     const a = await import("@/features/suporte-ia/admin-actions");
     expect(await a.supportWhatsappStatus()).toEqual({
       ok: true,
-      data: { state: "open", agentEnabled: false, phone: "+5511987654321" },
+      data: { state: "open", agentEnabled: false, phone: "+5511987654321", ticketAgentOn: false },
     });
     expect(admin.setWebhook.mock.calls[0][1]).toMatch(/\/api\/whatsapp\/bolha\?token=/);
   });
