@@ -6,6 +6,7 @@ import { bookingText } from "./booking";
 import { loadWaTenant, messagingForTenant } from "./provider";
 import { buildNotice } from "./notice";
 import { sendNoticeDirect } from "./send";
+import { failReasonOfCode, recordSendFailure } from "./send-failures";
 import { recordMessage } from "./store";
 import { serviceLabel } from "@/features/appointments/core";
 import { isFullRequest } from "@/features/appointments/reservation";
@@ -262,6 +263,11 @@ async function deliverBooking(
     );
     if (!res.ok) {
       console.error(JSON.stringify({ level: "warn", msg: "booking_message_failed", code: res.code }));
+      await withTenant(tenantId, (tx) =>
+        recordSendFailure(tx, { tenantId, appointmentId, kind: "booking", reason: failReasonOfCode(res.code), now }),
+      ).catch((e) =>
+        console.error(JSON.stringify({ level: "warn", msg: "booking_failure_record_failed", ...errCode(e) })),
+      );
       // Instabilidade (rede, 5xx, tempo esgotado): o worker tenta de novo em 5 min, por até 1 h desde o agendamento
       // e nunca de madrugada. Sem saldo também tenta (um pacote comprado logo destrava). Desconectado ou número
       // recusado não repete
