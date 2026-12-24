@@ -44,7 +44,8 @@ async function avisoComDesfazer(page: Page, hora: number) {
   await page.getByRole("button", { name: "Bloquear", exact: true }).last().click();
   await page.getByRole("button", { name: new RegExp(`Bloqueado · Vidro ${hora}`) }).click();
   await page.getByRole("button", { name: "Remover" }).click();
-  await expect(page.getByText("Bloqueio removido")).toBeVisible();
+  // Dentro da pilha: o kit repete o texto num aviso só para leitor de tela
+  await expect(page.locator(".avisos-app").getByText("Bloqueio removido")).toBeVisible();
 }
 
 /** Arquivos .js baixados que trazem o motor de vidro. */
@@ -70,6 +71,7 @@ test("conta comum não baixa o motor", async ({ page }) => {
 
 test("conta admin tem as abas e a barra em vidro", async ({ page, context }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "barra e abas de Pagamentos só existem no celular");
+  test.slow();
   await comoAdmin(context);
   const motor = ouveMotor(page);
   await page.goto("/pagamentos");
@@ -92,14 +94,15 @@ test("conta admin tem as abas e a barra em vidro", async ({ page, context }) => 
 });
 
 test("aviso em vidro: claro no modo escuro e com Desfazer que funciona", async ({ page, context }) => {
+  test.slow(); // WebGL em software no CI
   await comoAdmin(context);
   await page.emulateMedia({ colorScheme: "dark" });
   await avisoComDesfazer(page, 12);
   const pilha = page.locator(".avisos-app");
-  await expect(pilha.getByText("Bloqueio removido")).toBeVisible();
   await expect(pilha).toHaveCSS("color", "rgb(23, 20, 43)");
-  await pilha.getByRole("button", { name: "Desfazer" }).click();
-  await expect(page.getByRole("button", { name: /Bloqueado · Vidro 12/ })).toBeVisible();
+  // Sem GPU o aviso ainda está se mexendo quando some (6 s): pelo teclado não depende da posição. O toque está no teste de unidade
+  await pilha.getByRole("button", { name: "Desfazer" }).press("Enter");
+  await expect(page.getByRole("button", { name: /Bloqueado · Vidro 12/ })).toBeVisible({ timeout: 15_000 });
 });
 
 test("sem WebGL2 a barra continua legível", async ({ page, context }) => {
