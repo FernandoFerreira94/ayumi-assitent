@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { TicketDetail, TicketRow } from "../core";
 import { STATUS_LABEL, type TicketStatus } from "../rules";
 import { OpenTicketSheet } from "./OpenTicketSheet";
-import { TicketSheet, WAITING_HINT } from "./TicketSheet";
+import { CHECK_HINT, TicketSheet, WAITING_HINT } from "./TicketSheet";
 
 const PILL: Record<TicketStatus, string> = {
   open: "bg-soft text-primary-text",
@@ -83,7 +83,7 @@ export function TicketList({
                     <span className={`justify-self-start rounded-full px-2.5 py-0.5 text-xs font-bold ${PILL[t.status]}`}>
                       {STATUS_LABEL[t.status]}
                     </span>
-                    {t.status === "waiting" ? <span className="text-sm font-semibold text-muted">{WAITING_HINT}</span> : null}
+                    {t.status === "waiting" ? <span className="text-sm font-semibold text-muted">{t.checking ? CHECK_HINT : WAITING_HINT}</span> : null}
                   </Link>
                 </li>
               ))}

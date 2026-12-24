@@ -89,6 +89,13 @@ describe("lista de chamados", () => {
     expect(other).toHaveTextContent("Falta uma resposta sua para a gente seguir.");
   });
 
+  it("chamado em check pede para contar se deu certo, sem dizer que falta resposta", () => {
+    show({ tickets: [ticket({ status: "waiting", checking: true })] });
+    const link = screen.getByRole("link", { name: /Lembrete/ });
+    expect(link).toHaveTextContent("Conta pra gente se deu certo");
+    expect(link).not.toHaveTextContent("Falta uma resposta sua");
+  });
+
   it("?texto= abre a folha nova já preenchida e, ao enviar, vai para o chamado criado", async () => {
     actions.openTicketAction.mockResolvedValueOnce({ ok: true, data: { number: 1050 } });
     show({ initialText: "Procurei por nota e não achei. " });

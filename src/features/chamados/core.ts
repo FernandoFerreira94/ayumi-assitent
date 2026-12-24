@@ -17,10 +17,11 @@ export type TicketRow = {
   createdAt: Date;
   resolvedAt: Date | null;
   confirmedAt: Date | null;
+  /** A equipe perguntou se deu certo e o "sim" encerra. */
+  checking: boolean;
 };
 export type TicketMessage = { id: string; author: "customer" | "team" | "system"; body: string; createdAt: Date };
-/** `checking`: a equipe perguntou se deu certo e o "sim" encerra. */
-export type TicketDetail = TicketRow & { messages: TicketMessage[]; checking: boolean };
+export type TicketDetail = TicketRow & { messages: TicketMessage[] };
 export type WriteResult = "sent" | "reopened" | "not_found" | "closed" | "rate_limited";
 
 /** ÚNICO ponto do recorte por papel: a dona vê todos; os outros, só os que abriram (chamado pode falar de dinheiro). */
@@ -31,6 +32,12 @@ export function visibleTo(v: Viewer): SQL {
 /** Novidade para o cliente. O "recebemos o chamado" fica de fora: é a confirmação do que a própria pessoa fez. */
 const NEWS = sql`m.author <> 'customer' and m.read_at is null and m.wa_kind is distinct from 'received'`;
 
+/** Chamado esperando a pessoa cuja última mensagem da equipe pergunta se deu certo. Usa `support_tickets`. */
+export const IN_CHECK = sql`coalesce(support_tickets.status = 'waiting' and (
+  select k.wa_kind from support_ticket_messages k
+  where k.ticket_id = support_tickets.id and k.wa_kind in ('ask', 'check', 'reply')
+  order by k.created_at desc, k.id desc limit 1) = 'check', false)`;
+
 type Row = {
   number: string | number;
   title: string;
@@ -39,6 +46,7 @@ type Row = {
   created_at: string | Date;
   resolved_at: string | Date | null;
   confirmed_at: string | Date | null;
+  checking: boolean;
 };
 const toDate = (v: string | Date | null) => (v ? new Date(v) : null);
 const toRow = (r: Row): TicketRow => ({
@@ -49,17 +57,12 @@ const toRow = (r: Row): TicketRow => ({
   createdAt: new Date(r.created_at),
   resolvedAt: toDate(r.resolved_at),
   confirmedAt: toDate(r.confirmed_at),
+  checking: r.checking,
 });
 
 const ROW = sql`support_tickets.number, support_tickets.title, support_tickets.status, support_tickets.created_at,
-  support_tickets.resolved_at, support_tickets.confirmed_at,
+  support_tickets.resolved_at, support_tickets.confirmed_at, ${IN_CHECK} as checking,
   (select count(*)::int from support_ticket_messages m where m.ticket_id = support_tickets.id and ${NEWS}) as unread`;
-
-/** Chamado esperando a pessoa cuja última mensagem da equipe pergunta se deu certo. Usa `support_tickets`. */
-export const IN_CHECK = sql`coalesce(support_tickets.status = 'waiting' and (
-  select k.wa_kind from support_ticket_messages k
-  where k.ticket_id = support_tickets.id and k.wa_kind in ('ask', 'check', 'reply')
-  order by k.created_at desc, k.id desc limit 1) = 'check', false)`;
 
 /** Não resolvidos primeiro, do mais novo para o mais antigo. */
 export async function listTickets(tx: Tx, v: Viewer): Promise<TicketRow[]> {
@@ -70,8 +73,8 @@ export async function listTickets(tx: Tx, v: Viewer): Promise<TicketRow[]> {
 }
 
 export async function getTicket(tx: Tx, v: Viewer, number: number): Promise<TicketDetail | null> {
-  const [t] = await tx.execute<Row & { id: string; checking: boolean }>(sql`
-    select support_tickets.id, ${ROW}, ${IN_CHECK} as checking from support_tickets
+  const [t] = await tx.execute<Row & { id: string }>(sql`
+    select support_tickets.id, ${ROW} from support_tickets
     where support_tickets.number = ${number} and ${visibleTo(v)}`);
   if (!t) return null;
   // Abrir grava a mensagem e o "recebemos" na mesma transação (mesmo horário): a da pessoa vem antes
@@ -82,7 +85,6 @@ export async function getTicket(tx: Tx, v: Viewer, number: number): Promise<Tick
     ) m order by created_at, (author <> 'customer'), id`);
   return {
     ...toRow(t),
-    checking: t.checking,
     messages: messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: new Date(m.created_at) })),
   };
 }

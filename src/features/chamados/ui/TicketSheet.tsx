@@ -11,6 +11,7 @@ import type { TicketDetail } from "../core";
 import { canReopen, STATUS_LABEL } from "../rules";
 
 export const WAITING_HINT = "Falta uma resposta sua para a gente seguir.";
+export const CHECK_HINT = "Conta pra gente se deu certo";
 
 /** Conversa de um chamado (folha no celular, painel à direita no desktop). Abre pelo ?chamado=. */
 export function TicketSheet({

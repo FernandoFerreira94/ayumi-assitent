@@ -164,6 +164,8 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
     await teamWaiting(asked, "ask");
     expect((await s.run((tx) => core.getTicket(tx, s.owner, checked)))!.checking).toBe(true);
     expect((await s.run((tx) => core.getTicket(tx, s.owner, asked)))!.checking).toBe(false);
+    const listed = await s.run((tx) => core.listTickets(tx, s.owner));
+    expect(Object.fromEntries(listed.map((t) => [t.number, t.checking]))).toEqual({ [checked]: true, [asked]: false });
 
     expect(await s.run((tx) => core.confirmTicket(tx, s.owner, asked))).toBe(false);
     expect((await ticketRow(asked)).status).toBe("waiting");

@@ -74,8 +74,12 @@ const IT_WORKED: ReadonlySet<string> = new Set([
   "agora foi",
 ]);
 
+/** Pergunta ou emoji de desagrado: mesmo com as palavras de um sim, não confirma. */
+const DOUBT = /[?👎😕🙁☹😞😢😭😡😠]/u;
+
 /** Resposta curta ao "Deu certo por aí?", reconhecida sem o modelo. Ignora acento, pontuação, emoji e maiúscula. */
 export function saysItWorked(text: string): boolean {
+  if (DOUBT.test(text)) return false;
   const plain = text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")

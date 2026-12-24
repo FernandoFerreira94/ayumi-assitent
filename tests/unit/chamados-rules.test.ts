@@ -112,10 +112,13 @@ describe("chamados: juntar ou abrir", () => {
 });
 
 describe("chamados: deu certo", () => {
-  it.each(["Sim!", "deu certo 💜", "Funcionou, obrigada", "  SIM, DEU CERTO. ", "Agora foi 🙌🏽"])("encerra: %s", (t) =>
+  it.each(["Sim!", "deu certo 💜", "Funcionou, obrigada", "  SIM, DEU CERTO. ", "Agora foi 🙌🏽", "Sim! 👍"])("encerra: %s", (t) =>
     expect(saysItWorked(t)).toBe(true),
   );
-  it.each(["Sim, mas agora não aparece o nome", "não deu certo", "não", "sim e outra coisa", "ok", "", "💜"])(
+  it.each([
+    "Sim, mas agora não aparece o nome", "não deu certo", "não", "sim e outra coisa", "ok", "", "💜",
+    "deu certo?", "sim 👎", "sim 👎🏽", "funcionou 😢", "sim 😕", "sim 🙁", "sim ☹️", "sim 😞", "sim 😭", "sim 😡", "sim 😠",
+  ])(
     "não encerra: %s",
     (t) => expect(saysItWorked(t)).toBe(false),
   );
