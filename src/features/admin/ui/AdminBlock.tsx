@@ -35,9 +35,9 @@ export function AdminBlock({
     <section
       id={id}
       aria-labelledby={titleId}
-      className={`min-w-0 scroll-mt-20 self-start overflow-hidden rounded-3xl border border-[#d9d2ee] bg-surface [box-shadow:var(--card-shadow)] md:scroll-mt-4 ${className}`}
+      className={`admin-block min-w-0 scroll-mt-20 self-start overflow-hidden rounded-3xl border border-[#d9d2ee] bg-surface [box-shadow:var(--card-shadow)] md:scroll-mt-4 ${className}`}
     >
-      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line bg-[#f8f6fe] px-4 py-3">
+      <div data-tint={tint} className="admin-block-head flex min-h-14 items-center justify-between gap-3 border-b border-line bg-[#f8f6fe] px-4 py-3">
         <div className="grid min-w-0 gap-0.5">
           <TileTitle as="h2" id={titleId} icon={icon} tint={tint} className="text-lg leading-tight">
             {title}

@@ -50,7 +50,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
 
   return (
     <AdminBlock id="assinaturas" title="Assinaturas" icon="users" tint="blue" aside={<AdminCount n={rows.length} />}>
-      <div role="tablist" aria-label="Situação" className="flex gap-1 overflow-x-auto border-b border-line p-2">
+      <div role="tablist" aria-label="Situação" className="admin-chips flex gap-1 overflow-x-auto border-b border-line p-2">
         {TABS.map((t) => (
           <button
             key={t.id}
