@@ -12,7 +12,7 @@ import { PlanSheetShell, Spinner } from "./PlanSheetShell";
 
 export type PlanKey = "individual" | "empresa" | "agenda";
 
-const INCLUDES: Record<"individual" | "empresa", string[]> = {
+export const INCLUDES: Record<"individual" | "empresa", string[]> = {
   individual: ["Agenda, lembretes e IA que lê as respostas", "Sinal e pagamento pelo seu Mercado Pago", "Clientes, financeiro e pacotes"],
   empresa: ["Tudo do Individual", "Uma agenda para cada profissional", "Comissão e fechamento da equipe"],
 };
@@ -20,7 +20,7 @@ const INCLUDES: Record<"individual" | "empresa", string[]> = {
 const TEAM = PLANS.filter((p) => p.kind === "empresa");
 const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6", empresa_7_10: "7 a 10" };
 
-function Includes({ items }: { items: string[] }) {
+export function Includes({ items }: { items: string[] }) {
   return (
     <ul className="grid gap-2">
       {items.map((t) => (
@@ -30,6 +30,21 @@ function Includes({ items }: { items: string[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Voltar ao Individual com equipe: diz o que fazer, sem desativar ninguém. */
+export function TeamTooBig({ team }: { team: number }) {
+  return (
+    <div className="grid gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold">
+      <p>
+        Sua equipe tem {team} pessoas, e o Individual é para uma só. Desative as outras na Equipe e volte aqui. O
+        histórico delas fica guardado.
+      </p>
+      <Link href="/equipe" className="font-bold text-primary-text underline">
+        Ver minha equipe
+      </Link>
+    </div>
   );
 }
 
@@ -120,17 +135,7 @@ export function PlanDetailSheet({
       <>
         {head("user", "lavender", "Individual", price("individual"))}
         <Includes items={INCLUDES.individual} />
-        {team ? (
-          <div className="grid gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold">
-            <p>
-              Sua equipe tem {team} pessoas, e o Individual é para uma só. Desative as outras na Equipe e volte aqui. O
-              histórico delas fica guardado.
-            </p>
-            <Link href="/equipe" className="font-bold text-primary-text underline">
-              Ver minha equipe
-            </Link>
-          </div>
-        ) : null}
+        {team ? <TeamTooBig team={team} /> : null}
         {accountPlan === "individual" ? (
           <p className="rounded-2xl bg-soft px-4 py-3 text-center text-sm font-bold">É o seu plano</p>
         ) : canSwitch && !team ? (
