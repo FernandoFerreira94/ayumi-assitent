@@ -18,7 +18,7 @@ import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
 import { updateStatus } from "./actions";
 import { NotifyAsk } from "./NotifyAsk";
-import { RescheduleOptions } from "./RescheduleOptions";
+import { dayShort, RescheduleOptions } from "./RescheduleOptions";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
 import { EditDetailsSheet } from "./EditDetailsSheet";
 import { mainAction } from "./main-action";
@@ -403,6 +403,16 @@ export function AppointmentCard({
         >
           <Icon name="check" size={18} />
           {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
+        </button>
+      ) : action === "reschedule" ? (
+        // Recusar o pedido: discreto e com a data, para não ser lido como aceitar o horário novo
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => change("confirmed")}
+          className={`${btn} btn-glass w-full`}
+        >
+          {busy === "confirmed" ? "Salvando…" : `Manter ${dayShort(date)} às ${startHHMM}`}
         </button>
       ) : action === "cancel" ? (
         <button

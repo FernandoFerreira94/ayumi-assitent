@@ -27,7 +27,7 @@ const ASK_ERRORS: Record<Exclude<OfferSendResult, "sent" | "queued_6h">, ErrorCo
   invalid: "VALIDATION",
 };
 
-const dayShort = (date: string) => {
+export const dayShort = (date: string) => {
   const d = new Date(`${date}T12:00:00-03:00`);
   const wd = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short" })
     .format(d)
@@ -35,9 +35,12 @@ const dayShort = (date: string) => {
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} ${date.slice(8, 10)}/${date.slice(5, 7)}`;
 };
 
+/** O dia e horário exatos que a cliente pediu, se estão livres. Só o dia (ou o período) não basta para aceitar direto. */
+const askedSlot = (d: Loaded | null) => (d?.pref?.date && d.pref.time ? d.options.find((o) => o.exact) : undefined);
+
 /**
- * Pedido de remarcar pelo WhatsApp: mostra o que a cliente pediu e até 4 horários livres perto disso
- * (tentando manter o horário já agendado). Tocar num horário pergunta se avisa a cliente e remarca.
+ * Pedido de remarcar (link ou WhatsApp): mostra o que a cliente pediu e até 4 horários livres perto disso. O horário
+ * pedido, se livre, já vem selecionado e o botão grande o aceita (fica confirmado, sem perguntar à cliente de novo).
  */
 export function RescheduleOptions({
   id,
@@ -62,9 +65,35 @@ export function RescheduleOptions({
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
   const picked = asking && sel.length === 1 ? sel[0] : null;
+  // Só o horário pedido marcado: ela já escolheu esse, então o botão grande aceita em vez de perguntar
+  const asked = cancelAsked ? undefined : askedSlot(data);
+  const accepting = !!asked && sel.length === 1 && sel[0].date === asked.date && sel[0].time === asked.time;
+  // Ainda é a seleção que veio pronta: tocar em outro horário troca em vez de somar
+  const [preset, setPreset] = useState(false);
   const isSel = (o: SlotOption) => sel.some((x) => x.date === o.date && x.time === o.time);
-  const toggle = (o: SlotOption) =>
-    setSel((cur) => (isSel(o) ? cur.filter((x) => x.date !== o.date || x.time !== o.time) : cur.length < 4 ? [...cur, o] : cur));
+  const toggle = (o: SlotOption) => {
+    setPreset(false);
+    setAsking(false);
+    setSel((cur) =>
+      isSel(o)
+        ? cur.filter((x) => x.date !== o.date || x.time !== o.time)
+        : preset
+          ? [o]
+          : cur.length < 4
+            ? [...cur, o]
+            : cur,
+    );
+  };
+  const selectAsked = useCallback(
+    (d: Loaded | null) => {
+      const slot = cancelAsked ? undefined : askedSlot(d);
+      // Com opções já enviadas, a vez é da resposta da cliente
+      const first = slot && !d?.offer ? [slot] : [];
+      setSel(first);
+      setPreset(first.length > 0);
+    },
+    [cancelAsked],
+  );
   const [reserved, setReserved] = useState<{ id: string; slot: SlotOption; notifyClient: boolean } | null>(null);
   const [pending, start] = useTransition();
 
@@ -75,11 +104,13 @@ export function RescheduleOptions({
     loadRescheduleOptions(id)
       .then((r) => {
         if (!alive.current) return;
-        if (r.ok) setData(r.data);
-        else setFailed(true);
+        if (r.ok) {
+          setData(r.data);
+          selectAsked(r.data);
+        } else setFailed(true);
       })
       .catch(() => alive.current && setFailed(true));
-  }, [id]);
+  }, [id, selectAsked]);
 
   useEffect(() => {
     alive.current = true;
@@ -231,7 +262,11 @@ export function RescheduleOptions({
                   {o.time}
                   {selected ? <Icon name="check" size={20} /> : null}
                 </span>
-                {selected ? <span className="text-[13px] font-bold text-primary-text">Selecionado</span> : null}
+                {selected ? (
+                  <span className="text-[13px] font-bold text-primary-text">
+                    {o === asked ? "Pedido pelo cliente" : "Selecionado"}
+                  </span>
+                ) : null}
                 {best ? (
                   <span className="text-[11.5px] font-bold text-primary-text">
                     {o.exact ? "Livre no pedido" : "Mais perto do pedido"}
@@ -312,7 +347,17 @@ export function RescheduleOptions({
           </button>
         )
       ) : null}
-      {sel.length && !asking ? (
+      {accepting && !asking ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => setAsking(true)}
+          className="btn-tint flex min-h-12 items-center justify-center gap-1.5 rounded-full px-4 text-base font-bold disabled:opacity-60"
+        >
+          <Icon name="check" size={18} />
+          Aceitar {dayShort(sel[0].date)} às {sel[0].time}
+        </button>
+      ) : sel.length && !asking ? (
         <div className="grid gap-2">
           <button
             type="button"
@@ -340,7 +385,7 @@ export function RescheduleOptions({
           onConfirm={(notify) => move(picked, notify)}
           onBack={() => {
             setAsking(false);
-            setSel([]);
+            selectAsked(data);
           }}
         />
       ) : null}

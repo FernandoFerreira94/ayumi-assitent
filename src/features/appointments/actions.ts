@@ -4,7 +4,7 @@ import { and, count, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { getDb, withTenant } from "@/db/client";
+import { getDb, withTenant, type Tx } from "@/db/client";
 import { staffAuthor } from "@/db/author";
 import { appointments, clients, messages, paymentsOnline, rescheduleOffers, professionals, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -20,7 +20,7 @@ import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { datePhrase } from "@/features/messaging/date-pref";
 import { sendRescheduleOffer, type OfferSendResult } from "@/features/reschedule-offers/send";
-import { effectiveEditNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
+import { effectiveEditNotice, sendConfirmedRescheduleNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
@@ -50,7 +50,7 @@ import {
 } from "./core";
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
-import { isPastMove } from "./reschedule-rules";
+import { acceptsAsked, isPastMove } from "./reschedule-rules";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { bookingOptions, serviceOptionsByPro, type BookingOptions } from "./options";
 import { bookableFor, teamServices } from "@/features/services/team-core";
@@ -716,6 +716,7 @@ export async function rescheduleAppointment(
   if (!p.success) return fail("VALIDATION");
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
+  let accepted = false;
   try {
     // Só vale a profissional que o agendar também aceitaria (ativa, deste salão) e que este login pode mexer
     const to = professionalId ?? undefined;
@@ -730,6 +731,7 @@ export async function rescheduleAppointment(
         .from(appointments)
         .where(eq(appointments.id, p.data.id));
       if (!isUndo && cur && isPastMove(cur.startsAt, startsAt)) return fail("VALIDATION", "time");
+      accepted = await isAskedSlot(tx, p.data.id, startsAt);
       const moved = await moveAppointment(
         tx,
         tenantId,
@@ -741,6 +743,7 @@ export async function rescheduleAppointment(
         to,
       );
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
+      if (moved.ok && accepted) await confirmAsked(tx, p.data.id);
       return moved;
     }, staffAuthor(me));
     if (!res.ok) return res;
@@ -750,7 +753,10 @@ export async function rescheduleAppointment(
     revalidatePath("/pendencias");
     if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, p.data.id);
-    const notice = res.data.moved && p.data.notifyClient ? await notifyReschedule(tenantId, p.data.id) : null;
+    const notice =
+      res.data.moved && p.data.notifyClient
+        ? await notifyReschedule(tenantId, p.data.id, accepted ? startsAt : undefined)
+        : null;
     return ok({ sync, moved: res.data.moved, notice, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
@@ -790,10 +796,16 @@ export async function editAppointmentAction(input: {
     const { id, notify, replace, ...fields } = p.data;
     // Sem aviso, mas o horário novo já está na janela do 1º aviso: o aviso sai (senão o lembrete sai solto)
     let notice: RescheduleNotice = notify === true ? "now" : "skip";
+    const startsAt = toInstant(fields.date, fields.time);
+    let accepted = false;
     const res = await withTenant(tenantId, async (tx) => {
       if (!(await mayEditAppointments(tx, me, [id]))) return fail("FORBIDDEN");
-      notice = await effectiveEditNotice(tx, tenantId, toInstant(fields.date, fields.time), notice);
-      return editAppointment(tx, tenantId, id, fields, notice, replace);
+      accepted = await isAskedSlot(tx, id, startsAt);
+      // Já confirmado não pede confirmação no lembrete: vale só a escolha da dona
+      if (!accepted) notice = await effectiveEditNotice(tx, tenantId, startsAt, notice);
+      const edited = await editAppointment(tx, tenantId, id, fields, notice, replace);
+      if (edited.ok && accepted) await confirmAsked(tx, id);
+      return edited;
     }, staffAuthor(me));
     if (!res.ok) return res;
     revalidatePath("/agenda");
@@ -801,7 +813,7 @@ export async function editAppointmentAction(input: {
     revalidatePath("/pendencias");
     if (replace) await syncAppointmentSafe(tenantId, replace.reservedId);
     const sync = await syncAppointmentSafe(tenantId, id);
-    const noticeResult = res.data.moved && notice === "now" ? await notifyReschedule(tenantId, id) : null;
+    const noticeResult = res.data.moved && notice === "now" ? await notifyReschedule(tenantId, id, accepted ? startsAt : undefined) : null;
     return ok({ sync, notice: noticeResult, linkCleared: res.data.linkCleared });
   } catch {
     return fail("UNKNOWN");
@@ -910,12 +922,40 @@ export async function editAppointmentDetailsAction(
   }
 }
 
-/** Manda o aviso de remarcação pendente pelo WhatsApp do próprio estúdio. Nunca lança. */
-async function notifyReschedule(tenantId: string, id: string): Promise<RescheduleNoticeResult> {
+/** O horário novo é o que a cliente pediu? Ler antes de mover, que zera o pedido. */
+async function isAskedSlot(tx: Tx, id: string, startsAt: Date): Promise<boolean> {
+  const [a] = await tx
+    .select({
+      status: appointments.status,
+      startsAt: appointments.startsAt,
+      prefDate: appointments.reschedulePrefDate,
+      prefTime: appointments.reschedulePrefTime,
+      cancelAskedAt: appointments.cancelAskedAt,
+      depositRequestedCents: appointments.depositRequestedCents,
+      paidCents: paidCentsSql,
+    })
+    .from(appointments)
+    .where(eq(appointments.id, id));
+  return !!a && acceptsAsked(a, startsAt);
+}
+
+/** Aceitou o horário que a cliente pediu: fica confirmado, e o aviso sai da fila (o worker reabriria a confirmação). */
+const confirmAsked = (tx: Tx, id: string) =>
+  tx.update(appointments).set({ status: "confirmed", rescheduleNoticeAt: null }).where(eq(appointments.id, id));
+
+/**
+ * Manda o aviso de remarcação pelo WhatsApp do próprio estúdio. Nunca lança. `confirmedAt` = o horário já ficou
+ * confirmado neste início: o aviso não pede confirmação.
+ */
+async function notifyReschedule(tenantId: string, id: string, confirmedAt?: Date): Promise<RescheduleNoticeResult> {
   try {
     const wa = await loadWaTenant(getDb(), tenantId);
     const port = wa ? await messagingForTenant(wa) : null;
-    return await withTenant(tenantId, (tx) => sendRescheduleNotice(tx, tenantId, id, port));
+    return await withTenant(tenantId, (tx) =>
+      confirmedAt
+        ? sendConfirmedRescheduleNotice(tx, tenantId, id, confirmedAt, port)
+        : sendRescheduleNotice(tx, tenantId, id, port),
+    );
   } catch {
     return "error";
   }

@@ -43,6 +43,9 @@ Parte da ficha [Agenda](../agenda.md).
 
 ## Remarcar pelo cartão
 - RescheduleOptions (cartão do pedido "quer remarcar"): o horário tocado fica **Selecionado** (borda roxa 2 px, check e selo; ria-pressed), o selo "Livre no pedido" cede lugar. Em erro (ex.: SLOT_TAKEN) mostra o aviso, limpa a seleção e recarrega a lista; toque duplo = 1 chamada (useRef).
+- **Pedido com dia e hora:** se o horário pedido está livre, ele já vem selecionado ("Pedido pelo cliente") e o botão grande é **Aceitar <dia> às <hora>** (abre só a pergunta de avisar). Tocar em outro horário troca essa seleção. Com outros horários marcados, valem "Perguntar à cliente" e "Remarcar direto". Não vem selecionado se a cliente disse só o dia, pediu para cancelar ou já há opções enviadas.
+- **Aceitar o que a cliente pediu deixa confirmado** (`reschedule-rules.acceptsAsked`, no servidor, pelo cartão, arraste e folha Remarcar): o aviso sai sem pedir 1/2/3 (`sendConfirmedRescheduleNotice`, o mesmo do link). Sinal em aberto continua reserva. Outro horário volta a aguardar confirmação.
+- No lugar do "Confirmar" (que confirmava o dia antigo) fica **Manter <dia antigo> às <hora>**, discreto: recusa o pedido e deixa o horário atual confirmado.
 - Guardas no servidor: moveAppointment só mexe em pendente/confirmado/pediu remarcar (NOT_ALLOWED nos demais) e confere bloqueio até endsAt + bufferMin; 
 escheduleAppointment recusa (VALIDATION, 	ime) atendimento futuro indo para antes de agora - 2 min (
 eschedule-rules.ts; quem já passou e o Desfazer seguem livres); ao mudar o início, clampOpenDepositCharge (payments/charges.ts) leva o expiresAt das cobranças abertas de sinal para min(expiresAt, novo início - 2 h).
