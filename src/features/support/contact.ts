@@ -56,12 +56,17 @@ export async function getTicketAgentSince(): Promise<Date | null> {
   }
 }
 
-/** Religar grava a hora de agora: chamado aberto com o agente desligado fica de fora. */
+/**
+ * Ligar grava a hora de agora: chamado aberto com o agente desligado fica de fora. Ligar o que já está ligado mantém
+ * a data, senão os chamados em aberto seriam descartados.
+ */
 export async function setTicketAgent(on: boolean, userId: string): Promise<void> {
   const since = on ? sql`now()` : sql`null`;
   await getDb().execute(sql`
     insert into platform_support_contact (phone_e164, updated_by, ticket_agent_since)
     values (${DEFAULT_SUPPORT_PHONE}, ${userId}, ${since})
     on conflict (id) do update
-      set ticket_agent_since = excluded.ticket_agent_since, updated_by = excluded.updated_by, updated_at = now()`);
+      set ticket_agent_since = case when excluded.ticket_agent_since is not null
+            then coalesce(platform_support_contact.ticket_agent_since, excluded.ticket_agent_since) end,
+          updated_by = excluded.updated_by, updated_at = now()`);
 }

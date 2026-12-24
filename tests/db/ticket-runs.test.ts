@@ -73,7 +73,7 @@ d("fila das investigações (Postgres real)", () => {
     await admin.end();
   });
 
-  it("o agente nasce desligado; religar grava a hora de agora e desligar apaga", async () => {
+  it("o agente nasce desligado; ligar de novo mantém a data e desligar e ligar grava a de agora", async () => {
     await admin`delete from platform_support_contact`;
     expect(await contact.getTicketAgentSince()).toBeNull();
     await contact.setTicketAgent(true, "tr-admin");
@@ -81,9 +81,11 @@ d("fila das investigações (Postgres real)", () => {
     expect(Math.abs(Date.now() - first!.getTime())).toBeLessThan(60_000);
     await admin`update platform_support_contact set ticket_agent_since = '2026-01-01T00:00:00Z'`;
     await contact.setTicketAgent(true, "tr-admin");
-    expect((await contact.getTicketAgentSince())!.getTime()).toBeGreaterThan(first!.getTime() - 60_000);
+    expect(await contact.getTicketAgentSince()).toEqual(new Date("2026-01-01T00:00:00Z"));
     await contact.setTicketAgent(false, "tr-admin");
     expect(await contact.getTicketAgentSince()).toBeNull();
+    await contact.setTicketAgent(true, "tr-admin");
+    expect(Math.abs(Date.now() - (await contact.getTicketAgentSince())!.getTime())).toBeLessThan(60_000);
   });
 
   it("três mensagens em 40 s geram uma investigação, com as três", async () => {
@@ -232,6 +234,46 @@ d("fila das investigações (Postgres real)", () => {
     );
     expect((await runs(id))[0]).toMatchObject({ status: "done", decision: "superseded", draft: "Reconecte." });
     expect(alerts).toEqual([]);
+  });
+
+  it("mensagem com microssegundos não vence a própria sugestão nem gera outra investigação", async () => {
+    const id = await ticket(at(-120));
+    // Literal no SQL: um parâmetro passaria por Date e perderia os microssegundos
+    await admin`insert into support_ticket_messages (ticket_id, tenant_id, author, body, created_at)
+      values (${id}, ${A}, 'customer', 'mais uma', '2026-12-24T11:59:00.123456Z'::timestamptz)`;
+    expect(await mod.runTicketAgent(deps(start))).toEqual({ done: 1, failed: 0 });
+    expect(await mod.runTicketAgent(deps(at(60)))).toEqual({ done: 0, failed: 0 });
+    expect(await runs(id)).toHaveLength(1);
+    expect((await mod.latestSuggestion(id))!.stale).toBe(false);
+    const [seen] = await admin`select to_char(seen_until at time zone 'UTC', 'US') as us
+      from support_ticket_runs where ticket_id = ${id}`;
+    expect(seen!.us).toBe("123456");
+  });
+
+  /** Primeira tentativa já falhou: a linha espera a segunda. */
+  const pendingRetry = (id: string) =>
+    admin`insert into support_ticket_runs (ticket_id, trigger, status, seen_until, started_at, finished_at)
+      values (${id}, 'opened', 'running', ${at(-60)}, ${at(-60)}, ${at(-30)})`;
+
+  it("segunda tentativa de chamado que saiu de aberto, ou anterior à ativação, é encerrada sem rodar", async () => {
+    const left = await ticket(at(-60), at(-60), "in_progress");
+    const older = await ticket(at(-60), new Date("2026-12-19T00:00:00Z"));
+    await pendingRetry(left);
+    await pendingRetry(older);
+    expect(await mod.runTicketAgent(deps(start))).toEqual({ done: 0, failed: 2 });
+    expect(calls).toEqual([]);
+    for (const id of [left, older]) expect((await runs(id))[0]).toMatchObject({ status: "failed", attempts: 1 });
+  });
+
+  it("a segunda tentativa roda mesmo com o limite do dia alcançado", async () => {
+    const old = await ticket(at(-3600));
+    await admin`insert into support_ticket_runs (ticket_id, trigger, status, seen_until, started_at)
+      select ${old}::uuid, 'reply', 'done', ${at(-3600)}::timestamptz, ${at(-3600)}::timestamptz from generate_series(1, 99)`;
+    const id = await ticket();
+    await pendingRetry(id);
+    await ticket();
+    expect(await mod.runTicketAgent(deps(start))).toEqual({ done: 1, failed: 0 });
+    expect((await runs(id))[0]).toMatchObject({ status: "done", attempts: 2 });
   });
 
   it("latestSuggestion traz as conferências em frases", async () => {

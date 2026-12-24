@@ -99,6 +99,14 @@ describe("runTicketAgent", () => {
     expect(all).not.toMatch(/99999|Maria/);
   });
 
+  it("erro depois da reserva leva o número do chamado no log", async () => {
+    const lines = logged();
+    const store = fakeStore([job("a", 1001)]);
+    store.finish.mockRejectedValue(new Error("banco caiu"));
+    expect(await runTicketAgent(fakeDeps(), store)).toEqual({ done: 0, failed: 1 });
+    expect(lines.find((l) => l.includes("ticket_agent_error"))).toContain("1001");
+  });
+
   it("aviso que falha não desfaz nem para a rodada", async () => {
     logged();
     const store = fakeStore([job("a", 1001), job("b", 1002)]);

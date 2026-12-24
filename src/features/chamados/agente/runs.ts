@@ -49,10 +49,11 @@ export async function runTicketAgent(deps: RunDeps, store: RunStore = dbRunStore
 
   for (const id of await store.candidates(since, deps.now())) {
     // Um chamado com problema não para os outros
+    let number: number | undefined;
     try {
       const job = await store.reserve(id, since, deps.now());
       if (!job) continue;
-      const { number } = job.ticket;
+      number = job.ticket.number;
 
       let out: RunOutput;
       try {
@@ -73,7 +74,7 @@ export async function runTicketAgent(deps: RunDeps, store: RunStore = dbRunStore
       if (saved === "waiting")
         await deps.notify(number, result).catch((e) => log("warn", "ticket_agent_notify_failed", { number, ...errCode(e) }));
     } catch (e) {
-      log("warn", "ticket_agent_error", errCode(e));
+      log("warn", "ticket_agent_error", { number, ...errCode(e) });
       run.failed++;
     }
   }
