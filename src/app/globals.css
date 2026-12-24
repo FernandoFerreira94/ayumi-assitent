@@ -4429,3 +4429,139 @@ html[data-select] .tabbar {
 .avisos-app [data-glass-toast] > [aria-label="Fechar"] {
   display: none;
 }
+
+/* Liquid Glass: botões, chips e grupos (só com a chave da conta). Este fundo vale até o motor desenhar */
+.vidro {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.vidro-claro {
+  background: rgb(255 255 255 / 0.7);
+  border: 1px solid rgb(23 20 43 / 0.1);
+  color: var(--fg);
+}
+.vidro-roxo {
+  background: var(--primary);
+  border: 1px solid transparent;
+  color: var(--on-primary);
+}
+.chip-hora {
+  min-height: 44px;
+  padding-inline: 8px;
+  gap: 6px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.chip-hora b {
+  line-height: 1;
+  font-size: 16px;
+}
+.chip-hora:disabled {
+  opacity: 0.6;
+}
+
+/* Pedido de remarcar: marcado e pedido lado a lado */
+.pedido-vidro {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 26px;
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.85), rgb(237 231 255 / 0.75));
+  box-shadow:
+    0 10px 30px -18px #28186e73,
+    inset 0 0 0 1px #fff;
+}
+.pedido-par {
+  display: grid;
+  grid-template-columns: 1fr 40px 1.15fr;
+  align-items: center;
+  gap: 8px;
+}
+.pedido-seta {
+  display: grid;
+  place-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--primary-text);
+  box-shadow: 0 6px 16px -8px #28186e66;
+}
+
+/* Ações do atendimento em um corpo só */
+.grupo-vidro {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 4px;
+  border-radius: 26px;
+}
+.grupo-vidro > div {
+  display: flex;
+}
+.grupo-vidro > .is-linha {
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px solid rgb(23 20 43 / 0.12);
+}
+.grupo-vidro button {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 58px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.grupo-vidro .is-linha button {
+  flex-direction: row;
+  gap: 7px;
+  min-height: 48px;
+}
+.grupo-vidro button:disabled {
+  opacity: 0.6;
+}
+.grupo-vidro button:focus-visible {
+  outline: 2px solid var(--primary);
+}
+.grupo-vidro button + button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 28px;
+  background: rgb(23 20 43 / 0.16);
+}
+.grupo-vidro button svg {
+  color: var(--primary-text);
+}
+.grupo-vidro .is-chat svg {
+  color: var(--ok);
+}
+.grupo-vidro .is-danger svg {
+  color: var(--fail);
+}
+
+/* Roleta de horário: o campo dela não leva o estilo dos campos do app */
+.roleta-vidro {
+  width: 100%;
+  justify-content: center;
+  color: var(--fg);
+}
+.roleta-vidro input {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

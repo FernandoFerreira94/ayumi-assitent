@@ -4,6 +4,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
+import { semWebGL2 } from "./sem-webgl2";
 import { todayStr } from "../../src/lib/dates";
 
 // O servidor de teste sobe com ADMIN_USER_IDS=e2e-admin: é a única conta com o vidro
@@ -98,7 +99,9 @@ test("conta admin tem as abas e a barra em vidro", async ({ page, context }) => 
 });
 
 test("aviso em vidro: claro no modo escuro e com Desfazer que funciona", async ({ page, context }) => {
-  test.slow(); // WebGL em software no CI
+  test.slow();
+  // O aviso some em segundos: com o motor em software o toque chegava tarde. Aqui se testa a pilha, não o desenho
+  await semWebGL2(context);
   await comoAdmin(context);
   await page.emulateMedia({ colorScheme: "dark" });
   // Cada projeto no seu horário: os dois rodam juntos na mesma conta
@@ -113,12 +116,7 @@ test("aviso em vidro: claro no modo escuro e com Desfazer que funciona", async (
 
 test("sem WebGL2 a barra continua legível", async ({ page, context }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "barra e abas de Pagamentos só existem no celular");
-  await context.addInitScript(() => {
-    const orig = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, tipo: string, ...rest: unknown[]) {
-      return tipo === "webgl2" ? null : (orig as (...a: unknown[]) => unknown).call(this, tipo, ...rest);
-    } as typeof orig;
-  });
+  await semWebGL2(context);
   await comoAdmin(context);
   await page.goto("/agenda");
   const barra = page.locator(".tab-pill:visible");

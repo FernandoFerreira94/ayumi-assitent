@@ -1,8 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
+import { semWebGL2 } from "./sem-webgl2";
 
 /**
  * Gaveta dos Próximos em vidro (iPhone 15). Conta com a chave própria (ADMIN_USER_IDS do playwright.config),
@@ -61,60 +62,82 @@ async function diaNaGaveta(tid: string) {
   };
 }
 
-test("gaveta dos Próximos em vidro: desenha dentro dela, os botões respondem ao toque e o motor sai ao fechar", async ({
-  page,
-  context,
-}) => {
+// Os dois testes usam a mesma conta e o mesmo dia
+test.describe.configure({ mode: "serial" });
+
+/** Entra na conta com um atendimento agora e devolve a gaveta; `limpa` tira tudo de novo. */
+async function preparar(page: Page, context: BrowserContext) {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "a gaveta só existe no celular");
   // Perto da meia-noite o atendimento de agora cairia em outro dia
   const hora = new Date(Date.now() - 3 * 3600_000).getUTCHours();
   test.skip(hora === 0 || hora === 23, "perto da meia-noite não há atendimento de hoje");
-  const tid = await comoDono(context);
-  const limpa = await diaNaGaveta(tid);
+  const limpa = await diaNaGaveta(await comoDono(context));
+  const lingueta = page.getByRole("button", { name: /Abrir próximos de hoje/ });
+  const gaveta = page.getByRole("dialog", { name: "Próximos de hoje" });
+  const abrir = async () => {
+    // Antes da hidratação a lingueta não abre: repete até abrir
+    await expect(async () => {
+      if (!(await gaveta.isVisible())) await lingueta.tap({ timeout: 1000 });
+      await expect(gaveta).toBeVisible({ timeout: 1000 });
+    }).toPass();
+  };
+  return { gaveta, lingueta, abrir, limpa };
+}
+
+test("gaveta dos Próximos em vidro: desenha dentro dela e o motor sai ao fechar", async ({ page, context }) => {
+  test.slow(); // WebGL em software no CI
+  const { gaveta, lingueta, abrir, limpa } = await preparar(page, context);
   try {
     await page.goto("/agenda");
-    const lingueta = page.getByRole("button", { name: /Abrir próximos de hoje/ });
-    const gaveta = page.getByRole("dialog", { name: "Próximos de hoje" });
-    const abrir = async () => {
-      // Antes da hidratação a lingueta não abre: repete até abrir
-      await expect(async () => {
-        await lingueta.tap({ timeout: 1000 });
-        await expect(gaveta).toBeVisible({ timeout: 1000 });
-      }).toPass();
-    };
     // Fechada, nada de vidro na gaveta
     await expect(lingueta).toBeVisible();
     await expect(page.locator(".next-drawer [data-glass-host]")).toHaveCount(0);
 
     await abrir();
     const x = gaveta.getByRole("button", { name: "Fechar" });
-    // Chromium sem GPU: o vidro em software pode atrasar a primeira pintura
-    await expect(x).toHaveAttribute("data-glass-ready", "", { timeout: 15_000 });
+    const pronto = async (alvo: typeof x) => expect(alvo).toHaveAttribute("data-glass-ready", "", { timeout: 20_000 });
+    await pronto(x);
     await gaveta.getByRole("tab", { name: /^Vidro Bia/ }).tap();
-    const acoes = gaveta.getByRole("group", { name: "Ações do atendimento" });
-    await expect(acoes).toHaveAttribute("data-glass-ready", "", { timeout: 15_000 });
-    await expect(gaveta.getByRole("link", { name: "Concluir" })).toHaveAttribute("data-glass-ready", "", { timeout: 15_000 });
+    await pronto(gaveta.getByRole("group", { name: "Ações do atendimento" }));
+    await pronto(gaveta.getByRole("link", { name: "Concluir" }));
+
+    await x.tap();
+    await expect(gaveta).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator(".next-drawer canvas")).toHaveCount(0, { timeout: 15_000 });
+  } finally {
+    await limpa();
+  }
+});
+
+test("gaveta dos Próximos em vidro: os botões respondem ao toque, também sem WebGL2", async ({ page, context }) => {
+  test.slow();
+  await semWebGL2(context);
+  const { gaveta, abrir, limpa } = await preparar(page, context);
+  const vidro = page.locator(".next-drawer [data-glass-host]");
+  try {
+    await page.goto("/agenda");
+    await abrir();
+    await expect(vidro.first()).toBeVisible();
     await gaveta.getByRole("tab", { name: "Amanhã" }).tap();
     await expect(gaveta.getByRole("tab", { name: "Amanhã" })).toHaveAttribute("aria-selected", "true");
     await gaveta.getByRole("tab", { name: /^Hoje/ }).tap();
     await expect(gaveta.getByRole("tab", { name: /^Hoje/ })).toHaveAttribute("aria-selected", "true");
-
-    await x.tap();
-    await expect(gaveta).toBeHidden();
-    await expect(page.locator(".next-drawer canvas")).toHaveCount(0);
+    await gaveta.getByRole("tab", { name: /^Vidro Bia/ }).tap();
 
     // Remarcar: a folha abre por cima e continua aberta depois que o vidro da gaveta sai
-    await abrir();
     await gaveta.getByRole("button", { name: "Remarcar" }).tap();
     const editar = page.getByRole("dialog", { name: "Editar Cliente" });
     await expect(editar).toBeVisible();
-    await expect(page.locator(".next-drawer canvas")).toHaveCount(0);
+    await expect(vidro).toHaveCount(0);
     await expect(editar).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(editar).toBeHidden();
 
     await abrir();
-    await expect(x).toHaveAttribute("data-glass-ready", "", { timeout: 15_000 });
+    await gaveta.getByRole("button", { name: "Fechar" }).tap();
+    await expect(gaveta).toBeHidden();
+
+    await abrir();
     await gaveta.getByRole("link", { name: "Concluir" }).tap();
     await expect(gaveta).toBeHidden();
     await expect(page).toHaveURL(/appt=/);
