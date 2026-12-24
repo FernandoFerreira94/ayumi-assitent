@@ -32,14 +32,36 @@ export const TEAM_ONLY: ReadonlySet<TicketReason> = new Set<TicketReason>([
 const RESULTS = ["resolvido", "falta_dado", "nada_errado", "defeito", "so_equipe"] as const satisfies readonly RunResult[];
 const FIXES = ["reenviar_confirmacoes", "link_senha"] as const satisfies readonly Fix[];
 
+const SUBJECTS = [...TEAM_ONLY, "outro"] as const;
+
+/**
+ * Formato que a API garante na resposta final. O modelo escreve na ordem das propriedades: a causa vem antes do
+ * resultado para a decisão sair dela.
+ */
+export const DIAGNOSIS_SCHEMA = {
+  type: "object",
+  properties: {
+    assunto: { type: "string", enum: SUBJECTS },
+    causa: { type: "string" },
+    resultado: { type: "string", enum: RESULTS },
+    conserto: { anyOf: [{ type: "string", enum: FIXES }, { type: "null" }] },
+    resposta: { type: "string" },
+  },
+  required: ["assunto", "causa", "resultado", "conserto", "resposta"],
+  additionalProperties: false,
+};
+
+/** O formato garantido não garante a caixa das letras. */
+const lower = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : v);
+
 /** Saída do modelo, validada com zod. */
 export const modelDiagnosis = z.object({
   /** O que o modelo leu na conversa; chamado aberto pelo app não tem motivo gravado. */
-  assunto: z.enum(["dinheiro", "cancelamento", "exclusao", "reembolso", "reclamacao", "pediu_pessoa", "outro"]),
-  resultado: z.enum(RESULTS),
+  assunto: z.preprocess(lower, z.enum(SUBJECTS)),
+  resultado: z.preprocess(lower, z.enum(RESULTS)),
   causa: z.string().trim().min(1),
   resposta: z.string().nullish().transform((v) => v?.trim() ?? ""),
-  conserto: z.enum(FIXES).nullish().transform((v) => v ?? null),
+  conserto: z.preprocess(lower, z.enum(FIXES).nullish()).transform((v) => v ?? null),
 });
 export type ModelDiagnosis = z.infer<typeof modelDiagnosis>;
 

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  anthropicSupportModel,
   PROMPT_VERSION,
   runSupportAgent,
   toText,
@@ -530,5 +531,30 @@ describe("chamados", () => {
     const { updated, output } = await runSupportAgent(input(ctx), deps);
     expect(output).toMatchObject({ id: "fallback_humano" });
     expect(updated).toEqual({ number: 1042, action: "responder" });
+  });
+});
+
+describe("anthropicSupportModel", () => {
+  const sent = async (extra: Partial<ModelRequest>) => {
+    const create = vi.fn(async () => ({ content: [], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }));
+    const callModel = anthropicSupportModel({ messages: { create } } as never);
+    await callModel({ system: [], messages: [], tools: [], ...extra });
+    return (create.mock.calls[0] as unknown[])[0];
+  };
+
+  it("sem os campos opcionais, a chamada é a de sempre", async () => {
+    expect(await sent({})).toStrictEqual({
+      model: "claude-haiku-5-5",
+      max_tokens: 700,
+      thinking: { type: "disabled" },
+      system: [],
+      messages: [],
+      tools: [],
+    });
+  });
+
+  it("manda o formato de saída e o teto de tokens pedidos", async () => {
+    const format = { type: "json_schema" as const, schema: { type: "object" } };
+    expect(await sent({ format, maxTokens: 1500 })).toMatchObject({ max_tokens: 1500, output_config: { format } });
   });
 });

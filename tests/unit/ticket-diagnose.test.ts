@@ -80,7 +80,7 @@ describe("diagnose", () => {
   it("manda regras em cache, depois as conferências, e o chamado como dado", async () => {
     const { deps, requests } = setup([final()]);
     const { diagnosis } = await run(deps);
-    expect(TICKET_PROMPT_VERSION).toBe("chamados-v1");
+    expect(TICKET_PROMPT_VERSION).toBe("chamados-v2");
     expect(diagnosis).toEqual({ result: "falta_dado", cause: answer.causa, draft: answer.resposta, fix: null });
     const [rules, facts] = requests[0]!.system;
     expect(rules!.cache_control).toEqual({ type: "ephemeral" });
@@ -164,6 +164,44 @@ describe("diagnose", () => {
     expect(e.usage).toMatchObject({ inputTokens: 1000 * before, outputTokens: 50 * before, cacheReadTokens: 2000 * before });
   });
 
+  it("toda chamada pede o JSON garantido, com 1500 tokens, na ordem em que o modelo deve pensar", async () => {
+    const { deps, requests } = setup([fichas(["criar-conta"]), final()]);
+    await run(deps);
+    expect(requests).toHaveLength(2);
+    for (const req of requests) {
+      expect(req.maxTokens).toBe(1500);
+      expect(req.format?.type).toBe("json_schema");
+    }
+    const schema = requests[0]!.format!.schema as {
+      properties: Record<string, unknown>;
+      required: string[];
+      additionalProperties: boolean;
+    };
+    const order = ["assunto", "causa", "resultado", "conserto", "resposta"];
+    expect(Object.keys(schema.properties)).toEqual(order);
+    expect(schema.required).toEqual(order);
+    expect(schema.additionalProperties).toBe(false);
+    expect(JSON.stringify(schema)).not.toMatch(/minLength|maxLength/);
+  });
+
+  it("enum com maiúscula é aceito", async () => {
+    const { deps } = setup([final({ assunto: "Outro", resultado: "RESOLVIDO", conserto: "Link_Senha" })]);
+    const { diagnosis } = await run(deps, { provenOwner: true });
+    expect(diagnosis).toMatchObject({ result: "resolvido", fix: "link_senha" });
+  });
+
+  it.each(["max_tokens", "refusal"])("resposta final parada em %s: o erro diz o motivo, com o gasto", async (reason) => {
+    const { deps } = setup([{ ...text('{"assunto":"outro",'), stop_reason: reason }]);
+    const e = await failure(run(deps));
+    expect(e.cause).toMatchObject({ message: `diagnosis_stopped_${reason}` });
+    expect(e.usage).toMatchObject({ inputTokens: 1000, outputTokens: 50 });
+  });
+
+  it("resposta final terminada em end_turn vale", async () => {
+    const { deps } = setup([{ ...final(), stop_reason: "end_turn" }]);
+    await expect(run(deps)).resolves.toMatchObject({ diagnosis: { result: "falta_dado" } });
+  });
+
   it("cada regra combinada está escrita no prompt", async () => {
     const { deps, requests } = setup([final()]);
     await run(deps);
@@ -178,6 +216,15 @@ describe("diagnose", () => {
       "no máximo 2 fichas",
       "só se escolher o conserto",
       "falha de envio em 3 ou mais outros salões, o resultado é defeito",
+      "O formato JSON vale só para a resposta final",
+      "quem abriu consegue resolver com orientação",
+      "não pergunte se a pessoa quer ajuda",
+      "só quando nem as conferências nem o guia mostram a causa",
+      "não quando há conserto possível",
+      "sem perguntar se pode",
+      "está indo para o e-mail da conta",
+      "mesmo sem pedido claro",
+      '{"assunto":"<assunto>","causa":',
     ])
       expect(rules).toContain(rule);
   });
