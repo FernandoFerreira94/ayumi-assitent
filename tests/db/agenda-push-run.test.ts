@@ -146,6 +146,9 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
     (await admin`select count(*)::int as n from appointment_events where appointment_id = ${id} and notified_at is null`)[0]!
       .n as number;
 
+  const tagOf = async (...ids: string[]) =>
+    `agenda-mudou-${(await admin`select max(id)::int as id from appointment_events where appointment_id in ${admin(ids)}`)[0]!.id}`;
+
   beforeAll(async () => {
     ({ withTenant } = await import("@/db/client"));
     schema = await import("@/db/schema");
@@ -169,6 +172,7 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
   beforeEach(async () => {
     await admin`delete from appointments where tenant_id in (${salon.id}, ${other.id})`;
     await admin`delete from push_subscriptions where endpoint = 'https://push.test/morto'`;
+    await admin`update professionals set active = true where tenant_id = ${salon.id}`;
     sent = [];
     broken = new Set();
     h.downTenant = "";
@@ -176,7 +180,7 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
   });
 
   it("gerente marca para a Ana: só a Ana recebe, uma vez, mesmo rodando duas vezes", async () => {
-    await book("Ana");
+    const id = await book("Ana");
     expect(await run(port, NOW)).toEqual({ sent: 1, removed: 0, failed: 0 });
     await run(port, NOW);
     expect(sent).toEqual([
@@ -185,9 +189,30 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
         title: "Novo horário: Clara",
         body: "qui 16/05 · 14h. Por Gerente.",
         url: "/agenda?d=2030-05-16",
-        tag: "agenda-mudou",
+        tag: await tagOf(id),
       },
     ]);
+  });
+
+  it("duas mudanças em rodadas diferentes têm tags diferentes: a segunda não troca a primeira em silêncio", async () => {
+    const id = await book("Ana");
+    await run(port, NOW);
+    await change(id, { startsAt: hoursAfter(SLOT, 2) });
+    await run(port, NOW);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]!.tag).not.toBe(sent[1]!.tag);
+    expect(sent[1]!.tag).toBe(await tagOf(id));
+  });
+
+  it("profissional desativada não recebe o que passaram ou cancelaram dela; quem recebeu o horário, sim", async () => {
+    const passed = await settled("Ana");
+    const cancelled = await settled("Ana", { startsAt: hoursAfter(SLOT, 2) });
+    await admin`update professionals set active = false where id = ${salon.pros.Ana!}`;
+    await change(passed, { professionalId: salon.pros.Bia });
+    await change(cancelled, { status: "cancelled" });
+    await run(port, NOW);
+    expect(who()).toEqual(["bia"]);
+    expect([await pending(passed), await pending(cancelled)]).toEqual([0, 0]);
   });
 
   it("a Ana marca para ela mesma: ninguém recebe", async () => {
@@ -259,10 +284,11 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
   });
 
   it("4 horários de uma vez: um aviso '4 mudanças na sua agenda'", async () => {
-    for (let week = 0; week < 4; week++) await book("Ana", { startsAt: hoursAfter(SLOT, week * 168) });
+    const ids: string[] = [];
+    for (let week = 0; week < 4; week++) ids.push(await book("Ana", { startsAt: hoursAfter(SLOT, week * 168) }));
     expect(await run(port, NOW)).toEqual({ sent: 1, removed: 0, failed: 0 });
     expect(sent).toEqual([
-      { to: "ana", title: "4 mudanças na sua agenda", body: "Toque para ver no sino.", url: "/agenda", tag: "agenda-mudou" },
+      { to: "ana", title: "4 mudanças na sua agenda", body: "Toque para ver no sino.", url: "/agenda", tag: await tagOf(...ids) },
     ]);
   });
 

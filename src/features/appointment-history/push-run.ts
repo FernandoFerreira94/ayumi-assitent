@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, getTableColumns, inArray, isNull, lte, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
-import { appointmentEvents, appointments, clients } from "@/db/schema";
+import { appointmentEvents, appointments, clients, professionals } from "@/db/schema";
 import { agendaChangeUrl } from "@/features/notifications/core";
 import { sendToAll, type PushRun } from "@/features/push/core";
 import type { PushPayload, PushPort } from "@/features/push/port";
@@ -11,7 +11,6 @@ import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
 import { changeText, netChangeFor, SCHEDULE_KINDS, sinceOwnChange } from "./changes";
 import { mayRingNow, UNDO_SETTLE_MS } from "./push-rules";
-import { professionalNames } from "./store";
 import type { EventRow } from "./text";
 
 /** Mudança mais velha que isto já não é novidade: fica só no sino. */
@@ -65,37 +64,51 @@ function verdictFor(changes: readonly EventRow[], now: Date): Verdict {
   return mayRingNow(now, starts) ? "ring" : "wait";
 }
 
-/** O aviso de um horário para cada login que tem novidade nele. */
+/** `eventId`: a última linha do horário que o aviso conta. */
+type Notice = { payload: PushPayload; eventId: number };
+
+/**
+ * O aviso de um horário para cada login que tem novidade nele. Profissional desativada não recebe: o vínculo e o
+ * aparelho dela continuam gravados.
+ */
 function noticesFor(
   { clientName, changes }: { clientName: string; changes: readonly EventRow[] },
   members: readonly Member[],
   names: ReadonlyMap<string, string>,
-): [userId: string, payload: PushPayload][] {
+  inactive: ReadonlySet<string>,
+): [userId: string, notice: Notice][] {
   return members.flatMap((member) => {
     const { userId, role, professionalId } = member;
-    if (role === "reception" || !professionalId) return [];
+    if (role === "reception" || !professionalId || inactive.has(professionalId)) return [];
     // Parte do que a pessoa já sabe; se a última mudança é dela, não sobra nada para avisar
     const net = netChangeFor(professionalId, sinceOwnChange(userId, changes));
     if (!net) return [];
-    return [[userId, { ...changeText(net, firstName(clientName), names), url: agendaChangeUrl(net) }]];
+    const payload = { ...changeText(net, firstName(clientName), names), url: agendaChangeUrl(net) };
+    return [[userId, { payload, eventId: net.last.id }]];
   });
 }
 
 /** Várias mudanças para a mesma pessoa viram um aviso só, para não encher a tela. */
-const bundle = (payloads: readonly PushPayload[]): PushPayload => ({
-  ...(payloads.length === 1
-    ? payloads[0]!
-    : { title: `${payloads.length} mudanças na sua agenda`, body: "Toque para ver no sino.", url: "/agenda" }),
-  tag: "agenda-mudou",
+const bundle = (notices: readonly Notice[]): PushPayload => ({
+  ...(notices.length === 1
+    ? notices[0]!.payload
+    : { title: `${notices.length} mudanças na sua agenda`, body: "Toque para ver no sino.", url: "/agenda" }),
+  // Tag única: com a mesma, o celular troca o aviso anterior sem tocar (o sw.js não usa renotify)
+  tag: `agenda-mudou-${Math.max(...notices.map((n) => n.eventId))}`,
 });
 
 /**
  * Marca como tratado o que já pode ser e devolve os avisos de cada pessoa. A marca é gravada antes do envio de
  * propósito: melhor perder um push (a mudança fica no sino) do que repetir.
  */
-async function claimNotices(tx: Tx, members: readonly Member[], now: Date): Promise<Map<string, PushPayload[]>> {
-  const names = await professionalNames(tx);
-  const perUser = new Map<string, PushPayload[]>();
+async function claimNotices(tx: Tx, members: readonly Member[], now: Date): Promise<Map<string, Notice[]>> {
+  const pros = await tx
+    .select({ id: professionals.id, name: professionals.displayName, active: professionals.active })
+    .from(professionals);
+  // Os nomes incluem as desativadas: "passou para Fulana" ainda precisa do nome
+  const names = new Map(pros.map((p) => [p.id, p.name]));
+  const inactive = new Set(pros.filter((p) => !p.active).map((p) => p.id));
+  const perUser = new Map<string, Notice[]>();
   const done: number[] = [];
   for (const { clientName, rows } of await lockPending(tx)) {
     const changes = teamChanges(rows);
@@ -103,8 +116,8 @@ async function claimNotices(tx: Tx, members: readonly Member[], now: Date): Prom
     if (verdict === "wait") continue;
     done.push(...rows.map((r) => r.id));
     if (verdict === "silent") continue;
-    for (const [userId, payload] of noticesFor({ clientName, changes }, members, names)) {
-      perUser.set(userId, [...(perUser.get(userId) ?? []), payload]);
+    for (const [userId, notice] of noticesFor({ clientName, changes }, members, names, inactive)) {
+      perUser.set(userId, [...(perUser.get(userId) ?? []), notice]);
     }
   }
   if (done.length) {
@@ -126,10 +139,10 @@ export async function runAgendaChangePush(push: PushPort, now = new Date()): Pro
     try {
       const members = await membersOf(id);
       const perUser = await withTenant(id, (tx) => claimNotices(tx, members, now));
-      for (const [userId, payloads] of perUser) {
+      for (const [userId, notices] of perUser) {
         // Os avisos já estão marcados: a falha de uma pessoa não pode tirar o das outras
         try {
-          const r = await withTenant(id, (tx) => sendToAll(tx, push, bundle(payloads), new Set([userId])));
+          const r = await withTenant(id, (tx) => sendToAll(tx, push, bundle(notices), new Set([userId])));
           total.sent += r.sent;
           total.removed += r.removed;
           total.failed += r.failed;
