@@ -50,10 +50,14 @@ const UNCHECKED = "Não consegui conferir tudo. ";
 /** Valor em dinheiro numa resposta. "reais" como adjetivo também cai aqui: na dúvida, é com a equipe. */
 const MONEY = /R\$|\bBRL\b|\breais\b|\bcentavos?\b|\d\s*(?:real|contos?|pilas?)(?!\p{L})/iu;
 
-/** Sem travessão: entre números é intervalo, no começo da linha é item de lista, no resto é vírgula. */
+/**
+ * Sem travessão: faixa (entre números, ou colado entre palavras) vira hífen, no começo da linha é item de lista,
+ * na pontuação é vírgula.
+ */
 export function plainDashes(text: string): string {
   return text
-    .replace(/(?<=\d)[—–](?=\d)/g, "-")
+    .replace(/(?<=\d(?:h|min|%)?)[ \t]*[—–][ \t]*(?=\d)/g, "-")
+    .replace(/(?<=[\p{L}\p{N}%])[—–](?=[\p{L}\p{N}])/gu, "-")
     .replace(/^[ \t]*[—–]/gm, "-")
     .replace(/,?[ \t]*[—–][ \t]*/g, ", ");
 }

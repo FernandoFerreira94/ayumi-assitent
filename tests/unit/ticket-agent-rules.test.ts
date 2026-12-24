@@ -109,13 +109,27 @@ describe("settle", () => {
 
   it("travessão vira vírgula na causa e na resposta; intervalo vira hífen", () => {
     const out = settle(
-      { ...raw, causa: "Falhou — sem conexão–ontem.", resposta: "— Abra Ajustes, — depois WhatsApp, das 9–18h." },
+      { ...raw, causa: "Falhou — sem conexão — ontem.", resposta: "— Abra Ajustes, — depois WhatsApp, das 9–18h." },
       app,
       ok,
       false,
     );
     expect(out.cause).toBe("Falhou, sem conexão, ontem.");
     expect(out.draft).toBe("- Abra Ajustes, depois WhatsApp, das 9-18h.");
+  });
+
+  it.each([
+    ["das 9h–18h", "das 9h-18h"],
+    ["das 9h — 18h", "das 9h-18h"],
+    ["14h30 – 15h", "14h30-15h"],
+    ["de 2 — 3 dias", "de 2-3 dias"],
+    ["de 10% – 20%", "de 10%-20%"],
+    ["de seg–sex", "de seg-sex"],
+    ["plano A—B", "plano A-B"],
+    ["de seg a sex — sem pausa", "de seg a sex, sem pausa"],
+    ["são 2 — depois feche", "são 2, depois feche"],
+  ])("faixa continua faixa (%s)", (resposta, esperado) => {
+    expect(settle({ ...raw, resposta }, app, ok, false).draft).toBe(esperado);
   });
 
   it("nada_errado com conferência que falhou avisa na causa", () => {
