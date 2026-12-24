@@ -291,9 +291,9 @@ d("compra de pacote de mensagens (Postgres real)", () => {
       expect(free).toBe(true);
     });
 
-    it("depois de 5 compras criadas em 1 h: RATE_LIMITED, sem chamar o Mercado Pago", async () => {
+    it("depois de 5 compras criadas em 1 h: WA_PACK_RATE_LIMITED, sem chamar o Mercado Pago", async () => {
       for (let i = 0; i < 5; i++) await pack({ status: "cancelled" });
-      expect(await open()).toEqual({ code: "RATE_LIMITED" });
+      expect(await open()).toEqual({ code: "WA_PACK_RATE_LIMITED" });
       expect(gw.createPackCheckout).not.toHaveBeenCalled();
       expect(await rows()).toHaveLength(5);
       expect(await open({}, new Date(NOW.getTime() + HOUR))).toHaveProperty("url");

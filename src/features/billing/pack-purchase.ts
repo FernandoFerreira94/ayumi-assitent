@@ -131,7 +131,7 @@ export async function openPackCheckout(
       .returning();
     return created;
   });
-  if (!row) return { code: "RATE_LIMITED" };
+  if (!row) return { code: "WA_PACK_RATE_LIMITED" };
   if (row.checkoutUrl) return { url: row.checkoutUrl };
 
   try {

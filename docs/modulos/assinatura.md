@@ -14,7 +14,7 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 | Site com planos (`scripts/site-planos.mjs`, páginas do site) | feito |
 | Ações do estabelecimento (assinar, cancelar, trocar para anual, trocar de plano) e tela `/ajustes/plano` | feito (atrás de `BILLING_ENABLED`) |
 | Admin lendo `billing_*` (Assinantes e Pagamentos) | feito no código; `BILLING_LIVE` segue a chave |
-| Pacote de mensagens avulso (`0123_billing_message_packs.sql`, `packs.ts`) | compra feita, sem tela |
+| Pacote de mensagens avulso (`0123_billing_message_packs.sql`, `packs.ts`) | compra em Ajustes > WhatsApp (`features/whatsapp/BuyPackSheet.tsx`) |
 | Cancelar em 3 etapas, oferta de 14 dias, cortesia por período (`0124_billing_courtesy_closure.sql`, `courtesy.ts`) | feito |
 | Só consulta de 90 dias, guarda de escrita, aviso de 7 dias, limpeza e tela "Conta encerrada" com "Começar de novo" | feito |
 | Cortesia concedida pelo admin (`features/admin/courtesy-*.ts`) | feito |

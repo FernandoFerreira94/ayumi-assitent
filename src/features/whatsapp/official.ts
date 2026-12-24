@@ -40,7 +40,7 @@ export type OfficialView = {
   quality: "Boa" | "Atenção" | "Ruim" | null;
   downReason: "inactive" | "removed" | null;
   notices: { key: TemplateKey; label: string; state: NoticeState }[];
-  /** O que o navegador precisa para abrir a janela da Meta; null se o servidor não está configurado. */
+  /** O que o navegador precisa para abrir a janela da Meta; null se o servidor não está configurado ou se a Bubbly paga o envio. */
   signup: { appId: string; configId: string; solutionId: string | null; graphVersion: string } | null;
 };
 
@@ -72,8 +72,9 @@ export async function loadOfficialView(tenantId: string, env: Env = process.env)
   const notices = keys.map((key) => ({ key, label: TEMPLATES[key].label, state: state(key) }));
   const utility = notices.filter((n) => n.key !== "aniversario");
   const down = !!account?.disconnectedAt;
+  const paid = paysWithBalance(tenant?.provider);
   return {
-    paidByBubbly: paysWithBalance(tenant?.provider),
+    paidByBubbly: paid,
     status: !account ? "off" : down ? "down" : "connected",
     phone: account?.displayPhone ?? null,
     name: account?.verifiedName ?? null,
@@ -83,6 +84,7 @@ export async function loadOfficialView(tenantId: string, env: Env = process.env)
     quality: QUALITY[account?.quality ?? ""] ?? null,
     downReason: !down ? null : account?.disconnectReason === "PRIMARY_INACTIVITY" ? "inactive" : "removed",
     notices,
-    signup: signupConfig(env),
+    // Conectar pela Meta trocaria o provedor, e o saldo comprado deixaria de valer
+    signup: paid ? null : signupConfig(env),
   };
 }

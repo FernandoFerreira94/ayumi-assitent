@@ -41,6 +41,8 @@ async function alertTenant(deps: AlertDeps, tenantId: string, now: Date): Promis
   // Marca antes de enviar: duas rodadas juntas não mandam duas vezes
   const got = await getDb().insert(waUsageAlerts).values(mark).onConflictDoNothing().returning();
   if (!got.length) return null;
+  // Envio que falha devolve saldo: sem esta marca, o aviso dos 80% sairia depois do de parada
+  if (level === "stop") await getDb().insert(waUsageAlerts).values({ ...mark, level: "warn" }).onConflictDoNothing();
 
   try {
     const run = await deps.pushOwners(tenantId, MESSAGES[level]);

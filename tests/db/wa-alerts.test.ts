@@ -103,6 +103,15 @@ d("runWaAlerts: push dos 80% e dos 100% do saldo (Postgres real)", () => {
     expect(messagesTo(t)).toEqual([STOP]);
   });
 
+  it("parou e um envio falho devolveu saldo: não manda o dos 80% depois", async () => {
+    const t = await salon();
+    await used(t, 1200);
+    await run();
+    await admin`update wa_usage set units = 1199 where tenant_id = ${t}`;
+    await run();
+    expect(messagesTo(t)).toEqual([STOP]);
+  });
+
   it("comprou 500 e o pacote também acabou: avisa a parada de novo", async () => {
     const t = await salon();
     await used(t, 1200);
