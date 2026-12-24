@@ -99,15 +99,16 @@ export async function runWaitlist(port: PushPort, now = new Date()): Promise<Pus
   for (const t of all) {
     try {
       // A equipe é lida fora de `withTenant` e só quando há o que avisar
-      const fresh = await withTenant(t.id, (tx) => findNewOpenings(tx, now));
-      if (fresh.length === 0) continue;
+      const found = await withTenant(t.id, (tx) => findNewOpenings(tx, now));
+      if (found.length === 0) continue;
       const members = await membersOf(t.id).catch(() => null);
       // Os horários livres são os da profissional padrão (`loadFreeSlots`): o aviso vai a ela, dona e gerente
       const r = await withTenant(t.id, async (tx) =>
         sendOpenings(
           tx,
           port,
-          fresh,
+          // Procura de novo: a vaga pode ter sido ocupada enquanto a equipe era lida
+          await findNewOpenings(tx, now),
           members?.length ? appointmentRecipients(members, await firstProfessionalId(tx)) : undefined,
         ),
       );
