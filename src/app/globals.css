@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* O kit de vidro usa dark:; o app é sempre claro, então não segue o sistema */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Marca Lavanda Digital — tema sempre claro */
 :root {
   --bg: #f8f7fc;
@@ -4287,4 +4290,73 @@ html[data-select] .tabbar {
       opacity: 0;
     }
   }
+}
+
+/* Liquid Glass: abas (só com a chave da conta). A gota é o GlassLens; sem ele a marca só troca de lugar */
+.abas-vidro {
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+}
+.abas-vidro :is([role="tab"], a) {
+  position: relative;
+  min-height: 44px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.abas-vidro:not([data-glass-traveling]) :is([aria-selected="true"], [aria-current="page"]) {
+  color: var(--on-primary);
+}
+.abas-marca {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--primary);
+}
+[data-glass-moving] .abas-marca {
+  opacity: 0;
+}
+.abas-curtas {
+  display: inline-flex;
+}
+.abas-curtas [role="tab"] {
+  padding-inline: 18px;
+}
+
+/* Liquid Glass: barra de baixo. Conteúdo acima do vidro; o fundo atual fica até o motor desenhar */
+.tab-pill[data-glass-host] > :is(.tab-lens, ul) {
+  z-index: 1;
+}
+.tab-act[data-glass-host] > svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* Liquid Glass: avisos (só com a chave da conta) */
+.avisos-app {
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+.avisos-app [data-glass-toast] {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.avisos-app [data-glass-pick] {
+  position: relative;
+  height: 36px;
+  padding-inline: 11px;
+  color: var(--primary-text);
+  font-weight: 700;
+}
+/* Área de toque de 44 px */
+.avisos-app [data-glass-pick]::after {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+/* Sem x de canto: desliza para fechar ou some sozinho */
+.avisos-app [data-glass-toast] > [aria-label="Fechar"] {
+  display: none;
 }

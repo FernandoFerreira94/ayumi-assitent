@@ -70,6 +70,7 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Configuração
 - `ADMIN_USER_IDS` (Railway, serviço web): ids de `"user".id` separados por vírgula. Vazia = ninguém é admin. Achar o id: `select id from "user" where email = '<e-mail do dono>'`.
+- `LIQUID_GLASS` (Railway, serviço web): vazia = vidro só para os admins; `all` = todos logados; `off` = ninguém. Muda sem deploy de código (só reinício).
 - e2e sobe o servidor com `ADMIN_USER_IDS=e2e-admin` (`playwright.config.ts`).
 
 ## Cuidados

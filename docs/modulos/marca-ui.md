@@ -36,6 +36,13 @@ Cada mascote tem um emoji usado no título do push (`MASCOT_EMOJI`, `mascotTitle
 - Estilos: `src/app/globals.css` (tokens, `--svc-*`, splash, glass).
 - Prévia de link (WhatsApp/Instagram): `lib/share-meta.ts` (`shareMeta`, `siteUrl` → `metadataBase` = `BETTER_AUTH_URL`) + `public/og.png` (1200x630). Usado no `app/layout.tsx` e `/login`; `og.png` é público no `proxy.ts`. Trocou a imagem: subir o `?v=` (WhatsApp guarda cache).
 
+## Liquid Glass (etapa 1, só para quem tem a chave)
+
+- Chave: `features/glass` (`glassEnabled` no servidor, `GlassSync` no layout `(app)`, `useGlass()` no cliente; ver [admin.md](admin.md)). Sem a chave, as classes e o HTML são os de sempre e o motor não é baixado.
+- Kit: `components/liquid-glass/` é cópia do repo `webcode-design` (commit `a9436d8`, MIT). **Não editar**; ajuste por CSS (`globals.css`) ou nas peças nossas. Precisa de `target` ES2018 no `tsconfig` e dos pacotes `@ui-sdk/*` beta (só avisos).
+- Peças: abas (`ui/TabsLens.tsx`: `TabsLens`, `TabMark`, `TabLabel`), barra (`nav/BarGlass.tsx`), avisos (`feedback/GlassToasts.tsx` + `toast-sink.ts`; até carregar, o aviso sai pelo Sonner). Sempre por `React.lazy`, atual por baixo até o motor desenhar.
+- Com uma folha aberta, o botão do aviso não recebe o toque (igual ao Sonner hoje).
+
 ## Cuidados
 
 - Avatar do topo (`nav/AppMenu.tsx`) tem o selo ☰ (18 px, branco, `data-testid="menu-selo"`, `aria-hidden`) no canto de baixo; o ponto de atenção continua no canto de cima. Lingueta da Gaveta dos Próximos usa `--primary` (roxa, em degradê), não vidro, com o número e "Próximos" em pé; a gaveta usa o fundo quase opaco da `.sheet` para o Painel não aparecer atrás do texto (04/12). No Empresa: chips de 44 px (marcado = `bg-primary`, bolinha na cor da profissional), blocos por profissional em cartão plano (`.next-later-item`, sem vidro sobre vidro) e aviso de mesmo horário em pílula `bg-soft` (`.next-chips` só tira a barra de rolagem).
