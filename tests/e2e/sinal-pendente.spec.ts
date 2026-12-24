@@ -4,7 +4,7 @@ import { preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 // Sinal pedido e não pago: na folha "Mensagens ao cliente" o 1º aviso vira "Cobrar sinal" com a prévia do aviso
-// de sinal pendente (sem "Passando para lembrar" e sem 1/2/3). PRINTS_DIR salva os prints da folha.
+// de sinal pendente (sem "Passando para lembrar" e sem pedir confirmação). PRINTS_DIR salva os prints da folha.
 test("sinal pendente: o pedido de confirmação vira Cobrar sinal", async ({ page }, info) => {
   await page.goto("/servicos");
   await page.getByRole("button", { name: "Criar serviço" }).click();

@@ -41,7 +41,7 @@ const HEDGE =
   /\b(mas|porem|talvez|se der|se puder|acho que|nao sei|depende|duvida|atras\w*|adiantar|vou ver|deixa eu ver|te (aviso|falo|retorno|confirmo)|depois|ainda|mais (tarde|cedo)|\d+ ?(h|hr|hrs|horas?|min|minutos?))\b/;
 // O número só vale sozinho ("2", "opção 2"): em "posso ir às 2?" ele é hora, não opção
 const OPTION = /^(opcao |numero )?([123]|um|dois|tres)$/;
-/** Ordem dos avisos desde 30/11: 1 Confirmado, 2 Reagendar, 3 Cancelar (reminders/text.OPTIONS). */
+/** Menu dos avisos de 30/11 a 24/12: 1 Confirmado, 2 Reagendar, 3 Cancelar. Vale para quem responde a um deles. */
 const BY_OPTION: Record<string, Intent> = {
   "1": "confirm",
   um: "confirm",
@@ -54,7 +54,7 @@ const BY_OPTION: Record<string, Intent> = {
 const BY_OPTION_LEGACY: Record<string, Intent> = { ...BY_OPTION, "2": "cancel", dois: "cancel", "3": "reschedule", tres: "reschedule" };
 /** O aviso enviado usava a ordem antiga das opções? (o texto gravado na conversa diz) */
 export const legacyOptions = (sentBody: string | null | undefined) => !!sentBody && /\b2 - Cancelar\b/.test(sentBody);
-/** A cliente respondeu só com o número da opção ("2", "opção 2"): é a única forma de cancelar/remarcar sem pergunta. */
+/** A cliente respondeu só com o número da opção ("2", "opção 2"), como nos avisos antigos com menu. */
 export const isOptionReply = (raw: string) => OPTION.test(plain(raw.trim()));
 
 // Só emojis de "sim"; tom de pele e seletores de variação não contam

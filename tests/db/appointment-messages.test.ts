@@ -113,14 +113,14 @@ d("mensagens ao cliente pelo cartão do agendamento (Postgres real)", () => {
     expect(sent).toHaveLength(2);
   });
 
-  it("Pedir confirmação vale como 1º aviso: 1/2/3, lembrete na conversa e o worker não manda de novo", async () => {
+  it("Pedir confirmação vale como 1º aviso: pergunta, lembrete na conversa e o worker não manda de novo", async () => {
     const { sendConfirmRequestNow } = await import("@/features/messaging/appointment-messages");
     const { sendReminders } = await import("@/features/reminders/core");
     const { withTenant } = await import("@/db/client");
     const id = await appt(20);
     sent.length = 0;
     expect(await sendConfirmRequestNow(T, id, now)).toEqual({ ok: true, data: undefined });
-    expect(sent[0]).toContain("Responda com o número:");
+    expect(sent[0]).toContain("Se precisar remarcar ou cancelar");
     const [r] = await admin`select reminder_sent_at from appointments where id = ${id}`;
     expect(r.reminder_sent_at).not.toBeNull();
     const msgs = await admin`select kind from messages where appointment_id = ${id}`;
@@ -130,12 +130,12 @@ d("mensagens ao cliente pelo cartão do agendamento (Postgres real)", () => {
     expect(sent.filter((t) => t.includes("Escova") && t.includes("Responda"))).toHaveLength(1);
   });
 
-  it("quem já confirmou recebe só o lembrete, sem 1/2/3", async () => {
+  it("quem já confirmou recebe só o lembrete, sem pedir confirmação", async () => {
     const { sendConfirmRequestNow } = await import("@/features/messaging/appointment-messages");
     const id = await appt(30, C, "confirmed");
     sent.length = 0;
     expect((await sendConfirmRequestNow(T, id, now)).ok).toBe(true);
-    expect(sent[0]).not.toContain("Responda com o número:");
+    expect(sent[0]).not.toContain("Se precisar remarcar ou cancelar");
   });
 
   it("falha do WhatsApp no pedido de confirmação devolve o horário para o worker", async () => {

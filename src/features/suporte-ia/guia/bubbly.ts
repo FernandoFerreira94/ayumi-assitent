@@ -17,7 +17,7 @@ export const bubbly: readonly Ficha[] = [
     passos: [
       "O Bubbly é um app de agenda e gestão para quem atende com hora marcada: salão, estúdio de beleza e profissionais autônomas. Funciona no celular e no computador.",
       "Agenda: marcar cliente em poucos toques, calendário, pendências e vagas livres para divulgar.",
-      "WhatsApp: lembretes e confirmações saem pelo número do estabelecimento, e a cliente responde 1, 2 ou 3.",
+      "WhatsApp: lembretes e confirmações saem pelo número do estabelecimento, e a cliente responde com as palavras dela.",
       "Clientes: cadastro, histórico, retorno e aniversário. Serviços, produtos e estoque.",
       "Dinheiro: financeiro, sinal por Pix, pacotes e promoções. Equipe: convite, papéis, comissão e fechamento, no plano Empresa.",
     ],

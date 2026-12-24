@@ -66,7 +66,7 @@ export const whatsapp: readonly Ficha[] = [
       "Toque em “Como funciona” na tela para ver quando cada mensagem sai.",
     ],
     duvidas: [
-      { p: "A cliente confirma como?", r: "O 1º e o 2º aviso pedem a confirmação: ela responde 1 para confirmar, 2 para remarcar ou 3 para cancelar. O horário nunca é cancelado nem mudado sozinho: você é avisada e decide." },
+      { p: "A cliente confirma como?", r: "O 1º e o 2º aviso pedem a confirmação, e ela responde com as palavras dela, como “vou sim”, “preciso remarcar” ou “não vou conseguir ir”. O horário nunca é cancelado nem mudado sozinho: você é avisada e decide." },
       { p: "Desliguei uma mensagem. O texto se perde?", r: "Não. Desativada, a cliente não recebe, e o texto fica guardado para quando você ligar de novo." },
       { p: "Tem mensagem que não dá para desligar?", r: "Sim: a resposta a quem pede para parar de receber (SAIR) e o código Pix." },
       { p: "Nada está saindo.", r: "Confira se o WhatsApp está conectado em Ajustes > WhatsApp e se a cliente tem WhatsApp cadastrado." },
@@ -91,7 +91,7 @@ export const whatsapp: readonly Ficha[] = [
     duvidas: [
       { p: "Quero voltar ao texto original.", r: "No editor da mensagem, toque em “Voltar ao texto original”." },
       { p: "Em “Preferências” posso mudar o jeito de chamar a cliente?", r: "Sim, em “Como chamar o cliente” e “Nome nas mensagens”. Vale para todas as mensagens." },
-      { p: "O fim do 1º aviso não aparece no editor.", r: "A parte de confirmar (1, 2 ou 3) é automática e não muda." },
+      { p: "O fim do 1º aviso não aparece no editor.", r: "O pedido de confirmação é automático e não muda." },
     ],
     fonte: "lembretes/textos.md",
   },

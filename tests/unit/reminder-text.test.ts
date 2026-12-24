@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { reminderText } from "@/features/reminders/core";
-import { bookingText, professionalLabel, repeatsDayWord, secondReminderText } from "@/features/reminders/text";
+import {
+  bookingText,
+  CHANGE_HINT,
+  professionalLabel,
+  repeatsDayWord,
+  secondReminderText,
+  withConfirmAsk,
+} from "@/features/reminders/text";
 
 const start = new Date("2026-11-11T17:30:00Z"); // 14:30 em São Paulo
 const eve = new Date("2026-11-10T15:00:00Z");
 describe("texto do lembrete", () => {
-  it("diz amanhã, sem o nome no texto padrão, e dá as opções 1, 2 e 3", () => {
+  it("diz amanhã, sem o nome no texto padrão, e convida a remarcar ou cancelar por ali, sem menu numerado", () => {
     const t = reminderText({ client: "Maria Silva", service: "Gel", startsAt: start }, eve);
     expect(t.split("\n")[0]).toBe(
       "Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊 Pode me confirmar?",
     );
-    expect(t).toContain("1 - Confirmado\n2 - Reagendar\n3 - Cancelar");
+    expect(t.endsWith(`\n\n${CHANGE_HINT}`)).toBe(true);
+    expect(t).not.toMatch(/número|1 -|2 -|3 -/);
   });
   it("quem já confirmou recebe só o texto, sem pedir confirmação de novo e sem despedida", () => {
     const a = { client: "Bia", service: "Gel", startsAt: start };
@@ -37,10 +45,10 @@ describe("texto do lembrete", () => {
     expect(secondReminderText(a, new Date("2026-11-11T11:00:00Z"), { template: tpl }, true)).toBe(
       "Olá! Seu horário de Blindagem é hoje às 14:30🤍\nTe espero!",
     );
-    // Quem não confirmou continua recebendo a pergunta e as opções
+    // Quem não confirmou continua recebendo a pergunta e o convite
     const ask = secondReminderText(a, new Date("2026-11-11T11:00:00Z"), { template: tpl });
     expect(ask).toContain("Te espero!\nPode me confirmar?\n");
-    expect(ask.endsWith("3 - Cancelar")).toBe(true);
+    expect(ask.endsWith(CHANGE_HINT)).toBe(true);
     // Sinal pendente com texto da dona: também sem a despedida do app
     expect(reminderText({ ...a, deposit: { cents: 3000 } }, eve, { template: "Até {hora}!" })).toBe("Até 14:30!");
   });
@@ -50,7 +58,7 @@ describe("texto do lembrete", () => {
     expect(repeatsDayWord("Seu horário é {dia} às {hora}")).toBe(false);
     expect(repeatsDayWord("Hoje tem promoção")).toBe(false);
   });
-  it("sinal pendente: só lembra, sem opções e sem cobrar", () => {
+  it("sinal pendente: só lembra, sem pedir confirmação e sem cobrar", () => {
     const t = reminderText({ client: "Bia", service: "Gel", startsAt: start, deposit: { cents: 3000 } }, eve);
     expect(t).toBe("Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊");
   });
@@ -59,13 +67,13 @@ describe("texto do lembrete", () => {
       reminderText({ client: "Bia", service: "Gel", startsAt: start }, new Date("2026-11-11T12:00:00Z")),
     ).toContain("hoje às 14:30");
   });
-  it("usa o texto da dona com as chaves preenchidas, e as opções vêm sempre no fim", () => {
+  it("usa o texto da dona com as chaves preenchidas, e o convite vem sempre no fim", () => {
     const t = reminderText({ client: "Bia Souza", service: "Gel", startsAt: start }, eve, {
       template: "{salao}: {nome}, seu {servico} é {dia} às {hora}. {desconhecida}",
       name: "Studio Yumi",
     });
     expect(t.split("\n")[0]).toBe("Studio Yumi: Bia, seu Gel é amanhã às 14:30. {desconhecida} Pode me confirmar?");
-    expect(t.endsWith("3 - Cancelar")).toBe(true);
+    expect(t.endsWith(CHANGE_HINT)).toBe(true);
   });
   it("texto em branco volta ao padrão", () => {
     expect(reminderText({ client: "Bia", service: "Gel", startsAt: start }, eve, { template: "   " })).toContain(
@@ -74,26 +82,37 @@ describe("texto do lembrete", () => {
   });
 });
 
+describe("mensagem que vale como 1º aviso", () => {
+  it("fecha com a pergunta e o convite para remarcar ou cancelar", () => {
+    expect(withConfirmAsk("Oi! Seu horário está agendado ✅")).toBe(
+      `Oi! Seu horário está agendado ✅\n\nPode me confirmar? ${CHANGE_HINT}`,
+    );
+  });
+  it("texto que já termina com pergunta não ganha outra", () => {
+    expect(withConfirmAsk("Seu horário é 14:30. Confirma?")).toBe(`Seu horário é 14:30. Confirma?\n\n${CHANGE_HINT}`);
+  });
+});
+
 describe("2º aviso e escolhas da dona", () => {
-  it("2º aviso usa o texto padrão com o horário e termina com as opções", async () => {
+  it("2º aviso usa o texto padrão com o horário e termina com o convite", async () => {
     const { secondReminderText } = await import("@/features/reminders/text");
     const t = secondReminderText({ client: "Bia Souza", service: "Gel", startsAt: start }, eve);
     expect(t.split("\n")[0]).toBe(
       "Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊 Pode me confirmar?",
     );
-    expect(t.endsWith("3 - Cancelar")).toBe(true);
+    expect(t.endsWith(CHANGE_HINT)).toBe(true);
   });
-  it("2º aviso para quem já confirmou: só lembra, sem as opções 1/2/3", async () => {
+  it("2º aviso para quem já confirmou: só lembra, sem pedir confirmação", async () => {
     const { secondReminderText, DEFAULT_SECOND } = await import("@/features/reminders/text");
     const a = { client: "Bia Souza", service: "Gel", startsAt: start };
     const t = secondReminderText(a, eve, {}, true);
     expect(t).toBe("Oi! Passando para lembrar do seu horário de Gel amanhã às 14:30 😊");
-    expect(t).not.toContain("Responda com o número");
+    expect(t).not.toContain(CHANGE_HINT);
     // Texto padrão antigo salvo no banco também vira o lembrete sem pergunta
     expect(secondReminderText(a, eve, { template: `${DEFAULT_SECOND} Pode me confirmar?` }, true)).not.toContain(
       "Pode me confirmar",
     );
-    // Texto da dona é respeitado, sem as opções e sem a despedida do app
+    // Texto da dona é respeitado, sem o convite e sem a despedida do app
     expect(secondReminderText(a, eve, { template: "Até {hora}, {nome}!" }, true)).toBe("Até 14:30, Bia!");
   });
   it("2º aviso aceita o texto da dona", async () => {

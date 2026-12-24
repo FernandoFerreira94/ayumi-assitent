@@ -95,7 +95,7 @@ export function RepliesEditor({
         </div>
         {s.replyOn ? null : <p className="text-sm font-semibold text-muted">{OFF_CONSEQUENCE.replies}</p>}
         <ul className="grid">
-          {REPLY_TABS.map((t, i) => (
+          {REPLY_TABS.map((t) => (
             <li key={t.kind} className="border-t border-line first:border-t-0">
               <button
                 type="button"
@@ -104,9 +104,7 @@ export function RepliesEditor({
                 className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left"
               >
                 <span className="grid min-w-0 flex-1 gap-0.5">
-                  <span className="font-bold">
-                    {i + 1} {t.label}
-                  </span>
+                  <span className="font-bold">{t.label}</span>
                   <span className="line-clamp-2 text-sm font-semibold text-muted">{text(t.kind)}</span>
                 </span>
                 <span aria-hidden="true" className="shrink-0 text-muted/60">

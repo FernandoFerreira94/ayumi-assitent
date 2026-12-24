@@ -245,7 +245,7 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
     }
   });
 
-  it("horário novo já na janela do 1º lembrete: o aviso não pede 1/2/3 e vale como o 1º aviso", async () => {
+  it("horário novo já na janela do 1º lembrete: o aviso não pede confirmação e vale como o 1º aviso", async () => {
     await admin`update tenants set reminder_hours = 72 where id = ${A}`;
     const id = await insert();
     expect((await resched("14:00")).ok).toBe(true);
