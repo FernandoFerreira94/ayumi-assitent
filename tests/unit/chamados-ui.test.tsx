@@ -17,6 +17,8 @@ const unread = vi.hoisted(() => vi.fn());
 vi.mock("@/features/chamados/core", () => ({ unreadTickets: unread }));
 vi.mock("@/db/client", () => ({ withTenant: (_t: string, fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("@/features/support/core", () => ({ liveNoticesFor: async () => [] }));
+vi.mock("@/features/launch/feedback-core", () => ({ needsFeedback: async () => false }));
+vi.mock("@/features/launch/FeedbackDialog", () => ({ FeedbackDialog: () => null }));
 vi.mock("@/features/support/ui/NoticeCard", () => ({ NoticeCard: () => null }));
 
 import { TicketList } from "@/features/chamados/ui/TicketList";

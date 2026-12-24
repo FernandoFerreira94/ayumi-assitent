@@ -1,0 +1,76 @@
+import { createHmac, randomUUID } from "node:crypto";
+import type { BrowserContext, Page } from "@playwright/test";
+import postgres from "postgres";
+import { expect, PAGE_TOUR_IDS, test } from "./fixtures";
+import { perfilCompleto } from "./perfil-salao";
+
+// Conta com o vidro só deste arquivo e uma por projeto: tudo roda ao mesmo tempo (ids no playwright.config.ts)
+const conta = () => `e2e-opiniao-${test.info().project.name}`;
+test.describe.configure({ mode: "serial" });
+
+/** Conta nova a cada teste, com 8 dias de estúdio (o alerta só aparece com 7 ou mais). */
+async function comVidro(context: BrowserContext) {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const CONTA = conta();
+  const token = randomUUID().replace(/-/g, "");
+  await sql`delete from tenants where id in (select tenant_id from memberships where user_id = ${CONTA})`;
+  await sql`insert into "user" (id, name, email, "emailVerified")
+    values (${CONTA}, 'Dono', ${`${CONTA}@e2e.test`}, true) on conflict (id) do nothing`;
+  const p = perfilCompleto("Dono");
+  const [{ id }] = await sql`insert into tenants (name, owner_name, business_phone, segments, plan, created_at)
+    values ('Estúdio Opinião', ${p.ownerName}, ${p.businessPhone}, ${p.segments}, 'empresa', now() - interval '8 days') returning id`;
+  await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at, page_tours_seen)
+    values (${CONTA}, ${id}, now(), now(), ${PAGE_TOUR_IDS})`;
+  await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${token}, ${CONTA})`;
+  await sql.end();
+  const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
+  await context.clearCookies();
+  await context.addCookies([
+    { name: "better-auth.session_token", value: encodeURIComponent(`${token}.${sig}`), domain: "localhost", path: "/" },
+  ]);
+}
+
+const pergunta = (page: Page) => page.getByRole("dialog", { name: "Quer dar sua opinião sobre o Bubbly?" });
+
+test("alerta em vidro pergunta, abre as perguntas e agradece", async ({ page, context }) => {
+  test.slow(); // WebGL em software no CI
+  await comVidro(context);
+  await page.goto("/agenda");
+  await expect(pergunta(page)).toBeVisible({ timeout: 15_000 });
+  await expect(pergunta(page).locator("[data-glass-ready]")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("O que está faltando?")).toHaveCount(0);
+  await pergunta(page).getByRole("button", { name: "Dar minha opinião" }).click();
+  const form = page.getByRole("dialog", { name: "Como está sendo usar o Bubbly?" });
+  await form.getByText("9", { exact: true }).click();
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(page.locator(".avisos-app").getByText("Obrigada pelo retorno!")).toBeVisible({ timeout: 15_000 });
+  await expect(form).toHaveCount(0);
+});
+
+test("Agora não fecha o alerta e ele não volta", async ({ page, context }) => {
+  test.slow();
+  await comVidro(context);
+  await page.goto("/agenda");
+  await expect(pergunta(page)).toBeVisible({ timeout: 15_000 });
+  const gravou = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/agenda"));
+  await pergunta(page).getByRole("button", { name: "Agora não" }).click();
+  await gravou;
+  await page.reload();
+  await expect(page.locator("main:visible").first()).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(4000); // mais que a espera do alerta (ASK_EVERY_MS)
+  await expect(pergunta(page)).toHaveCount(0);
+});
+
+test("conta sem a chave não vê o alerta", async ({ page, context }) => {
+  const token = decodeURIComponent(
+    (await context.cookies()).find((c) => c.name === "better-auth.session_token")!.value,
+  ).split(".")[0]!;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`update tenants set created_at = now() - interval '8 days'
+    where id in (select m.tenant_id from memberships m join session s on s."userId" = m.user_id where s.token = ${token})`;
+  await sql.end();
+  await page.goto("/agenda");
+  await expect(page.locator("main:visible").first()).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(4000); // mais que a espera do alerta (ASK_EVERY_MS)
+  await expect(pergunta(page)).toHaveCount(0);
+});
