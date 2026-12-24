@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageShell } from "@/components/ui/PageShell";
 import { InstallGuide } from "@/features/install/InstallGuide";
+import { iosStoreRequest } from "@/features/install/server";
 import { CalendarsBody, NotificationsBody, WhatsAppBody } from "@/features/settings/connection-bodies";
 import { ConnectionsAccordion } from "@/features/settings/ConnectionsAccordion";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
@@ -24,14 +25,15 @@ export const metadata: Metadata = { title: "Ajustes" };
  */
 export default async function AjustesPage() {
   const { tenantId, professionalId, role, userId } = await requireTenant();
-  const groups = await loadSettingsSummary(tenantId, professionalId, role, userId);
+  const iosStore = await iosStoreRequest();
+  const groups = await loadSettingsSummary(tenantId, professionalId, role, userId, iosStore);
 
   return (
     <PageShell back title="Ajustes" wide>
       <LegacyHashRedirect />
       <div className="md:mx-auto md:max-w-[720px] lg:mx-0 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
         <div>
-          <LaunchNotice className="mb-5" />
+          <LaunchNotice className="mb-5" iosStore={iosStore} />
           {groups.map((g) =>
             g.title === "Conexões" ? (
               <ConnectionsAccordion

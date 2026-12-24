@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useIosStoreApp } from "@/features/install/useNativeShell";
 
 type Tone = "info" | "warn" | "stop";
 
@@ -15,12 +18,16 @@ export function TopBanner({
   cta,
   href = "/ajustes/plano",
   tone = "info",
+  iosStore,
 }: {
   text: string;
   cta: string | null;
   href?: string;
   tone?: Tone;
+  iosStore?: boolean;
 }) {
+  // No app do iPhone o link não convida a assinar nem a reativar
+  const ios = useIosStoreApp(iosStore);
   return (
     <div
       role={tone === "stop" ? "alert" : "status"}
@@ -29,7 +36,7 @@ export function TopBanner({
       <span>{text}</span>
       {cta ? (
         <Link href={href} className={TONES[tone].link}>
-          {cta}
+          {ios ? "Ver plano" : cta}
         </Link>
       ) : null}
     </div>

@@ -13,6 +13,7 @@ import { NavHistory } from "@/components/nav/BackButton";
 import { Shortcuts } from "@/components/nav/Shortcuts";
 import { SideNavSlot } from "@/components/nav/SideNavSlot";
 import { TabBarSlot } from "@/components/nav/TabBarSlot";
+import { iosStoreRequest } from "@/features/install/server";
 import { entryPending } from "@/features/onboarding/server";
 import { needsSetup } from "@/features/team/core";
 import { QuickBook } from "@/features/appointments/QuickBook";
@@ -53,6 +54,7 @@ async function usageFor(tenantId: string, paysPlan: boolean) {
 // Quem ainda não fez a entrada (dados do salão, horários, avisos, agenda, localização) ou está com o perfil incompleto vai para ela.
 async function AuthGate({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
+  const iosStore = await iosStoreRequest();
   const [rows, pending] = await Promise.all([
     getDb().execute<{
       mascot: string;
@@ -106,9 +108,10 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
         <ReadOnlyBanner
           until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null}
           cta={!paysPlan ? null : rows[0]?.has_canceled_sub ? "Reativar" : "Assinar"}
+          iosStore={iosStore}
         />
       ) : null}
-      {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} /> : null}
+      {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} iosStore={iosStore} /> : null}
       {usage ? <UsageBanner view={usage} paysPlan={paysPlan} /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}

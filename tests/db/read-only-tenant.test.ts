@@ -93,7 +93,7 @@ d("conta só para consulta: guarda de escrita e automações paradas (Postgres r
     expect(await isTenantReadOnly(RO)).toBe(true);
     await expect(requireWritableTenant()).rejects.toMatchObject({
       code: "ACCOUNT_READ_ONLY",
-      message: "Sua conta está só para consulta. Reative o plano para voltar a agendar.",
+      message: "Sua conta está só para consulta. Veja os detalhes em Meu plano.",
     });
     // a action devolve o erro do catálogo (a tela mostra o texto), não lança
     expect(await createAppointment(null, new FormData())).toEqual({ ok: false, code: "ACCOUNT_READ_ONLY" });

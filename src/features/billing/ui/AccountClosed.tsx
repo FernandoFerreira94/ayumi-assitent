@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { IconTile } from "@/components/ui/Icon";
+import { useIosStoreApp } from "@/features/install/useNativeShell";
 import { formatBRL } from "@/lib/dates";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 import { restartAccountAction } from "../actions";
@@ -19,15 +20,19 @@ export function AccountClosed({
   planName,
   amountCents,
   interval,
+  iosStore,
 }: {
   /** Quando os dados foram apagados (ISO). */
   closedAt: string | null;
   planName: string;
   amountCents: number;
   interval: "month" | "year";
+  /** Palpite do servidor: app da loja no iPhone, sem a linha do plano e do preço. */
+  iosStore?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const ios = useIosStoreApp(iosStore);
 
   async function restart() {
     if (busy) return;
@@ -71,7 +76,9 @@ export function AccountClosed({
       <div className="grid gap-1">
         <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">Se quiser voltar</h3>
         <div className="rounded-2xl bg-soft px-3">
-          {item("sparkles", "lavender", `Bubbly ${planName}`, `${formatBRL(amountCents)} por ${interval === "year" ? "ano" : "mês"}`)}
+          {ios
+            ? null
+            : item("sparkles", "lavender", `Bubbly ${planName}`, `${formatBRL(amountCents)} por ${interval === "year" ? "ano" : "mês"}`)}
           {item("refresh", "blue", "Começa do zero", "Agenda, clientes e serviços vazios")}
           {item("link", "teal", "Link de reservas novo", "O antigo não volta a funcionar")}
         </div>

@@ -3,6 +3,7 @@ import { PageShell } from "@/components/ui/PageShell";
 import { MyPlan } from "@/features/billing/ui/MyPlan";
 import { parseSiteChoice } from "@/features/billing/site-choice";
 import { loadPlanView } from "@/features/billing/view";
+import { iosStoreRequest } from "@/features/install/server";
 import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Meu plano" };
@@ -22,7 +23,7 @@ export default async function PlanoPage({ searchParams }: { searchParams: Promis
   return (
     <PageShell back title="Meu plano">
       <div className="md:mx-auto md:max-w-[520px]">
-        <MyPlan view={view} returned={voltou === "1"} choice={choice} />
+        <MyPlan view={view} returned={voltou === "1"} choice={choice} iosStore={await iosStoreRequest()} />
       </div>
     </PageShell>
   );
