@@ -3861,3 +3861,36 @@ html[data-select] .tabbar {
     }
   }
 }
+
+/* Liquid Glass: abas (só com a chave da conta). A gota é o GlassLens; sem ele a marca só troca de lugar */
+.abas-vidro {
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+}
+.abas-vidro :is([role="tab"], a) {
+  position: relative;
+  min-height: 44px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 700;
+}
+.abas-vidro:not([data-glass-traveling]) :is([aria-selected="true"], [aria-current="page"]) {
+  color: var(--on-primary);
+}
+.abas-marca {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--primary);
+}
+[data-glass-moving] .abas-marca {
+  opacity: 0;
+}
+.abas-curtas {
+  display: inline-flex;
+}
+.abas-curtas [role="tab"] {
+  padding-inline: 18px;
+}

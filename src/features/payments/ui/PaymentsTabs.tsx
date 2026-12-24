@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { TabLabel, TabMark, TabsLens } from "@/components/ui/TabsLens";
+import { useGlass } from "@/features/glass/useGlass";
 
 export type PaymentsTab = "movimentos" | "configurar";
 const TABS: { id: PaymentsTab; label: string; icon: IconName }[] = [
@@ -13,6 +15,8 @@ const TABS: { id: PaymentsTab; label: string; icon: IconName }[] = [
 const tab =
   "inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 
+const glassTab = "inline-flex min-h-11 flex-1 items-center justify-center gap-2 px-2 text-base";
+
 const SIDES = [
   { id: "salao", label: "Salão", href: "/pagamentos" },
   { id: "equipe", label: "Equipe", href: "/pagamentos?aba=equipe" },
@@ -20,17 +24,28 @@ const SIDES = [
 
 /** Salão (o que entra dos clientes) ou Equipe (o que o salão paga). Só aparece para a dona com a comissão ligada. */
 export function SalonTeamSwitch({ current }: { current: (typeof SIDES)[number]["id"] }) {
+  const glass = useGlass();
   return (
-    <nav aria-label="Salão ou Equipe" className="glass mb-4 flex gap-1 rounded-full p-1 md:w-72">
+    <nav
+      aria-label="Salão ou Equipe"
+      data-glass-host={glass || undefined}
+      className={glass ? "abas-vidro relative isolate mb-4 flex md:w-72" : "glass mb-4 flex gap-1 rounded-full p-1 md:w-72"}
+    >
+      <TabsLens value={current} />
       {SIDES.map((s) => (
         <Link
           key={s.id}
           href={s.href}
           scroll={false}
           aria-current={current === s.id ? "page" : undefined}
-          className="flex min-h-11 flex-1 items-center justify-center rounded-full px-2 text-base font-bold text-muted aria-[current=page]:bg-primary aria-[current=page]:text-on-primary aria-[current=page]:shadow-sm"
+          className={
+            glass
+              ? glassTab
+              : "flex min-h-11 flex-1 items-center justify-center rounded-full px-2 text-base font-bold text-muted aria-[current=page]:bg-primary aria-[current=page]:text-on-primary aria-[current=page]:shadow-sm"
+          }
         >
-          {s.label}
+          <TabMark on={current === s.id} />
+          <TabLabel>{s.label}</TabLabel>
         </Link>
       ))}
     </nav>
@@ -43,6 +58,7 @@ export function SalonTeamSwitch({ current }: { current: (typeof SIDES)[number]["
  */
 export function PaymentsTabs({ initial, panels }: { initial: PaymentsTab; panels: Record<PaymentsTab, ReactNode> }) {
   const [view, setView] = useState<PaymentsTab>(initial);
+  const glass = useGlass();
   function pick(id: PaymentsTab) {
     setView(id);
     const url = new URL(window.location.href);
@@ -52,7 +68,13 @@ export function PaymentsTabs({ initial, panels }: { initial: PaymentsTab; panels
   }
   return (
     <>
-      <div role="tablist" aria-label="Pagamentos" className="glass mb-3 flex gap-1 rounded-full p-1 lg:hidden">
+      <div
+        role="tablist"
+        aria-label="Pagamentos"
+        data-glass-host={glass || undefined}
+        className={glass ? "abas-vidro relative isolate mb-3 flex lg:hidden" : "glass mb-3 flex gap-1 rounded-full p-1 lg:hidden"}
+      >
+        <TabsLens value={view} />
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -62,10 +84,13 @@ export function PaymentsTabs({ initial, panels }: { initial: PaymentsTab; panels
             aria-controls={`painel-${t.id}`}
             aria-selected={view === t.id}
             onClick={() => pick(t.id)}
-            className={tab}
+            className={glass ? glassTab : tab}
           >
-            <Icon name={t.icon} size={18} />
-            {t.label}
+            <TabMark on={view === t.id} />
+            <TabLabel>
+              <Icon name={t.icon} size={18} />
+              {t.label}
+            </TabLabel>
           </button>
         ))}
       </div>
