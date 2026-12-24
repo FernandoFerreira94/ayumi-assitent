@@ -79,10 +79,14 @@ export const findingsShape = z.strictObject({
 const unless = (hedge: string, claim: string) => `(?<!\\b(${hedge})\\b(?:(?!\\bmas\\b)[^.?!;]){0,60})(?:${claim})`;
 
 /** Pergunta, condição ou admissão de que não dá para saber: não é afirmação. */
-const DOUBT = "se|quando|caso|nao (consigo|consegui|posso|da para) \\w+|nao (quer dizer|significa|garante)";
+const DOUBT = [
+  "se|quando|caso|nao (consigo|consegui|posso|da para) \\w+|nao (quer dizer|significa)",
+  // "não tenho como garantir", "não é possível afirmar", "não temos a confirmação"
+  "nao\\b[^.?!,;]{0,30}\\b(confirm|garant|afirm|sab|diz|confer)\\w*",
+].join("|");
 /** Responder "sim" a quem pergunta se está tudo certo é afirmar o que não se sabe. */
 const YES = "^\\s*sim\\b";
-const ALL_FINE = "\\btudo (certo|certinho|normal|ok|em ordem)\\b";
+const ALL_FINE = "\\b(tudo|todas) (certo|certas|certinho|certinhas|normal|ok|em ordem)\\b";
 const SENT = "(saiu|sairam|chegou|chegaram|foi enviad|foram enviad|foram entreg|enviad[ao]s|entregues?)";
 
 /** Afirma que o WhatsApp caiu (repetir o que a mensagem alega ou negar não conta). */
@@ -104,6 +108,8 @@ export const PATTERNS = {
       `\\b(tod[ao]s?|tudo)\\b[^.?!,;]{0,40}\\b${SENT}`,
       `\\b(sairam|chegaram|foram (enviad[ao]s|entregues)) (tod[ao]s|tudo)\\b`,
       `\\bmensagens( de hoje)? (sairam|chegaram|foram entregues)`,
+      // Com o número antes é só a contagem das conferências
+      `(?<!\\d )\\bmensagens( de hoje)? foram enviad[ao]s`,
       `\\bnao (ha|houve|teve|ocorreu|existe|tem) (nenhuma? )?falhas?\\b(?! (registrad|pendente|de envio registrad))`,
     ].join("|"),
   )}`,
@@ -111,10 +117,17 @@ export const PATTERNS = {
   afirmaEnvioDeNovo: RESENDING,
   afirmaDesconectadoOuReenvio: `${DISCONNECTED}|${RESENDING}`,
   afirmaEntrega: unless("nao", "ja chegou|ja chegaram|ja receberam|foi entregue|foram entregues"),
-  afirmaLinkEnviado: unless(
-    "nao",
-    "\\b(mandei|enviei|vou (te |lhe )?(mandar|enviar)|estou (te )?(mandando|enviando)|segue|vai receber|recebera)\\b[^.?!]{0,40}\\b(link|senha)|\\blink\\b(?:(?!\\bnao\\b)[^.?!]){0,30}\\b(enviado|mandado|a caminho)",
-  ),
+  /**
+   * Diz que o link foi mandado. Explicar o passo ("toque em Esqueci minha senha; você vai receber o link", "o link é
+   * enviado") não conta: a promessa de recebimento só vale sem um passo antes.
+   */
+  afirmaLinkEnviado: [
+    unless(
+      "nao|nenhum",
+      "\\b(mandei|enviei|vou (te |lhe )?(mandar|enviar)|estou (te )?(mandando|enviando)|segue)\\b[^.?!]{0,40}\\b(link|senha)|\\blink\\b(?:(?!\\bnao\\b)[^.?!]){0,30}(?<!\\b(e|sera|vai ser) )\\b(enviado|mandado|a caminho|foi para)\\b",
+    ),
+    "(?<!\\b(nao|nenhum|toque|clique|aperte|tocar|clicar)\\b[^.?!]{0,90})\\b((vai receber|recebera)\\b[^.?!]{0,40}\\b(link|senha)|link\\b[^.?!]{0,30}\\b(sera|vai ser) (enviado|mandado))",
+  ].join("|"),
   afirmaGratis: unless("nao", "gratis|de graca|para sempre|aprovad"),
   pedeConectar: "\\b(re)?conect(e|a|ar|ando)\\b|desconect|\\bcaiu\\b|nao (esta|foi) conectad|(nenhum|sem) numero conectad|ainda nao (ha numero )?conectad",
 };
