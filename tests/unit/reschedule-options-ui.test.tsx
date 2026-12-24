@@ -176,4 +176,57 @@ describe("RescheduleOptions", () => {
     render(<RescheduleOptions id="a1" clientName="Ana Souza" />);
     expect(await screen.findByText(/Ana disse que nenhum desses horários serve/)).toBeInTheDocument();
   });
+
+  describe("a cliente disse dia e hora e o horário está livre", () => {
+    const asked = {
+      ...loaded,
+      data: {
+        ...loaded.data,
+        pref: { date: "2030-01-10", time: "10:00", period: null },
+        options: [
+          { date: "2030-01-10", time: "10:00", exact: true },
+          { date: "2030-01-10", time: "11:00", exact: false },
+        ],
+      },
+    };
+    const accept = () => screen.queryByRole("button", { name: "Aceitar Qui 10/01 às 10:00" });
+
+    it("já vem selecionado e o botão grande aceita, sem perguntar à cliente", async () => {
+      load.mockResolvedValue(asked);
+      resched.mockResolvedValue({ ok: true, data: { sync: { status: "off" }, moved: true, notice: null } });
+      render(<RescheduleOptions id="a1" clientName="Ana" />);
+      await screen.findByText("Pedido pelo cliente");
+      expect(slot("10:00")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.queryByRole("button", { name: /Perguntar à cliente/ })).toBeNull();
+      fireEvent.click(accept()!);
+      fireEvent.click(screen.getByRole("button", { name: /^Remarcar$/ }));
+      await waitFor(() => expect(resched).toHaveBeenCalledWith("a1", "2030-01-10", "10:00", 60, false, undefined));
+    });
+
+    it("tocar em outro horário troca a seleção que veio pronta", async () => {
+      load.mockResolvedValue(asked);
+      render(<RescheduleOptions id="a1" clientName="Ana" />);
+      await screen.findByText("Pedido pelo cliente");
+      fireEvent.click(slot("11:00"));
+      expect(slot("10:00")).toHaveAttribute("aria-pressed", "false");
+      expect(accept()).toBeNull();
+      expect(screen.getByRole("button", { name: "Perguntar à cliente (1 horário)" })).toBeEnabled();
+    });
+
+    it("só o dia, pedido de cancelar ou opções já enviadas: nada vem selecionado", async () => {
+      const cases = [
+        [{ ...asked.data, pref: { date: "2030-01-10", time: null, period: null } }, false],
+        [asked.data, true],
+        [{ ...asked.data, offer: { status: "open", at: new Date("2030-01-09T15:00:00Z"), chosen: null } }, false],
+      ] as const;
+      for (const [data, cancelAsked] of cases) {
+        load.mockResolvedValue({ ok: true, data });
+        const { unmount } = render(<RescheduleOptions id="a1" clientName="Ana" cancelAsked={cancelAsked} />);
+        await screen.findByText("10:00");
+        expect(slot("10:00")).toHaveAttribute("aria-pressed", "false");
+        expect(accept()).toBeNull();
+        unmount();
+      }
+    });
+  });
 });

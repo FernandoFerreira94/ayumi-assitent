@@ -260,10 +260,6 @@ export function NewProfessionalForm({
           limit={seatLimit ?? 1}
           billingOn={seats.billingOn}
           canManage={seats.canManage}
-          onUpgraded={() => {
-            onChanged?.();
-            void submit();
-          }}
         />
       ) : null}
       {rolePicker ? <div className="md:col-span-2">{rolePicker}</div> : null}

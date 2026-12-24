@@ -1,12 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
-const setFree = vi.hoisted(() => vi.fn());
-vi.mock("@/features/billing/free-plan-action", () => ({ setFreePlanAction: setFree }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   changePlanAction: vi.fn(),
@@ -91,13 +89,12 @@ describe("Meu plano no app do iPhone", () => {
     expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).toBeNull();
   });
 
-  it("sem cobrança: troca de plano de graça, com o aviso de equipe", async () => {
-    setFree.mockResolvedValue({ ok: false, code: "BILLING_SEATS_EXCEED", field: "3" });
-    render(<StorePlan view={{ ...base, accountPlan: "empresa" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Mudar para Individual" }));
-    await waitFor(() => expect(setFree).toHaveBeenCalledWith({ kind: "individual" }));
-    expect(await screen.findByText(/Sua equipe tem 3 pessoas/)).toBeInTheDocument();
-  });
+  for (const state of ["off", "courtesy"] as const)
+    for (const accountPlan of ["individual", "empresa"] as const)
+      it(`${accountPlan}, ${state}: só informa, sem botão de mudar de plano`, () => {
+        render(<StorePlan view={{ ...base, state, accountPlan }} />);
+        expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
+      });
 
   it("escolha vinda do site não abre folha de assinar", () => {
     vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("iPhone BubblyApp/0.1");

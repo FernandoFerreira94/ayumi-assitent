@@ -29,11 +29,11 @@ async function clientIp(): Promise<string> {
   return (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "desconhecido";
 }
 
-export async function loadSlotsAction(slug: string, serviceId: string): Promise<ActionResult<{ date: string; times: string[] }[]>> {
-  const p = z.object({ slug: slugSchema, serviceId: idSchema }).safeParse({ slug, serviceId });
+export async function loadSlotsAction(slug: string, serviceId: string, professionalId?: string): Promise<ActionResult<{ date: string; times: string[]; who?: Record<string, string> }[]>> {
+  const p = z.object({ slug: slugSchema, serviceId: idSchema, professionalId: idSchema.optional() }).safeParse({ slug, serviceId, professionalId });
   if (!p.success) return fail("VALIDATION");
   const now = new Date();
-  const days = await loadPublicSlots(p.data.slug, p.data.serviceId, todayStr(now), now);
+  const days = await loadPublicSlots(p.data.slug, p.data.serviceId, todayStr(now), now, p.data.professionalId);
   if (days) return { ok: true, data: days };
   // Link ainda de pé: o serviço sumiu ou foi escondido (a tela volta à escolha). Link fora do ar: NOT_FOUND sem campo
   return fail("NOT_FOUND", (await tenantBySlug(p.data.slug)) ? "serviceId" : undefined);
@@ -102,6 +102,7 @@ const bookSchema = z.object({
   slug: slugSchema,
   ticket: z.string().min(10).max(100).optional(),
   serviceId: idSchema,
+  professionalId: idSchema.optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   time: z.string().regex(/^\d{2}:\d{2}$/),
   name: z.string().max(80).optional(),

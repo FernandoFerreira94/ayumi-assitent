@@ -1,5 +1,6 @@
 import { Icon } from "@/components/ui/Icon";
-import { planLabel, type UsageRow } from "../usage-rules";
+import type { UsageRow } from "../usage-rules";
+import { AccountPlanSelect } from "./AccountPlanSelect";
 import { adminRow, adminRows } from "./AdminBlock";
 import { fmtDate } from "./format";
 import { adminFigure } from "./styles";
@@ -52,11 +53,12 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                 </span>
               </span>
               <span className="text-sm font-semibold text-muted">
-                {r.ownerName ?? "Sem nome"} · {planLabel(r.plan)} · desde {fmtDate(r.createdAt)}
+                {r.ownerName ?? "Sem nome"} · desde {fmtDate(r.createdAt)}
               </span>
               <span className="text-sm">
                 <Whats on={r.whatsapp} />
               </span>
+              <AccountPlanSelect key={r.plan} tenantId={r.tenantId} name={r.salonName} plan={r.plan} />
               <span className="flex flex-wrap gap-x-3 text-sm font-semibold text-muted">
                 <span><strong className={`${adminFigure} text-base text-primary-text`}>{num(r.apptsMonth)}</strong> agendamentos ({num(r.apptsCreatedMonth)} criados)</span>
                 <span><strong className={`${adminFigure} text-base text-fg`}>{num(r.systemMsgsMonth)}</strong> msgs do sistema</span>
@@ -95,7 +97,9 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                       {r.ownerName ?? "Sem nome"} · desde {fmtDate(r.createdAt)}
                     </span>
                   </td>
-                  <td className="px-4 py-3 font-semibold">{planLabel(r.plan)}</td>
+                  <td className="px-4 py-3">
+                    <AccountPlanSelect key={r.plan} tenantId={r.tenantId} name={r.salonName} plan={r.plan} />
+                  </td>
                   <td className="px-4 py-3">
                     <Seen s={s} />
                   </td>
