@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { EmptyState } from "@/components/feedback/EmptyState";
-import { TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
+import type { IconName, Tint } from "@/components/ui/Icon";
 import { daysSince } from "../platform-rules";
 import type { UsageRow } from "../usage-rules";
 import { fmtShort } from "./format";
-import { adminCard } from "./styles";
+import { AdminBlock, AdminCount, adminRow, adminRows } from "./AdminBlock";
 
 const MAX = 6;
 const ago = (n: number) => (n === 0 ? "hoje" : n === 1 ? "ontem" : `há ${n} dias`);
@@ -16,7 +15,6 @@ function SalonCard({
   tint,
   rows,
   empty,
-  emptyIcon,
   line,
   alert,
 }: {
@@ -26,26 +24,30 @@ function SalonCard({
   tint: Tint;
   rows: UsageRow[];
   empty: string;
-  emptyIcon: IconName;
   line: (r: UsageRow) => { sub: string; right: string };
   alert?: boolean;
 }) {
   return (
-    <section className={`${adminCard} content-start`} aria-labelledby={id}>
-      <div className="flex items-center justify-between gap-2">
-        <TileTitle as="h2" id={id} icon={icon} tint={tint} className="text-lg">
-          {title}
-        </TileTitle>
-        {rows.length ? (
-          <span className="rounded-full bg-soft px-2.5 py-0.5 text-sm font-bold text-primary-text tabular-nums">{rows.length}</span>
-        ) : null}
-      </div>
+    <AdminBlock
+      id={id}
+      title={title}
+      icon={icon}
+      tint={tint}
+      aside={rows.length ? <AdminCount n={rows.length} /> : null}
+      footer={
+        rows.length > MAX ? (
+          <Link href="/admin/uso" className="flex min-h-11 items-center font-bold text-primary-text underline-offset-4 hover:underline">
+            Ver todos em Uso
+          </Link>
+        ) : null
+      }
+    >
       {rows.length ? (
-        <ul className="-mx-2 grid">
+        <ul className={adminRows}>
           {rows.slice(0, MAX).map((r) => {
             const l = line(r);
             return (
-              <li key={r.tenantId} className="flex min-h-12 items-center justify-between gap-3 rounded-xl px-2 py-1.5">
+              <li key={r.tenantId} className={`flex items-center justify-between gap-3 ${adminRow}`}>
                 <span className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden="true"
@@ -64,16 +66,9 @@ function SalonCard({
           })}
         </ul>
       ) : (
-        <div className="-my-8">
-          <EmptyState icon={emptyIcon} title={empty} />
-        </div>
+        <p className="p-4 font-semibold text-muted">{empty}</p>
       )}
-      {rows.length > MAX ? (
-        <Link href="/admin/uso" className="text-sm font-bold text-primary-text underline-offset-4 hover:underline">
-          Ver todos em Uso
-        </Link>
-      ) : null}
-    </section>
+    </AdminBlock>
   );
 }
 
@@ -87,7 +82,6 @@ export function NewSalonsCard({ rows }: { rows: UsageRow[] }) {
       tint="pink"
       rows={rows}
       empty="Nenhum estabelecimento novo no mês"
-      emptyIcon="users"
       line={(r) => ({
         sub: `${fmtShort(r.createdAt)} · ${r.whatsapp ? "WhatsApp ligado" : "sem WhatsApp"}`,
         right: `${r.apptsMonth} agend.`,
@@ -106,7 +100,6 @@ export function IdleSalonsCard({ rows, now }: { rows: UsageRow[]; now: Date }) {
       tint="orange"
       rows={rows}
       empty="Todos usaram nesta semana"
-      emptyIcon="checkCircle"
       alert
       line={(r) => ({
         sub: `Cadastro ${fmtShort(r.createdAt)}`,

@@ -5,11 +5,12 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { Icon, TileTitle } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
 import type { ReceiverFlash } from "@/features/billing/receiver-urls";
 import { startReceiverConnectAction } from "../receiver-actions";
-import { adminCard, adminInput } from "./styles";
+import { AdminBlock, AdminBlockBody } from "./AdminBlock";
+import { adminInput } from "./styles";
 
 export type ReceiverPanelView = {
   status: "env" | "connected" | "refused";
@@ -68,17 +69,26 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
   }
 
   return (
-    <div className="grid max-w-xl gap-5">
+    <div className="grid max-w-xl grid-cols-1 gap-4">
       {refused ? (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-bold text-wait">
           <span>A conta que recebe os planos precisa ser conectada de novo.</span>
         </div>
       ) : null}
 
-      <section className={adminCard} aria-labelledby="rec-title">
-        <TileTitle as="h2" id="rec-title" icon="coins" tint="teal" className="text-lg">
-          {connected ? `Recebendo em ${view.displayName ?? "conta do Mercado Pago"}` : "Conta que recebe as assinaturas"}
-        </TileTitle>
+      <AdminBlock
+        id="rec-conta"
+        title="Conta do Mercado Pago"
+        icon="coins"
+        tint="teal"
+        aside={
+          <span className={`${chip} ${!connected ? "bg-soft text-primary-text" : refused ? "bg-wait-bg text-wait" : "bg-ok-bg text-ok"}`}>
+            {!connected ? "Pelo servidor" : refused ? "Precisa conectar" : "Conectada"}
+          </span>
+        }
+      >
+        <AdminBlockBody>
+        {connected ? <p className="font-bold">Recebendo em {view.displayName ?? "conta do Mercado Pago"}</p> : null}
 
         {!connected ? (
           <>
@@ -86,17 +96,9 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
               Hoje o dinheiro dos planos cai na conta configurada no servidor. Conecte pelo login do Mercado Pago para
               escolher e trocar por aqui.
             </p>
-            <p className="flex items-center justify-between gap-3 text-sm font-bold">
-              Agora <span className={`${chip} bg-soft text-primary-text`}>Pelo servidor</span>
-            </p>
           </>
         ) : (
           <>
-            <p className="flex items-center gap-2">
-              <span className={`${chip} ${refused ? "bg-wait-bg text-wait" : "bg-ok-bg text-ok"}`}>
-                {refused ? "Precisa conectar" : "Conectada"}
-              </span>
-            </p>
             {refused ? (
               <p className="text-sm font-semibold text-muted">
                 O Mercado Pago recusou o acesso (senha trocada ou autorização removida). Novas assinaturas e o Pix ficam
@@ -126,13 +128,12 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
             </p>
           </>
         ) : null}
-      </section>
+        </AdminBlockBody>
+      </AdminBlock>
 
       {view.status === "connected" ? (
-        <section className={adminCard} aria-labelledby="rec-swap">
-          <TileTitle as="h2" id="rec-swap" icon="swap" tint="lavender" className="text-lg">
-            Trocar de conta
-          </TileTitle>
+        <AdminBlock id="rec-troca" title="Trocar de conta" icon="swap" tint="lavender">
+          <AdminBlockBody>
           <p className="text-sm font-semibold text-muted">
             Só dá para trocar quando não houver assinatura ativa no cartão. As do Pix passam a cair na conta nova no
             próximo pagamento.
@@ -140,7 +141,8 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
           <button type="button" onClick={askChange} className="btn-glass min-h-12 w-full rounded-2xl px-4 font-bold">
             Trocar conta
           </button>
-        </section>
+          </AdminBlockBody>
+        </AdminBlock>
       ) : null}
 
       <Drawer.Root direction={side} open={codeOpen} onOpenChange={setCodeOpen} repositionInputs={false}>

@@ -17,6 +17,12 @@ Atualizado em 07/12/2026 (main em #384).
 - Auth: `lib/auth.ts` (plugin `twoFactor` + hook que deixa `/two-factor/*` só para admin), `lib/auth-client.ts` (`twoFactorClient`), `app/login/LoginForm.tsx` (passo "Código" quando o login por senha volta com `twoFactorRedirect`).
 - Cabeçalhos: `next.config.ts` (`/admin` e `/admin/:path*`: `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`). `proxy.ts`: sem login, `/admin*` vira 404 (não manda para o login).
 
+## Visual em blocos (24/12)
+- Cada assunto de qualquer tela do `/admin` fica em um `ui/AdminBlock.tsx` (ícone, `h2`, dica, `aside`, rodapé; borda e fim visível). Itens internos são linhas (`adminRows`/`adminRow`), nunca cartão dentro de cartão; indicadores são células `KpiGrid`/`KpiCard` dentro de um bloco. Fundo liso `.admin-bg`.
+- Linha com texto que corta (`truncate`) dentro de `grid` precisa de `grid-cols-1`, senão alarga o bloco no celular.
+- Menu do celular (`AdminNav`) rola sozinho até a tela aberta; o voltar fica fixo.
+- Liquid Glass no admin: aprovado em prancha, ainda não implementado (só conta WebCode, depende da biblioteca). Desenho em `docs/superpowers/specs/2026-12-24-admin-blocos-design.md`.
+
 ## Telas e dados
 - Contrato das linhas: `features/admin/types.ts` (camelCase das views do plano). Contas puras e testadas: `metrics.ts` (`summarize`, `delinquencyBuckets`, `upcomingDue`, `receivedInMonth`, `trialConversion`, `healthLevel`, `cancellations`, `trialsEnding`), `filters.ts` (abas, busca sem acento, ordem), `csv.ts` (`;`, BOM, CRLF, anti-fórmula), `month.ts` (`?mes=` com zod; inválido ou futuro = mês atual em UTC-3).
 - **Desde 23/11 não há mais dado de exemplo nas telas.** Visão geral = números REAIS da plataforma: `platform.ts` (`getPlatformStats`, SQL como dono do banco: clientes não anonimizadas, pessoas com acesso (`memberships`), agendamentos do mês e do anterior sem cancelados, mensagens do sistema (`msgsOutMonth`), do celular (`msgsPhoneMonth`) e recebidas no mês, série de 12 meses de salões novos e agendamentos; meses em São Paulo convertidos para timestamptz) + `getUsage()` (salões, ativos 7 dias, WhatsApp). Regras puras em `platform-rules.ts` (`pctChange`, `recentSalons`, `idleSalons`, `daysSince`). UI: `MonthBars` (barras de contagem no visual do MrrChart), `SalonLists` (Chegaram em 30 dias, Parados há 7+ dias; só nome do salão), `BillingPending` (estado vazio honesto da cobrança). Nenhum dado de cliente final.
