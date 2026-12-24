@@ -3,6 +3,10 @@
 --   tenants.history_since  desde quando há registro: "Sem registro antes de".
 -- Desfazer: DROP TRIGGER appointments_log_change ON appointments; DROP FUNCTION log_appointment_change();
 --   DROP TABLE appointment_events; ALTER TABLE tenants DROP COLUMN history_since;
+-- Salões que já existem ficam com a hora desta migration.
+-- Vem primeiro para travar tenants antes de appointments, na ordem de quem lê o salão e depois grava horário (sem deadlock).
+ALTER TABLE tenants ADD COLUMN history_since timestamptz NOT NULL DEFAULT now();
+
 CREATE TABLE appointment_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
@@ -66,6 +70,3 @@ BEGIN
 END $$;
 CREATE TRIGGER appointments_log_change AFTER INSERT OR UPDATE OF starts_at, professional_id, status, awaiting_owner
   ON appointments FOR EACH ROW EXECUTE FUNCTION log_appointment_change();
-
--- Salões que já existem ficam com a hora desta migration
-ALTER TABLE tenants ADD COLUMN history_since timestamptz NOT NULL DEFAULT now();

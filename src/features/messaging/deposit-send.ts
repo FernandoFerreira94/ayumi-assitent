@@ -63,7 +63,8 @@ export async function sendDepositNotice(
     if (a.status === "pending_confirmation")
       await tx
         .update(appointments)
-        // Pedido do link que ainda esperava o ok: confirmar pelo sinal tira a marca (no histórico, "aprovado")
+        // Pedido do link que ainda esperava o ok: confirmar pelo sinal tira a marca. No histórico fica "aprovado" só quando
+        // a equipe aceita o comprovante; confirmado pelo worker ou pelo Mercado Pago, fica "Confirmado · Automático"
         .set({ status: "confirmed", awaitingOwner: false })
         .where(and(eq(appointments.id, appointmentId), eq(appointments.status, "pending_confirmation")));
     if (a.optedOut) return "opted_out";
