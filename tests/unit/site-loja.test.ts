@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { gerar } from "../../scripts/site-paginas.mjs";
 
 const STORE = "https://play.google.com/store/apps/details?id=br.app.bubbly";
 const PAGES = ["index.html", "barbearia.html", "privacidade.html", "termos.html"];
@@ -24,6 +25,30 @@ describe("selo da Google Play no site", () => {
   });
   it.each(SALES)("%s: o topo tem só Testar grátis (ou Começar grátis) e o botão de vídeo, como na main", (page) => {
     expect(load(page).querySelectorAll(".ctas > *").length).toBe(2);
+  });
+});
+
+describe("selo da App Store no site, pela chave", () => {
+  const APPLE = "https://apps.apple.com/br/app/id6851317208";
+  const paginas = (live: boolean) =>
+    [...(gerar(live) as Map<string, string>)].filter(([f]) => f.endsWith(".html"));
+
+  it("ligada, uma rodada do gerador põe o selo no rodapé das 13 páginas, antes do Google Play", () => {
+    const geradas = paginas(true);
+    expect(geradas.length).toBe(13);
+    for (const [f, html] of geradas) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      expect(doc.querySelectorAll("a.apple").length, f).toBe(1);
+      const apple = doc.querySelector(`footer a.apple[href="${APPLE}"][target="_blank"]`);
+      expect(apple?.querySelector('img[alt="Baixar na App Store"]'), f).toBeTruthy();
+      expect(apple!.nextElementSibling!.matches("a.play"), f).toBe(true);
+      expect(doc.querySelectorAll("a.play").length, f).toBe(1);
+    }
+  });
+  it("desligada, nenhuma página tem o selo", () => {
+    const geradas = paginas(false);
+    expect(geradas.length).toBe(13);
+    for (const [f, html] of geradas) expect(html, f).not.toContain('class="apple"');
   });
 });
 
