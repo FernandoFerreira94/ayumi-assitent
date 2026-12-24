@@ -42,7 +42,7 @@
     var minutos = cartoes.map(function (c) { var h = $("time", c).textContent.split(":"); return +h[0] * 60 + +h[1]; });
     var pinta = window.ceu($(".ceu", hs), {
       sol: function (d) { return [6 + d * 88, 60 - Math.sin(Math.PI * limita(d, 0, 1)) * 28 + Math.max(0, d - 1) * 300]; },
-      lua: function (n) { return innerWidth > 860 ? [94 - n * 14, 74 - suave(n) * 52] : [97 - n * 8, 70 - suave(n) * 51.5]; },
+      lua: function (n) { return innerWidth > 860 ? [94 - n * 14, 74 - suave(n) * 52] : [97 - n * 6, 70 - suave(n) * 58]; },
     });
     return function (i, f) {
       var m = Math.round(minutos[i] + (minutos[i + 1] - minutos[i]) * f);

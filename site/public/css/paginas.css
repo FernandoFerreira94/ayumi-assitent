@@ -514,9 +514,12 @@ main{overflow-x:clip}
 .pg.hs[data-m=pin] .ceu{display:block}
 .pg.hs.escuro .pontos i{background:color-mix(in srgb,#fff calc(34% + var(--a,0)*66%),transparent)}
 @media(max-width:860px){.pg.hs[data-m=pin] .relogio{margin-top:12px}
+/* no celular a lua cabe entre o menu e o título, sem cobrir a última palavra */
+.pg .ceu{--lua:60px}
 .pg .relogio b{font-size:20px}
 .pg .relogio span{font-size:13.5px}
 }
+@media(max-width:340px){.pg .ceu{--lua:40px}}
 @media(min-width:861px) and (max-height:820px){.pg .mo{height:372px;width:360px}
 .pg .mo h3{font-size:19px}
 .pg .pista{padding:112px 0 44px}
