@@ -49,7 +49,7 @@ export default defineConfig({
     // e-mails liberados para os testes de cadastro
     // DATABASE_URL do processo vence o .env.local: o servidor de teste usa o mesmo banco _test dos testes
     env: {
-      ALLOWED_EMAILS: "novo@e2e.test",
+      ALLOWED_EMAILS: "novo@e2e.test,sem-acesso@e2e.test",
       ADMIN_USER_IDS: "e2e-admin",
       DATABASE_URL: process.env.DATABASE_URL ?? "",
       // WhatsApp falso do link público: o código de confirmação cai neste arquivo (só vale com o banco local _test)
