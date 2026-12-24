@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstChargeAt } from "@/features/billing/first-charge";
+import { firstChargeAt, linkStartStillRight } from "@/features/billing/first-charge";
 import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
 
 const at = (iso: string) => firstChargeAt(LAUNCH_TRIAL_END, new Date(iso))?.toISOString() ?? null;
@@ -17,5 +17,39 @@ describe("firstChargeAt: primeira cobrança de quem assina no teste", () => {
     expect(at("2027-01-08T02:59:59.999Z")).toBeNull();
     expect(at("2027-01-08T03:00:00Z")).toBeNull();
     expect(at("2027-03-01T12:00:00Z")).toBeNull();
+  });
+});
+
+describe("linkStartStillRight: o link pendente ainda serve?", () => {
+  const FIRST = new Date("2027-01-08T03:00:00.000Z");
+  const MADE = new Date("2026-12-26T12:00:00Z");
+  const after = (d: Date, min: number) => new Date(d.getTime() + min * 60_000);
+  const wantedAt = (iso: string) => firstChargeAt(LAUNCH_TRIAL_END, new Date(iso));
+
+  it("no teste, o link com a data do fim dele serve", () => {
+    expect(linkStartStillRight(FIRST, wantedAt("2026-12-30T12:00:00Z"), MADE)).toBe(true);
+  });
+
+  it("depois do fim do teste, o link com data de teste não serve", () => {
+    expect(linkStartStillRight(FIRST, wantedAt("2027-01-08T04:00:00Z"), MADE)).toBe(false);
+  });
+
+  it("no fim da folga, a data do link já está perto demais", () => {
+    expect(linkStartStillRight(FIRST, wantedAt("2027-01-08T02:57:00Z"), MADE)).toBe(false);
+  });
+
+  it("duplo clique dentro da folga reaproveita o link recém-criado", () => {
+    const made = wantedAt("2027-01-08T02:57:00Z")!;
+    expect(linkStartStillRight(made, wantedAt("2027-01-08T02:57:05Z"), MADE)).toBe(true);
+  });
+
+  it("no teste, link sem data (ou com a data da criação) cobraria na hora: não serve", () => {
+    expect(linkStartStillRight(null, FIRST, MADE)).toBe(false);
+    expect(linkStartStillRight(MADE, FIRST, MADE)).toBe(false);
+  });
+
+  it("sem teste, serve o link sem data ou com a data que o MP põe na criação", () => {
+    expect(linkStartStillRight(null, null, MADE)).toBe(true);
+    expect(linkStartStillRight(after(MADE, 1), null, MADE)).toBe(true);
   });
 });

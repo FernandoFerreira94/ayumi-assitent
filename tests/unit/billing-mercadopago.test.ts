@@ -80,6 +80,11 @@ describe("getPreapproval", () => {
     expect(r.nextPaymentAt).toEqual(new Date("2027-01-10T15:00:00.000Z"));
   });
 
+  it("lê a data de início da assinatura", async () => {
+    const { gw } = setup(json({ id: "mp-1", status: "pending", auto_recurring: { start_date: "2027-01-08T00:00:00.000-03:00" } }));
+    expect((await gw.getPreapproval("mp-1")).startAt).toEqual(new Date("2027-01-08T03:00:00.000Z"));
+  });
+
   it("sem next_payment_date devolve null e mensal", async () => {
     const { gw } = setup(
       json({ id: "mp-1", status: "pending", auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: 10, currency_id: "BRL" } }),

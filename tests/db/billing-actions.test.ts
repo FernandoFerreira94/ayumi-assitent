@@ -145,6 +145,73 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(gw.createPreapproval.mock.calls[0][0].startAt).toBeUndefined();
     });
 
+    describe("link pendente reaproveitado", () => {
+      const pending = (startAt: string | null) => async () => {
+        const [{ id }] = await admin`insert into billing_subscriptions
+          (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, created_at)
+          values (${T}, 'individual', 'month', 'pending', 3990, 'pre-old', '2026-12-26T12:00:00Z') returning id`;
+        gw.getPreapproval.mockResolvedValue({
+          id: "pre-old",
+          status: "pending",
+          initPoint: "https://mp.test/checkout/pre-old",
+          startAt: startAt ? new Date(startAt) : null,
+        } as MpPreapproval);
+        return id as string;
+      };
+      const remade = async (oldId: string) => {
+        expect(await act.startSubscriptionAction(input())).toEqual({
+          ok: true,
+          data: { url: "https://mp.test/checkout/pre-new" },
+        });
+        expect(gw.cancelPreapproval).toHaveBeenCalledExactlyOnceWith("pre-old");
+        expect(gw.createPreapproval.mock.calls[0][0].subscriptionId).not.toBe(oldId);
+        expect((await rows()).map((s) => s.status).sort()).toEqual(["expired", "pending"]);
+        return gw.createPreapproval.mock.calls[0][0].startAt;
+      };
+
+      it("teste já acabou: refaz sem data de início", async () => {
+        const id = await pending(FIRST)();
+        vi.setSystemTime(new Date("2027-01-08T04:00:00Z"));
+        expect(await remade(id)).toBeUndefined();
+      });
+
+      it("nos últimos 10 minutos: refaz com a folga", async () => {
+        const id = await pending(FIRST)();
+        vi.setSystemTime(new Date("2027-01-08T02:57:00Z"));
+        expect(await remade(id)).toEqual(new Date("2027-01-08T03:07:00Z"));
+      });
+
+      it("ainda certo durante o teste: o mesmo link", async () => {
+        await pending(FIRST)();
+        expect(await act.startSubscriptionAction(input())).toEqual({
+          ok: true,
+          data: { url: "https://mp.test/checkout/pre-old" },
+        });
+        expect(gw.createPreapproval).not.toHaveBeenCalled();
+        expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+      });
+
+      it("sem data de início (cobraria na hora): refaz para o fim do teste", async () => {
+        const id = await pending(null)();
+        expect(await remade(id)).toEqual(new Date(FIRST));
+      });
+
+      it("MP não cancela o antigo: não nasce um segundo link", async () => {
+        await pending(null)();
+        gw.cancelPreapproval.mockRejectedValueOnce(new MpApiError(500));
+        expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+        expect(gw.createPreapproval).not.toHaveBeenCalled();
+        expect((await rows()).map((s) => s.status)).toEqual(["pending"]);
+      });
+    });
+
+    it("trocar para anual no teste: a anual começa no fim dele", async () => {
+      const id = await live({ end: FIRST });
+      await act.switchToYearlyAction();
+      expect(gw.createPreapproval).toHaveBeenCalledWith(expect.objectContaining({ interval: "year", startAt: new Date(FIRST) }));
+      expect((await rows()).find((s) => s.status === "pending")).toMatchObject({ replaces_id: id });
+    });
+
     it("cancelar logo depois de assinar: usa até o fim do teste", async () => {
       await act.startSubscriptionAction(input());
       const [s] = await rows();
@@ -228,6 +295,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   });
 
   it("dois cliques seguidos (e em paralelo): uma linha pending e uma criação no gateway", async () => {
+    await admin`update tenants set trial_ends_at = '2026-12-01T00:00:00Z' where id = ${T}`;
     gw.getPreapproval.mockResolvedValue({ id: "pre-new", status: "pending", initPoint: "https://mp.test/checkout/pre-new" } as MpPreapproval);
     const [a, b] = await Promise.all([act.startSubscriptionAction(input()), act.startSubscriptionAction(input())]);
     const c = await act.startSubscriptionAction(input());
@@ -451,7 +519,12 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect.objectContaining({ subscriptionId: y.id, interval: "year", startAt: new Date("2027-01-07T12:00:00Z") }),
     );
     // segundo clique reaproveita
-    gw.getPreapproval.mockResolvedValue({ id: "pre-y", status: "pending", initPoint: "https://mp.test/checkout/pre-y" } as MpPreapproval);
+    gw.getPreapproval.mockResolvedValue({
+      id: "pre-y",
+      status: "pending",
+      initPoint: "https://mp.test/checkout/pre-y",
+      startAt: new Date("2027-01-07T12:00:00Z"),
+    } as MpPreapproval);
     expect(await act.switchToYearlyAction()).toMatchObject({ ok: true });
     expect(gw.createPreapproval).toHaveBeenCalledTimes(1);
   });

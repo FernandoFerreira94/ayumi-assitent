@@ -63,6 +63,7 @@ d("transições da assinatura (Postgres real)", () => {
   });
   beforeEach(async () => {
     await admin`delete from billing_payments`;
+    await admin`delete from billing_courtesy_grants`;
     await admin`delete from billing_subscriptions`;
     // Teste grátis já encerrado: a data da cobrança é só a do MP
     await admin`update tenants set trial_ends_at = '2026-12-01T00:00:00Z'`;
@@ -98,6 +99,14 @@ d("transições da assinatura (Postgres real)", () => {
       expect(await row(id)).toMatchObject({ next_payment_at: FIRST, current_period_end: FIRST });
       expect((await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt }), NOW)).applied).toBe("unchanged");
       expect(await row(id)).toMatchObject({ next_payment_at: FIRST, current_period_end: FIRST });
+    });
+
+    it("cortesia em curso: a data fica a do MP, sem o piso do teste", async () => {
+      await admin`insert into billing_courtesy_grants (tenant_id, days, source, starts_at, ends_at)
+        values (${A}, 30, 'admin', ${NOW}, ${new Date("2027-01-06T12:00:00Z")})`;
+      const id = await sub(A, "pending");
+      expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("activated");
+      expect(await row(id)).toMatchObject({ next_payment_at: NEXT, current_period_end: NEXT });
     });
 
     it("data do MP posterior ao fim do teste prevalece", async () => {

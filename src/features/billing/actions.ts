@@ -13,9 +13,9 @@ import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
-import { firstChargeAt } from "./first-charge";
+import { firstChargeAt, linkStartStillRight } from "./first-charge";
 import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "./tenant-flag";
-import { MpApiError, type BillingGateway } from "./gateway";
+import { MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
 import { billingCollectorId } from "./receiver";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
 import {
@@ -89,6 +89,15 @@ async function cancelQuietly(gw: BillingGateway, id: string): Promise<void> {
   }
 }
 
+/** Cancela e confirma: só com o link antigo morto se cria outro. 404 = o MP não o conhece mais. */
+async function cancelOrThrow(gw: BillingGateway, id: string): Promise<void> {
+  try {
+    await gw.cancelPreapproval(id);
+  } catch (e) {
+    if (!(e instanceof MpApiError && e.status === 404)) throw e;
+  }
+}
+
 type Checkout = {
   tenantId: string;
   planId: Plan["id"];
@@ -107,6 +116,7 @@ type CheckoutResult = { url: string } | { code: ErrorCode };
  * Um lock por estabelecimento serializa duplo clique e duas abas: só uma linha `pending`
  * e uma preapproval criada. A linha fica gravada mesmo se o MP falhar; o novo clique a reaproveita
  * e o MP devolve a mesma preapproval (chave de idempotência = id da linha).
+ * Link com data de início que já não vale é cancelado no MP antes de nascer o novo.
  */
 async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date): Promise<CheckoutResult> {
   const back = backUrl();
@@ -154,6 +164,28 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
       }
     }
 
+    // O link já existe no MP: relê para saber se ainda pode ser usado
+    let linked: MpPreapproval | undefined;
+    if (row?.mpPreapprovalId) {
+      try {
+        linked = await gw.getPreapproval(row.mpPreapprovalId);
+        // Só o que ainda não foi autorizado pode ser trocado
+        if (linked.status === "pending" && !linkStartStillRight(linked.startAt ?? null, c.startAt ?? null, row.createdAt)) {
+          if (await overHourlyLimit(tx, c.tenantId, now)) return { code: "RATE_LIMITED" };
+          await cancelOrThrow(gw, row.mpPreapprovalId);
+          await tx
+            .update(billingSubscriptions)
+            .set({ status: "expired", nextPaymentAt: null, updatedAt: now })
+            .where(eq(billingSubscriptions.id, row.id));
+          row = undefined;
+          linked = undefined;
+        }
+      } catch (e) {
+        log("warn", "billing_checkout_failed", errCode(e));
+        return { code: "BILLING_UNAVAILABLE" };
+      }
+    }
+
     if (!row) {
       if (await overHourlyLimit(tx, c.tenantId, now)) return { code: "RATE_LIMITED" };
       [row] = await tx
@@ -172,11 +204,10 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
     }
 
     try {
-      // Duplo clique: o link já existe no MP, relê em vez de criar de novo
-      if (row.mpPreapprovalId) {
-        const mp = await gw.getPreapproval(row.mpPreapprovalId);
-        if (mp.status === "pending" && mp.initPoint) return { url: mp.initPoint };
-        if (mp.status === "cancelled") {
+      // Duplo clique: devolve o link que já existe em vez de criar de novo
+      if (linked) {
+        if (linked.status === "pending" && linked.initPoint) return { url: linked.initPoint };
+        if (linked.status === "cancelled") {
           // Link morto: abandona a linha e deixa o próximo clique criar outra
           await tx
             .update(billingSubscriptions)

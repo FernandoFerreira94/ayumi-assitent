@@ -62,6 +62,7 @@ function readPreapproval(j: any): MpPreapproval {
     currency: String(rec?.currency_id ?? "BRL"),
     interval: yearly ? "year" : "month",
     nextPaymentAt: toDate(j.next_payment_date),
+    startAt: toDate(rec?.start_date),
     ...(j.collector_id != null ? { collectorId: String(j.collector_id) } : {}),
     ...(j.init_point ? { initPoint: String(j.init_point) } : {}),
   };
