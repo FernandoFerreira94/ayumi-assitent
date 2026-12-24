@@ -13,6 +13,13 @@ Parte da ficha [Agendamento online](../agendamento-online.md).
 - Acabamentos da revisão: `preselect.ts` (`parsePreselect`, puro; `tests/unit/public-preselect.test.ts`); `?servico` válido fora da lista mostra "Esse serviço não está disponível pelo link."; `pageshow` com `persisted` desfaz o "Abrindo o pagamento…"; a barra de baixo só renderiza com conteúdo; `ApproveSheet` sugere o valor total quando `deposit_pct` é 0.
 - Testes: `tests/unit/public-pay-rules.test.ts` (`canPayFor`, `payChoices`), `tests/e2e/agendamento-online.spec.ts` (celular e desktop: lembrar, Olá, Repetir, Ver todas, Não é você?, convite, fila, pagar com Mercado Pago de mentira no banco).
 
+## Liquid Glass (24/12)
+- Ligado só no link cujo **dono** tem a chave: `features/public-booking/glass.ts` (`linkGlass(tenantId)`, mesma regra de `glassEnabled`; `LIQUID_GLASS=off` desliga, `all` abre). `page.tsx` calcula no servidor e passa por `LinkGlassProvider`; nenhum id de usuário vai ao navegador.
+- `LinkGlass.tsx` tem as peças com os dois visuais (`LinkButton`, `LinkField`, `Choice`, `MultiChoice`, `Steps`, `CodeField`, `sweepTo`) e `LinkSubmit.tsx` o botão de enviar. Regra e fluxo ficam uma vez só no `BookingFlow`; botão, campo ou escolha nova na página usa essas peças. Sem a chave: botões `aria-pressed` de sempre e o motor não é baixado.
+- Só no vidro: etapas no topo, escolhas viram grupo de rádio com setas do teclado, código confere no 6º número (errado, limpa o campo) e onda verde só em horário confirmado (não em "aguardando ok" nem indo pagar). Sem WebGL2 ou com movimento reduzido, fica o fundo em CSS (`.link-*` no `globals.css`) e a tela troca direto.
+- Kit em `src/components/liquid-glass/`: cópia do `webcode-design`, não editar. Desenho: `docs/superpowers/specs/2026-12-24-link-agendamento-liquid-glass-design.md`.
+- Testes: `tests/unit/link-glass.test.tsx`, `tests/db/public-glass.test.ts`, `tests/e2e/vidro-link.spec.ts` (usuária `e2e-vidro` em `ADMIN_USER_IDS`).
+
 ## Escolher o profissional
 - Só com 2+ profissionais ativos. `offers.ts`: `loadPublicTeam` (null = uma pessoa só, tudo como antes), `prosFor` (ativos que fazem o serviço, com preço e tempo de cada um), `loadAnySlots` ("Sem preferência": soma os horários e `who` diz quem fica com cada um: menos atendimentos no dia, empate pela ordem da equipe), `canChargeOnline`.
 - `services[].pros` na página; serviço que ninguém ativo faz sai do link. Cartão "Com quem?" na tela do horário só quando 2+ fazem o serviço; com um só, o nome aparece no resumo.
