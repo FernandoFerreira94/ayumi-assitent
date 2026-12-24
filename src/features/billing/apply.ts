@@ -4,7 +4,7 @@ import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, 
 import { chargeStartAt, paidPeriodEnd } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { log } from "@/lib/log";
-import { mapPreapprovalStatus, matchesPlan } from "./rules";
+import { isStrayPreapproval, mapPreapprovalStatus, matchesPlan } from "./rules";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -19,8 +19,9 @@ const laterOf = (a: Date | null, b: Date | null): Date | null => (a && b ? (a > 
 /**
  * Aplica o preapproval lido na API do MP. Decide só pelo objeto lido (nunca pela ordem
  * dos avisos), em uma transação com a linha da assinatura travada. Não chama o MP:
- * se `cancelOldMpId` vier, quem chamou cancela a antiga no MP depois do commit. Esse id continua
- * vindo nos reenvios enquanto a nova estiver ativa: o cancelamento no MP precisa ser confirmado.
+ * se `cancelOldMpId` vier, quem chamou cancela essa preapproval no MP depois do commit. É a antiga de uma troca
+ * (vem de novo nos reenvios enquanto a nova estiver ativa: o cancelamento precisa ser confirmado) ou a de uma
+ * linha já vencida que o MP ainda pode cobrar.
  */
 export async function applyPreapproval(
   db: Db,
@@ -37,6 +38,10 @@ export async function applyPreapproval(
       .where(eq(billingSubscriptions.id, ref))
       .for("update");
     if (!sub) return { applied: "ignored" as const };
+    // Antes das outras conferências: a sobra de uma linha vencida é cancelada mesmo com outro id ou valor
+    if (isStrayPreapproval(sub.status, mp.status)) {
+      return { applied: "ignored" as const, tenantId: sub.tenantId, cancelOldMpId: mp.id };
+    }
     if (sub.mpPreapprovalId && sub.mpPreapprovalId !== mp.id) return { applied: "ignored" as const };
     if (!matchesPlan(sub, mp)) return { applied: "ignored" as const };
 
@@ -97,10 +102,10 @@ export async function applyPreapproval(
       return { applied: "unchanged" as const, tenantId: sub.tenantId, cancelOldMpId: retryCancelMpId };
     }
 
-    if (next === "canceled") {
+    if (next === "canceled" || next === "expired") {
       await tx
         .update(billingSubscriptions)
-        .set({ ...adopt, status: "canceled", canceledAt: now, nextPaymentAt: null, updatedAt: now })
+        .set({ ...adopt, status: next, ...(next === "canceled" ? { canceledAt: now } : {}), nextPaymentAt: null, updatedAt: now })
         .where(eq(billingSubscriptions.id, sub.id));
       return { applied: "canceled" as const, tenantId: sub.tenantId };
     }

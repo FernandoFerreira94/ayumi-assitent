@@ -133,6 +133,19 @@ export function createMercadoPagoBilling(
   };
 
   return {
+    async pinToken() {
+      const token = tokens.get();
+      // A falha na leitura aparece na chamada, como sem o token fixado
+      await token.catch(() => {});
+      return createMercadoPagoBilling(env, fetchImpl, {
+        get: () => token,
+        // Sem esperar: o registro pede outra conexão enquanto a transação segura a dela
+        refused: async (used) => {
+          void tokens.refused(used).catch(() => {});
+        },
+      });
+    },
+
     async createPreapproval(i) {
       const j = await call("/preapproval", {
         method: "POST",

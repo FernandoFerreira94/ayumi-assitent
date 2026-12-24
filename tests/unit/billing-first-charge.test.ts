@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chargeStartAt, firstChargeAt, linkStartStillRight, notTooSoon, paidPeriodEnd } from "@/features/billing/first-charge";
+import { chargeStartAt, firstChargeAt, linkStartStillRight, notTooSoon, canSwitchYearly, paidPeriodEnd } from "@/features/billing/first-charge";
 import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
 
 const at = (iso: string) => firstChargeAt(LAUNCH_TRIAL_END, new Date(iso))?.toISOString() ?? null;
@@ -106,5 +106,20 @@ describe("paidPeriodEnd: até quando uma cancelada ainda está paga", () => {
   it("vencida, sem data ou de outro estado não conta", () => {
     const subs = [sub("canceled", "2026-12-01T00:00:00Z"), sub("canceled", null), sub("expired", "2027-02-10T00:00:00Z")];
     expect(paidPeriodEnd(subs, NOW)).toBeNull();
+  });
+});
+
+describe("canSwitchYearly: a anual não pode nascer em cima da renovação da mensal", () => {
+  const END = new Date("2027-01-07T12:00:00Z");
+  const at = (iso: string) => canSwitchYearly(END, new Date(iso));
+
+  it("com mais de 30 min pela frente: pode", () => {
+    expect(at("2027-01-07T11:29:59Z")).toBe(true);
+  });
+
+  it("a 30 min ou menos, ou já vencido: não", () => {
+    expect(at("2027-01-07T11:30:00Z")).toBe(false);
+    expect(at("2027-01-07T11:59:59Z")).toBe(false);
+    expect(at("2027-01-07T13:00:00Z")).toBe(false);
   });
 });

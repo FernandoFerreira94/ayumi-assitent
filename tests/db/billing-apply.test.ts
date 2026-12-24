@@ -84,6 +84,16 @@ d("transições da assinatura (Postgres real)", () => {
     expect(s.current_period_end).toEqual(NEXT);
   });
 
+  it.each(["authorized", "paused"] as const)("linha expired e MP %s: devolve o id para cancelar e não muda nada", async (status) => {
+    // Também com outro id de preapproval: a referência é a nossa linha vencida
+    for (const [mpRow, tenant] of [["pre-1", A], [null, B]] as const) {
+      const id = await sub(tenant, "expired", { mp: mpRow });
+      const r = await apply.applyPreapproval(db, pre(mpRow ?? "pre-orfa", id, { status }), NOW);
+      expect(r).toEqual({ applied: "ignored", tenantId: tenant, cancelOldMpId: mpRow ?? "pre-orfa" });
+      expect(await row(id)).toMatchObject({ status: "expired", mp_preapproval_id: mpRow });
+    }
+  });
+
   it("assinou de novo com período já pago: o período vai até o fim dele, mesmo sem data do MP", async () => {
     const paidUntil = new Date("2027-02-10T12:00:00Z");
     const old = await sub(A, "canceled");
@@ -137,15 +147,15 @@ d("transições da assinatura (Postgres real)", () => {
     expect((await row(id)).current_period_end).toEqual(before.current_period_end);
   });
 
-  it("cancelled antes de authorized deixa canceled e authorized depois não reativa", async () => {
+  it("pendente cancelada antes de ativar vence (expired); authorized depois não reativa e manda cancelar", async () => {
     const id = await sub(A, "pending");
     const c = await apply.applyPreapproval(db, pre("pre-1", id, { status: "cancelled" }), NOW);
     expect(c.applied).toBe("canceled");
-    expect((await row(id)).status).toBe("canceled");
-    expect((await row(id)).canceled_at).toEqual(NOW);
+    expect((await row(id)).status).toBe("expired");
+    expect((await row(id)).canceled_at).toBeNull();
     const late = await apply.applyPreapproval(db, pre("pre-1", id, { status: "authorized" }), NOW);
-    expect(late.applied).toBe("unchanged");
-    expect((await row(id)).status).toBe("canceled");
+    expect(late).toMatchObject({ applied: "ignored", cancelOldMpId: "pre-1" });
+    expect((await row(id)).status).toBe("expired");
   });
 
   it("paused põe past_due; authorized sozinho não reativa, só pagamento aprovado", async () => {

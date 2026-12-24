@@ -440,15 +440,82 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(await statuses()).toEqual([["expired", "pre-old"], ["pending", "pre-new"]]);
     });
 
-    // Outra conexão ativa a pendente e só confirma depois que a action já está esperando por ela
+    const yearlyPending = async (month: string) =>
+      (
+        await admin`insert into billing_subscriptions
+          (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, replaces_id)
+          values (${T}, 'individual', 'year', 'pending', 39900, 'pre-y', ${month}) returning id`
+      )[0].id as string;
+
+    it("cancelado o antigo e a criação falha: a antiga vence, a nova fica sem link e o novo clique a usa", async () => {
+      const id = await pendingRow();
+      gw.getPreapproval.mockResolvedValue(atMp(id));
+      gw.createPreapproval.mockRejectedValueOnce(new MpApiError(500));
+      expect(await act.startSubscriptionAction(input({ interval: "year" }))).toMatchObject({
+        ok: false,
+        code: "BILLING_UNAVAILABLE",
+      });
+      expect(await statuses()).toEqual([["expired", "pre-old"], ["pending", null]]);
+      expect(await act.startSubscriptionAction(input({ interval: "year" }))).toMatchObject({ ok: true });
+      expect(await statuses()).toEqual([["expired", "pre-old"], ["pending", "pre-new"]]);
+    });
+
+    it("troca para anual com o link anual já autorizado: ativa, cancela a mensal e não cria outro", async () => {
+      const month = await live();
+      const year = await yearlyPending(month);
+      gw.getPreapproval.mockImplementation(async (mpId: string) =>
+        mpId === "pre-y"
+          ? atMp(year, { id: "pre-y", status: "authorized", amountCents: 39900, interval: "year" })
+          : atMp(month, { id: mpId, status: "authorized" }),
+      );
+      expect(await act.switchToYearlyAction()).toMatchObject({ ok: false, code: "BILLING_ALREADY_ACTIVE" });
+      expect(gw.createPreapproval).not.toHaveBeenCalled();
+      expect(gw.cancelPreapproval).toHaveBeenCalledExactlyOnceWith("pre-live");
+      expect(await statuses()).toEqual([["canceled", "pre-live"], ["active", "pre-y"]]);
+    });
+
+    it.each(["pre-y", "pre-live"])("cancelar e o MP não cancela %s: BILLING_UNAVAILABLE e nada muda", async (broken) => {
+      const month = await live();
+      const year = await yearlyPending(month);
+      gw.getPreapproval.mockResolvedValue(atMp(year, { id: "pre-y" }));
+      gw.cancelPreapproval.mockImplementation(async (mpId: string) => {
+        if (mpId === broken) throw new MpApiError(500);
+      });
+      expect(await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false })).toMatchObject({
+        ok: false,
+        code: "BILLING_UNAVAILABLE",
+      });
+      expect(await statuses()).toEqual([["active", "pre-live"], ["pending", "pre-y"]]);
+      expect((await rows())[0]).toMatchObject({ cancel_at_period_end: false, canceled_at: null });
+    });
+
+    it("cancelar mata o link anual antes da mensal", async () => {
+      const month = await live();
+      const year = await yearlyPending(month);
+      gw.getPreapproval.mockResolvedValue(atMp(year, { id: "pre-y" }));
+      expect(await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false })).toMatchObject({ ok: true });
+      expect(gw.cancelPreapproval.mock.calls.map((c) => c[0])).toEqual(["pre-y", "pre-live"]);
+      expect(await statuses()).toEqual([["active", "pre-live"], ["expired", "pre-y"]]);
+    });
+
+    // Outra conexão ativa a pendente e só confirma quando a action já está parada no lock dela
+    const blockedBy = async (pid: number) => {
+      for (let i = 0; i < 200; i++) {
+        const [{ n }] = await admin`select count(*)::int as n from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`;
+        if (n > 0) return;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      throw new Error("a action não chegou a esperar pelo lock: a corrida não foi exercitada");
+    };
     const activatingMeanwhile = async <R>(activate: (sql: postgres.TransactionSql) => Promise<void>, run: () => Promise<R>) => {
       const other = postgres(url!, { max: 1, onnotice: () => {} });
       try {
         let result!: Promise<R>;
         await other.begin(async (sql) => {
           await activate(sql);
+          const [{ pid }] = await sql`select pg_backend_pid() as pid`;
           result = run();
-          await new Promise((r) => setTimeout(r, 500));
+          await blockedBy(pid);
         });
         return await result;
       } finally {
@@ -486,18 +553,20 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect((await rows()).filter((s) => s.status === "pending")).toHaveLength(0);
     });
 
-    it("trocar para anual nos últimos segundos do período: início com folga, nunca antes do fim", async () => {
-      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-07T11:59:59Z") });
-      try {
-        await live();
-        expect(await act.switchToYearlyAction()).toMatchObject({ ok: true });
-        expect(gw.createPreapproval).toHaveBeenCalledWith(
-          expect.objectContaining({ startAt: new Date("2027-01-07T12:09:59Z") }),
-        );
-      } finally {
-        vi.useRealTimers();
-      }
-    });
+    it.each(["2027-01-07T11:30:00Z", "2027-01-07T11:59:59Z", "2027-01-07T13:00:00Z"])(
+      "trocar para anual em cima da renovação (%s): recusa e não cria nada",
+      async (now) => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+        try {
+          await live();
+          expect(await act.switchToYearlyAction()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+          expect(gw.createPreapproval).not.toHaveBeenCalled();
+          expect(await rows()).toHaveLength(1);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
   });
 
   describe("changePlanAction", () => {

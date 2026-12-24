@@ -8,6 +8,14 @@ export function notTooSoon(at: Date, now: Date): Date {
   return new Date(Math.max(at.getTime(), now.getTime() + MIN_AHEAD_MS));
 }
 
+/** Folga antes da renovação mensal para abrir a troca para anual. */
+const YEARLY_SWITCH_MIN_MS = 30 * 60_000;
+
+/** Perto da renovação (ou depois dela) a mensal ainda vai cobrar: abrir a anual agora cobraria as duas. */
+export function canSwitchYearly(periodEnd: Date, now: Date): boolean {
+  return periodEnd.getTime() - now.getTime() > YEARLY_SWITCH_MIN_MS;
+}
+
 /** Data da primeira cobrança de quem assina durante o teste grátis; null = teste encerrado, cobra na hora. */
 export function firstChargeAt(trialEndsAt: Date, now: Date): Date | null {
   if (!trialInfo(trialEndsAt, now).active) return null;

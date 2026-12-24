@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapPreapprovalStatus, matchesPlan, type SubStatus, pendingLinkAction } from "@/features/billing/rules";
+import { mapPreapprovalStatus, matchesPlan, type SubStatus, pendingLinkAction, isStrayPreapproval } from "@/features/billing/rules";
 
 describe("mapPreapprovalStatus", () => {
   it("traduz o status lido no Mercado Pago", () => {
@@ -7,7 +7,8 @@ describe("mapPreapprovalStatus", () => {
     expect(mapPreapprovalStatus("authorized", "past_due")).toBe("active");
     expect(mapPreapprovalStatus("paused", "active")).toBe("past_due");
     expect(mapPreapprovalStatus("cancelled", "active")).toBe("canceled");
-    expect(mapPreapprovalStatus("cancelled", "pending")).toBe("canceled");
+    // Nunca ativada: vence, não conta como cancelamento (o teste grátis dela ainda termina)
+    expect(mapPreapprovalStatus("cancelled", "pending")).toBe("expired");
   });
 
   it("pending mantém o estado atual", () => {
@@ -90,5 +91,19 @@ describe("pendingLinkAction: o que fazer com o link pendente que o Mercado Pago 
   it("cancelado no MP ou desconhecido dele: link morto, nada a cancelar", () => {
     expect(pendingLinkAction({ ...link, status: "cancelled" }, ask)).toBe("dead");
     expect(pendingLinkAction(null, ask)).toBe("dead");
+  });
+});
+
+describe("isStrayPreapproval: cobrança viva no MP de uma linha que já vencemos", () => {
+  it.each(["authorized", "paused"] as const)("linha expired e MP %s: cancelar", (mp) => {
+    expect(isStrayPreapproval("expired", mp)).toBe(true);
+  });
+
+  it("linha que ainda vale (ou link sem autorização) não é cancelada", () => {
+    for (const row of ["pending", "active", "past_due", "canceled"] as const) {
+      expect(isStrayPreapproval(row, "authorized")).toBe(false);
+    }
+    expect(isStrayPreapproval("expired", "pending")).toBe(false);
+    expect(isStrayPreapproval("expired", "cancelled")).toBe(false);
   });
 });

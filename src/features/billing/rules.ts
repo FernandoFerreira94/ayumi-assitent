@@ -17,7 +17,8 @@ export function mapPreapprovalStatus(mp: MpPreapproval["status"], current: SubSt
     case "paused":
       return "past_due";
     case "cancelled":
-      return "canceled";
+      // Pendente nunca chegou a ser assinatura: vence. `canceled` é só de quem já assinou (tem pós-cancelamento)
+      return current === "pending" ? "expired" : "canceled";
     case "pending":
       return current;
   }
@@ -40,6 +41,14 @@ export function matchesPlan(
     mp.amountCents ===
       priceCents(plan, sub.interval) + (sub.autoAgenda ? autoAgendaPriceCents(plan.id, sub.interval) : 0)
   );
+}
+
+/**
+ * O MP ainda pode cobrar por uma linha que já vencemos? `expired` nunca volta a valer (e nada a reabre),
+ * então a preapproval autorizada ou pausada que aponta para ela é sobra e tem de ser cancelada.
+ */
+export function isStrayPreapproval(row: SubStatus, mp: MpPreapproval["status"]): boolean {
+  return row === "expired" && (mp === "authorized" || mp === "paused");
 }
 
 export type PendingLinkAction = "reuse" | "replace" | "confirming" | "dead";

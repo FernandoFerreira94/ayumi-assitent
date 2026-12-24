@@ -21,6 +21,7 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
   const fake = (
     mp: Record<string, Partial<MpPreapproval> & { status: MpPreapproval["status"] }>,
     broken: string[] = [],
+    cancelBroken: string[] = [],
   ) => {
     const canceled: string[] = [];
     const reads: string[] = [];
@@ -47,6 +48,7 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
         throw new Error("não deve ler cobrança");
       },
       async cancelPreapproval(id) {
+        if (cancelBroken.includes(id)) throw new MpApiError(500);
         canceled.push(id);
       },
       async updatePreapprovalAmount() {
@@ -149,6 +151,40 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
     const r = await sync.runBillingSync(gw, NOW);
     expect(r).toEqual({ checked: 1, changed: 1, expired: 0, failed: 0 });
     expect(await statusOf(id)).toBe("active");
+  });
+
+  it("pendente antiga e o MP não cancela: a linha fica pendente, as outras seguem e a próxima rodada vence", async () => {
+    const stuck = await sub(A, "pending", { mp: "pre-stuck", createdMinAgo: 25 * 60 });
+    const good = await sub(B, "pending", { mp: "pre-ok", createdMinAgo: 25 * 60 });
+    const mp = {
+      "pre-stuck": { status: "pending" as const, externalReference: stuck },
+      "pre-ok": { status: "pending" as const, externalReference: good },
+    };
+    const first = fake(mp, [], ["pre-stuck"]);
+    expect(await sync.runBillingSync(first.gw, NOW)).toEqual({ checked: 2, changed: 0, expired: 1, failed: 1 });
+    expect(await statusOf(stuck)).toBe("pending");
+    expect(await statusOf(good)).toBe("expired");
+
+    const again = fake(mp);
+    expect(await sync.runBillingSync(again.gw, NOW)).toEqual({ checked: 1, changed: 0, expired: 1, failed: 0 });
+    expect(again.canceled).toEqual(["pre-stuck"]);
+    expect(await statusOf(stuck)).toBe("expired");
+  });
+
+  it("pendente antiga que o MP não conhece vence sem cancelar", async () => {
+    const id = await sub(A, "pending", { mp: "pre-gone", createdMinAgo: 25 * 60 });
+    const { gw, canceled } = fake({});
+    expect(await sync.runBillingSync(gw, NOW)).toEqual({ checked: 1, changed: 0, expired: 1, failed: 0 });
+    expect(await statusOf(id)).toBe("expired");
+    expect(canceled).toEqual([]);
+  });
+
+  it("pendente nunca ativada e cancelada no MP vira expired, não canceled", async () => {
+    const id = await sub(A, "pending", { mp: "pre-1" });
+    const { gw } = fake({ "pre-1": { status: "cancelled", externalReference: id } });
+    expect(await sync.runBillingSync(gw, NOW)).toEqual({ checked: 1, changed: 1, expired: 0, failed: 0 });
+    const [s] = await admin`select status, canceled_at from billing_subscriptions where id = ${id}`;
+    expect(s).toMatchObject({ status: "expired", canceled_at: null });
   });
 
   it("falha da API em uma linha não impede as outras", async () => {

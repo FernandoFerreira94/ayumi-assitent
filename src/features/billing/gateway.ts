@@ -54,4 +54,12 @@ export interface BillingGateway {
   pausePreapproval(id: string): Promise<void>;
   /** Retoma a cobrança pausada (fim da cortesia). */
   resumePreapproval(id: string): Promise<void>;
+  /** O mesmo gateway com o token já lido. */
+  pinToken?(): Promise<BillingGateway>;
 }
+
+/**
+ * Chame antes de abrir uma transação que fale com o MP: sem isso cada chamada lê o token por uma segunda
+ * conexão enquanto a transação segura a primeira, e o pool (10) pode travar.
+ */
+export const forTransaction = async (gw: BillingGateway): Promise<BillingGateway> => (gw.pinToken ? gw.pinToken() : gw);

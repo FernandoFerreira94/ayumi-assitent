@@ -14,9 +14,10 @@ import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
-import { chargeStartAt, notTooSoon } from "./first-charge";
+import { canSwitchYearly, chargeStartAt } from "./first-charge";
 import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "./tenant-flag";
-import { MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
+import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
+import { cancelOrThrow, expireRow, readLink } from "./preapproval";
 import { billingCollectorId } from "./receiver";
 import { pendingLinkAction } from "./rules";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
@@ -93,25 +94,6 @@ async function cancelQuietly(gw: BillingGateway, id: string): Promise<void> {
   }
 }
 
-/** Cancela e confirma: só com o link antigo morto se cria outro. 404 = o MP não o conhece mais. */
-async function cancelOrThrow(gw: BillingGateway, id: string): Promise<void> {
-  try {
-    await gw.cancelPreapproval(id);
-  } catch (e) {
-    if (!(e instanceof MpApiError && e.status === 404)) throw e;
-  }
-}
-
-/** A preapproval como está no MP; null = ele não a conhece. */
-async function readLink(gw: BillingGateway, id: string): Promise<MpPreapproval | null> {
-  try {
-    return await gw.getPreapproval(id);
-  } catch (e) {
-    if (e instanceof MpApiError && e.status === 404) return null;
-    throw e;
-  }
-}
-
 /** Aplica o que o MP devolveu, se a conta que recebe é a nossa. Só fora de transação que trave a linha. */
 async function applyFromMp(db: Db, gw: BillingGateway, mp: MpPreapproval, now: Date): Promise<void> {
   const collector = await billingCollectorId();
@@ -149,6 +131,7 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
 
   // Autorizada no MP sem o aviso ter chegado: aplica depois do commit, com a linha já solta
   let confirming: MpPreapproval | undefined;
+  const mpInTx = await forTransaction(gw);
   const result = await db.transaction(async (tx): Promise<CheckoutResult> => {
     await tx.execute(sqlLock(c.tenantId));
 
@@ -161,7 +144,7 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
       .for("update");
 
     const [live] = await tx
-      .select({ id: billingSubscriptions.id })
+      .select({ id: billingSubscriptions.id, cancelAtPeriodEnd: billingSubscriptions.cancelAtPeriodEnd })
       .from(billingSubscriptions)
       .where(
         and(
@@ -172,6 +155,8 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
       .limit(1);
     // Com vigente, só a troca dela mesma pode abrir outra
     if (live && live.id !== c.replacesId) return { code: "BILLING_ALREADY_ACTIVE" };
+    // A troca só existe enquanto a substituída segue valendo e renovando
+    if (c.replacesId && (!live || live.cancelAtPeriodEnd)) return { code: "VALIDATION" };
 
     let row: typeof billingSubscriptions.$inferSelect | undefined = pending;
     const sameChoice =
@@ -188,7 +173,7 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
     if (pending?.mpPreapprovalId) {
       let link: MpPreapproval | null;
       try {
-        link = await readLink(gw, pending.mpPreapprovalId);
+        link = await readLink(mpInTx, pending.mpPreapprovalId);
       } catch (e) {
         log("warn", "billing_checkout_failed", errCode(e));
         return { code: "BILLING_UNAVAILABLE" };
@@ -212,7 +197,7 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
       if (await overHourlyLimit(tx, c.tenantId, now)) return { code: "RATE_LIMITED" };
       if (toCancel) {
         try {
-          await cancelOrThrow(gw, toCancel);
+          await cancelOrThrow(mpInTx, toCancel);
         } catch (e) {
           log("warn", "billing_checkout_failed", errCode(e));
           return { code: "BILLING_UNAVAILABLE" };
@@ -235,7 +220,7 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
     }
 
     try {
-      const created = await gw.createPreapproval({
+      const created = await mpInTx.createPreapproval({
         subscriptionId: row.id,
         reason: c.reason,
         payerEmail: c.payerEmail,
@@ -261,13 +246,6 @@ async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date):
     await applyFromMp(db, gw, confirming, now).catch((e) => log("warn", "billing_checkout_failed", errCode(e)));
   }
   return result;
-}
-
-async function expireRow(q: Pick<Db, "update">, id: string, now: Date): Promise<void> {
-  await q
-    .update(billingSubscriptions)
-    .set({ status: "expired", nextPaymentAt: null, updatedAt: now })
-    .where(eq(billingSubscriptions.id, id));
 }
 
 const sqlLock = (tenantId: string) => sql`select pg_advisory_xact_lock(hashtext(${`billing:${tenantId}`}))`;
@@ -360,47 +338,55 @@ export async function cancelSubscriptionAction(input: {
     const p = cancelInput.safeParse(input);
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
 
-    const db = getDb();
     const now = new Date();
-    const [s] = await db
-      .select()
-      .from(billingSubscriptions)
-      .where(
-        and(
-          eq(billingSubscriptions.tenantId, tenantId),
-          inArray(billingSubscriptions.status, ["active", "past_due"]),
-        ),
-      );
-    if (!s) return fail("NOT_FOUND");
-    if (s.cancelAtPeriodEnd) return ok(cancelDates(s, now));
+    const gw = await forTransaction(createMercadoPagoBilling());
+    const s = await getDb().transaction(async (tx) => {
+      await tx.execute(sqlLock(tenantId));
+      // Mesma ordem do checkout: a pendente travada antes de ler a vigente
+      const [pending] = await tx
+        .select()
+        .from(billingSubscriptions)
+        .where(and(eq(billingSubscriptions.tenantId, tenantId), eq(billingSubscriptions.status, "pending")))
+        .for("update");
+      const [live] = await tx
+        .select()
+        .from(billingSubscriptions)
+        .where(
+          and(
+            eq(billingSubscriptions.tenantId, tenantId),
+            inArray(billingSubscriptions.status, ["active", "past_due"]),
+          ),
+        );
+      if (!live || live.cancelAtPeriodEnd) return live;
 
-    const gw = createMercadoPagoBilling();
-    if (s.mpPreapprovalId) {
+      // Troca para anual ainda pendente não pode reviver o que a pessoa vai cancelar: o link dela morre primeiro.
+      // Falha do MP sai antes de qualquer escrita.
       try {
-        await gw.cancelPreapproval(s.mpPreapprovalId);
+        if (pending?.mpPreapprovalId) {
+          const link = await readLink(gw, pending.mpPreapprovalId);
+          if (link && link.status !== "cancelled") await cancelOrThrow(gw, pending.mpPreapprovalId);
+        }
+        if (live.mpPreapprovalId) await gw.cancelPreapproval(live.mpPreapprovalId);
       } catch (e) {
         log("warn", "billing_cancel_failed", errCode(e));
-        return fail("BILLING_UNAVAILABLE");
+        return "mp_failed" as const;
       }
-    }
-    await db
-      .update(billingSubscriptions)
-      .set({
-        canceledAt: now,
-        cancelAtPeriodEnd: true,
-        cancelReason: p.data.reason,
-        marketingOptIn: p.data.marketingOptIn,
-        updatedAt: now,
-      })
-      .where(eq(billingSubscriptions.id, s.id));
 
-    // Troca para anual ainda pendente não pode reviver o que a pessoa acabou de cancelar
-    const pend = await db
-      .update(billingSubscriptions)
-      .set({ status: "expired", nextPaymentAt: null, updatedAt: now })
-      .where(and(eq(billingSubscriptions.tenantId, tenantId), eq(billingSubscriptions.status, "pending")))
-      .returning({ mp: billingSubscriptions.mpPreapprovalId });
-    for (const r of pend) if (r.mp) await cancelQuietly(gw, r.mp);
+      await tx
+        .update(billingSubscriptions)
+        .set({
+          canceledAt: now,
+          cancelAtPeriodEnd: true,
+          cancelReason: p.data.reason,
+          marketingOptIn: p.data.marketingOptIn,
+          updatedAt: now,
+        })
+        .where(eq(billingSubscriptions.id, live.id));
+      if (pending) await expireRow(tx, pending.id, now);
+      return live;
+    });
+    if (!s) return fail("NOT_FOUND");
+    if (s === "mp_failed") return fail("BILLING_UNAVAILABLE");
 
     done();
     return ok(cancelDates(s, now));
@@ -464,6 +450,7 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
     const periodEnd = s.currentPeriodEnd ?? s.nextPaymentAt;
     if (!periodEnd) return fail("UNKNOWN");
     const now = new Date();
+    if (!canSwitchYearly(periodEnd, now)) return fail("BILLING_UNAVAILABLE");
 
     // Mantém a Agenda automática se a mensal a incluía
     const autoAgenda = s.autoAgenda;
@@ -479,8 +466,8 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
         payerEmail: userEmail,
         reason: reasonFor(plan, "year", autoAgenda),
         replacesId: s.id,
-        // Nunca antes do fim do que já está pago, nem em cima da hora
-        startAt: notTooSoon(periodEnd, now),
+        // Só cobra quando o que já está pago acabar
+        startAt: periodEnd,
       },
       now,
     );
