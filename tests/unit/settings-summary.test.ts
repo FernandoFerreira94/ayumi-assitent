@@ -46,3 +46,16 @@ describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equ
     expect(line("suporte")).toMatchObject({ status: "Novidade no seu chamado", todo: "2 novas" });
   });
 });
+
+describe("linha Plano no app do iPhone", () => {
+  const plan = { state: "trial", planId: null, trialEndsAt: "2027-01-07T12:00:00.000Z" } as SettingsFacts["plan"];
+  const status = (iosStore: boolean) =>
+    settingsGroups({ ...facts, plan, iosStore }, "owner")
+      .flatMap((g) => g.lines)
+      .find((l) => l.section === "plano")?.status;
+
+  it("sem 'grátis até'; no navegador continua como hoje", () => {
+    expect(status(true)).toBe("Em teste até 07/01");
+    expect(status(false)).toBe("Teste grátis até 07/01");
+  });
+});

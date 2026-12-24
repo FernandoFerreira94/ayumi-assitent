@@ -78,7 +78,7 @@ O disparo real do workflow só acontece na próxima mudança em `mobile/` que en
 
 ## Cuidados
 - Android pede só `ACCESS_COARSE_LOCATION` (30/11): o app só usa cidade/estado (clima e feriados, `enableHighAccuracy: false`). Não volte com `ACCESS_FINE_LOCATION`: o Play exige declaração de por que a exata é necessária.
-- Regra de loja: o app **não vende nada** (sem preço, botão de assinar ou link de pagamento) quando `isNativeShell`; assinatura só no site (Apple 3.1.3(f)). **Atenção:** a cobrança do Bubbly não existe no código (ver [plataforma.md](plataforma.md)); a decisão de 16/11 de cobrança híbrida (compra dentro do app pela Apple/Google, mais cara, + site com Mercado Pago) muda esta regra quando o billing chegar; até lá ela vale como está.
+- Regra de loja: no app do **iPhone e iPad** nenhuma tela mostra preço do Bubbly nem convida a assinar (Apple 3.1.1 e 3.1.3); a assinatura fica no site. Quem decide é `isIosStoreApp` / `useIosStoreApp` (`features/install`), com o palpite do servidor de `iosStoreRequest()` nas telas de primeira pintura. "Meu plano" vira `billing/ui/StorePlan.tsx`; avisos no celular de teste e cobrança são neutros para todos. Tela nova que fale de preço ou assinatura do Bubbly precisa desse corte. Navegador, PWA e Android seguem com preço.
 - Web Push não funciona na WebView do iPhone: no app o push é sempre nativo.
 - Teclado: a WebView não é o Safari; conferir as regras de teclado do iPhone (`KeyboardWatcher`) no TestFlight antes de mexer.
 - Segredos de assinatura (.p8, keystore) só no Codemagic; `.gitignore` de `mobile/` barra `*.jks`, `*.p8`, `*.p12`.

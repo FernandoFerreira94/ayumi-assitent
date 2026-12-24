@@ -7,6 +7,7 @@ import { billingSubscriptions, tenants } from "@/db/schema";
 import { billingEnabledFor } from "@/features/billing/tenant-flag";
 import { getPlan, priceCents } from "@/features/billing/plans";
 import { AccountClosed } from "@/features/billing/ui/AccountClosed";
+import { iosStoreRequest } from "@/features/install/server";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Conta encerrada" };
@@ -39,6 +40,7 @@ export default async function ContaEncerradaPage() {
           planName={plan.name}
           amountCents={priceCents(plan, interval)}
           interval={interval}
+          iosStore={await iosStoreRequest()}
         />
       </div>
     </PageShell>

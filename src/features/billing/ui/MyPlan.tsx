@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
+import { useIosStoreApp } from "@/features/install/useNativeShell";
 import { formatBRL } from "@/lib/dates";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, getPlan, LAUNCH_FREE, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
 import type { SiteChoice } from "../site-choice";
 import type { PlanView } from "../view";
 import { PlanCard } from "./PlanCard";
 import { PlanDetailSheet, type PlanKey } from "./PlanDetailSheet";
+import { StorePlan } from "./StorePlan";
 
 /** Sem cobrança (desligada ou cortesia), a dona troca de plano de graça, direto na folha. */
 const freeSwitch = (v: PlanView) => v.state === "off" || v.state === "courtesy";
@@ -70,12 +72,25 @@ function Row({
 
 const chip = "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold";
 
+type MyPlanProps = {
+  view: PlanView;
+  returned?: boolean;
+  choice?: SiteChoice | null;
+  /** Palpite do servidor: app da loja no iPhone. */
+  iosStore?: boolean;
+};
+
+/** No app da loja em iPhone e iPad, a tela sem preço; nos demais, planos e assinatura. */
+export function MyPlan({ iosStore, ...props }: MyPlanProps) {
+  return useIosStoreApp(iosStore) ? <StorePlan view={props.view} /> : <PlanList {...props} />;
+}
+
 /**
  * Meu plano (prancha meu plano e pacotes, variação A): o plano de agora no topo e uma lista curta dos planos, com o
  * detalhe numa folha. Sem cobrança, o topo diz o plano da conta e a folha troca de graça; com a cobrança ligada, o topo
  * é o cartão de sempre (`PlanCard`, assinar, ajustar e cancelar) e a lista só informa.
  */
-export function MyPlan({ view, returned = false, choice = null }: { view: PlanView; returned?: boolean; choice?: SiteChoice | null }) {
+function PlanList({ view, returned = false, choice = null }: Omit<MyPlanProps, "iosStore">) {
   const [interval, setInterval] = useState<BillingInterval>("month");
   const [open, setOpen] = useState<PlanKey | null>(null);
   const emp = view.accountPlan === "empresa";

@@ -5,6 +5,7 @@ import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { ProfilePlanCard } from "@/features/billing/ui/ProfilePlanCard";
 import { loadPlanView } from "@/features/billing/view";
+import { iosStoreRequest } from "@/features/install/server";
 import { ShareCard } from "@/features/contacts/ShareCard";
 import { shareOf } from "@/features/contacts/share";
 import { listProfessionals } from "@/features/team/core";
@@ -81,7 +82,7 @@ export default async function PerfilPage() {
   return (
     <PageShell back title="Meu perfil">
       <div className="grid gap-6">
-        {plan ? <ProfilePlanCard view={plan} /> : null}
+        {plan ? <ProfilePlanCard view={plan} iosStore={await iosStoreRequest()} /> : null}
         <MascotPicker />
         <SalonForm
           initial={{

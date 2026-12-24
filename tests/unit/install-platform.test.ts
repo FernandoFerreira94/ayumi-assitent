@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectPlatform, isNativeShell } from "@/features/install/platform";
+import { detectPlatform, isIosStoreApp, isNativeShell } from "@/features/install/platform";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
@@ -29,5 +29,16 @@ describe("app da loja (casca nativa)", () => {
   it("navegador comum não é app da loja", () => {
     expect(isNativeShell(IPHONE)).toBe(false);
     expect(isNativeShell(ANDROID)).toBe(false);
+  });
+});
+
+describe("app da loja no iPhone e no iPad", () => {
+  it("iPhone e iPad (que se diz Mac) no app da loja", () => {
+    expect(isIosStoreApp(`${IPHONE} BubblyApp/0.1`)).toBe(true);
+    expect(isIosStoreApp(`${IPAD} BubblyApp/0.1`)).toBe(true);
+  });
+  it("Android no app e Safari no iPhone ficam de fora", () => {
+    expect(isIosStoreApp(`${ANDROID} BubblyApp/0.1`)).toBe(false);
+    expect(isIosStoreApp(IPHONE)).toBe(false);
   });
 });

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { iosStoreRequest } from "@/features/install/server";
 import { FeaturesPanel } from "@/features/salon/FeaturesPanel";
 import { getFeatures, markFeaturesSeen } from "@/features/salon/features";
 import { canAs } from "@/features/team/permissions";
@@ -31,7 +32,7 @@ export default async function RecursosPage() {
   return (
     <>
       <PageShell back title="Recursos do estabelecimento">
-        <FeaturesPanel plan={salon?.plan ?? "individual"} features={features} />
+        <FeaturesPanel plan={salon?.plan ?? "individual"} features={features} iosStore={await iosStoreRequest()} />
       </PageShell>
       <Suspense fallback={null}>
         <PageTourGate id="recursos" />
