@@ -2,6 +2,7 @@ import "server-only";
 import { receiverForAppointment } from "@/features/payments/receiver";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
+import type { ChangeAuthor } from "@/db/author";
 import { appointments, clients, depositProofs, messages, services, tenants } from "@/db/schema";
 import { afterPaymentChange, depositPending, serviceLabel, setPayment } from "@/features/appointments/core";
 import { sendDepositNotice } from "@/features/messaging/deposit-send";
@@ -406,6 +407,8 @@ export async function acceptProof(
   port: MessagingPort | null,
   now = new Date(),
   scope: ProofScope = ALL,
+  /** Quem da equipe tocou em aceitar: é o nome que o histórico do horário mostra na confirmação */
+  author?: ChangeAuthor,
 ): Promise<ActionResult> {
   return withTenant(tenantId, async (tx) => {
     const p = await openProof(tx, id, scope);
@@ -422,7 +425,7 @@ export async function acceptProof(
     if (!r.ok) return r;
     await resolve(tx, id, "accepted", now);
     return ok();
-  });
+  }, author);
 }
 
 /**

@@ -1,6 +1,7 @@
 import "server-only";
 import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
+import { CLIENT_WHATSAPP } from "@/db/author";
 import { appointments, messages, services, waitlistEntries, waitlistOffers } from "@/db/schema";
 import { insertAppointment } from "@/features/appointments/core";
 import { lockTenant } from "@/features/blocks/core";
@@ -12,6 +13,7 @@ import type { InboundDeps } from "@/features/messaging/inbound";
 import { parseIntent } from "@/features/messaging/replies";
 import { recordMessage } from "@/features/messaging/store";
 import { sendToAll } from "@/features/push/core";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { formatTime, todayStr } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
@@ -259,15 +261,19 @@ async function replyToClient(c: Ctx, deps: Deps, body: string, asksAgain: boolea
   }
 }
 
-async function notifyOwner(c: Ctx, deps: Deps, title: string, body: string) {
+/** Push à dona e gerente e, com horário marcado, à profissional dele (`professionalId`). */
+async function notifyOwner(c: Ctx, deps: Deps, professionalId: string | null, title: string, body: string) {
   const push = deps.push;
   if (!push) return;
+  const only = await appointmentRecipientsOf(c.tenantId, professionalId);
   await withTenant(c.tenantId, (tx) =>
-    sendToAll(tx, push, { title, body, url: "/vagas", tag: "waitlist-answer" }),
+    sendToAll(tx, push, { title, body, url: "/vagas", tag: "waitlist-answer" }, only),
   ).catch((e) => log("warn", "waitlist_push_failed", errCode(e)));
 }
 
-type Booked = { kind: "accepted"; appointmentId: string } | { kind: "taken" } | { kind: "gone" } | { kind: "handoff" };
+type Booked =
+  | { kind: "accepted"; appointmentId: string; professionalId: string }
+  | { kind: "taken" } | { kind: "gone" } | { kind: "handoff" };
 
 /** Aceite: trava a agenda, reconfere o horário e agenda; ocupado = TAKEN (a cliente segue na lista). */
 async function book(c: Ctx, now: Date): Promise<Booked> {
@@ -326,8 +332,12 @@ async function bookInTx(c: Ctx, now: Date): Promise<Booked> {
     }
     if (!(await moveStage(tx, offer, "accepted", now))) throw new StageLost();
     await tx.update(waitlistOffers).set({ appointmentId: ins.data.id }).where(eq(waitlistOffers.id, offer.id));
-    return { kind: "accepted", appointmentId: ins.data.id };
-  });
+    const [appt] = await tx
+      .select({ professionalId: appointments.professionalId })
+      .from(appointments)
+      .where(eq(appointments.id, ins.data.id));
+    return { kind: "accepted", appointmentId: ins.data.id, professionalId: appt.professionalId };
+  }, CLIENT_WHATSAPP);
 }
 
 /**
@@ -357,7 +367,7 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
 
   switch (d.kind) {
     case "handoff":
-      if (await move("handoff")) await notifyOwner(c, deps, `${first} respondeu a oferta: confira a conversa`, "");
+      if (await move("handoff")) await notifyOwner(c, deps, null, `${first} respondeu a oferta: confira a conversa`, "");
       return;
     case "decline":
       if (await move("declined")) await replyToClient(c, deps, KEEP_OR_CHANGE_TEXT, true);
@@ -377,7 +387,7 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
       });
       if (!done) return;
       await replyToClient(c, deps, REMOVED_TEXT, false);
-      await notifyOwner(c, deps, `${first} saiu da lista de espera`, "Tirei da lista.");
+      await notifyOwner(c, deps, null, `${first} saiu da lista de espera`, "Tirei da lista.");
       return;
     }
     case "pref": {
@@ -393,6 +403,7 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
       await notifyOwner(
         c,
         deps,
+        null,
         `${first} mudou para ${preferenceText(weekdays, shifts)}`,
         "Preferência atualizada na lista.",
       );
@@ -402,12 +413,12 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
       const r = await book(c, now);
       if (r.kind === "gone") return;
       if (r.kind === "handoff") {
-        await notifyOwner(c, deps, `${first} respondeu a oferta: confira a conversa`, "");
+        await notifyOwner(c, deps, null, `${first} respondeu a oferta: confira a conversa`, "");
         return;
       }
       if (r.kind === "taken") {
         await replyToClient(c, deps, TAKEN_TEXT, false);
-        await notifyOwner(c, deps, `${first} quis ${label}`, "Já estava ocupado. Continua na lista.");
+        await notifyOwner(c, deps, null, `${first} quis ${label}`, "Já estava ocupado. Continua na lista.");
         return;
       }
       // Depois do commit: mensagem de agendamento (com o sinal, se pedido) e Google; cada uma falha sozinha
@@ -418,6 +429,7 @@ export async function answerOffer(c: Ctx, deps: Deps): Promise<void> {
       await notifyOwner(
         c,
         deps,
+        r.professionalId,
         `${first} aceitou ${label}`,
         offer.depositCents ? "Agendado, aguardando o sinal." : "Agendado.",
       );

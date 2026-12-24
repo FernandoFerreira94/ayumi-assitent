@@ -2,6 +2,15 @@
 
 Parte da ficha [Agenda](../agenda.md).
 
+## Histórico do horário
+- Tabela `appointment_events` (migration `0162`, RLS por estúdio). **Só a trigger `appointments_log_change` grava**; o app lê e, no worker, marca `notified_at`. Ela dispara no INSERT e no UPDATE de `starts_at`, `professional_id`, `status` e `awaiting_owner`.
+- **Toda gravação nova de horário passa o autor em `withTenant(tenantId, fn, author)`** (`db/author.ts`: `staffAuthor(me)`, `CLIENT_LINK`, `CLIENT_WHATSAPP`, `SYSTEM`); sem autor vira "Automático" e não gera aviso. `tests/unit/change-author-sites.test.ts` confere por arquivo quem importa as funções de escrita listadas nele; função nova entra na lista, e `update(appointments)` direto o teste não enxerga.
+- Registra: marcado, mudou (dia/hora), passou de profissional, confirmado, cancelado, voltou para a agenda, aprovado e recusado (só quando a equipe decide um pedido do link). **Não registra** troca de serviço, pedidos de cancelar/remarcar (link ou WhatsApp), concluído, falta nem edição de valor, duração ou cliente. Marcar pelo link é uma linha só, "Marcado".
+- Confirmar pelo sinal ou comprovante também tira `awaiting_owner`; pelo worker ou Mercado Pago aparece "Confirmado · Automático"; "aceitar comprovante" registra quem aceitou ("Pedido aprovado" se esperava o ok).
+- Cartão → **Histórico** (`features/appointment-history`: `AppointmentHistorySheet`, `actions.loadAppointmentHistory`): do mais novo ao mais antigo; a profissional só abre os horários dela. Sem a linha "Marcado" mostra "Sem registro antes de <data>" (`tenants.history_since`). Nome de quem saiu da equipe continua (`author_name`).
+- Sino e celular saem destas linhas: [avisos-push.md](../avisos-push.md).
+- **Desligar em emergência:** `DROP TRIGGER appointments_log_change ON appointments;` (a agenda segue normal, só para de registrar e, com isso, de avisar mudança no sino e no celular).
+
 ## Retorno ao concluir
 
 - `core.setStatus`: virar `done` grava `appointments.return_due_on` (menor `services.return_days` entre os serviços do atendimento, contado do dia no fuso do estúdio; `returns/rules.returnDue`). Qualquer outro status (inclusive Desfazer) limpa `return_due_on` e `return_skipped_at`. Vale para um e para o lote (`updateStatuses`, que devolve `returns` = quantos ganharam data; o toast do "Concluir todos" mostra "N retornos previstos").
