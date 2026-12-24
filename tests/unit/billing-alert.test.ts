@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { reportBillingProblem } from "@/features/billing/alert";
 
+const notifyOwner = vi.hoisted(() => vi.fn());
+vi.mock("@/features/admin/notify-owner", () => ({ notifyOwner }));
+
 const ID = "11111111-1111-4111-8111-111111111111";
 
 describe("reportBillingProblem", () => {
@@ -24,5 +27,15 @@ describe("reportBillingProblem", () => {
     await expect(reportBillingProblem("billing_authorization_not_ours", ID, send)).resolves.toBeUndefined();
     await reportBillingProblem("billing_authorization_not_ours", ID, send);
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("nenhum canal entregou (sem lançar): tenta de novo", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    notifyOwner
+      .mockResolvedValueOnce({ ntfy: false, pushed: false })
+      .mockResolvedValue({ ntfy: true, pushed: false });
+    for (let i = 0; i < 3; i++) await reportBillingProblem("billing_authorization_not_applied", ID);
+    expect(notifyOwner).toHaveBeenCalledTimes(2);
   });
 });

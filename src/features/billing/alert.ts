@@ -21,7 +21,9 @@ const alerted = new Set<string>();
 
 async function sendToOwner(payload: PushPayload): Promise<void> {
   const { notifyOwner } = await import("@/features/admin/notify-owner");
-  await notifyOwner(payload, { tags: "warning", priority: "high" });
+  // notifyOwner não lança: sem nenhum canal entregue, o aviso conta como falho para ser tentado de novo
+  const { ntfy, pushed } = await notifyOwner(payload, { tags: "warning", priority: "high" });
+  if (!ntfy && !pushed) throw new Error("owner_not_notified");
 }
 
 /** Loga o erro e avisa o admin uma vez. Leva só o id da linha. Nunca lança; dentro de transação, não aguardar. */
