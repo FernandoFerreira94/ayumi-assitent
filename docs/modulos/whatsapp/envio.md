@@ -43,7 +43,8 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - Aviso pesa 1 e marketing 10 (`billing/wa-balance.ts`). Gasta primeiro a franquia do mês civil de Brasília (`billing/wa-allowance.ts`), depois os pacotes, o que vence antes primeiro.
 - Registro em `wa_usage` (migration `0160`): `reserved`, `sent` ou `released`. Devolve quando há certeza de que não saiu, ou no aviso de falha do webhook antes de "entregue" (`delivery.ts`). Na dúvida (timeout, 5xx) continua contando.
 - Sem saldo ou pausado: `MessagingQuotaError`, que estende "offline". Cancelamento e remarcação voltam para a fila até o horário passar; o agendamento tenta por 1 h; a tela mostra `MESSAGES_EXHAUSTED` ou `MESSAGES_PAUSED`.
-- Testes: `tests/unit/metered.test.ts`, `tests/db/wa-usage.test.ts`, `wa-allowance.test.ts`.
+- Aviso à dona por push (`billing/wa-alerts.ts`, worker a cada 5 min): aos 80% e quando para, só nos aparelhos dela (`push/owners.ts`, o mesmo do teste grátis), levando a `/ajustes/whatsapp`. O texto não convida a comprar, porque o mesmo push chega ao app da loja. A tabela `wa_usage_alerts` (migration `0163`) marca mês, nível e limite antes do envio: comprar um pacote muda o limite e volta a avisar. A marca é apagada se o envio lançar ou todos os aparelhos falharem; sem aparelho, fica. Pausado (atraso, sem plano) não tem push. Mexeu aqui: Redeploy do **worker**.
+- Testes: `tests/unit/metered.test.ts`, `tests/db/wa-usage.test.ts`, `wa-allowance.test.ts`, `wa-alerts.test.ts`.
 
 ## Divulgação (plano Empresa), base
 

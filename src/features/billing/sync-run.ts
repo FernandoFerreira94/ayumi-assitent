@@ -7,6 +7,7 @@ import { applyPreapproval } from "./apply";
 import { resumeEndedCourtesies } from "./courtesy";
 import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
+import { syncPendingPacks } from "./pack-purchase";
 import { billingCollectorId } from "./receiver";
 
 const PENDING_MIN_AGE_MS = 2 * 60_000; // dá tempo ao aviso normal chegar antes
@@ -17,6 +18,7 @@ const BATCH = 200;
  * De 15 em 15 min: relê no MP as assinaturas que podem ter mudado sem o aviso chegar (aviso perdido,
  * cancelamento direto no painel do MP) e vence as pendentes que passaram de 24 h sem pagar.
  * Decide só pelo que a API devolve (mesmo `applyPreapproval` do webhook); falha numa linha não para as outras.
+ * Confere também as compras de pacote pendentes (`syncPendingPacks`).
  */
 export async function runBillingSync(gw: BillingGateway, now = new Date()) {
   const db = getDb();
@@ -83,6 +85,15 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
       failed++;
       console.error(JSON.stringify({ level: "warn", msg: "billing_sync_failed", ...errCode(e) }));
     }
+  }
+  // Depois das assinaturas e à parte: uma falha nos pacotes não as derruba
+  try {
+    const packs = await syncPendingPacks(db, gw, now);
+    if (packs.approved > 0 || packs.failed > 0) {
+      console.log(JSON.stringify({ level: "info", msg: "billing_pack_sync", ...packs }));
+    }
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", msg: "billing_pack_sync_failed", ...errCode(e) }));
   }
   return { checked: rows.length, changed, expired, failed };
 }
