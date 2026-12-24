@@ -34,7 +34,7 @@ export default async function ContaEncerradaPage() {
 
   return (
     <PageShell title="Conta encerrada">
-      <div className="md:mx-auto md:max-w-[520px]">
+      <div className="min-w-0">
         <AccountClosed
           closedAt={t.closedAt.toISOString()}
           planName={plan.name}

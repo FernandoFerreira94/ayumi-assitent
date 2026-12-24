@@ -94,7 +94,7 @@ export default async function PendenciasPage() {
   };
 
   return (
-    <PageShell back wide title="Pendências" subtitle={total ? `${total} para resolver` : undefined}>
+    <PageShell back wide={total > 1} title="Pendências" subtitle={total ? `${total} para resolver` : undefined}>
       {total === 0 ? (
         <EmptyState
           icon="checkCircle"
