@@ -11,7 +11,7 @@ import { loadBusy, loadFreeSlots } from "@/features/hours/free";
 import { fitsAt, weekdayOf } from "@/features/hours/slots";
 import type { MessagingPort } from "@/features/messaging/port";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
-import { sendRescheduleNotice } from "@/features/messaging/reschedule-send";
+import { sendConfirmedRescheduleNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import { publicBookingUrl } from "@/features/notifications/core";
 import { slotLabel } from "@/features/reminders/text";
 import { replaceOpenOffers } from "@/features/reschedule-offers/state";
@@ -167,19 +167,8 @@ async function announce(tenantId: string, c: Change, now: Date, deps: ChangeDeps
       // `moveAppointment` marca o aviso no relógio real
       const at = new Date(Math.max(now.getTime(), Date.now()));
       await withTenant(tenantId, async (tx) => {
-        if (c.confirmed) {
-          // A gravação não deixou aviso na fila (o worker reabriria a confirmação): entra e sai nesta transação.
-          // Se o salão já mudou o horário, não é mais o que a cliente confirmou: o aviso fica por conta do salão
-          const [mine] = await tx
-            .update(appointments)
-            .set({ rescheduleNoticeAt: at })
-            .where(
-              and(eq(appointments.id, c.id), eq(appointments.startsAt, c.startsAt), eq(appointments.status, "confirmed")),
-            )
-            .returning({ id: appointments.id });
-          if (!mine) return;
-        }
-        await sendRescheduleNotice(tx, tenantId, c.id, port, at, { confirmed: c.confirmed });
+        if (c.confirmed) await sendConfirmedRescheduleNotice(tx, tenantId, c.id, c.startsAt, port, at);
+        else await sendRescheduleNotice(tx, tenantId, c.id, port, at);
       });
     } catch (e) {
       log("warn", "public_change_notice_failed", errCode(e));
