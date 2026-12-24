@@ -26,6 +26,12 @@ export async function membershipOf(userId: string): Promise<Membership | null> {
   return { tenantId: m.tenant_id, role: m.role, professionalId: m.professional_id };
 }
 
+/** Existe vínculo, mesmo sem acesso (profissional desativado)? Separa "foi desativado" de "não está em equipe nenhuma". */
+export async function hasMembershipRow(userId: string): Promise<boolean> {
+  const rows = await getDb().execute(sql`select 1 from memberships where user_id = ${userId}`);
+  return rows.length > 0;
+}
+
 type MemberRow = { user_id: string; role: Membership["role"]; professional_id: string | null; name: string | null };
 
 /**
