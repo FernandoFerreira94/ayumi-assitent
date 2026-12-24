@@ -130,6 +130,15 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
     await admin.end();
   });
 
+  it("o histórico registra a remarcação como feita pela cliente, pelo link", async () => {
+    const id = await insert("10:00");
+    expect(await resched("14:00")).toMatchObject({ ok: true });
+    const events = await admin`select kind, author_kind from appointment_events
+      where appointment_id = ${id} and kind <> 'created' order by id`;
+    expect(events.map((e) => `${e.kind}:${e.author_kind}`)).toContain("moved:client_link");
+    expect(events.every((e) => e.author_kind === "client_link")).toBe(true);
+  });
+
   it("dentro do prazo: move, segue confirmado, avisa a cliente e o salão", async () => {
     const id = await insert("10:00", { reminder_sent_at: NOW });
     expect(await resched("14:00")).toEqual({ ok: true, data: { outcome: "moved" } });

@@ -1,10 +1,13 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, lte } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
+import { SYSTEM } from "@/db/author";
 import { appointments, clients, paymentsOnline } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
+import { appointmentRecipients } from "@/features/push/recipients";
+import { membersOf } from "@/features/team/membership";
 import { openingLabel } from "@/features/waitlist/rules";
 import { appointmentPaidCents } from "@/features/wallet/core";
 import { formatTime, todayStr } from "@/lib/dates";
@@ -29,13 +32,18 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
   for (const { id: tenantId } of tenantIds) {
     try {
       // Os avisos saem depois do commit: falha de push não desfaz a liberação do horário
-      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now, cutoff));
+      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now, cutoff), SYSTEM);
       released += n;
-      if (push && notices.length)
+      if (push && notices.length) {
+        // Equipe lida antes da transação do envio; sem a lista, o aviso vai a todos os aparelhos
+        const members = await membersOf(tenantId).catch(() => null);
         await withTenant(tenantId, async (tx) => {
-          for (const m of notices)
-            await sendToAll(tx, push, m).catch((e) => log("warn", "public_hold_push_failed", errCode(e)));
+          for (const { professionalId, ...m } of notices) {
+            const only = members?.length ? appointmentRecipients(members, professionalId) : undefined;
+            await sendToAll(tx, push, m, only).catch((e) => log("warn", "public_hold_push_failed", errCode(e)));
+          }
         }).catch((e) => log("warn", "public_hold_push_failed", errCode(e)));
+      }
     } catch (e) {
       log("warn", "public_hold_release_failed", errCode(e));
     }
@@ -43,7 +51,7 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
   return { released };
 }
 
-type Notice = { title: string; body: string; url: string; tag: string };
+type Notice = { title: string; body: string; url: string; tag: string; professionalId: string };
 
 async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: number; notices: Notice[] }> {
   const due = await tx
@@ -52,6 +60,7 @@ async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: numb
       status: appointments.status,
       requested: appointments.depositRequestedCents,
       startsAt: appointments.startsAt,
+      professionalId: appointments.professionalId,
       clientName: clients.name,
     })
     .from(appointments)
@@ -81,6 +90,7 @@ async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: numb
         body: `O horário de ${openingLabel(day, formatTime(a.startsAt))} ficou livre de novo.`,
         url: `/agenda?d=${day}`,
         tag: "reserva-link-vencida",
+        professionalId: a.professionalId,
       });
     }
     // Pago ou já decidido por outro caminho: a reserva não vale mais, só sai a marca
