@@ -3,19 +3,19 @@ import { dateBR, esc } from "./closure-email";
 
 export type TrialNoticeKind = "warn3" | "lastDay";
 
-/** Push ao dono: 3 dias antes e no último dia do teste. */
+/** Push ao dono: 3 dias antes e no último dia do teste. Neutro para todos: o servidor não sabe o aparelho (iPhone). */
 export function trialPush(kind: TrialNoticeKind): { title: string; body: string; url: "/ajustes/plano"; tag: string } {
   if (kind === "warn3") {
     return {
       title: "Seu teste grátis acaba em 3 dias",
-      body: "Assine em Ajustes > Plano para continuar sem parar.",
+      body: "Veja os detalhes em Meu plano.",
       url: "/ajustes/plano",
       tag: "teste-3-dias",
     };
   }
   return {
     title: "Seu teste grátis acaba hoje",
-    body: "Depois a conta fica só para consulta. Assine para seguir.",
+    body: "Depois a conta fica só para consulta. Veja os detalhes em Meu plano.",
     url: "/ajustes/plano",
     tag: "teste-ultimo-dia",
   };
