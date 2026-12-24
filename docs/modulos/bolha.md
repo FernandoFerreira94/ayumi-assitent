@@ -127,20 +127,20 @@ Na Bolha da Bubbly (Parte B), os textos são fixos no código; a dona de salão 
 
 # Parte B: a Bolha da Bubbly (bot de vendas e suporte)
 
-**Finalidade:** atender pelo WhatsApp quem chega interessado na Bubbly (dona de salão, profissional autônoma): explicar o produto, tirar dúvida de plano, mandar vídeo de demonstração quando pedem e levar ao cadastro. Quando não sabe, chama uma pessoa da equipe. Entrou na main em 07/12/2026 (PR #363, migration `0111`; ajuste de texto em #367).
+**Finalidade:** atender pelo WhatsApp quem chega interessado na Bubbly: explicar o produto, tirar dúvida de plano, mandar vídeo de demonstração quando pedem e levar ao cadastro. Quando não sabe, chama uma pessoa da equipe. No ar desde 07/12/2026 (PR #363, migration `0111`).
 
 Spec: `docs/superpowers/arquivo/specs/2026-12-07-bot-whatsapp-bolha-design.md`. Plano: `docs/superpowers/arquivo/plans/2026-12-07-bot-whatsapp-bolha.md`. Configuração: `docs/CONFIGURACAO.md` (seção "WhatsApp da própria Bubbly").
 
 ## Conexão e chave da IA de suporte (21/12)
 
-O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte** (cartão "WhatsApp do suporte", ver `docs/modulos/suporte.md`): código de pareamento + QR, situação, desconectar e a chave "IA de suporte". A chave fica no banco (`platform_support_contact.agent_enabled`, migration `0157`) e a rota `api/whatsapp/bolha` a lê a cada mensagem: liga e desliga na hora, sem deploy. A instância é fixa, `bubbly-suporte` (`SUPPORT_INSTANCE`), a mesma das boas-vindas. Seguem valendo `EVOLUTION_URL`/`EVOLUTION_API_KEY`.
+O número da Bolha é conectado e a IA de suporte é ligada em **Admin > Suporte** (ver [suporte.md](suporte.md)): código de pareamento + QR, situação, desconectar e a chave. A chave fica no banco (`platform_support_contact.agent_enabled`, migration `0157`) e a rota `api/whatsapp/bolha` a lê a cada mensagem, sem deploy. A instância é fixa, `bubbly-suporte` (`SUPPORT_INSTANCE`), a mesma das boas-vindas. Seguem valendo `EVOLUTION_URL`/`EVOLUTION_API_KEY`.
 
 ## IA de suporte (chave ligada no admin)
 
 Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agente de `src/features/suporte-ia/`. PARAR, atendimento humano, comandos, mídia e limites vêm antes. Desligada, vale a conversa de vendas abaixo.
 
 - **Chamados** (ver [suporte.md](suporte.md)): o contexto lista até 5 chamados do telefone. `atualizar_chamado` (responder, confirmar, reabrir; uma por mensagem) grava o texto literal da pessoa. O `handoff` leva `title` e `chamado`; título com preço, link, telefone ou `<>` vira o padrão do motivo. `codigo_bloqueado` abre "Confirmar a conta"; `fallback_humano` não abre.
-- **"Deu certo":** se a última saída é a resposta que pergunta "Deu certo por aí?" e a mensagem é um sim curto, o código encerra o chamado antes do modelo (mesmo com limite estourado ou IA desligada) e responde "Que bom que deu certo!", sem avisar a equipe. No silêncio do atendimento humano, encerra sem responder.
+- **"Deu certo":** sim curto à pergunta "Deu certo por aí?" encerra o chamado antes do modelo, sem avisar a equipe; no silêncio, sem responder.
 - **Resposta à equipe:** se a última saída foi o "Pedir informação" de um chamado em Esperando você e o agente não gravou nem passou à equipe, o código grava (`answerWaiting`) e avisa; a resposta do modelo sai. `handoff` sem número, por `nao_sei` ou pelo motivo do chamado (`bug`, se veio do app), entra nele.
 - **Quem é:** `identify.ts` descobre pelo telefone se é dona, profissional ou desconhecida (`phoneKey` = DDD + 8 dígitos, então o nono dígito não atrapalha). Dona vence profissional. Com mais de um estúdio, pergunta qual e grava em `bolha_contacts.tenant_id`.
 - **Número desconhecido com conta:** vínculo por código de 6 dígitos no e-mail (`email-code.ts`): vale 10 min, 5 tentativas, só o hash é guardado, e a resposta é igual exista ou não o e-mail.
