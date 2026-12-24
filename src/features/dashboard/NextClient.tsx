@@ -8,15 +8,8 @@ import { CHAT_BUTTON, ChatGlyph, ChatSheet } from "@/features/messaging/ChatShee
 import { formatBRL, formatShortDate, formatTime, todayStr } from "@/lib/dates";
 import type { Dashboard } from "./data";
 import { appointmentHref, untilLabel } from "./rules";
-import { BOX, BOX_LINK, BOX_TITLE } from "./ui";
+import { BOX, BOX_LINK, BOX_TITLE, NEXT_STATUS } from "./ui";
 import { initials, useNow } from "./use-now";
-
-
-const STATUS: Record<string, { text: string; cls: string }> = {
-  confirmed: { text: "Confirmou", cls: "bg-ok-bg text-ok" },
-  pending_confirmation: { text: "Sem resposta ainda", cls: "bg-wait-bg text-wait" },
-  reschedule_requested: { text: "Pediu para remarcar", cls: "bg-fail-bg text-fail" },
-};
 
 /**
  * Caixa "Próxima cliente" do Painel no desktop/tablet: quem é, quando, se confirmou e o que vale lembrar
@@ -35,7 +28,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
       </section>
     );
   }
-  const status = STATUS[next.status];
+  const status = NEXT_STATUS[next.status];
   const color = next.serviceColor || "lav";
   const date = todayStr(next.startsAt);
   const notes = [next.clientNotes, next.appointmentNotes].filter(Boolean).join(" · ");
