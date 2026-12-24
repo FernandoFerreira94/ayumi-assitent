@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { easter, holidayOn, holidaysOf } from "@/features/owner-notices/holidays";
 import { dueNotices, type DayInput } from "@/features/owner-notices/plan";
-import {
-  clientGreetingFallback,
-  DAY_END,
-  DAY_END_LATE,
-  dayEndText,
-  EMPTY_DAY,
-  morningText,
-  pickVariant,
-  skyEmoji,
-  weekFallback,
-} from "@/features/owner-notices/texts";
+import { bankOf, greetingFor } from "@/features/owner-notices/phrases";
+import { dayEndText, dayEndTitle, morningText, pickVariant, weekFallback } from "@/features/owner-notices/texts";
 import { isSunny, skyLabel, weatherEmoji, weatherLine } from "@/features/owner-notices/weather";
 import { mascotTitle } from "@/features/owner-notices/core";
 import { ufFromCode } from "@/features/owner-notices/device-location";
@@ -29,6 +20,8 @@ const work: DayInput = {
   greetTomorrow: false,
 };
 const kinds = (d: DayInput) => dueNotices(d).map((x) => x.kind);
+const at = (hh: number) => [{ start: h(hh), end: h(hh + 1) }];
+const OPENER = "Seu dia está organizado.";
 
 describe("quando cada aviso sai", () => {
   it("resumo da manhã 2 horas antes da primeira cliente", () => {
@@ -91,7 +84,7 @@ describe("textos", () => {
     expect(pickVariant(2, [0, 1], () => 0)).toBe(1);
   });
   it("resumo da manhã enxuto: quantidade, primeira cliente, status e pedidos em aberto", () => {
-    const t = morningText(0, "Bom dia, Yumi", {
+    const t = morningText(OPENER, "Bom dia, Yumi!", {
       names: ["Ana Souza", "Bia", "Carla", "Duda", "Eva", "Fê"],
       firstTime: "09:00",
       confirmed: 3,
@@ -106,51 +99,56 @@ describe("textos", () => {
     );
     expect(t.body).not.toContain("Ana");
   });
-  it("o emoji acompanha o horário: sol, sol entre nuvens, lua", () => {
-    expect(morningText(0, "Boa tarde, Yumi", null).title).toBe("Boa tarde, Yumi! 🌤️");
-    expect(morningText(0, "Boa noite, Yumi", null).title).toBe("Boa noite, Yumi! 🌙");
-    expect(skyEmoji("Bom dia")).toBe("☀️");
-  });
   it("aniversariantes de hoje entram no resumo da manhã", () => {
     const day = { names: ["Ana Souza"], firstTime: "09:00", confirmed: 1, pending: 0, reschedule: 0, cancel: 0 };
-    expect(morningText(0, "Bom dia", { ...day, birthdays: ["Ana", "Bia"] }).body).toContain("Hoje é aniversário de Ana e Bia 🎂");
-    expect(morningText(0, "Bom dia", { ...day, birthdays: [] }).body).not.toContain("aniversário");
+    expect(morningText(OPENER, "Bom dia!", { ...day, birthdays: ["Ana", "Bia"] }).body).toContain("Hoje é aniversário de Ana e Bia 🎂");
+    expect(morningText(OPENER, "Bom dia!", { ...day, birthdays: [] }).body).not.toContain("aniversário");
   });
   it("dia vazio com aniversariante mantém a frase de agenda livre e a linha do aniversário", () => {
     const empty = { names: [], firstTime: "", confirmed: 0, pending: 0, reschedule: 0, cancel: 0, birthdays: ["Ana"] };
-    const body = morningText(0, "Bom dia", empty).body;
-    expect(body).toContain(EMPTY_DAY[0]);
-    expect(body).toContain("Hoje é aniversário de Ana 🎂");
+    const body = morningText("Agenda livre.", "Bom dia!", empty).body;
+    expect(body).toBe("Agenda livre. Hoje é aniversário de Ana 🎂");
   });
   it("dia sem nada marcado", () => {
-    expect(EMPTY_DAY).toContain(morningText(0, "Bom dia", null).body);
+    expect(morningText("Agenda livre.", "Bom dia!", null).body).toBe("Agenda livre.");
   });
-  it("fim do expediente: resumo de hoje e de amanhã; depois das 19h é 'trabalhamos muito'", () => {
+  it("fim do expediente: resumo de hoje e de amanhã", () => {
     const today = { served: 5, noShow: 1, cancelled: 0, reschedule: 2 };
-    expect(dayEndText(0, today, { off: true }, true).title).toContain("trabalhamos muito");
-    const t = dayEndText(0, today, { off: false, count: 3, firstTime: "09:00" }, false);
+    const t = dayEndText("Bom descanso.", "Fim do expediente ✨", today, { off: false, count: 3, firstTime: "09:00" });
+    expect(t.title).toBe("Fim do expediente ✨");
     expect(t.body).toContain("Hoje: 5 clientes atendidos, 1 falta e 2 pedidos para remarcar.");
     expect(t.body).toContain("Amanhã: 3 clientes, a primeira às 09:00.");
+    expect(t.body).toContain("Bom descanso.");
     const one = { served: 1, noShow: 0, cancelled: 0, reschedule: 0 };
-    expect(dayEndText(0, one, { off: false, count: 0, firstTime: null }, false).body).toContain(
+    expect(dayEndText("x", "t", one, { off: false, count: 0, firstTime: null }).body).toContain(
       "Hoje: 1 cliente atendido.\nAmanhã: agenda livre por enquanto.",
     );
-    expect(dayEndText(0, one, { off: true }, false).body).toContain("Amanhã: folga.");
+    expect(dayEndText("x", "t", one, { off: true }).body).toContain("Amanhã: folga.");
+  });
+  it("fim do expediente diz boa noite a partir das 18h", () => {
+    expect(dayEndTitle(h(18), "Boa noite, {nome}!", "Yumi")).toBe("Boa noite, Yumi! 🌙");
+    expect(dayEndTitle(h(14), "Boa noite, {nome}!", "Yumi")).toBe("Fim do expediente ✨");
   });
   it("nenhum texto fala de dinheiro", () => {
-    const all = [...EMPTY_DAY, ...DAY_END, ...DAY_END_LATE, clientGreetingFallback("Natal", "X")];
+    const all = [...bankOf("empty", null), ...bankOf("dayEnd", null), ...bankOf("dayEndLate", null), greetingFor("2026-12-25", "Natal", "X", null)];
     for (const t of all) expect(t).not.toMatch(/R\$|reais|faturamento|ganho/i);
   });
   it("roteiro sem IA", () => {
-    const w = weekFallback([
+    const days = [
       { date: "2026-11-16", label: "Seg 16/11", off: false, count: 2, holiday: null },
       { date: "2026-11-20", label: "Sex 20/11", off: true, count: 0, holiday: "Dia da Consciência Negra" },
-    ]);
+    ];
+    const w = weekFallback(days, "Semana nova chegando!", "Boa semana!");
+    expect(w).toContain("Semana nova chegando! 2 clientes marcados até agora.");
     expect(w).toContain("Seg 16/11: 2 clientes");
     expect(w).toContain("Sex 20/11: folga · Dia da Consciência Negra");
+    expect(w.endsWith("Boa semana!")).toBe(true);
+    const empty = weekFallback([{ ...days[0]!, count: 0 }], "Semana cheia vem aí!", "Boa semana!");
+    expect(empty).toContain("Semana nova e agenda aberta.");
+    expect(empty).not.toContain("Semana cheia");
   });
   it("mensagem pronta para a cliente assina com o salão", () => {
-    expect(clientGreetingFallback("Natal", "Studio Yumi")).toContain("Studio Yumi");
+    expect(greetingFor("2026-12-25", "Natal", "Studio Yumi", null)).toContain("Studio Yumi");
   });
 });
 
@@ -187,7 +185,7 @@ describe("emoji do aviso", () => {
     expect(weatherEmoji(95, false)).toBe("⛈️");
   });
   it("título da manhã usa o emoji da previsão quando há previsão", () => {
-    expect(morningText(0, "Bom dia, Yumi", null, weatherEmoji(63, false)).title).toBe("Bom dia, Yumi! 🌧️");
+    expect(morningText(OPENER, "Bom dia, Yumi!", null, weatherEmoji(63, false)).title).toBe("Bom dia, Yumi! 🌧️");
   });
   it("mascote do perfil entra no fim do título; mascote desconhecido é ignorado", () => {
     expect(mascotTitle("Bom dia, Yumi! ☀️", "lulu")).toBe("Bom dia, Yumi! ☀️ 🐰");
@@ -206,5 +204,19 @@ describe("bom dia", () => {
     expect(kinds({ ...work, nowMin: h(8) })).toContain("morning");
     expect(kinds({ ...work, appts: [{ start: h(13), end: h(14) }], nowMin: h(8) })).toEqual([]);
     expect(kinds({ ...work, appts: [{ start: h(13), end: h(14) }], nowMin: h(11) })).toContain("morning");
+  });
+});
+
+describe("só bom dia de manhã", () => {
+  it("quem só atende à tarde recebe às 11h, nunca depois do meio-dia", () => {
+    expect(kinds({ ...work, appts: at(15), nowMin: h(10, 55) })).not.toContain("morning");
+    expect(kinds({ ...work, appts: at(15), nowMin: h(11) })).toContain("morning");
+    expect(kinds({ ...work, appts: at(15), nowMin: h(12) })).not.toContain("morning");
+  });
+  it("agenda livre de quem abre à tarde também sai entre 11h e meio-dia", () => {
+    const afternoon = { ...work, appts: [], hours: { opens: h(14), closes: h(20) } };
+    expect(kinds({ ...afternoon, nowMin: h(10, 55) })).not.toContain("morning");
+    expect(kinds({ ...afternoon, nowMin: h(11) })).toContain("morning");
+    expect(kinds({ ...afternoon, nowMin: h(12) })).not.toContain("morning");
   });
 });
