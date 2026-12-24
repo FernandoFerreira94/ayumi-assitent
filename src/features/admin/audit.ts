@@ -36,6 +36,7 @@ export type AdminAction =
   | "sessions_revoked"
   | "courtesy_granted"
   | "test_plan_set"
+  | "account_plan_set"
   | "support_phone_changed"
   | "support_wa_pair"
   | "support_wa_disconnect"
@@ -82,6 +83,7 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   sessions_revoked: "Encerrou outras sessões",
   courtesy_granted: "Concedeu cortesia",
   test_plan_set: "Mudou o plano de teste de uma conta",
+  account_plan_set: "Mudou o plano de uma conta",
   support_phone_changed: "Trocou o WhatsApp do suporte",
   support_wa_pair: "Gerou código para conectar o WhatsApp do suporte",
   support_wa_disconnect: "Desconectou o WhatsApp do suporte",
