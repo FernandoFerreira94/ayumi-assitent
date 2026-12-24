@@ -1,8 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test as base, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { lastCodeSentTo } from "./fake-whatsapp";
+import { umPorVez } from "./vidro-vez";
 
+const test = base.extend(umPorVez);
 const expect = baseExpect.configure({ timeout: 30_000 });
 
 // Link /s/<nome> em Liquid Glass: ligado só quando o dono do estabelecimento tem a chave (ADMIN_USER_IDS no playwright.config).
