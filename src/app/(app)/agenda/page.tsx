@@ -160,15 +160,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
       </div>
       {drawer ? (
         // key: trocar o filtro do Painel reabre a gaveta já na profissional escolhida
-        <NextDrawer
-          key={drawer.team?.initial ?? "one"}
-          next={drawer.next}
-          later={drawer.later}
-          tomorrow={drawer.tomorrow}
-          isToday={date === today}
-          count={drawer.count}
-          team={drawer.team}
-        />
+        <NextDrawer key={drawer.initial ?? "one"} data={drawer} isToday={date === today} />
       ) : null}
     </PageShell>
   );

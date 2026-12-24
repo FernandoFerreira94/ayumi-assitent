@@ -31,7 +31,7 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   const pBia = await pro(bia, 1, "rosa");
   const pCarla = await pro(carla, 2, "lav");
   const [{ id: svc }] =
-    await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${tid}, 'Escova', 60, 8000) returning id`;
+    await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${tid}, 'Escova modelada com hidratação profunda', 60, 8000) returning id`;
   const tail = String(Date.now()).slice(-8);
   const cliente = async (n: string, fone: string) =>
     (await sql`insert into clients (tenant_id, name, phone_e164) values (${tid}, ${n}, ${fone}) returning id`)[0]!.id as string;
@@ -39,10 +39,19 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   const marca = async (cli: string, prof: string) =>
     sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
       values (${tid}, ${cli}, ${svc}, ${prof}, ${ini}, ${ini}::timestamptz + interval '50 minutes', 8000, 'confirmed')`;
-  await marca(await cliente("Ana Costa", "+55119" + tail), pBia);
+  const ana = await cliente("Ana Costa", "+55119" + tail);
+  await marca(ana, pBia);
+  // Uma visita concluída: é ela que traz o "já gastou" (a dona vê, a gerente não)
+  await sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
+    values (${tid}, ${ana}, ${svc}, ${pBia}, now() - interval '30 days', now() - interval '30 days' + interval '50 minutes', 8000, 'done')`;
   await marca(await cliente("Lívia Prado", "+55118" + tail), pCarla);
 
   await page.goto("/agenda");
+  // Serviço de nome longo na lista do dia não pode alargar a página: a lingueta sairia da tela
+  await expect(page.locator("[data-appointment]").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const box = (await page.locator("[data-appointment]").first().boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   const gaveta = await abrirGaveta(page, 2);
   await expect(gaveta.getByRole("tab", { name: "Todas · 2" })).toHaveAttribute("aria-selected", "true");
   await expect(gaveta.getByText(`2 atendimentos às ${hora}`)).toBeVisible();
@@ -56,6 +65,8 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   await expect(gaveta.getByText("Ana Costa")).toHaveCount(0);
   await expect(gaveta.getByText(`2 atendimentos às ${hora}`)).toHaveCount(0);
   await print(page, "uma-profissional");
+  await gaveta.getByRole("tab", { name: bia }).click();
+  await expect(gaveta.getByText(/já gastou/i)).toBeVisible();
 
   // Gerente: vê todas as profissionais, mas sem o "Já gastou"
   const ctx = await entrarComoGerente(browser, sql, tid);
@@ -65,7 +76,7 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   await expect(gGaveta.getByRole("region", { name: `Próximos da ${bia}` })).toBeVisible();
   await gGaveta.getByRole("tab", { name: bia }).click();
   await expect(gGaveta.getByText("Ana Costa").first()).toBeVisible();
-  await expect(gGaveta.getByText(/Já gastou/)).toHaveCount(0);
+  await expect(gGaveta.getByText(/já gastou/i)).toHaveCount(0);
   await print(gerente, "gerente");
   await ctx.close();
   await sql.end();

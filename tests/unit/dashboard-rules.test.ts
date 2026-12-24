@@ -110,8 +110,9 @@ describe("groupUpcoming (Empresa: um bloco por profissional)", () => {
     r("c2", "cris", "12:00", "13:00", "cancelled"),
   ];
 
-  it("conta por profissional, na ordem dela, com a próxima e até 3 depois", () => {
-    const g = groupUpcoming(rows, at("10:30"), pros);
+  it("conta por profissional, na ordem dela, com a próxima e até `max` depois", () => {
+    expect(groupUpcoming(rows, at("10:30"), pros)[0].later.map((x) => x.id)).toEqual(["a2", "a3", "a4", "a5", "a6"]);
+    const g = groupUpcoming(rows, at("10:30"), pros, 3);
     expect(g.map((x) => [x.professionalId, x.count])).toEqual([["ana", 6], ["bia", 1], ["cris", 0]]);
     expect(g[0].label).toBe("Ana");
     expect(g[0].color).toBe("#e11d48");

@@ -56,7 +56,7 @@ export function TeamDayList({
   if (!rows.length) return <p className="py-6 text-center text-sm font-semibold text-muted">Nenhum atendimento neste dia</p>;
 
   return (
-    <ul className="grid gap-2">
+    <ul className="grid grid-cols-1 gap-2">
       {rows.map((r) => {
         const who = r.professionalId ? pro.get(r.professionalId) : undefined;
         const label = [hhmm(r.start), r.title, r.spoken, who ? `com ${who.label}` : "estabelecimento todo"];
