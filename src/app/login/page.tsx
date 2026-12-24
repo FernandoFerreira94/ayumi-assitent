@@ -6,7 +6,8 @@ import { SEG_COOKIE, loginMascot } from "@/lib/segment-device";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { PlayBadge } from "@/features/install/PlayBadge";
-import { AndroidGate } from "@/features/install/AndroidGate";
+import { AppStoreBadge } from "@/features/install/AppStoreBadge";
+import { StoreGate } from "@/features/install/StoreGate";
 import { loginBadges, storeToOffer } from "@/features/install/store-gate";
 import { BrowserOnly } from "@/features/install/BrowserOnly";
 import { isIosStoreApp, isNativeShell } from "@/features/install/platform";
@@ -40,7 +41,7 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   const seg = params.seg;
   const jar = await cookies();
   const mascot = loginMascot(typeof seg === "string" ? seg : jar.get(SEG_COOKIE)?.value);
-  // Android no navegador vê "Baixe o Bubbly" antes do formulário (a regra está em storeToOffer)
+  // Celular no navegador vê "Baixe o Bubbly" antes do formulário (a regra está em storeToOffer)
   const userAgent = (await headers()).get("user-agent") ?? "";
   const store = storeToOffer({
     userAgent,
@@ -48,8 +49,9 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
     hasInvite: jar.has(INVITE_COOKIE),
   });
   const inApp = isNativeShell(userAgent);
+  const badges = loginBadges(userAgent);
   return (
-    <AndroidGate offer={store !== null} mascot={mascot}>
+    <StoreGate store={store} mascot={mascot}>
       <main data-mascot={mascot}>
         <MascotSync value={mascot} persist={false} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
@@ -71,14 +73,17 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
               Termos de uso
             </a>
           </nav>
-          {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do iPhone e do app da loja */}
-          {loginBadges(userAgent).includes("google") ? (
+          {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do app da loja */}
+          {badges.length ? (
             <BrowserOnly inApp={inApp}>
-              <PlayBadge width={150} className="mx-auto block w-fit pb-2" />
+              <div className="flex flex-wrap items-center justify-center gap-3 pb-2">
+                {badges.includes("apple") ? <AppStoreBadge height={45} /> : null}
+                {badges.includes("google") ? <PlayBadge width={150} /> : null}
+              </div>
             </BrowserOnly>
           ) : null}
         </LoginForm>
       </main>
-    </AndroidGate>
+    </StoreGate>
   );
 }

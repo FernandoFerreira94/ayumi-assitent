@@ -1,12 +1,17 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ServiceWorkerRegister } from "@/components/nav/ServiceWorkerRegister";
-import { AndroidGate } from "@/features/install/AndroidGate";
+import { StoreGate } from "@/features/install/StoreGate";
 import { BrowserOnly } from "@/features/install/BrowserOnly";
 import { siteUrlToOverlay } from "@/features/native/site-links";
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36";
 const APP = `${ANDROID} BubblyApp/0.1`;
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
+// A chave ligada, para o iPhone ter loja
+vi.mock("@/features/install/app-store.json", () => ({
+  default: { live: true, url: "https://apps.apple.com/br/app/id6851317208" },
+}));
 const setUa = (value: string) => Object.defineProperty(navigator, "userAgent", { value, configurable: true });
 
 beforeEach(() => {
@@ -23,9 +28,9 @@ afterEach(() => vi.unstubAllEnvs());
 // O service worker do Android refaz o pedido sem o "BubblyApp/": o servidor oferece a loja para quem já está no app
 describe("app da loja quando o servidor pensa que é o Chrome", () => {
   const gate = (
-    <AndroidGate offer mascot="bolha">
+    <StoreGate store="google" mascot="bolha">
       <p>formulário</p>
-    </AndroidGate>
+    </StoreGate>
   );
   it("no app, mostra o formulário", () => {
     setUa(APP);
@@ -51,6 +56,50 @@ describe("app da loja quando o servidor pensa que é o Chrome", () => {
     setUa(ANDROID);
     render(link);
     expect(screen.getByText("Voltar ao site")).toBeTruthy();
+  });
+});
+
+describe("tela da loja no iPhone", () => {
+  // A escolha de seguir pelo navegador também mora numa variável do módulo: cada caso começa com um módulo novo
+  const load = async () => {
+    vi.resetModules();
+    return (await import("@/features/install/StoreGate")).StoreGate;
+  };
+  const gate = (Gate: typeof StoreGate, store: "apple" | null = "apple") => (
+    <Gate store={store} mascot="bolha">
+      <p>formulário</p>
+    </Gate>
+  );
+  afterEach(() => Reflect.deleteProperty(navigator, "standalone"));
+
+  it("mostra só o selo da Apple, e continuar abre o formulário", async () => {
+    setUa(IPHONE);
+    render(gate(await load()));
+    expect(screen.getByText("Baixe o Bubbly")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Baixar na App Store" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Disponível no Google Play" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar pelo navegador" }));
+    expect(screen.getByText("formulário")).toBeTruthy();
+  });
+  it("no app da loja, mostra o formulário", async () => {
+    setUa(`${IPHONE} BubblyApp/0.1`);
+    render(gate(await load()));
+    expect(screen.getByText("formulário")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Baixar na App Store" })).toBeNull();
+  });
+  it("aberto pelo ícone (navigator.standalone), vai direto ao formulário", async () => {
+    setUa(IPHONE);
+    Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+    render(gate(await load()));
+    expect(screen.getByText("formulário")).toBeTruthy();
+  });
+  it.each([IPHONE, ANDROID])("sem oferta, a aba fica marcada e a tela não volta: %s", async (ua) => {
+    setUa(ua);
+    const Gate = await load();
+    const { rerender } = render(gate(Gate, null));
+    rerender(gate(Gate));
+    expect(screen.getByText("formulário")).toBeTruthy();
+    expect(screen.queryByText("Baixe o Bubbly")).toBeNull();
   });
 });
 

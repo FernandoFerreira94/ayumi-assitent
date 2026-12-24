@@ -2,8 +2,10 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { AppStoreBadge } from "./AppStoreBadge";
 import { PlayBadge } from "./PlayBadge";
-import { isNativeShell } from "./platform";
+import { detectPlatform, isNativeShell } from "./platform";
+import { storeFor, type Store } from "./store";
 
 const KEY = "bubbly:seguir-no-navegador";
 const STANDALONE = "(display-mode: standalone)";
@@ -42,31 +44,38 @@ function subscribe(onChange: () => void) {
 
 /** App da loja, já instalado (aberto pelo ícone) ou a pessoa já escolheu seguir pelo navegador nesta aba. */
 function snapshot(): boolean {
-  return isNativeShell(navigator.userAgent) || window.matchMedia(STANDALONE).matches || memoryFlag || readFlag();
+  return (
+    isNativeShell(navigator.userAgent) ||
+    window.matchMedia(STANDALONE).matches ||
+    // Safari antigo do iPhone só avisa por aqui que foi aberto pelo ícone
+    (navigator as { standalone?: boolean }).standalone === true ||
+    memoryFlag ||
+    readFlag()
+  );
 }
 
 /**
- * Android no navegador: "Baixe o Bubbly" antes do formulário de entrada. O servidor decide se oferece (`offer`);
+ * Celular no navegador: "Baixe o Bubbly" antes do formulário de entrada. O servidor decide qual loja oferece (`store`);
  * aqui só se guarda a escolha de continuar, por aba. Quando o servidor não oferece (volta do Google com erro,
  * convite, confirmação de e-mail), a aba também fica marcada, para a tela não aparecer na frente do aviso
  * quando o endereço perder os parâmetros.
  */
-export function AndroidGate({
-  offer,
+export function StoreGate({
+  store,
   mascot,
   children,
 }: {
-  offer: boolean;
+  store: Store | null;
   mascot: "bolha" | "topete";
   children: React.ReactNode;
 }) {
   const released = useSyncExternalStore(subscribe, snapshot, () => false);
 
   useEffect(() => {
-    if (!offer && /Android/.test(navigator.userAgent)) markBrowser();
-  }, [offer]);
+    if (!store && storeFor(detectPlatform(navigator.userAgent, navigator.maxTouchPoints))) markBrowser();
+  }, [store]);
 
-  if (!offer || released) return <>{children}</>;
+  if (!store || released) return <>{children}</>;
 
   return (
     // Aberto pelo ícone, o CSS esconde a tela antes mesmo do JavaScript liberar o formulário
@@ -79,7 +88,7 @@ export function AndroidGate({
       <p className="text-sm font-semibold text-muted">
         No app, a agenda abre mais rápido e os avisos chegam no celular.
       </p>
-      <PlayBadge width={240} />
+      {store === "apple" ? <AppStoreBadge height={62} /> : <PlayBadge width={240} />}
       <button type="button" onClick={markBrowser} className="min-h-11 px-4 text-sm font-bold text-muted underline">
         Continuar pelo navegador
       </button>

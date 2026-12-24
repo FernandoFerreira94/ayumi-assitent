@@ -9,7 +9,7 @@ const read = (f: string) => readFileSync(`site/public/${f}`, "utf8");
 const load = (page: string) => new DOMParser().parseFromString(read(page), "text/html");
 
 // Decisão de 22/12: o selo fica "escondidinho" no rodapé. Entrar e Testar grátis seguem para a login,
-// que no Android mostra "Baixe o Bubbly" (AndroidGate).
+// que no Android mostra "Baixe o Bubbly" (StoreGate).
 describe("selo da Google Play no site", () => {
   it.each(PAGES)("%s tem um só selo, dentro do rodapé, com link e alt", (page) => {
     const doc = load(page);
