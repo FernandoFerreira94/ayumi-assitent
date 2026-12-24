@@ -5,7 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { requestContacts } from "@/features/contacts/share-actions";
 import type { ShareStatus } from "@/features/contacts/share-rules";
 
-/** "Clientes dela" na folha da Equipe (só a dona). */
+/** "Clientes" na folha da Equipe (só a dona). */
 export type ProClients = { served: number; imported: number; status: ShareStatus; sharedAt: string | null };
 
 const shortDay = (iso: string) =>
@@ -28,7 +28,7 @@ export function ProClientsBlock({
     const res = await requestContacts(professionalId).catch(() => null);
     setBusy(false);
     if (!res?.ok) return notify.error(res ? res.code : "NETWORK");
-    notify.success("Pedido enviado", "Ela recebe um aviso e decide");
+    notify.success("Pedido enviado", "A pessoa recebe um aviso e decide");
     onChanged();
   }
 
@@ -43,8 +43,8 @@ export function ProClientsBlock({
   const canAsk = status !== "shared" && status !== "stopped";
 
   return (
-    <section className="glass grid gap-3 rounded-2xl p-4" aria-label="Clientes dela">
-      <p className="text-xs font-bold uppercase tracking-wide text-muted">Clientes dela</p>
+    <section className="glass grid gap-3 rounded-2xl p-4" aria-label="Clientes">
+      <p className="text-xs font-bold uppercase tracking-wide text-muted">Clientes</p>
       <div className="grid grid-cols-2 gap-2">
         <p className="grid justify-items-center rounded-2xl bg-soft py-3">
           <b className="text-xl tabular-nums">{served}</b>
@@ -70,7 +70,7 @@ export function ProClientsBlock({
           >
             Pedir para trazer os clientes
           </button>
-          <p className="text-xs font-semibold text-muted">Ela recebe um aviso e decide. Você pode pedir 1 vez por semana.</p>
+          <p className="text-xs font-semibold text-muted">A pessoa recebe um aviso e decide. Você pode pedir 1 vez por semana.</p>
         </>
       ) : null}
     </section>
