@@ -254,9 +254,9 @@ describe("sugestão da Bubbly", () => {
     noActions();
   });
 
-  it("vencida com menos de 3 investigações: vai ser refeita", () => {
+  it("vencida com menos de 3 investigações: pode vir outra", () => {
     show({ stale: true, runs: 2 });
-    expect(screen.getByText("A pessoa escreveu de novo. A sugestão vai ser refeita.")).toBeInTheDocument();
+    expect(screen.getByText("A pessoa escreveu de novo. Uma nova sugestão pode aparecer aqui.")).toBeInTheDocument();
     noActions();
   });
 
@@ -325,12 +325,74 @@ describe("sugestão da Bubbly", () => {
     expect(screen.queryByText(/Deu certo por aí/)).not.toBeInTheDocument();
   });
 
-  it("sem resposta sugerida: campo vazio e botão desativado até escrever", async () => {
+  it("sem resposta sugerida: o campo é dele, vazio, e o botão é só Enviar", async () => {
+    approve.mockResolvedValue({ ok: true });
     show({ result: "nada_errado", draft: null });
-    expect(draft()).toHaveValue("");
-    expect(button("Aprovar e enviar")).toBeDisabled();
-    await userEvent.type(draft(), "Está tudo certo por aqui.");
-    expect(button("Enviar com a minha edição")).toBeEnabled();
+    expect(screen.queryByLabelText("Resposta sugerida")).not.toBeInTheDocument();
+    const own = screen.getByLabelText("Sua resposta");
+    expect(own).toHaveValue("");
+    expect(button("Enviar")).toBeDisabled();
+    await userEvent.type(own, "Está tudo certo por aqui.");
+    expect(screen.queryByRole("button", { name: "Enviar com a minha edição" })).not.toBeInTheDocument();
+    await userEvent.click(button("Enviar"));
+    expect(approve).toHaveBeenCalledWith({ runId: "run-1", body: "Está tudo certo por aqui." });
+  });
+
+  const EDITED = "Reconecte o WhatsApp em Ajustes. Obrigada!";
+  const next = () => suggestion({ id: "run-2", runs: 2, cause: "O lembrete está desligado.", draft: "Ligue o lembrete." });
+  const kept = () => screen.queryByLabelText("O que você escreveu");
+
+  it("investigação nova: o campo traz a resposta dela e a edição antiga fica à parte", async () => {
+    approve.mockResolvedValue({ ok: true });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    rerender(sheet(next()));
+    expect(draft()).toHaveValue("Ligue o lembrete.");
+    expect(kept()).toHaveValue(EDITED);
+    // Mexer na resposta nova não apaga a antiga
+    await userEvent.type(draft(), "!");
+    expect(kept()).toHaveValue(EDITED);
+    await userEvent.clear(draft());
+    await userEvent.type(draft(), "Ligue o lembrete.");
+    expect(kept()).toHaveValue(EDITED);
+    await userEvent.click(button("Aprovar e enviar"));
+    expect(approve).toHaveBeenCalledWith({ runId: "run-2", body: "Ligue o lembrete." });
+  });
+
+  it("respondido por fora depois de editar: o cartão some", async () => {
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    rerender(sheet(suggestion({ decision: "manual" }), { status: "in_progress" }));
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+  });
+
+  it("conserto recusado e depois resposta por fora: o cartão some", async () => {
+    approve.mockResolvedValue({ ok: false, code: "FIX_UNAVAILABLE" });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    await userEvent.click(button("Enviar com a minha edição"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(sheet(suggestion({ decision: "manual" }), { status: "in_progress" }));
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+  });
+
+  it("decidida em outro lugar, descoberta pela recusa: o texto fica para copiar", async () => {
+    approve.mockResolvedValue({ ok: false, code: "NOT_FOUND" });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    await userEvent.click(button("Enviar com a minha edição"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(sheet(suggestion({ decision: "rejected" })));
+    expect(kept()).toHaveValue(EDITED);
+  });
+
+  it("o campo cresce com o texto mesmo sem field-sizing (iOS antigo)", () => {
+    const { rerender } = show({ draft: "a".repeat(900) });
+    expect(Number(draft().getAttribute("rows"))).toBeGreaterThanOrEqual(30);
+    rerender(sheet(suggestion({ id: "run-2", draft: "a\nb\nc\nd\ne\nf" })));
+    expect(draft()).toHaveAttribute("rows", "6");
+    rerender(sheet(suggestion({ id: "run-3", draft: "Oi" })));
+    expect(draft()).toHaveAttribute("rows", "4");
   });
 
   it("aprovar como está envia o texto, atualiza e fecha o cartão", async () => {

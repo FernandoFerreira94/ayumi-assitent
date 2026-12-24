@@ -316,7 +316,7 @@ Estados do cartão "Sugestão da Bubbly":
 | --- | --- |
 | `running` | "A Bubbly está investigando…" |
 | `failed` | "Não consegui investigar. Responda por aqui." |
-| vencida, com menos de 3 investigações | "A pessoa escreveu de novo. A sugestão vai ser refeita." sem botões |
+| vencida, com menos de 3 investigações | "A pessoa escreveu de novo. Uma nova sugestão pode aparecer aqui." sem botões |
 | vencida, com 3 investigações | "A pessoa escreveu de novo. Responda por aqui." sem botões |
 | `so_equipe` | causa e conferências, "Este assunto é com você." sem botões |
 | `done` e `waiting` | causa, conferências, conserto, campo com a resposta, **Aprovar e enviar** e **Descartar** |
