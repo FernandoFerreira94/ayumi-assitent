@@ -119,7 +119,7 @@ d("avisos e push por profissional (Postgres real)", () => {
     sent.length = 0;
     const salon = { name: "S", ownerName: null, city: null, state: null, latitude: null, longitude: null };
     await db.withTenant(T, (tx) =>
-      notices.runTenantNotices(tx, T, port, now, salon, { ai: null, forecast: async () => null, members }),
+      notices.runTenantNotices(tx, T, port, now, salon, { forecast: async () => null, members }),
     );
     const body = (k: string) => sent.find((s) => who(s.endpoint) === k)?.body;
     expect(body("dona")).toContain("3 clientes");
