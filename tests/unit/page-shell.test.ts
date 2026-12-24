@@ -14,4 +14,9 @@ describe("pageMainClass", () => {
     expect(pageMainClass(true)).not.toContain("md:max-w-none");
     expect(pageMainClass(true)).not.toContain("md:max-w-[720px]");
   });
+  it("Painel: moldura de 1280 px marcada para preencher a tela que não é ultrawide", () => {
+    expect(pageMainClass("screen")).toContain("md:max-w-[1280px]");
+    expect(pageMainClass("screen")).toContain("page-fill-screen");
+    expect(pageMainClass(true)).not.toContain("page-fill-screen");
+  });
 });
