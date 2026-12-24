@@ -68,7 +68,7 @@ export const agenda: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "A cliente já tinha pago o sinal.", r: "O que acontece com o valor depende das regras de cancelamento e de sinal do estabelecimento: pode virar crédito da cliente ou ficar para o estabelecimento. O app mostra o resultado depois de cancelar." },
-      { p: "A cliente pediu para remarcar pelo WhatsApp.", r: "O agendamento fica como “Quer remarcar” e continua reservado até você decidir. Abra o cartão e toque em “Remarcar”." },
+      { p: "A cliente pediu para remarcar pelo WhatsApp ou pelo link.", r: "O agendamento fica como “Quer remarcar” e continua reservado até você decidir. Abra o cartão e toque em “Remarcar”." },
       { p: "Cancelei sem querer.", r: "Logo depois de cancelar, o aviso na tela traz “Desfazer” por alguns segundos. Passou o tempo, marque um novo horário para a cliente." },
     ],
     fonte: "agenda/cartao-e-status.md",
