@@ -6,7 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { changePlanAction } from "../actions";
-import { canBuy, type AccountPlan } from "../buyable";
+import { canBuy, leavesEmpresaWarning, type AccountPlan } from "../buyable";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, monthlyEquivalentCents, PLANS, totalCents, type BillingInterval, type Plan } from "../plans";
 import { PlanSheetShell, Spinner } from "./PlanSheetShell";
 
@@ -40,6 +40,7 @@ export function AdjustPlanSheet({
   if (!plan) return null;
   const total = totalCents(plan, interval, agenda);
   const unchanged = pick === planId && agenda === currentAgenda;
+  const warning = leavesEmpresaWarning(accountPlan, plan.id);
 
   async function save() {
     if (busy || unchanged) return;
@@ -105,6 +106,8 @@ export function AdjustPlanSheet({
           {formatBRL(total)}
           <span className="text-base font-bold text-muted">/{interval === "year" ? "ano" : "mês"}</span>
         </p>
+
+        {warning ? <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-bold">{warning}</p> : null}
 
         <button
           type="button"

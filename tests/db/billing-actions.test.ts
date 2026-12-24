@@ -664,6 +664,83 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(await change()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
     });
 
+    describe("subir com um link anual da faixa antiga ainda aberto", () => {
+      const yearly = async (status: MpPreapproval["status"]) => {
+        const oldId = await live();
+        await admin`insert into billing_subscriptions
+          (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, replaces_id)
+          values (${T}, 'individual', 'year', 'pending', 39900, 'pre-year', ${oldId})`;
+        gw.getPreapproval.mockResolvedValue({
+          id: "pre-year",
+          status,
+          externalReference: null,
+          amountCents: 39900,
+          currency: "BRL",
+          interval: "year",
+          nextPaymentAt: null,
+        } as MpPreapproval);
+      };
+      const state = async () => (await rows()).map((s) => [s.status, s.amount_cents]).sort();
+      const untouched = async () => {
+        expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
+        expect(await state()).toEqual([["active", 3990], ["pending", 39900]]);
+      };
+
+      it("o link é cancelado no MP e vencido antes da subida", async () => {
+        await yearly("pending");
+        expect(await change({ autoAgenda: true })).toEqual({ ok: true, data: {} });
+        expect(gw.cancelPreapproval).toHaveBeenCalledExactlyOnceWith("pre-year");
+        expect(gw.cancelPreapproval.mock.invocationCallOrder[0]).toBeLessThan(
+          gw.updatePreapprovalAmount.mock.invocationCallOrder[0],
+        );
+        expect(await state()).toEqual([["active", 7980], ["expired", 39900]]);
+      });
+
+      it("o MP não cancela: BILLING_UNAVAILABLE e nada muda", async () => {
+        await yearly("pending");
+        gw.cancelPreapproval.mockRejectedValueOnce(new MpApiError(500));
+        expect(await change({ autoAgenda: true })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+        await untouched();
+      });
+
+      it("o MP não responde a leitura do link: BILLING_UNAVAILABLE e nada muda", async () => {
+        await yearly("pending");
+        gw.getPreapproval.mockRejectedValueOnce(new MpApiError(500));
+        expect(await change({ autoAgenda: true })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+        expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+        await untouched();
+      });
+
+      it("link já autorizado não é cancelado às cegas: BILLING_ALREADY_ACTIVE e nada sobe", async () => {
+        await yearly("authorized");
+        expect(await change({ autoAgenda: true })).toMatchObject({ ok: false, code: "BILLING_ALREADY_ACTIVE" });
+        expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+        await untouched();
+      });
+    });
+
+    it("cancelamento que acontece junto não é sobrescrito pela subida", async () => {
+      await live();
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      let entered!: () => void;
+      const cancelling = new Promise<void>((r) => (entered = r));
+      // O cancelamento para no MP com o lock na mão; a subida tem de esperar e reler
+      gw.cancelPreapproval.mockImplementationOnce(async () => {
+        entered();
+        await held;
+      });
+      const cancel = act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false });
+      await cancelling;
+      const up = change({ autoAgenda: true });
+      await new Promise((r) => setTimeout(r, 200));
+      release();
+      expect(await cancel).toMatchObject({ ok: true });
+      expect(await up).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
+      expect((await rows())[0]).toMatchObject({ amount_cents: 3990, auto_agenda: false, cancel_at_period_end: true });
+    });
+
     it("limite por hora: RATE_LIMITED", async () => {
       await live();
       for (let i = 0; i < 4; i++) {

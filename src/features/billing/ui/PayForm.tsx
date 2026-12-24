@@ -8,7 +8,7 @@ import { Mascot } from "@/components/brand/Mascot";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { startSubscriptionAction } from "../actions";
-import { canBuy, type AccountPlan } from "../buyable";
+import { canBuy, leavesEmpresaWarning, type AccountPlan } from "../buyable";
 import { entitlementsFor } from "../entitlements";
 import {
   AUTO_AGENDA_AVAILABLE,
@@ -108,6 +108,7 @@ export function PayForm({
   if (tooBig !== null) return <TeamTooBig plan={plan} team={tooBig} onBack={() => setTooBig(null)} />;
   const total = totalCents(plan, interval, autoAgenda);
   const perMonth = interval === "year" ? Math.round(total / 12) : total;
+  const warning = leavesEmpresaWarning(accountPlan, plan.id);
 
   return (
     <div className="my-auto grid gap-4 md:grid-cols-[1fr_420px] md:items-center md:gap-16">
@@ -190,6 +191,8 @@ export function PayForm({
           ) : null}
           <Row label={day ? `Primeira cobrança em ${day}` : "Primeira cobrança hoje"}>{formatBRL(total)}</Row>
         </dl>
+
+        {warning ? <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-bold">{warning}</p> : null}
 
         {payerEmail === null ? (
           <Link href={loginHref({ planId: plan.id, interval, autoAgenda })} className={primary}>

@@ -43,6 +43,7 @@ d("vagas pelo plano (Postgres real)", () => {
   });
   beforeEach(async () => {
     vi.stubEnv("BILLING_ENABLED", "");
+    vi.stubEnv("BILLING_CHECKOUT_ENABLED", "");
     vi.stubEnv("BILLING_COURTESY_EMAILS", "");
     [{ id: T }] = await admin`insert into tenants (name) values ('Salão Vagas') returning id`;
     session.tenantId = T;
@@ -110,6 +111,51 @@ d("vagas pelo plano (Postgres real)", () => {
     await subscribe("individual");
     expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
     expect(await planOf()).toBe("individual");
+  });
+
+  const pendingLink = (plan: string, status = "pending", mp: string | null = "pre-pend") =>
+    admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id)
+          values (${T}, ${plan}, 'month', ${status}, 3990, ${mp})`;
+
+  it("link pagável de um plano menor já limita a equipe, com recado próprio", async () => {
+    await setPlan("empresa");
+    await pros(1);
+    await pendingLink("individual");
+    expect(await add("Bia")).toEqual({ ok: false, code: "BILLING_SEATS_PENDING", field: "1" });
+    expect(await activeCount()).toBe(1);
+  });
+
+  it("pendente vencida, cancelada ou que nunca ganhou link não limita", async () => {
+    await setPlan("empresa");
+    await pros(1);
+    await pendingLink("individual", "expired", "pre-a");
+    await pendingLink("individual", "canceled", "pre-b");
+    await pendingLink("individual", "pending", null);
+    expect(await add("Bia")).toMatchObject({ ok: true });
+  });
+
+  it("plano já cheio segue com o recado de sempre, mesmo com pendente", async () => {
+    await pros(1);
+    await pendingLink("individual");
+    expect(await add("Bia")).toEqual({ ok: false, code: "BILLING_SEATS_FULL", field: "1" });
+  });
+
+  describe("cadastro do pagamento aberto e Empresa fora de venda", () => {
+    beforeEach(() => {
+      vi.stubEnv("BILLING_CHECKOUT_ENABLED", "true");
+    });
+
+    it("não há ida grátis para o Empresa", async () => {
+      expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+      expect(await planOf()).toBe("individual");
+    });
+
+    it("conta de teste também não troca", async () => {
+      vi.stubEnv("BILLING_CHECKOUT_ENABLED", "");
+      await admin`update tenants set billing_test = true where id = ${T}`;
+      expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+      expect(await planOf()).toBe("individual");
+    });
   });
 
   it("só existe a ida para o Empresa; a gerente não troca", async () => {

@@ -10,14 +10,14 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { writableOrReadOnly } from "@/lib/writable";
 import { lockTenantPlan } from "./seats";
-import { billingEnabledFor } from "./tenant-flag";
+import { freeEmpresaClosed } from "./tenant-flag";
 import { liveSubscription, loadSubscriptions, tenantInCourtesy } from "./view";
 
 const input = z.object({ kind: z.literal("empresa") });
 
 /**
- * Ir para o Empresa sem pagar: só enquanto a cobrança está desligada ou a conta está em cortesia, e sem assinatura
- * vigente (com ela, o plano segue o que é pago).
+ * Ir para o Empresa sem pagar: só enquanto a ida grátis está aberta (`freeEmpresaClosed`) ou a conta está em cortesia,
+ * e sem assinatura vigente (com ela, o plano segue o que é pago).
  */
 export async function setFreePlanAction(raw: { kind: unknown }): Promise<ActionResult> {
   const me = await writableOrReadOnly();
@@ -28,7 +28,7 @@ export async function setFreePlanAction(raw: { kind: unknown }): Promise<ActionR
   const { tenantId } = me;
   const { kind } = p.data;
   try {
-    if ((await billingEnabledFor(tenantId)) && !(await tenantInCourtesy(tenantId))) return fail("BILLING_UNAVAILABLE");
+    if ((await freeEmpresaClosed(tenantId)) && !(await tenantInCourtesy(tenantId))) return fail("BILLING_UNAVAILABLE");
     const res = await withTenant(tenantId, async (tx): Promise<ActionResult> => {
       // Mesma trava de quem cria profissional e de quem mexe no plano
       await lockTenantPlan(tx, tenantId);

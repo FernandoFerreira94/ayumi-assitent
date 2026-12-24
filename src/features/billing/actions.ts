@@ -518,6 +518,69 @@ export async function syncMySubscriptionAction(): Promise<ActionResult<PlanView>
   }
 }
 
+type Upgrade = { tenantId: string; subscriptionId: string; planId: Plan["id"]; autoAgenda: boolean; amountCents: number };
+
+/**
+ * Sobe o valor da vigente, com o mesmo lock das outras ações e relendo o estado dentro dele: um cancelamento que
+ * chegou junto não é sobrescrito. O link anual aberto para a faixa antiga morre antes (cancelado no MP, confirmado).
+ * Se ele já foi autorizado, nada sobe: é aplicado aqui, como no checkout.
+ */
+async function upgradeSubscription(
+  db: Db,
+  gw: BillingGateway,
+  u: Upgrade,
+  now: Date,
+): Promise<{ done: true } | { code: ErrorCode }> {
+  let confirming: MpPreapproval | undefined;
+  const mpInTx = await forTransaction(gw);
+  const result = await db.transaction(async (tx): Promise<{ done: true } | { code: ErrorCode }> => {
+    await tx.execute(sqlLock(u.tenantId));
+    // Mesma ordem do checkout: a pendente travada antes da vigente
+    const [pending] = await tx
+      .select()
+      .from(billingSubscriptions)
+      .where(and(eq(billingSubscriptions.tenantId, u.tenantId), eq(billingSubscriptions.status, "pending")))
+      .for("update");
+    const [live] = await tx
+      .select()
+      .from(billingSubscriptions)
+      .where(and(eq(billingSubscriptions.tenantId, u.tenantId), inArray(billingSubscriptions.status, ["active", "past_due"])))
+      .for("update");
+    if (!live || live.id !== u.subscriptionId || !live.mpPreapprovalId) return { code: "VALIDATION" };
+    if (live.status !== "active" || live.cancelAtPeriodEnd || u.amountCents < live.amountCents) return { code: "VALIDATION" };
+
+    try {
+      if (pending?.mpPreapprovalId) {
+        const link = await readLink(mpInTx, pending.mpPreapprovalId);
+        if (link && link.status !== "cancelled") {
+          if (link.status !== "pending") {
+            confirming = link;
+            return { code: "BILLING_ALREADY_ACTIVE" };
+          }
+          await cancelOrThrow(mpInTx, pending.mpPreapprovalId);
+        }
+      }
+      // O link já morreu no MP: a linha vence mesmo que o valor novo falhe a seguir
+      if (pending) await expireRow(tx, pending.id, now);
+      if (u.amountCents > live.amountCents) await mpInTx.updatePreapprovalAmount(live.mpPreapprovalId, u.amountCents);
+    } catch (e) {
+      log("warn", "billing_change_failed", errCode(e));
+      return { code: "BILLING_UNAVAILABLE" };
+    }
+
+    await tx
+      .update(billingSubscriptions)
+      .set({ planId: u.planId, autoAgenda: u.autoAgenda, amountCents: u.amountCents, pendingChange: null, updatedAt: now })
+      .where(eq(billingSubscriptions.id, live.id));
+    await syncAccountPlan(tx, u.tenantId, u.planId);
+    return { done: true };
+  });
+  if (confirming) {
+    await applyFromMp(db, gw, confirming, now).catch((e) => log("warn", "billing_change_failed", errCode(e)));
+  }
+  return result;
+}
+
 /**
  * Trocar de faixa ou ligar/desligar a Agenda automática na assinatura vigente.
  * Subir (valor maior ou igual): vale na hora, o valor novo vai ao MP e à linha.
@@ -585,21 +648,13 @@ export async function changePlanAction(input: {
       return ok({});
     }
 
-    if (amountCents > s.amountCents) {
-      try {
-        await createMercadoPagoBilling().updatePreapprovalAmount(s.mpPreapprovalId, amountCents);
-      } catch (e) {
-        log("warn", "billing_change_failed", errCode(e));
-        return fail("BILLING_UNAVAILABLE");
-      }
-    }
-    await db.transaction(async (tx) => {
-      await tx
-        .update(billingSubscriptions)
-        .set({ planId: plan.id, autoAgenda, amountCents, pendingChange: null, updatedAt: now })
-        .where(eq(billingSubscriptions.id, s.id));
-      await syncAccountPlan(tx, tenantId, plan.id);
-    });
+    const r = await upgradeSubscription(
+      db,
+      createMercadoPagoBilling(),
+      { tenantId, subscriptionId: s.id, planId: plan.id, autoAgenda, amountCents },
+      now,
+    );
+    if ("code" in r) return fail(r.code);
     done();
     return ok({});
   } catch (e) {

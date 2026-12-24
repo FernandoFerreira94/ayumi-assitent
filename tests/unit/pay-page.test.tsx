@@ -357,6 +357,30 @@ describe("PayPage na conta Empresa", () => {
     expect(text()).toMatch(/R\$\s219,90/);
   });
 
+  const NO_WAY_BACK = "Sua conta passa a ser Individual. Por enquanto, não dá para voltar ao Empresa depois.";
+
+  it("escolher o Individual avisa antes do botão que não dá para voltar ao Empresa", () => {
+    show({ view: emp(), choice });
+    expect(text()).not.toContain(NO_WAY_BACK);
+    fireEvent.click(screen.getByRole("radio", { name: /Individual/ }));
+    const warning = screen.getByText(NO_WAY_BACK);
+    const button = screen.getByRole("button", { name: "Cadastrar cartão" });
+    expect(warning.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("conta Individual não recebe o aviso", () => {
+    show();
+    expect(text()).not.toContain(NO_WAY_BACK);
+  });
+
+  it("ajustar plano: escolher o Individual avisa antes de salvar", () => {
+    show({ view: active({ accountPlan: "empresa", planId: "empresa_2_3", amountCents: 12990 }) });
+    fireEvent.click(screen.getByRole("button", { name: "Ajustar plano" }));
+    expect(text()).not.toContain(NO_WAY_BACK);
+    fireEvent.click(screen.getByRole("radio", { name: /Individual/ }));
+    expect(screen.getByText(NO_WAY_BACK)).toBeInTheDocument();
+  });
+
   it("conta Individual não vê faixa Empresa", () => {
     show();
     expect(screen.queryByRole("radio", { name: /Empresa/ })).toBeNull();
