@@ -341,7 +341,7 @@ export function findingLines(f: Findings): string[] {
 
   if (!failures.ok) lines.push("Não consegui conferir os envios que falharam.");
   else if (!failures.items.length)
-    lines.push(`Nenhuma falha pendente nas últimas 48 h (falhas registradas desde ${day(failures.recordingSince)}).`);
+    lines.push(`Nenhuma falha pendente de confirmação ou lembrete nas últimas 48 h (falhas registradas desde ${day(failures.recordingSince)}).`);
   else
     lines.push(
       ...failures.items.map(

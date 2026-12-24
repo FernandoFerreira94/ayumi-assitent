@@ -34,7 +34,7 @@ describe("findingLines", () => {
 
   it("sem falhas pendentes, diz a janela e desde quando há registro, no dia de São Paulo", () => {
     expect(text({ failures: { ok: true, recordingSince: "2026-11-04T02:00:00.000Z", items: [] } })).toContain(
-      "Nenhuma falha pendente nas últimas 48 h (falhas registradas desde 03/11).",
+      "Nenhuma falha pendente de confirmação ou lembrete nas últimas 48 h (falhas registradas desde 03/11).",
     );
   });
 
