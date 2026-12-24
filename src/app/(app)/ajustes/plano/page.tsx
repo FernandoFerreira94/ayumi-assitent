@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { PageShell } from "@/components/ui/PageShell";
-import { chargeDay } from "@/features/billing/pay-state";
 import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { MyPlan } from "@/features/billing/ui/MyPlan";
 import { loadPaid, loadPlanView } from "@/features/billing/view";
@@ -24,7 +23,8 @@ export default async function PlanoPage() {
           iosStore={await iosStoreRequest()}
           native={await nativeShellRequest()}
           checkoutOpen={await checkoutOpenFor(tenantId)}
-          chargeOn={chargeDay(view.trialEndsAt, paid?.until.toISOString() ?? null, now)}
+          paidUntil={paid?.until.toISOString() ?? null}
+          serverNow={now.toISOString()}
         />
       </div>
     </PageShell>

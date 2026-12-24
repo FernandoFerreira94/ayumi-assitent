@@ -4,11 +4,13 @@ import { useState } from "react";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { useIosStoreApp, useNativeShell, useSettled } from "@/features/install/useNativeShell";
 import { formatBRL } from "@/lib/dates";
+import { chargeDay } from "../pay-state";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, getPlan, LAUNCH_FREE, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
 import type { PlanView } from "../view";
 import { PlanCard } from "./PlanCard";
 import { PlanDetailSheet, type PlanKey } from "./PlanDetailSheet";
 import { StorePlan } from "./StorePlan";
+import { useServerNow } from "./useServerNow";
 
 /** Preço que a lista mostra: Individual e Agenda pelo plano da conta; Empresa pela menor faixa ("a partir de"). */
 function rowPrice(id: PlanId, interval: BillingInterval, autoAgenda = false) {
@@ -76,18 +78,23 @@ type MyPlanProps = {
   native?: boolean;
   /** O cadastro do pagamento está aberto para este estabelecimento. */
   checkoutOpen?: boolean;
-  /** Dia da primeira cobrança de quem assinar agora (`chargeDay`); null = hoje. */
-  chargeOn?: string | null;
+  /** Fim do período já pago de uma assinatura cancelada. */
+  paidUntil?: string | null;
+  /** Hora do servidor ao montar a página. */
+  serverNow: string;
 };
 
 /** No app da loja, a tela sem preço nem botão de pagar; no navegador, o plano e o caminho para /assinar. */
-export function MyPlan({ view, iosStore, native, checkoutOpen = false, chargeOn = null }: MyPlanProps) {
+export function MyPlan({ view, iosStore, native, checkoutOpen = false, paidUntil = null, serverNow }: MyPlanProps) {
   const ios = useIosStoreApp(iosStore);
   const app = useNativeShell(native);
-  // O link para pagar só aparece depois de o aparelho dizer que não é o app da loja
+  // A data é relida com a tela aberta (o teste pode acabar); a conta é a mesma de /assinar
+  const { now } = useServerNow(serverNow);
+  // Preço e link para pagar só depois de o aparelho dizer que não é o app da loja (o servidor pode não ter visto)
   const settled = useSettled();
   if (ios || app) return <StorePlan view={view} android={!ios} />;
-  return <PlanList view={view} checkoutOpen={checkoutOpen && settled} chargeOn={chargeOn} />;
+  if (!settled) return <div className="skel h-60 rounded-[1.4rem]" aria-hidden="true" />;
+  return <PlanList view={view} checkoutOpen={checkoutOpen} chargeOn={chargeDay(view.trialEndsAt, paidUntil, now)} />;
 }
 
 /**

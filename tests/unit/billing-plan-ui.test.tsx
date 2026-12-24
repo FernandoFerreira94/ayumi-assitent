@@ -274,10 +274,10 @@ describe("PlanCard: cancelar em 3 etapas", () => {
 describe("planStatusLine (linha de Ajustes)", () => {
   it("resume cada estado", () => {
     expect(planStatusLine({ ...base, state: "courtesy" })).toBe("Cortesia");
-    expect(planStatusLine(base)).toBe("Escolher plano");
+    expect(planStatusLine(base)).toBe("Sem plano");
     expect(planStatusLine(active)).toBe("Individual · Ativo");
     expect(planStatusLine({ ...active, state: "past_due" })).toBe("Individual · Cobrança recusada");
-    expect(planStatusLine({ ...base, state: "pending" })).toBe("Confirmando o pagamento");
+    expect(planStatusLine({ ...base, state: "pending" })).toBe("Cadastro não concluído");
     expect(planStatusLine({ ...active, state: "canceled" })).toBe("Individual · Cancelado");
     expect(planStatusLine({ ...base, state: "trial", trialEndsAt: LAUNCH_TRIAL_END.toISOString() })).toBe(
       "Teste grátis até 07/01",

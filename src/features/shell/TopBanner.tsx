@@ -16,7 +16,7 @@ export function TopBanner({ text, cta, iosStore }: { text: string; cta: string |
       <span>{text}</span>
       {cta ? (
         <Link href={pay ? "/assinar" : "/ajustes/plano"} className="text-primary-text underline-offset-2 hover:underline">
-          {native ? "Ver plano" : cta}
+          {pay ? cta : "Ver plano"}
         </Link>
       ) : null}
     </div>

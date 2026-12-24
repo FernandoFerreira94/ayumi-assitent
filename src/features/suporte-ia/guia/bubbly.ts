@@ -62,7 +62,7 @@ export const bubbly: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "Quanto custa?", r: "Os valores estão no site e em “Meu plano”. Não diga um valor de memória." },
-      { p: "Posso trocar de plano?", r: "A mudança de plano é feita pelo site do Bubbly, na página de pagamento, aberta no navegador. Em “Meu plano” você vê o plano atual." },
+      { p: "Posso trocar de plano?", r: "A mudança de plano é feita na página de pagamento do site do Bubbly, quando ela estiver aberta. Enquanto não abre, abra um chamado: “Ajustes”, “Ajuda e suporte”, “Abrir chamado”. Em “Meu plano” você vê o plano atual." },
     ],
     fonte: "assinatura.md",
   },
@@ -86,7 +86,7 @@ export const bubbly: readonly Ficha[] = [
   {
     id: "meu-plano",
     titulo: "Meu plano e assinatura",
-    resumo: "Ver o plano e a situação dele. Mudar de plano ou período é pelo site. Cancelar e reembolso, com a equipe.",
+    resumo: "Ver o plano. Trocar: na página de pagamento ou, se fechada, por chamado. Cancelar e reembolso: equipe.",
     quem: "dono",
     plano: "todos",
     link: "/ajustes/plano",
@@ -95,7 +95,7 @@ export const bubbly: readonly Ficha[] = [
     passos: [
       "Abra o menu e toque em “Meu plano” (grupo Conta).",
       "Em “Seu plano agora”, veja o plano da conta. Em “Período”, escolha Mensal ou Anual.",
-      "Mudar de plano ou de período é feito pelo site do Bubbly, na página de pagamento, aberta no navegador.",
+      "Mudar de plano ou de período é feito na página de pagamento do site do Bubbly, quando ela estiver aberta. Enquanto não abre, toque em “Ajustes”, “Ajuda e suporte”, “Abrir chamado”.",
       "Para o adicional, veja “Agenda automática” na lista.",
     ],
     duvidas: [

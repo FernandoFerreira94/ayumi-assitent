@@ -98,6 +98,13 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
     expect(screen.getByRole("link", { name: "Ver plano" })).toHaveAttribute("href", "/ajustes/plano");
   });
 
+  it("Android que o servidor não viu: a primeira pintura não convida a assinar", () => {
+    device("Android BubblyApp/0.1");
+    const html = renderToString(<TopBanner text="Seu teste grátis acaba hoje." cta="Assinar" />);
+    expect(html).toContain("Ver plano");
+    expect(html).not.toMatch(/Assinar|\/assinar/);
+  });
+
   for (const [state, badge] of [["off", "Ativo"], ["none", "Ativo"], ["trial", "Em teste até 07/01"]] as const) {
     it(`Meu perfil (${state}): ${badge} e Ver meu plano`, () => {
       iosApp();

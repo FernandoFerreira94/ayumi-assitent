@@ -54,7 +54,7 @@ describe("Meu plano no app do iPhone", () => {
     none: "Ativo",
     courtesy: "Cortesia",
     trial: "Em teste até 07/01",
-    pending: "Em confirmação",
+    pending: "Cadastro não concluído",
     past_due: "Pagamento pendente",
     canceled: "Cancelado",
     read_only: "Só consulta até 04/04",
@@ -109,7 +109,7 @@ describe("Meu plano no app do iPhone", () => {
   });
 
   it("a primeira pintura do servidor já sai sem preço", () => {
-    const html = renderToString(<MyPlan view={{ ...base, state: "none" }} iosStore />);
+    const html = renderToString(<MyPlan serverNow="2026-12-26T12:00:00Z" view={{ ...base, state: "none" }} iosStore />);
     expect(html).not.toMatch(FORBIDDEN);
   });
 });
