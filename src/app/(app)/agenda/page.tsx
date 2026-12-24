@@ -161,13 +161,13 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
       {drawer ? (
         // key: trocar o filtro do Painel reabre a gaveta já na profissional escolhida
         <NextDrawer
-          key={drawer.team?.initial ?? "one"}
-          next={drawer.next}
-          later={drawer.later}
-          tomorrow={drawer.tomorrow}
+          key={drawer.initial ?? "one"}
+          next={drawer.days[0].next}
+          later={drawer.days[0].later}
+          tomorrow={drawer.days[1].groups?.flatMap((g) => g.later) ?? drawer.days[1].later}
           isToday={date === today}
           count={drawer.count}
-          team={drawer.team}
+          team={drawer.days[0].groups ? { initial: drawer.initial!, groups: drawer.days[0].groups } : undefined}
         />
       ) : null}
     </PageShell>

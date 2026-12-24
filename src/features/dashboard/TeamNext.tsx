@@ -174,7 +174,7 @@ export function TeamAll({ groups, onPick, isToday = true }: { groups: TeamGroup[
             ) : null}
             {g.later.length > 0 ? (
               <div className="mt-1">
-                <LaterList items={g.later} compact />
+                <LaterList items={g.later.slice(0, 3)} compact />
               </div>
             ) : null}
           </section>
