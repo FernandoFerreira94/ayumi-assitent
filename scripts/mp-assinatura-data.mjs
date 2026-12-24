@@ -20,7 +20,13 @@ const USO = `Uso:
 const token = process.env.MP_TEST_ACCESS_TOKEN?.trim();
 /** Valores que nunca podem sair na tela, mesmo que a API os repita numa mensagem de erro. */
 const segredos = [token];
-const limpar = (texto) => segredos.filter(Boolean).reduce((t, s) => t.replaceAll(s, "[oculto]"), String(texto));
+const escapar = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Sem diferenciar maiúsculas e também na forma codificada para URL, como a API pode devolver. */
+const limpar = (texto) =>
+  segredos
+    .filter(Boolean)
+    .flatMap((s) => [s, encodeURIComponent(s)])
+    .reduce((t, s) => t.replace(new RegExp(escapar(s), "gi"), "[oculto]"), String(texto));
 
 async function chamar(path, { method = "GET", body, idempotency } = {}) {
   const res = await fetch(`${API}${path}`, {
@@ -34,7 +40,10 @@ async function chamar(path, { method = "GET", body, idempotency } = {}) {
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(15_000),
   });
-  const json = await res.json().catch(() => null);
+  const json = await res.json().catch((e) => {
+    if (e.name === "TimeoutError") throw e;
+    return null;
+  });
   if (!res.ok) throw new Error(`Mercado Pago respondeu HTTP ${res.status}: ${json?.message ?? "sem mensagem"}`);
   if (!json) throw new Error(`Mercado Pago respondeu HTTP ${res.status} sem JSON`);
   return json;
@@ -75,7 +84,9 @@ async function ler(id) {
   console.log(`auto_recurring.start_date: ${a.auto_recurring?.start_date ?? "-"}`);
   if (a.auto_recurring?.free_trial) console.log(`auto_recurring.free_trial: ${JSON.stringify(a.auto_recurring.free_trial)}`);
 
-  const { results = [] } = await chamar(`/authorized_payments/search?preapproval_id=${id}`);
+  const { results } = await chamar(`/authorized_payments/search?preapproval_id=${id}`);
+  // Sem a lista não dá para afirmar que não houve cobrança: "0" aqui aprovaria a prova à toa
+  if (!Array.isArray(results)) throw new Error("Resposta fora do padrão: a busca de cobranças veio sem a lista results.");
   console.log(`cobranças: ${results.length}`);
   for (const c of results) {
     console.log(
