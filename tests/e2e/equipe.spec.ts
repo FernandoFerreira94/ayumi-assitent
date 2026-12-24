@@ -29,7 +29,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
 test.describe("conta no Individual", () => {
   test.use({ plano: "individual" });
 
-  test("adicionar a 2ª pessoa abre a troca para o Empresa e a pessoa entra com o mesmo nome", async ({ page }) => {
+  test("adicionar a 2ª pessoa não entra e leva ao suporte, sem trocar de plano sozinha", async ({ page }) => {
     await page.goto("/equipe");
     await page.getByRole("button", { name: "Adicionar pessoa" }).click();
     const sheet = page.getByRole("dialog").filter({ has: page.getByLabel("Como aparece na agenda") });
@@ -40,15 +40,15 @@ test.describe("conta no Individual", () => {
     await sheet.getByLabel("E-mail de acesso").fill(`${randomUUID()}@e2e.test`);
     await sheet.getByRole("radio", { name: "Manicure" }).click();
     await sheet.getByRole("button", { name: "Salvar e enviar convite" }).click();
-    const troca = page.getByRole("dialog", { name: "Para ter equipe, mude para o Empresa" });
-    await expect(troca).toBeVisible();
-    await expect(troca.getByText(/Grátis até 31\/12/)).toBeVisible();
-    await troca.getByRole("button", { name: "Mudar para Empresa" }).click();
-    // Trocado o plano, o cadastro se repete com os mesmos dados e o convite sai.
-    // O resultado do convite substitui o formulário, então o filtro por "Como aparece na agenda" já não serve aqui.
-    await expect(page.getByRole("dialog").getByText("Não chegou", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: /Bia Vaga/ })).toBeVisible();
+    const aviso = page.getByRole("dialog", { name: "Equipe é do plano Empresa" });
+    await expect(aviso).toBeVisible();
+    await expect(aviso.getByRole("button", { name: /Mudar/ })).toHaveCount(0);
+    await expect(aviso.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", "/ajustes/suporte");
+    await page.goto("/ajustes/plano");
+    await expect(page.getByText("Você está no")).toBeVisible();
+    await page.getByRole("button", { name: "Empresa. Ver detalhes" }).click();
+    await expect(page.getByRole("dialog", { name: "Empresa" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Mudar para/ })).toHaveCount(0);
   });
 });
 
