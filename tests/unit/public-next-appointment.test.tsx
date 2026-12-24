@@ -17,6 +17,7 @@ const next: Next = {
   date: "2026-12-26",
   time: "08:30",
   service: "Escova modeladora",
+  professional: null,
   durationMin: 90,
   priceCents: 9000,
   state: "confirmed",

@@ -85,7 +85,8 @@ export function NextAppointment({
           {day[0].toUpperCase() + day.slice(1)}, {dayMonth(next.date)} · {next.time}
         </p>
         <p className="text-sm font-semibold opacity-90">
-          {next.service} · {next.durationMin} min · {formatBRL(next.priceCents)}
+          {next.service}
+          {next.professional ? ` com ${next.professional}` : ""} · {next.durationMin} min · {formatBRL(next.priceCents)}
         </p>
         <p
           className={`mt-1.5 justify-self-start rounded-full px-2.5 py-1 text-xs font-bold ${
