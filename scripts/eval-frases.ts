@@ -23,7 +23,7 @@ async function main() {
   }
   const pass = runs.every((r) => !r.errors.length);
   console.log(`\n${NOTICE_PROMPT_VERSION}: ${tokens} tokens, US$ ${(micros / 1e6).toFixed(4)}`);
-  console.log(pass ? "APROVADA" : "REPROVADA (todo grupo no mínimo, até 10% de descarte, nenhuma data ou estação trocada, até 5% de suposições)");
+  console.log(pass ? "APROVADA" : "REPROVADA (todo grupo no mínimo, até 10% de descarte, nenhuma data trocada)");
   process.exitCode = pass ? 0 : 1;
 }
 

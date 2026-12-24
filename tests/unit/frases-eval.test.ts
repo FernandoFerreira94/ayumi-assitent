@@ -59,16 +59,6 @@ describe("prova das frases do mês", () => {
     value.banks.weekOpener = ["Semana de Dia das Mães!", "Já pensou no Natal?"];
     expect((await runMonth("2027-05", clientFor(value))).errors).toEqual(['weekOpener cita outra data: "Já pensou no Natal?"']);
   });
-  it("reprova estação errada, mensagem que chama a cliente de mãe e muitas suposições", async () => {
-    const value = answer({ "2027-05-09": ["Um dia lindo para celebrar você, mãe! Com carinho, {salao}."] });
-    value.banks.weekTip = ["Que a primavera traga leveza.", "Respire."];
-    value.banks.opener = ["Vamos juntas!", "Sua agenda está cheia.", "Horários confirmados.", "A.", "B.", "C."];
-    const { errors } = await runMonth("2027-05", clientFor(value));
-    expect(errors).toHaveLength(3);
-    expect(errors[0]).toMatch(/estação errada: "Que a primavera/);
-    expect(errors[1]).toMatch(/supõe quem recebe/);
-    expect(errors[2]).toMatch(/^3 de \d+ frases supõem demais/);
-  });
   it("resposta que não serve vira erro, com o gasto", async () => {
     const r = await runMonth("2027-07", clientFor({ banks: {}, greetings: {} }));
     expect(r.errors).toEqual(["generate_month_empty"]);

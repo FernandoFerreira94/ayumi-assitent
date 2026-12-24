@@ -3,13 +3,14 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { costOf } from "@/features/suporte-ia/agent";
+import { dropAssuming } from "./ai-filter";
 import { monthName } from "./month-name";
 import { BANKS, cleanMonth, GREETING_BANK, type BankKey, type MonthPhrases } from "./phrases";
 
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 6000;
 const TIMEOUT_MS = 60_000;
-export const NOTICE_PROMPT_VERSION = "frases-v2";
+export const NOTICE_PROMPT_VERSION = "frases-v3";
 
 export type GenUsage = { inputTokens: number; outputTokens: number; costMicros: number };
 type GreetDate = { date: string; name: string };
@@ -28,9 +29,9 @@ export class GenerateError extends Error {
 const GROUPS: Record<BankKey, string> = {
   "hello.manha": 'título do resumo da manhã; começa com "Bom dia" e usa o marcador {nome}',
   "hello.noite": 'título do fim do expediente à noite; começa com "Boa noite" e usa o marcador {nome}',
-  opener: "abertura de um dia com pelo menos um atendimento; pode ser só um, então não diga que a agenda está cheia, movimentada ou confirmada",
+  opener: 'abertura de um dia com pelo menos um atendimento; o app mostra a quantidade logo depois, então não diga quantos são ("um atendimento", "vários clientes") nem que a agenda está cheia, movimentada ou confirmada',
   empty: "dia sem ninguém marcado: ânimo e uma sugestão leve (divulgar, organizar, descansar)",
-  dayEnd: "despedida no fim do expediente; pode ser à tarde e o dia pode ter sido parado, então deseje descanso sem falar de noite nem de quantos atendimentos houve",
+  dayEnd: 'despedida no fim do expediente; sai a qualquer hora da tarde ou da noite e o dia pode ter sido parado, então deseje descanso sem dizer "tarde" nem "noite" e sem falar dos atendimentos',
   dayEndLate: "despedida de um expediente que passou das sete da noite",
   weekOpener: "abertura do roteiro da semana, enviado no domingo à noite",
   weekTip: "dica curta e prática para a semana que começa",
@@ -66,10 +67,10 @@ function userTurn(month: string, dates: GreetDate[]): string {
   return `Mês: ${monthName(month)} de ${month.slice(0, 4)}.\nDatas comemorativas:${list}`;
 }
 
-function parse(res: Anthropic.Message, dates: string[]): MonthPhrases {
+function parse(res: Anthropic.Message, month: string, dates: string[]): MonthPhrases {
   if (res.stop_reason !== "end_turn") throw new Error(`generate_month_stop_${res.stop_reason}`);
   const raw = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-  const phrases = cleanMonth(JSON.parse(raw), dates);
+  const phrases = dropAssuming(cleanMonth(JSON.parse(raw), dates), month);
   if (!Object.keys(phrases.banks).length) throw new Error("generate_month_empty");
   return phrases;
 }
@@ -104,7 +105,7 @@ export async function generateMonth(
     costMicros: costOf({ input: inputTokens, output: outputTokens, cacheRead: 0, cacheWrite: 0 }),
   };
   try {
-    return { phrases: parse(res, dates), usage };
+    return { phrases: parse(res, input.month, dates), usage };
   } catch (e) {
     throw new GenerateError(usage, e);
   }
