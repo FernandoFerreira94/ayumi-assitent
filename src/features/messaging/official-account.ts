@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { whatsappMetaTemplates } from "@/db/schema";
+import { whatsappGupshupAccounts, whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
 import type { OfficialRules } from "./official-port";
 import { MessagingTransientError } from "./port";
 import { isSendable } from "./templates";
@@ -12,6 +12,9 @@ import { isWindowOpen, lastInboundAt } from "./window";
 export type OfficialProvider = "meta" | "gupshup";
 
 export const isOfficial = (provider: string): provider is OfficialProvider => provider === "meta" || provider === "gupshup";
+
+/** Onde fica a conta do salão. Os modelos ficam em `whatsapp_meta_templates` nos dois provedores. */
+export const accountTable = (provider: OfficialProvider) => (provider === "gupshup" ? whatsappGupshupAccounts : whatsappMetaAccounts);
 
 /** As regras do salão, lidas do banco. Falha do banco não é recusa da Meta: o envio volta para a fila. */
 export function officialRules(tenantId: string): OfficialRules {

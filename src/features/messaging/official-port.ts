@@ -5,7 +5,10 @@ import { templateName } from "./templates";
 // Regra comum do WhatsApp oficial (janela de 24h e modelo): o provedor fornece só o transporte.
 
 export type OfficialTransport = {
-  /** Corpo no formato da Cloud API; erros já traduzidos para as classes de port.ts. */
+  /**
+   * Corpo no formato da Cloud API; erros já traduzidos para as classes de port.ts. Janela fechada precisa sair como
+   * `MessagingRejectedError` com a mensagem exatamente "131047": é por ela que o aviso é reenviado como modelo.
+   */
   post(payload: Record<string, unknown>): Promise<{ id: string | null }>;
   uploadJpeg(base64: string): Promise<string>; // id da mídia
 };
