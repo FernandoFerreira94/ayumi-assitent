@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { generateKeyPairSync, verify } from "node:crypto";
-import { describe, expect, it } from "vitest";
-import { appleClientSecret, appleConfig } from "@/features/auth/apple";
+import { describe, expect, it, vi } from "vitest";
+import { appleClientSecret, appleConfig, revokeAppleToken } from "@/features/auth/apple";
 
 const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const PEM = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -55,5 +55,27 @@ describe("segredo de cliente da Apple", () => {
         Buffer.from(signature, "base64url"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("revogar o acesso na Apple", () => {
+  const config = appleConfig(env())!;
+  const fetchWith = (status: number) => vi.fn<typeof fetch>(async () => new Response(null, { status }));
+
+  it("manda o token para a Apple como formulário", async () => {
+    const fetchImpl = fetchWith(200);
+    await revokeAppleToken(config, "tok-1", "refresh_token", fetchImpl);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe("https://appleid.apple.com/auth/revoke");
+    expect(init?.method).toBe("POST");
+    const form = init?.body as URLSearchParams;
+    expect(form.get("client_id")).toBe("br.app.bubbly.web");
+    expect(form.get("client_secret")?.split(".")).toHaveLength(3);
+    expect(form.get("token")).toBe("tok-1");
+    expect(form.get("token_type_hint")).toBe("refresh_token");
+  });
+
+  it("resposta de erro lança", async () => {
+    await expect(revokeAppleToken(config, "tok-1", "access_token", fetchWith(500))).rejects.toThrow("500");
   });
 });

@@ -31,11 +31,14 @@ d("excluir minha conta (Postgres real)", () => {
     const B = await seed("del-b", "studio-b");
     const removed: string[] = [];
     const revoked: string[] = [];
+    const appleRevoked: string[] = [];
     await deleteAccountData("del-a", {
       revokeGoogle: async (u) => void revoked.push(u),
+      revokeApple: async (u) => void appleRevoked.push(u),
       disconnect: async (wa) => void (wa.instance && removed.push(wa.instance)),
     });
     expect(revoked).toEqual(["del-a"]);
+    expect(appleRevoked).toEqual(["del-a"]);
     expect(removed).toEqual(["studio-a"]);
     expect(await admin`select id from tenants where id = ${A}`).toHaveLength(0);
     expect(await admin`select id from clients where tenant_id = ${A}`).toHaveLength(0);
@@ -45,12 +48,15 @@ d("excluir minha conta (Postgres real)", () => {
     expect(await admin`select id from clients where tenant_id = ${B}`).toHaveLength(1);
   });
 
-  it("falha no WhatsApp ou no Google não impede apagar os dados", async () => {
+  it("falha no WhatsApp, no Google ou na Apple não impede apagar os dados", async () => {
     await admin`truncate tenants cascade`;
     await seed("del-a", "studio-a");
     await deleteAccountData("del-a", {
       revokeGoogle: async () => {
         throw new Error("rede");
+      },
+      revokeApple: async () => {
+        throw new Error("apple fora");
       },
       disconnect: async () => {
         throw new Error("evolution fora");
