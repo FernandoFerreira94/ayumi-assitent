@@ -122,7 +122,7 @@ test.describe("conta nova", () => {
     await page.getByRole("button", { name: "Continuar" }).click();
 
     // Instalar o app é a última tela e só aparece no navegador (no iPhone de teste aparece): "Fazer depois"
-    const install = page.getByRole("heading", { name: /Instale o Bubbly|Abra no navegador/ });
+    const install = page.getByRole("heading", { name: /Instale o Bubbly|Baixe o Bubbly|Abra no navegador/ });
     if (await install.isVisible({ timeout: 1500 }).catch(() => false))
       await page.getByRole("button", { name: "Fazer depois" }).click();
 
