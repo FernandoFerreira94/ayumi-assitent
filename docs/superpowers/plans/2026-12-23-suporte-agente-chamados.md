@@ -290,7 +290,7 @@ Regras:
 - Conferir o WhatsApp e mandar o link de senha acontecem **antes** da transação, depois de ver que a sugestão ainda vale. Na transação: trava o chamado, relê `done`, `waiting` e não vencida, relê `resendableBookings` e grava `booking_retry_at = now` neles, chama `teamWriteTx`, grava `decision` (`approved` se o texto é igual ao `draft` sem espaços nas pontas, senão `edited`) e `sent_body`. Qualquer recusa desfaz tudo.
 - Nenhum horário reenviável na hora, ou WhatsApp desconectado: `fix_unavailable`.
 - `teamWrite` (resposta manual) marca a sugestão `waiting` como `manual`; se já estava vencida, `superseded`.
-- Erros novos: `SUGGESTION_STALE` "A pessoa escreveu de novo. Vou investigar outra vez." e `FIX_UNAVAILABLE` "Esse conserto não dá mais para fazer. Nada foi enviado." `gone` usa `NOT_FOUND`; `closed`, `TICKET_CLOSED`.
+- Erros novos: `SUGGESTION_STALE` "A pessoa escreveu de novo. Confira a mensagem nova antes de responder." e `FIX_UNAVAILABLE` "Esse conserto não dá mais para fazer. Nada foi enviado." `gone` usa `NOT_FOUND`; `closed`, `TICKET_CLOSED`.
 - Auditoria: `ticket_agent_approve`, `ticket_agent_edit`, `ticket_agent_reject`, `ticket_agent_on`, `ticket_agent_off`, com os rótulos em pt-BR.
 
 - [ ] **Step 1: Testes das actions que falham:** sem admin, nada roda; `runId` que não é uuid dá `NOT_FOUND`; corpo vazio dá `VALIDATION`; cada `DecideError` vira o código certo; o push de novidade sai depois do sucesso.

@@ -73,7 +73,7 @@ export const ERROR_MESSAGES = {
   TICKET_LIMIT: "Você já abriu muitos chamados hoje. Escreva em um que está aberto.",
   TICKET_CLOSED: "Esse chamado já foi encerrado. Abra um novo.",
   TICKET_NOT_WAITING: "O chamado não está mais esperando resposta. Essa pergunta não será reenviada.",
-  SUGGESTION_STALE: "A pessoa escreveu de novo. Vou investigar outra vez.",
+  SUGGESTION_STALE: "A pessoa escreveu de novo. Confira a mensagem nova antes de responder.",
   FIX_UNAVAILABLE: "Esse conserto não dá mais para fazer. Nada foi enviado.",
   RATE_LIMITED: "Você enviou muitas mensagens hoje. Tente de novo amanhã.",
   PLAN_REQUIRED: "A divulgação é um recurso do plano Empresa.",

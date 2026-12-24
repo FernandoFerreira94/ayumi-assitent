@@ -8,6 +8,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb, type Tx } from "@/db/client";
 import { phoneKey } from "@/features/suporte-ia/identify";
+import { dismissSuggestion } from "./admin-write";
 import { IN_CHECK } from "./core";
 import {
   askSeenAt,
@@ -358,6 +359,7 @@ export function dbTicketPort(): TicketPort {
         const ticket = toTicket(rows[0]!, now);
         await insertMessage(tx, ticket, "team", toBody(m.text), m.externalId, now);
         await move(tx, ticket, "team_reply", now);
+        await dismissSuggestion(tx, ticket.number, null, now);
       }),
   };
 }

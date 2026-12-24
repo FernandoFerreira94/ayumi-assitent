@@ -25,6 +25,7 @@ vi.mock("@/features/push/webpush", () => ({ pushFromEnv: () => port }));
 vi.mock("@/db/client", () => ({ withTenant: async (_t: string, fn: (tx: object) => unknown) => fn({}) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 
+const { ERROR_MESSAGES } = await import("@/lib/errors");
 const { answerTicket, retryTicketMessage, approveSuggestionAction, rejectSuggestionAction, setTicketAgentAction } =
   await import("@/features/chamados/admin-actions");
 const answer = () => answerTicket({ number: 1042, kind: "reply", body: "Já voltou" });
@@ -102,6 +103,10 @@ describe("sugestão do agente", () => {
   const RUN = "8f4e8a1c-1b2d-4c3e-9f10-123456789abc";
   const approve = (body = "Reconecte o WhatsApp.", runId = RUN) => approveSuggestionAction({ runId, body });
   const done = { ok: true, tenantId: "salao", openedBy: "quem", number: 1042, edited: false };
+
+  it("sugestão vencida pede para ler a mensagem nova, sem prometer outra investigação", () => {
+    expect(ERROR_MESSAGES.SUGGESTION_STALE).toBe("A pessoa escreveu de novo. Confira a mensagem nova antes de responder.");
+  });
 
   it("sem admin, nada roda", async () => {
     for (const call of [() => approve(), () => rejectSuggestionAction(RUN), () => setTicketAgentAction(true)]) {

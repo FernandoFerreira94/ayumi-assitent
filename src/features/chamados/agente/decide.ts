@@ -4,6 +4,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb, type Tx } from "@/db/client";
 import type { WaState } from "@/features/messaging/evolution-admin";
+import { nextSendable } from "@/features/reminders/quiet";
 import { supportBody } from "@/features/support/rules";
 import { errCode, log } from "@/lib/log";
 import { customerWroteAfter, teamWriteTx, type TeamKind } from "../admin-write";
@@ -33,6 +34,8 @@ type Pending = {
   fix: Fix | null;
   draft: string | null;
   stale: boolean;
+  /** Há uma investigação mais nova neste chamado. */
+  replaced: boolean;
   number: string | number;
   ticket_status: TicketStatus;
   tenant_id: string | null;
@@ -43,6 +46,8 @@ type Pending = {
 async function readRun(db: Pick<Tx, "execute">, runId: string, lock = false): Promise<Pending | undefined> {
   const [r] = await db.execute<Pending>(sql`
     select r.status, r.decision, r.result, r.fix, r.draft, ${customerWroteAfter} as stale,
+      exists (select 1 from support_ticket_runs n
+        where n.ticket_id = r.ticket_id and (n.started_at, n.id) > (r.started_at, r.id)) as replaced,
       t.number, t.status as ticket_status, t.tenant_id, t.phone, t.opened_by
     from support_ticket_runs r join support_tickets t on t.id = r.ticket_id
     where r.id = ${runId} ${lock ? sql`for update of r` : sql``}`);
@@ -51,6 +56,8 @@ async function readRun(db: Pick<Tx, "execute">, runId: string, lock = false): Pr
 
 /** O que impede aprovar; `null` = a sugestão ainda vale. */
 function refusal(r: Pending | undefined): DecideError | null {
+  // Trocada por uma mais nova: para quem está com a antiga na tela, ela venceu
+  if (r?.decision === "superseded" && r.replaced) return "stale";
   if (!r || r.status !== "done" || r.decision !== "waiting" || r.result === null || r.result === "so_equipe") {
     return "gone";
   }
@@ -76,14 +83,17 @@ async function fixOutside(r: Pending, deps: DecideDeps, now: Date): Promise<bool
 }
 
 /**
- * Põe na próxima rodada do worker as confirmações que o reenvio aceita agora. Uma nova tentativa que já estava
- * marcada só muda de hora, e a que saiu nesse meio-tempo (`booking_sent_at`) não é marcada de novo.
+ * Marca para o worker as confirmações que o reenvio aceita: na próxima rodada ou, no silêncio da noite, às 6h (e aí
+ * só as de horários depois disso). Uma nova tentativa que já estava marcada só muda de hora, e a que saiu nesse
+ * meio-tempo (`booking_sent_at`) não é marcada de novo.
  */
 async function markResend(tx: Tx, tenantId: string, now: Date): Promise<boolean> {
-  const ids = await resendableBookings(tx, tenantId, now);
+  const sendAt = nextSendable(now);
+  const ids = await resendableBookings(tx, tenantId, sendAt);
   if (!ids.length) return false;
+  // Janela estreita aceita: com dois workers no ar (deploy), uma tentativa que já está em envio pode sair duas vezes
   const marked = await tx.execute(sql`
-    update appointments set booking_retry_at = ${now.toISOString()}::timestamptz
+    update appointments set booking_retry_at = ${sendAt.toISOString()}::timestamptz
     where tenant_id = ${tenantId} and booking_sent_at is null
       and id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
     returning id`);

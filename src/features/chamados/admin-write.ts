@@ -16,6 +16,19 @@ export const customerWroteAfter = sql`exists (select 1 from support_ticket_messa
   where m.ticket_id = r.ticket_id and m.author = 'customer' and m.created_at > r.seen_until)`;
 
 /**
+ * Quem respondeu por fora dispensou a sugestão que esperava; `userId` nulo = o dono pelo celular. Chame com o
+ * chamado já travado (ordem: chamado, depois a investigação).
+ */
+export async function dismissSuggestion(tx: Tx, number: number, userId: string | null, now: Date): Promise<void> {
+  await tx.execute(sql`
+    update support_ticket_runs r set
+      decision = case when ${customerWroteAfter} then 'superseded' else 'manual' end,
+      decided_by = ${userId}, decided_at = ${now.toISOString()}::timestamptz
+    from support_tickets t
+    where t.id = r.ticket_id and t.number = ${number} and r.decision = 'waiting'`);
+}
+
+/**
  * Envio da equipe: grava a mensagem e muda a situação. `null` = chamado não existe ou a situação não aceita
  * (resolvido). Tudo na transação de quem chama: não peça outra conexão aqui dentro.
  */
@@ -64,15 +77,7 @@ export async function teamWrite(
 ): Promise<{ tenantId: string | null; openedBy: string | null } | null> {
   return getDb().transaction(async (tx) => {
     const done = await teamWriteTx(tx, number, kind, userId, body, now);
-    // Quem respondeu à mão dispensou a sugestão que esperava (o chamado já está travado)
-    if (done) {
-      await tx.execute(sql`
-        update support_ticket_runs r set
-          decision = case when ${customerWroteAfter} then 'superseded' else 'manual' end,
-          decided_by = ${userId}, decided_at = ${now.toISOString()}::timestamptz
-        from support_tickets t
-        where t.id = r.ticket_id and t.number = ${number} and r.decision = 'waiting'`);
-    }
+    if (done) await dismissSuggestion(tx, number, userId, now);
     return done;
   });
 }

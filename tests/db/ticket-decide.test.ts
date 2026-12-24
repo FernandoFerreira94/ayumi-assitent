@@ -14,7 +14,6 @@ vi.mock("@/features/messaging/evolution", () => ({
     return { sendText, sendNotice: (to: string, n: { text: string }) => sendText(to, n.text) };
   },
 }));
-vi.mock("@/features/reminders/quiet", () => ({ isQuietHour: () => false, QUIET_FROM_HOUR: 21, QUIET_UNTIL_HOUR: 6, nextSendable: (t: Date) => t }));
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -33,6 +32,9 @@ d("decisão sobre a sugestão de um chamado (Postgres real)", () => {
 
   const now = new Date("2026-11-09T15:00:00Z");
   const HOUR = 3_600_000;
+  /** 23h em Brasília: o silêncio vai até as 06h (09:00Z). */
+  const night = new Date("2026-11-10T02:00:00Z");
+  const sixAm = new Date("2026-11-10T09:00:00Z");
   const DRAFT = "Reconecte o WhatsApp em Ajustes.";
   const SEEN = "2026-11-09T14:00:00.123456Z";
 
@@ -71,8 +73,8 @@ d("decisão sobre a sugestão de um chamado (Postgres real)", () => {
     admin`insert into support_ticket_messages (ticket_id, tenant_id, author, body, created_at)
       values (${ticket}, ${A}, 'customer', 'continua', '2026-11-09T14:00:00.123457Z'::timestamptz)`;
 
-  const approve = (run: string, body = DRAFT, over: Partial<DecideDeps> = {}) =>
-    mod.approveSuggestion({ runId: run, body, userId: OWNER, now }, { ...deps, ...over });
+  const approve = (run: string, body = DRAFT, over: Partial<DecideDeps> = {}, when = now) =>
+    mod.approveSuggestion({ runId: run, body, userId: OWNER, now: when }, { ...deps, ...over });
   const teamMessages = (ticket: string) =>
     admin`select body, wa_kind, wa_status from support_ticket_messages where ticket_id = ${ticket} and author = 'team'`;
   const runRow = async (run: string) => (await admin`select * from support_ticket_runs where id = ${run}`)[0]!;
@@ -95,10 +97,10 @@ d("decisão sobre a sugestão de um chamado (Postgres real)", () => {
   }
 
   /** Horário futuro com a confirmação que falhou, cada um numa hora. */
-  async function failedBooking(tenant = A, reason = "offline", retry: Date | null = null): Promise<string> {
+  async function failedBooking(tenant = A, reason = "offline", retry: Date | null = null, at?: Date): Promise<string> {
     const [c] = await admin`insert into clients (tenant_id, name, phone_e164)
       values (${tenant}, 'Bia', ${`+55119${String(70000000 + ++phones)}`}) returning id`;
-    const start = new Date(now.getTime() + (24 + ++hour * 2) * HOUR);
+    const start = at ?? new Date(now.getTime() + (24 + ++hour * 2) * HOUR);
     const [a] = await admin`insert into appointments
       (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status, booking_retry_at)
       values (${tenant}, ${c!.id}, ${services.get(tenant)!}, ${start}, ${new Date(start.getTime() + HOUR)},
@@ -109,8 +111,10 @@ d("decisão sobre a sugestão de um chamado (Postgres real)", () => {
     return a!.id as string;
   }
 
+  const cleanupTickets = () => admin`delete from support_tickets`;
+
   async function cleanup() {
-    await admin`delete from support_tickets`;
+    await cleanupTickets();
     await admin`truncate tenants cascade`;
     await admin`delete from "user" where id like 'td-%'`;
   }
@@ -227,6 +231,55 @@ d("decisão sobre a sugestão de um chamado (Postgres real)", () => {
     // A hora que estava marcada antes também não reenvia
     expect(await sendDueBookingRetries(A, new Date(now.getTime() + 10 * 60_000))).toEqual({ sent: 0, failed: 0 });
     expect(sent).toHaveLength(1);
+  });
+
+  it("aprovado às 23h, o reenvio fica para as 06h e o horário anterior a isso fica de fora", async () => {
+    const early = await failedBooking(A, "offline", null, new Date("2026-11-10T08:00:00Z"));
+    const later = await failedBooking(A, "offline", null, new Date("2026-11-10T12:00:00Z"));
+    const s = await suggestion({ fix: "reenviar_confirmacoes" });
+    expect(await approve(s.run, DRAFT, {}, night)).toMatchObject({ ok: true });
+    expect(await retryAt(later)).toEqual(sixAm);
+    expect(await retryAt(early)).toBeNull();
+  });
+
+  it("às 23h, só com horário antes das 06h: fix_unavailable e nada gravado", async () => {
+    const early = await failedBooking(A, "offline", null, new Date("2026-11-10T08:00:00Z"));
+    const s = await suggestion({ fix: "reenviar_confirmacoes" });
+    expect(await approve(s.run, DRAFT, {}, night)).toEqual({ ok: false, error: "fix_unavailable" });
+    expect(await teamMessages(s.ticket)).toEqual([]);
+    expect(await retryAt(early)).toBeNull();
+    expect((await runRow(s.run)).decision).toBe("waiting");
+  });
+
+  it("o que o dono digita no celular dispensa a sugestão: aprovar depois não envia nada", async () => {
+    const { dbTicketPort } = await import("@/features/chamados/whatsapp");
+    const type = (id: string) => dbTicketPort().ownerSpoke("+5512992180000", { text: "já vi", externalId: id }, now);
+    const s = await suggestion();
+    await type("td-owner-spoke-1");
+    expect(await runRow(s.run)).toMatchObject({ decision: "manual", decided_by: null, decided_at: now });
+    expect(await approve(s.run)).toEqual({ ok: false, error: "gone" });
+    // Só a mensagem digitada, que já saiu pelo celular
+    expect(await teamMessages(s.ticket)).toMatchObject([{ body: "já vi", wa_status: "none" }]);
+
+    await cleanupTickets();
+    const late = await suggestion();
+    await customerWrites(late.ticket);
+    await type("td-owner-spoke-2");
+    expect((await runRow(late.run)).decision).toBe("superseded");
+  });
+
+  it("sugestão trocada por uma mais nova entre a leitura e o toque é vencida, não sumida", async () => {
+    const s = await suggestion({ fix: "link_senha" });
+    const replace = async () => {
+      await admin`update support_ticket_runs set decision = 'superseded' where id = ${s.run}`;
+      await admin`insert into support_ticket_runs (ticket_id, trigger, status, seen_until, started_at)
+        select ticket_id, 'reply', 'running', seen_until, started_at + interval '1 minute'
+        from support_ticket_runs where id = ${s.run}`;
+      return true;
+    };
+    expect(await approve(s.run, DRAFT, { sendPasswordReset: replace })).toEqual({ ok: false, error: "stale" });
+    expect(await approve(s.run)).toEqual({ ok: false, error: "stale" });
+    expect(await teamMessages(s.ticket)).toEqual([]);
   });
 
   it.each([
