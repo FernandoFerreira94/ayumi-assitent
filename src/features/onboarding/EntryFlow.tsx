@@ -21,8 +21,10 @@ import { BringClientsCard } from "@/features/contacts/BringClientsCard";
 import { ImportSheet } from "@/features/contacts/ImportSheet";
 import { declineContacts } from "@/features/contacts/share-actions";
 import type { Day } from "@/features/hours/slots";
+import { AppStoreBadge } from "@/features/install/AppStoreBadge";
 import { InstallSheet } from "@/features/install/InstallGuide";
 import { PlayBadge } from "@/features/install/PlayBadge";
+import { storeFor } from "@/features/install/store";
 import { useInstall } from "@/features/install/useInstall";
 import { detectPlatform, isInAppBrowser } from "@/features/install/platform";
 import { isNativeShell } from "@/features/install/platform";
@@ -73,8 +75,9 @@ function useInstallHow(): InstallHow | null {
   const install = useInstall();
   const ua = useSyncExternalStore(noop, () => navigator.userAgent, () => "");
   if (!install) return null;
-  // Android baixa pela Play Store, também no navegador do Instagram (o selo abre a loja)
-  if (install.platform === "android") return "android";
+  // Com loja baixa por ela, também no navegador do Instagram (o selo abre a loja)
+  const store = storeFor(install.platform);
+  if (store) return store === "google" ? "android" : "app-store";
   if (isInAppBrowser(ua)) return "in-app";
   if (install.platform === "ios") return "safari-ios";
   return null;
@@ -562,6 +565,7 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   const [sheet, setSheet] = useState(false);
   const inApp = how === "in-app";
   const android = how === "android";
+  const appStore = how === "app-store";
   const steps: [string, "external" | "plus" | "phone"][] = [
     ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
     ["Escolha “Abrir no navegador”", "external"],
@@ -579,7 +583,13 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
     <EntryScreen
       step="install"
       title={
-        inApp ? "Abra no navegador para instalar" : android ? "Baixe o Bubbly na Play Store" : "Instale o Bubbly no celular"
+        inApp
+          ? "Abra no navegador para instalar"
+          : android
+            ? "Baixe o Bubbly na Play Store"
+            : appStore
+              ? "Baixe o Bubbly na App Store"
+              : "Instale o Bubbly no celular"
       }
       how={
         inApp ? (
@@ -595,9 +605,9 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
             <PrimaryButton onClick={() => void copyLink()}>{copied ? "Link copiado" : "Copiar o link do Bubbly"}</PrimaryButton>
             <LinkButton onClick={onDone}>Continuar</LinkButton>
           </>
-        ) : android ? (
+        ) : android || appStore ? (
           <>
-            <PlayBadge width={240} className="mx-auto" />
+            {appStore ? <AppStoreBadge height={62} className="mx-auto" /> : <PlayBadge width={240} className="mx-auto" />}
             <LinkButton onClick={onDone}>Continuar</LinkButton>
           </>
         ) : (

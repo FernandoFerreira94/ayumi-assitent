@@ -1,3 +1,4 @@
+import { APP_STORE_LIVE } from "@/features/install/store";
 import { LAUNCH_NOTICE } from "@/features/launch/launch";
 import type { Ficha } from "./tipos";
 
@@ -22,7 +23,7 @@ export const bubbly: readonly Ficha[] = [
       "Dinheiro: financeiro, sinal por Pix, pacotes e promoções. Equipe: convite, papéis, comissão e fechamento, no plano Empresa.",
     ],
     duvidas: [
-      { p: "Precisa baixar alguma coisa?", r: "Abre pelo navegador. Dá para instalar na tela inicial do celular (iPhone) ou pela Play Store (Android)." },
+      { p: "Precisa baixar alguma coisa?", r: `Abre pelo navegador. Dá para ${APP_STORE_LIVE ? "baixar pela App Store (iPhone)" : "instalar na tela inicial do celular (iPhone)"} ou pela Play Store (Android).` },
       { p: "As minhas clientes precisam baixar o app?", r: "Não. Elas só respondem no WhatsApp ou usam o link de agendamento." },
     ],
     fonte: "bolha.md",

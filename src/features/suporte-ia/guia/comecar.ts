@@ -1,3 +1,4 @@
+import { APP_STORE_LIVE } from "@/features/install/store";
 import type { Ficha } from "./tipos";
 
 /** Antes de usar o app: criar a conta, entrar e instalar. Conferido em app/login, app/redefinir-senha e features/install. */
@@ -53,16 +54,22 @@ export const comecar: readonly Ficha[] = [
   {
     id: "instalar-app",
     titulo: "Instalar o app no celular",
-    resumo: "iPhone pela tela de início do Safari; Android pelo Google Play.",
+    resumo: APP_STORE_LIVE
+      ? "iPhone pela App Store; Android pelo Google Play."
+      : "iPhone pela tela de início do Safari; Android pelo Google Play.",
     quem: "todos",
     plano: "todos",
     link: "/login",
     telas: [],
     busca: [],
     passos: [
-      "No iPhone, abra o link no Safari (se abriu pelo Instagram ou WhatsApp, toque em ••• e escolha abrir no Safari).",
-      "Toque em Compartilhar, na barra do Safari. Se não aparecer, toque antes em •••.",
-      "Role a lista e toque em Adicionar à Tela de Início, depois em Adicionar.",
+      ...(APP_STORE_LIVE
+        ? ["No iPhone, baixe o Bubbly na App Store, pelo botão Baixar na App Store que aparece na tela de entrada."]
+        : [
+            "No iPhone, abra o link no Safari (se abriu pelo Instagram ou WhatsApp, toque em ••• e escolha abrir no Safari).",
+            "Toque em Compartilhar, na barra do Safari. Se não aparecer, toque antes em •••.",
+            "Role a lista e toque em Adicionar à Tela de Início, depois em Adicionar.",
+          ]),
       "No Android, baixe o Bubbly no Google Play, pelo botão Disponível no Google Play que aparece na tela de entrada.",
     ],
     duvidas: [
