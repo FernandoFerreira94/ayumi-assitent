@@ -39,7 +39,7 @@ Cada mascote tem um emoji usado no título do push (`MASCOT_EMOJI`, `mascotTitle
 ## Liquid Glass (etapa 1, só para quem tem a chave)
 
 - Chave: `features/glass` (`glassEnabled` no servidor, `GlassSync` no layout `(app)`, `useGlass()` no cliente; ver [admin.md](admin.md)). Sem a chave, as classes e o HTML são os de sempre e o motor não é baixado.
-- Kit: `components/liquid-glass/` é cópia do repo `webcode-design` (commit `a9436d8`, MIT). **Não editar**; ajuste por CSS (`globals.css`) ou nas peças nossas. Precisa de `target` ES2018 no `tsconfig` e dos pacotes `@ui-sdk/*` beta (só avisos).
+- Kit: `components/liquid-glass/` é cópia do repo `webcode-design` (commit `a9436d8`, MIT). **Não editar**; ajuste por CSS (`globals.css`) ou nas peças nossas. Precisa de `target` ES2018 no `tsconfig` e dos pacotes `@ui-sdk/*` beta (avisos e ficha da Equipe: menu e cores). A ficha trouxe também `glass-menu`, `glass-popup`, `glass-card`, `glass-swatches`, `glass-progress`, `glass-counter` e `glass-kit`.
 - Peças: abas (`ui/TabsLens.tsx`: `TabsLens`, `TabMark`, `TabLabel`), barra (`nav/BarGlass.tsx`), avisos (`feedback/GlassToasts.tsx` + `toast-sink.ts`; até carregar, o aviso sai pelo Sonner). Sempre por `React.lazy`, atual por baixo até o motor desenhar.
 - Com uma folha aberta, o botão do aviso não recebe o toque (igual ao Sonner hoje).
 

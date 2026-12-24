@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
 import { handoffUrl } from "@/features/messaging/AppHandoff";
 import { useIsWide } from "@/lib/use-media";
 import type { TeamMember } from "./ProfessionalSheet";
 
+const GlassActions = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassActions })));
 const soft =
-  "flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-soft px-4 font-bold text-primary-text";
+  "flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-surface/90 px-4 font-bold text-primary-text shadow-sm";
 const item = "flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-bold";
 
 /** "Mais": o que se usa pouco. Fica dentro da ficha; o Esc daqui não fecha a folha (ver `TeamList`). */
@@ -100,6 +102,7 @@ export function ProfileActions({
   onDeactivate: () => void;
 }) {
   const desktop = useIsWide();
+  const glass = useGlass();
   const first = t.name.split(" ")[0]!;
   const owner = t.role === "owner";
   const digits = t.phone?.replace(/\D/g, "");
@@ -111,7 +114,7 @@ export function ProfileActions({
       </button>
     );
 
-  return (
+  const plain = (
     <div className="grid gap-2">
       <button type="button" onClick={onBook} className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold">
         <Icon name="calendar" size={18} />
@@ -129,5 +132,19 @@ export function ProfileActions({
         </div>
       )}
     </div>
+  );
+
+  if (!glass) return plain;
+  return (
+    <Suspense fallback={plain}>
+      <GlassActions
+        first={first}
+        owner={owner}
+        whatsapp={digits ? handoffUrl(digits, "", desktop) : null}
+        gestao={activeCount >= 2}
+        onBook={onBook}
+        onDeactivate={onDeactivate}
+      />
+    </Suspense>
   );
 }

@@ -1,13 +1,22 @@
 "use client";
 
+import { lazy, Suspense } from "react";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
 import { SERVICE_COLORS, isServiceColor } from "@/features/services/catalog";
 import { delta, hasTrend, hoursLine, rowMoney, showMonth, teamLine } from "./overview";
 import { payoutLine } from "./payout";
 import { ProfileActions } from "./ProfileActions";
 import { Dot, RoleBadge, bondLine, brlShort, day, type EditSection, type TeamMember } from "./ProfessionalSheet";
 import { TeamChart } from "./TeamChart";
-import { MONEY_TONE, NowLine, badgeOf, bondText } from "./TeamRow";
+import { MONEY_TONE, NowLine, Occupancy, badgeOf, bondText } from "./TeamRow";
+
+const GlassInvite = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassInvite })));
+const GlassMoney = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassMoney })));
+const GlassOccupancy = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassOccupancy })));
+
+/** Manchas atrás do topo: dão cor à ficha e, no vidro, o que refratar. */
+const BLOBS = ["-left-5 top-52 size-24", "-right-5 top-44 size-28", "right-28 top-60 size-16"];
 
 const card = "rounded-2xl border border-line bg-surface";
 const BIG_LABEL = { pay: "A pagar", receive: "A receber", received: "Recebido" } as const;
@@ -72,11 +81,13 @@ export function TeamProfile({
   onClients: () => void;
   onBook: () => void;
 }) {
+  const glass = useGlass();
   const o = t.overview;
   const money = viewer === "owner" ? rowMoney(t, commissionEnabled) : null;
   const isOwnerRow = t.role === "owner";
   const change = o ? delta(o.done, o.donePrev) : null;
   const badge = badgeOf(t);
+  const tone = isServiceColor(t.color) ? t.color : "lav";
   const access = t.active && t.access === null;
   const showRole = viewer === "owner" && !isOwnerRow && t.userId != null && t.role != null && !access;
   const showTerms = viewer === "owner" && !isOwnerRow && t.terms != null;
@@ -88,18 +99,39 @@ export function TeamProfile({
       : null;
   const month = o && showMonth(o.done, money);
   return (
-    <section aria-label={`Perfil de ${t.name}`} className="grid min-w-0 grid-cols-1 content-start gap-3">
-      <header className="flex items-center gap-3">
-        <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} size="lg" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h2 className="truncate text-xl font-bold">{t.name}</h2>
-            {badge === "admin" || badge === "reception" ? <RoleBadge role={badge} /> : null}
-          </div>
-          {viewer === "owner" ? <p className="truncate text-sm font-semibold text-muted">{bond}</p> : null}
-          {o?.now.kind === "invite" && t.active ? null : <NowLine t={t} />}
+    <section aria-label={`Perfil de ${t.name}`} className="grid min-w-0 grid-cols-1 content-start gap-3 overflow-x-clip">
+      <div
+        className="relative rounded-3xl p-4"
+        style={{ background: `linear-gradient(160deg, color-mix(in srgb, var(--svc-${tone}) 32%, var(--surface)), var(--svc-${tone}-soft) 55%, var(--surface))` }}
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          {BLOBS.map((place, i) => (
+            <span
+              key={place}
+              className={`absolute rounded-full opacity-45 ${place}`}
+              style={{ background: i === 2 ? "var(--primary)" : `var(--svc-${tone})` }}
+            />
+          ))}
         </div>
-      </header>
+        <header className="relative flex flex-col items-center gap-1 text-center">
+          <span className="rounded-full p-1" style={{ background: `var(--svc-${tone})` }}>
+            <span className="flex rounded-full bg-surface">
+              <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} size="xl" />
+            </span>
+          </span>
+          <h2 className="mt-1 w-full truncate text-2xl font-bold">{t.name}</h2>
+          {badge === "admin" || badge === "reception" ? <RoleBadge role={badge} /> : null}
+          {viewer === "owner" ? <p className="w-full truncate text-sm font-semibold text-muted">{bond}</p> : null}
+          {o?.now.kind === "invite" && t.active ? null : (
+            <div className="flex max-w-full rounded-full bg-surface/85 px-3 py-1">
+              <NowLine t={t} />
+            </div>
+          )}
+        </header>
+        <div className="relative mt-4">
+          <ProfileActions t={t} activeCount={activeCount} onBook={onBook} onDeactivate={onDeactivate} />
+        </div>
+      </div>
 
       {access ? (
         <div className="flex items-center gap-3 rounded-2xl bg-wait-bg px-4 py-3">
@@ -111,17 +143,21 @@ export function TeamProfile({
                 : `Convite vale até ${day(t.invitedUntil)}`
               : null}
           </p>
-          <button
-            type="button"
-            onClick={() => onEdit("role")}
-            className="min-h-11 shrink-0 rounded-full bg-surface px-4 text-sm font-bold text-primary-text"
-          >
-            {t.invitedUntil ? "Reenviar convite" : "Convidar"}
-          </button>
+          {glass ? (
+            <Suspense fallback={null}>
+              <GlassInvite label={t.invitedUntil ? "Reenviar convite" : "Convidar"} onClick={() => onEdit("role")} />
+            </Suspense>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onEdit("role")}
+              className="min-h-11 shrink-0 rounded-full bg-surface px-4 text-sm font-bold text-primary-text"
+            >
+              {t.invitedUntil ? "Reenviar convite" : "Convidar"}
+            </button>
+          )}
         </div>
       ) : null}
-
-      <ProfileActions t={t} activeCount={activeCount} onBook={onBook} onDeactivate={onDeactivate} />
 
       {month || compare ? (
         <div className={`${card} grid gap-2 p-4`}>
@@ -133,7 +169,15 @@ export function TeamProfile({
                 {monthLabel}
               </p>
               {money ? (
-                <p className={`-mt-2 text-4xl font-bold tabular-nums ${MONEY_TONE[money.kind]}`}>{brlShort(money.cents)}</p>
+                <p className={`-mt-2 text-4xl font-bold tabular-nums ${MONEY_TONE[money.kind]}`}>
+                  {glass ? (
+                    <Suspense fallback={brlShort(money.cents)}>
+                      <GlassMoney cents={money.cents} />
+                    </Suspense>
+                  ) : (
+                    brlShort(money.cents)
+                  )}
+                </p>
               ) : null}
               <dl className="flex justify-between gap-2">
                 <div className="flex flex-col-reverse">
@@ -153,16 +197,25 @@ export function TeamProfile({
                     <dd className="text-xl font-bold tabular-nums">{brlShort(t.month.receivedCents)}</dd>
                   </div>
                 ) : null}
-                {o.occupancyPct != null ? (
+                {o.occupancyPct != null && !glass ? (
                   <div className="flex flex-col-reverse text-right">
                     <dt className="text-xs font-semibold text-muted">ocupação</dt>
                     <dd className="text-xl font-bold tabular-nums">{o.occupancyPct}%</dd>
                   </div>
                 ) : null}
               </dl>
+              {o.occupancyPct == null ? null : glass ? (
+                <Suspense fallback={null}>
+                  <GlassOccupancy pct={o.occupancyPct} color="bg-primary" />
+                </Suspense>
+              ) : (
+                <span className="flex">
+                  <Occupancy pct={o.occupancyPct} color={t.color} />
+                </span>
+              )}
               {hasTrend(o.months) ? (
                 <div className="border-t border-line pt-3">
-                  <TeamChart values={o.months} color={`var(--svc-${t.color ?? "lav"})`} labels={chartLabels} />
+                  <TeamChart values={o.months} color={`var(--svc-${tone})`} labels={chartLabels} />
                 </div>
               ) : null}
             </>
