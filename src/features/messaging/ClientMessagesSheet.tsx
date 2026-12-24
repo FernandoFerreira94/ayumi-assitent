@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -19,6 +19,15 @@ import { RequestDepositItem } from "./ui/RequestDepositItem";
 import { SendButton, sentToast, type SendState } from "./ui/SendButton";
 
 type Which = "booking" | "confirm" | "deposit";
+
+/** Fim do último envio, escrito embaixo do botão: o toast some e o botão volta ao normal em 2,5 s. */
+type Outcome = { which: Which; ok: boolean; text: string };
+
+/**
+ * O WhatsApp confirma a entrega cerca de 1 s depois do envio, quando a folha já leu o status. Ela relê nestes
+ * intervalos enquanto houver mensagem a caminho, e para (celular do cliente sem internet).
+ */
+const RECHECK_MS = [1500, 3000, 6000, 12000];
 
 /** "entregue", "lida", "enviada, ainda não entregue"... para o resumo da linha (depois do assunto). */
 function short(d: Delivery | null, g: "o" | "a"): string {
@@ -105,7 +114,29 @@ export function ClientMessagesSheet({
   const [asking, setAsking] = useState<Which | null>(null);
   const [preview, setPreview] = useState<Which | null>(null);
   const [result, setResult] = useState<{ which: Which; ok: boolean } | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [, start] = useTransition();
+  const rechecks = useRef(0);
+
+  useEffect(() => {
+    if (!open || !data) return;
+    const onTheWay = [data.booking.delivery, data.confirm.delivery].some((d) => d === "pending" || d === "sent");
+    if (!onTheWay || rechecks.current >= RECHECK_MS.length) return;
+    let gone = false;
+    const t = setTimeout(() => {
+      rechecks.current += 1;
+      // Releitura silenciosa: se falhar, fica o que já está na tela
+      loadAppointmentMessagesAction(id)
+        .then((r) => {
+          if (!gone && r.ok) setData(r.data);
+        })
+        .catch(() => {});
+    }, RECHECK_MS[rechecks.current]);
+    return () => {
+      gone = true;
+      clearTimeout(t);
+    };
+  }, [open, data, id]);
 
   // O resultado fica ~2,5 s no botão; o cleanup evita setState depois de fechar a folha
   useEffect(() => {
@@ -138,6 +169,8 @@ export function ClientMessagesSheet({
   function onOpenChange(next: boolean) {
     setOpen(next);
     setAsking(null);
+    setOutcome(null);
+    rechecks.current = 0;
     if (next) load();
   }
 
@@ -146,6 +179,7 @@ export function ClientMessagesSheet({
       which === "booking" ? !!data?.booking.sentLabel : which === "confirm" ? !!data?.confirm.sentLabel : false;
     setAsking(null);
     setResult(null);
+    setOutcome(null);
     setBusy(which);
     start(async () => {
       const r = await sendAppointmentMessageAction(id, which, depositCents).catch(() => null);
@@ -153,6 +187,7 @@ export function ClientMessagesSheet({
       if (!r || !r.ok) {
         const code = r ? r.code : "NETWORK";
         setResult({ which, ok: false });
+        setOutcome({ which, ok: false, text: messageFor(code) });
         notify.error(
           code,
           code === "WHATSAPP_UNAVAILABLE" || code === "NETWORK" ? () => send(which, depositCents) : undefined,
@@ -167,7 +202,10 @@ export function ClientMessagesSheet({
         return;
       }
       setResult({ which, ok: true });
-      notify.success(sentToast(which, resend, first, !!data?.confirm.deposit));
+      const text = sentToast(which, resend, first, !!data?.confirm.deposit);
+      setOutcome({ which, ok: true, text });
+      notify.success(text);
+      rechecks.current = 0;
       load();
     });
   }
@@ -260,6 +298,7 @@ export function ClientMessagesSheet({
                   {...{
                     busy,
                     result,
+                    outcome,
                     asking,
                     blocked,
                     preview: data.booking.preview,
@@ -310,6 +349,7 @@ export function ClientMessagesSheet({
                   {...{
                     busy,
                     result,
+                    outcome,
                     asking,
                     blocked,
                     preview: data.confirm.preview,
@@ -406,6 +446,7 @@ function Item({
   showPreview,
   busy,
   result,
+  outcome,
   asking,
   blocked,
   onTogglePreview,
@@ -426,6 +467,7 @@ function Item({
   showPreview: boolean;
   busy: Which | null;
   result: { which: Which; ok: boolean } | null;
+  outcome: Outcome | null;
   asking: Which | null;
   blocked: boolean;
   onTogglePreview: () => void;
@@ -497,6 +539,15 @@ function Item({
           onClick={() => (sent ? onAsk(which) : onSend(which))}
         />
       )}
+      {outcome?.which === which ? (
+        <p
+          data-testid={`msg-resultado-${which}`}
+          className={`flex items-start justify-center gap-1.5 text-sm font-bold ${outcome.ok ? "text-ok" : "text-fail"}`}
+        >
+          <Icon name={outcome.ok ? "check" : "alert"} size={16} className="mt-0.5" />
+          {outcome.text}
+        </p>
+      ) : null}
       <p role="status" aria-live="polite" className="sr-only">
         {state === "done" ? `Mensagem enviada para ${first}` : state === "failed" ? "Mensagem não foi enviada" : ""}
       </p>
