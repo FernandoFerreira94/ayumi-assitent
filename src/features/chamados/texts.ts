@@ -2,6 +2,7 @@
 // mensagem: passam pelos servidores da Apple/Google e o tópico do ntfy é público.
 import { HUMAN_ALERT_REASON } from "@/features/admin/alerts-text";
 import type { PushPayload } from "@/features/push/port";
+import type { RunResult } from "./agente/rules";
 import type { TicketReason } from "./rules";
 
 const NEWS_BY_WHATSAPP = "Te aviso por aqui quando tiver novidade 🫧";
@@ -75,5 +76,11 @@ export function ownerTicketAlert(
     resposta: `Resposta no chamado #${n}.`,
     reaberto: `Chamado #${n} reaberto.`,
   }[what];
+  return { title: "Bubbly Admin", body, url: `/admin/suporte?chamado=${n}`, tag: `chamado-${n}` };
+}
+
+/** Aviso ao dono de que o agente terminou. Como os outros: sem título, causa ou mensagem. */
+export function suggestionAlert(n: number, result: RunResult): PushPayload {
+  const body = result === "so_equipe" ? `Chamado #${n}: investigado, precisa de você.` : `Chamado #${n}: sugestão pronta.`;
   return { title: "Bubbly Admin", body, url: `/admin/suporte?chamado=${n}`, tag: `chamado-${n}` };
 }

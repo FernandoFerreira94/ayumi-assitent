@@ -17,6 +17,12 @@ import { notifyOwner } from "@/features/admin/notify-owner";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { createSupportWatch } from "@/features/suporte-ia/watch";
 import { autoCloseTickets, isOptedOut, runTicketOutbox } from "@/features/chamados/outbox";
+import { diagnose } from "@/features/chamados/agente/diagnose";
+import { collectFindings, dbFindingsDeps } from "@/features/chamados/agente/findings";
+import { runTicketAgent } from "@/features/chamados/agente/runs";
+import { suggestionAlert } from "@/features/chamados/texts";
+import { anthropicSupportModel } from "@/features/suporte-ia/agent";
+import { getTicketAgentSince } from "@/features/support/contact";
 import { supportMessaging } from "@/features/support/messaging";
 import { adminIds } from "@/features/admin/access";
 import { log as jlog, errCode } from "@/lib/log";
@@ -54,6 +60,7 @@ const META_SYNC_QUEUE = "whatsapp-meta-sync";
 const SUPPORT_WATCH_QUEUE = "support-wa-watch";
 const TICKET_OUTBOX_QUEUE = "support-ticket-outbox";
 const TICKET_CLOSE_QUEUE = "support-ticket-close";
+const TICKET_AGENT_QUEUE = "support-ticket-agent";
 const log = ({
   level,
   msg,
@@ -215,6 +222,30 @@ async function main() {
       pause: () => new Promise((done) => setTimeout(done, 1000 + Math.random() * 2000)),
     });
     if (r.sent || r.failed || r.skipped) log({ level: r.failed ? "warn" : "info", msg: "ticket_outbox_run", ...r });
+  });
+  // Agente dos chamados: investiga os novos e deixa a sugestão para o dono aprovar (nasce desligado)
+  const ticketModel = anthropicSupportModel();
+  await boss.createQueue(TICKET_AGENT_QUEUE);
+  await boss.schedule(TICKET_AGENT_QUEUE, "* * * * *");
+  await boss.work(TICKET_AGENT_QUEUE, async () => {
+    const r = await runTicketAgent({
+      since: getTicketAgentSince,
+      investigate: async (ticket, messages) => {
+        const found = await collectFindings(ticket, new Date(), dbFindingsDeps());
+        const findings = found?.findings ?? null;
+        const out = await diagnose(
+          { ticket, messages, findings, provenOwner: found?.provenOwner ?? false },
+          { callModel: ticketModel, now: () => new Date() },
+        );
+        return { ...out, findings };
+      },
+      notify: async (number, result) => {
+        const { ntfy, pushed } = await notifyOwner(suggestionAlert(number, result));
+        if (!ntfy && !pushed) log({ level: "warn", msg: "ticket_agent_alert_unsent", number });
+      },
+      now: () => new Date(),
+    });
+    if (r.done || r.failed) log({ level: r.failed ? "warn" : "info", msg: "ticket_agent_run", ...r });
   });
   // "Esperando você" há 7 dias sem resposta encerra sozinho, com aviso
   await boss.createQueue(TICKET_CLOSE_QUEUE);
