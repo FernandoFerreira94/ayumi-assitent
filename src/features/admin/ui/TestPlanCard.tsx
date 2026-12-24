@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
-import { Icon, TileTitle } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { setTestPlanAdminAction } from "../test-plan-actions";
 import { TEST_PLAN_LABEL, TEST_PLAN_STATES, type TestPlanAccount, type TestPlanState } from "../test-plan-rules";
-import { adminCard, adminInput } from "./styles";
+import { AdminBlock, AdminBlockBody, adminRow, adminRows } from "./AdminBlock";
+import { adminInput } from "./styles";
 
 const SHOWN = 6;
 const BLOCKING: Partial<Record<TestPlanState, string>> = {
@@ -33,7 +34,7 @@ function Row({ account }: { account: TestPlanAccount }) {
   }
 
   return (
-    <li className="grid gap-2 border-t border-line pt-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] sm:items-center">
+    <li className={`grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] sm:items-center ${adminRow}`}>
       <label htmlFor={account.locked ? undefined : id} className="grid min-w-0">
         <span className="truncate font-bold">{account.name}</span>
         <span className="truncate text-sm font-semibold text-muted">{account.ownerEmail || "sem e-mail"}</span>
@@ -87,38 +88,37 @@ export function TestPlanCard({ accounts }: { accounts: TestPlanAccount[] }) {
   const list = found.slice(0, SHOWN);
 
   return (
-    <section className={adminCard} aria-labelledby="plano-teste">
-      <TileTitle as="h2" id="plano-teste" icon="sparkles" tint="blue" className="text-lg">
-        Plano de teste
-      </TileTitle>
-      <p className="text-sm font-semibold text-muted">
-        Escolha uma conta para ver as telas de plano nela. Nada é cobrado e as outras contas não mudam. Depois, abra o app
-        com essa conta em Ajustes &gt; Plano.
-      </p>
-      <label className="relative">
-        <span className="sr-only">Buscar conta por nome ou e-mail</span>
-        <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por nome ou e-mail"
-          className={`${adminInput} min-h-11 pl-11`}
-        />
-      </label>
-      <ul className="grid gap-3">
+    <AdminBlock id="plano-teste" title="Plano de teste" icon="sparkles" tint="blue">
+      <AdminBlockBody>
+        <p className="text-sm font-semibold text-muted">
+          Escolha uma conta para ver as telas de plano nela. Nada é cobrado e as outras contas não mudam. Depois, abra o app
+          com essa conta em Ajustes &gt; Plano.
+        </p>
+        <label className="relative">
+          <span className="sr-only">Buscar conta por nome ou e-mail</span>
+          <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar por nome ou e-mail"
+            className={`${adminInput} min-h-11 pl-11`}
+          />
+        </label>
+      </AdminBlockBody>
+      <ul className={`border-t border-line ${adminRows}`}>
         {list.map((a) => (
           // A chave inclui o estado: depois de aplicar, o campo volta a refletir o que está salvo
           <Row key={`${a.tenantId}:${a.state}`} account={a} />
         ))}
       </ul>
-      <p className="text-sm font-semibold text-muted" aria-live="polite">
+      <p className={!found.length || found.length > list.length ? "border-t border-line px-4 py-3 text-sm font-semibold text-muted" : "sr-only"} aria-live="polite">
         {!found.length
           ? "Nenhuma conta com esse nome ou e-mail."
           : found.length > list.length
             ? `Mostrando ${list.length} de ${found.length}. Busque para achar as outras.`
             : null}
       </p>
-    </section>
+    </AdminBlock>
   );
 }

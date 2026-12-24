@@ -13,6 +13,8 @@ test.describe.configure({ mode: "serial" });
 async function comoAdmin(context: BrowserContext) {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const token = randomUUID().replace(/-/g, "");
+  // Celular e computador rodam juntos na mesma conta: um de cada vez ao criá-la (solta ao fechar a conexão)
+  await sql`select pg_advisory_lock(hashtext(${ADMIN}))`;
   await sql`insert into "user" (id, name, email, "emailVerified")
             values (${ADMIN}, 'Dono', 'dono@e2e.test', true) on conflict (id) do nothing`;
   const [tem] = await sql`select 1 from memberships where user_id = ${ADMIN}`;
@@ -23,8 +25,6 @@ async function comoAdmin(context: BrowserContext) {
     await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at, page_tours_seen)
       values (${ADMIN}, ${id}, now(), now(), ${PAGE_TOUR_IDS})`;
   }
-  // Bloqueios de rodadas anteriores tapariam o horário escolhido
-  await sql`delete from blocks where tenant_id in (select tenant_id from memberships where user_id = ${ADMIN})`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${token}, ${ADMIN})`;
   await sql.end();
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
@@ -36,6 +36,10 @@ async function comoAdmin(context: BrowserContext) {
 
 /** Bloqueia um horário e remove: deixa na tela o aviso com Desfazer. */
 async function avisoComDesfazer(page: Page, hora: number) {
+  // Bloqueio de rodada anterior taparia o horário escolhido
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`delete from blocks where reason = ${`Vidro ${hora}`} and tenant_id in (select tenant_id from memberships where user_id = ${ADMIN})`;
+  await sql.end();
   await page.goto(`/calendario?d=${todayStr()}`);
   await page.getByRole("button", { name: "Bloquear" }).click();
   await page.getByLabel("Início").selectOption(`${hora}:00`);
@@ -97,12 +101,14 @@ test("aviso em vidro: claro no modo escuro e com Desfazer que funciona", async (
   test.slow(); // WebGL em software no CI
   await comoAdmin(context);
   await page.emulateMedia({ colorScheme: "dark" });
-  await avisoComDesfazer(page, 12);
+  // Cada projeto no seu horário: os dois rodam juntos na mesma conta
+  const hora = (page.viewportSize()?.width ?? 0) >= 768 ? 14 : 12;
+  await avisoComDesfazer(page, hora);
   const pilha = page.locator(".avisos-app");
   await expect(pilha).toHaveCSS("color", "rgb(23, 20, 43)");
   // Sem GPU o aviso ainda está se mexendo quando some (6 s): pelo teclado não depende da posição. O toque está no teste de unidade
   await pilha.getByRole("button", { name: "Desfazer" }).press("Enter");
-  await expect(page.getByRole("button", { name: /Bloqueado · Vidro 12/ })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: new RegExp(`Bloqueado · Vidro ${hora}`) })).toBeVisible({ timeout: 15_000 });
 });
 
 test("sem WebGL2 a barra continua legível", async ({ page, context }) => {

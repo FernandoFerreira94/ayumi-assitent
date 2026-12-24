@@ -72,7 +72,7 @@ export function MonthBars({ points, label }: { points: { month: string; value: n
         {sel ? (
           <div
             className="pointer-events-none absolute top-0 z-10 w-40 -translate-x-1/2 rounded-2xl border border-line bg-surface p-3 text-xs shadow-[var(--shadow)]"
-            style={{ left: `calc(2.5rem + (100% - 2.5rem) * ${(on! + 0.5) / points.length})` }}
+            style={{ left: `clamp(5rem, calc(2.5rem + (100% - 2.5rem) * ${(on! + 0.5) / points.length}), calc(100% - 5rem))` }}
           >
             <p className="font-bold">{fmtMonthLong(sel.month)}</p>
             <p className="font-brand text-base tabular-nums">{num(sel.value)}</p>

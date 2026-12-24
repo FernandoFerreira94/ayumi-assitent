@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { pairSupportWhatsapp } from "@/features/suporte-ia/admin-actions";
 import { SupportWhatsAppCard } from "@/features/suporte-ia/ui/SupportWhatsAppCard";
 
 const setAgent = vi.hoisted(() => vi.fn());
@@ -74,5 +75,29 @@ describe("interruptor do agente dos chamados", () => {
   it("existe mesmo sem a Evolution", () => {
     render(<SupportWhatsAppCard initial={{ missing: "evolution", ticketAgentOn: true }} />);
     expect(agent().getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+describe("blocos do suporte", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("conexão e respostas automáticas são blocos separados", () => {
+    render(<SupportWhatsAppCard initial={{ state: "open", agentEnabled: true, phone: "+5512992184940", ticketAgentOn: false }} />);
+    const conn = screen.getByRole("region", { name: "Conexão do WhatsApp" });
+    expect(conn.id).toBe("whatsapp-suporte");
+    expect(within(conn).getByRole("button", { name: "Desconectar" })).toBeTruthy();
+    expect(within(conn).queryByRole("switch")).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Respostas automáticas" })).getAllByRole("switch")).toHaveLength(2);
+  });
+
+  it("ligar o agente não apaga o código de pareamento na tela", async () => {
+    vi.mocked(pairSupportWhatsapp).mockResolvedValue({ ok: true, data: { connected: false, pairingCode: "ABCD1234", qr: null } });
+    setAgent.mockResolvedValue({ ok: true });
+    render(<SupportWhatsAppCard initial={{ state: "close", agentEnabled: false, phone: "+5512992184940", ticketAgentOn: false }} />);
+    await userEvent.click(screen.getByRole("button", { name: "Conectar" }));
+    expect(await screen.findByText("ABCD1234")).toBeTruthy();
+    await userEvent.click(screen.getByRole("switch", { name: "Agente dos chamados" }));
+    await waitFor(() => expect(setAgent).toHaveBeenCalledWith(true));
+    expect(screen.getByText("ABCD1234")).toBeTruthy();
   });
 });
