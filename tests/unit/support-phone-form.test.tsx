@@ -6,7 +6,7 @@ const save = vi.fn();
 vi.mock("@/features/support/admin-actions", () => ({ saveSupportPhone: (i: unknown) => save(i) }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
 
-const field = () => screen.getByLabelText("WhatsApp do suporte") as HTMLInputElement;
+const field = () => screen.getByLabelText("Número do suporte") as HTMLInputElement;
 const button = () => screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
 
 describe("campo do WhatsApp do suporte", () => {
