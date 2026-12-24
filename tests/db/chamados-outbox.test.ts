@@ -149,6 +149,26 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
     expect(sent.map(([, text]) => text.split("\n")[1])).toEqual(["primeira", "segunda"]);
   });
 
+  it.each(["open", "in_progress"])("'check' por teamWriteTx num chamado %s: passa a esperar", async (status) => {
+    const { getDb } = await import("@/db/client");
+    const { number } = await ticket(newPhone(), status);
+    await getDb().transaction((tx) => write.teamWriteTx(tx, number, "check", team, "Reconecte.", new Date()));
+    expect(await row(number)).toMatchObject({ status: "waiting", waiting_since: null });
+    expect((await messages(number)).map((m) => [m.author, m.wa_kind, m.wa_status])).toEqual([["team", "check", "pending"]]);
+  });
+
+  it("'Enviar de novo' num check que falhou: só com o chamado ainda esperando", async () => {
+    const { number } = await ticket();
+    await send(number, "check", "Reconecte.");
+    const [m] = await messages(number);
+    const fail = () => db`update support_ticket_messages set wa_status = 'failed' where id = ${m!.id}`;
+    await fail();
+    expect(await write.teamRetry(m!.id, new Date())).toEqual({ tenantId: null });
+    await fail();
+    await send(number, "reply");
+    expect(await write.teamRetry(m!.id, new Date())).toBe("not_waiting");
+  });
+
   it("PARAR: fica como pulada, sem envio", async () => {
     const { number, phone } = await ticket();
     await db`insert into bolha_contacts (phone, opted_out_at) values (${phone}, now())`;

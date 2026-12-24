@@ -4,6 +4,7 @@ import {
   defaultTitle,
   joinTarget,
   nextStatus,
+  askSeenAt,
   saysItWorked,
   STATUS_LABEL,
   titleFrom,
@@ -118,8 +119,33 @@ describe("chamados: deu certo", () => {
   it.each([
     "Sim, mas agora não aparece o nome", "não deu certo", "não", "sim e outra coisa", "ok", "", "💜",
     "deu certo?", "sim 👎", "sim 👎🏽", "funcionou 😢", "sim 😕", "sim 🙁", "sim ☹️", "sim 😞", "sim 😭", "sim 😡", "sim 😠",
+    "sim 😔", "sim 🙄", "sim 💔", "deu certo ❌", "deu certo ❓", "sim？", "sim ❔", "sim ⁉️", "sim 💜🔥", "sim ❤️‍🔥",
   ])(
     "não encerra: %s",
     (t) => expect(saysItWorked(t)).toBe(false),
+  );
+});
+
+describe("chamados: emoji no sim", () => {
+  const positive = ["💜", "❤", "❤️", "💖", "👍", "👍🏽", "👏", "🙌", "🙏", "😊", "😄", "😁", "😃", "🥰", "😍", "🎉", "✅", "✨", "🫧"];
+
+  it.each(positive)("sim %s encerra", (e) => expect(saysItWorked(`Sim ${e}`)).toBe(true));
+});
+
+describe("chamados: desde quando a pessoa pode ter visto a pergunta", () => {
+  const created = new Date("2026-12-20T10:00:00Z");
+  const later = new Date("2026-12-21T10:00:00Z");
+  const ask = (wa_status: string, o: { wa_claimed_at?: Date; read_at?: Date } = {}) =>
+    askSeenAt({ wa_status, wa_claimed_at: null, read_at: null, created_at: created, ...o });
+
+  it("enviada, só no app ou lida no app depois de o envio falhar", () => {
+    expect(ask("sent", { wa_claimed_at: later })).toEqual(later);
+    expect(ask("none")).toEqual(created);
+    expect(ask("failed", { read_at: later })).toEqual(later);
+    expect(ask("skipped", { read_at: later })).toEqual(later);
+  });
+
+  it.each(["pending", "sending", "failed", "skipped"])("%s sem leitura: não chegou", (status) =>
+    expect(ask(status)).toBeNull(),
   );
 });

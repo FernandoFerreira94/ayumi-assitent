@@ -10,6 +10,7 @@ import { getDb, type Tx } from "@/db/client";
 import { phoneKey } from "@/features/suporte-ia/identify";
 import { IN_CHECK } from "./core";
 import {
+  askSeenAt,
   canReopen,
   defaultTitle,
   joinTarget,
@@ -19,6 +20,7 @@ import {
   saysItWorked,
   SUMMARY_MAX,
   titleFrom,
+  type Ask,
   type TicketEvent,
   type TicketReason,
   type TicketRef,
@@ -182,12 +184,17 @@ async function customerWrite(tx: DbOrTx, ticket: Ticket, body: string, externalI
   await move(tx, ticket, ticket.status === "resolved" ? "reopen" : "customer_message", now);
 }
 
-/** A linha precisa estar travada por quem chama: assim a leitura vê a última mensagem da equipe. */
+/**
+ * O chamado espera o "deu certo" e a pergunta chegou à pessoa: na fila ou sem sair, um "sim" no WhatsApp é sobre
+ * outra coisa. A linha precisa estar travada por quem chama: assim a leitura vê a última mensagem da equipe.
+ */
 async function inCheck(tx: DbOrTx, ticket: Ticket): Promise<boolean> {
-  const [r] = await tx.execute<{ checking: boolean }>(
-    sql`select ${IN_CHECK} as checking from support_tickets where id = ${ticket.id}`,
-  );
-  return r!.checking;
+  const [check] = await tx.execute<Ask>(sql`
+    select m.wa_status, m.wa_claimed_at, m.read_at, m.created_at
+    from support_tickets join support_ticket_messages m on m.ticket_id = support_tickets.id and m.wa_kind = 'check'
+    where support_tickets.id = ${ticket.id} and ${IN_CHECK}
+    order by m.created_at desc, m.id desc limit 1`);
+  return !!check && askSeenAt(check) !== null;
 }
 
 /** O "sim" ao "Deu certo por aí?": encerra já confirmado. */

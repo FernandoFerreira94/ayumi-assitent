@@ -297,11 +297,12 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
   });
 
   /** Chamado esperando o "Deu certo por aí?". */
-  async function checking(phone: string) {
+  async function checking(phone: string, waStatus = "none") {
     const { number } = await open(phone);
     await db`update support_tickets set status = 'waiting', waiting_since = null where number = ${number}`;
-    await db`insert into support_ticket_messages (ticket_id, author, body, wa_kind, created_at)
-      select id, 'team', 'Reconecte.', 'check', now() - interval '1 minute' from support_tickets where number = ${number}`;
+    await db`insert into support_ticket_messages (ticket_id, author, body, wa_kind, wa_status, created_at)
+      select id, 'team', 'Reconecte.', 'check', ${waStatus}, now() - interval '1 minute'
+      from support_tickets where number = ${number}`;
     return number;
   }
 
@@ -317,6 +318,20 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(row.resolved_at).not.toBeNull();
     expect(row.confirmed_at).not.toBeNull();
     expect((await messages(number)).filter((m) => m.body === "Deu certo!")).toHaveLength(1);
+  });
+
+  it.each(["pending", "sending", "failed", "skipped"])("check %s: o sim não encerra", async (waStatus) => {
+    const phone = newPhone();
+    const number = await checking(phone, waStatus);
+    expect(await port.update(phone, number, "confirmar", msg("sim"), new Date())).toBe("nao_permitido");
+    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: false });
+    expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null, confirmed_at: null });
+  });
+
+  it("check que saiu pelo WhatsApp: o sim encerra", async () => {
+    const phone = newPhone();
+    const number = await checking(phone, "sent");
+    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: true });
   });
 
   it("num check, outra resposta volta para Aberto", async () => {

@@ -83,7 +83,9 @@ export function TicketList({
                     <span className={`justify-self-start rounded-full px-2.5 py-0.5 text-xs font-bold ${PILL[t.status]}`}>
                       {STATUS_LABEL[t.status]}
                     </span>
-                    {t.status === "waiting" ? <span className="text-sm font-semibold text-muted">{t.checking ? CHECK_HINT : WAITING_HINT}</span> : null}
+                    {t.status === "waiting" ? (
+                      <span className="text-sm font-semibold text-muted">{t.checking ? CHECK_HINT : WAITING_HINT}</span>
+                    ) : null}
                   </Link>
                 </li>
               ))}

@@ -74,12 +74,14 @@ const IT_WORKED: ReadonlySet<string> = new Set([
   "agora foi",
 ]);
 
-/** Pergunta ou emoji de desagrado: mesmo com as palavras de um sim, não confirma. */
-const DOUBT = /[?👎😕🙁☹😞😢😭😡😠]/u;
+/** Os únicos emojis que acompanham um sim sem pôr em dúvida. */
+const CHEERS = /[💜❤💖👍👏🙌🙏😊😄😁😃🥰😍🎉✅✨🫧]/gu;
+/** Pergunta ou qualquer outro emoji: mesmo com as palavras de um sim, não confirma. */
+const DOUBT = /[?？❓❔⁉]|\p{Extended_Pictographic}/u;
 
 /** Resposta curta ao "Deu certo por aí?", reconhecida sem o modelo. Ignora acento, pontuação, emoji e maiúscula. */
 export function saysItWorked(text: string): boolean {
-  if (DOUBT.test(text)) return false;
+  if (DOUBT.test(text.replace(CHEERS, ""))) return false;
   const plain = text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -87,6 +89,24 @@ export function saysItWorked(text: string): boolean {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
   return IT_WORKED.has(plain);
+}
+
+export type Ask = {
+  wa_status: string;
+  wa_claimed_at: string | Date | null;
+  read_at: string | Date | null;
+  created_at: string | Date;
+};
+
+/**
+ * Desde quando a pessoa pode ter visto a pergunta; `null` = não chegou nela. Sem salão não há app, e a leitura
+ * nunca é marcada.
+ */
+export function askSeenAt(ask: Ask): Date | null {
+  if (ask.wa_status === "sent") return new Date(ask.wa_claimed_at ?? ask.created_at);
+  if (ask.wa_status === "none") return new Date(ask.created_at);
+  const unsent = ask.wa_status === "failed" || ask.wa_status === "skipped";
+  return unsent && ask.read_at ? new Date(ask.read_at) : null;
 }
 
 export function canReopen(t: { status: TicketStatus; resolvedAt: Date | null }, now: Date): boolean {

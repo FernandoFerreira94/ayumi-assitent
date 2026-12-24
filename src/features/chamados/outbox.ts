@@ -10,7 +10,7 @@ import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type Mes
 import type { WaState } from "@/features/messaging/evolution-admin";
 import { phoneKey } from "@/features/suporte-ia/identify";
 import { errCode, log } from "@/lib/log";
-import { AUTO_CLOSE_DAYS } from "./rules";
+import { askSeenAt, AUTO_CLOSE_DAYS, type Ask } from "./rules";
 import { autoClosedText, receivedText, teamText } from "./texts";
 
 export type OutboxDeps = {
@@ -239,24 +239,6 @@ export function dbOutboxStore(): OutboxStore {
       if (!owner) for (const c of contacts) await store.setHumanUntil(c, null);
     },
   };
-}
-
-type Ask = {
-  wa_status: string;
-  wa_claimed_at: string | Date | null;
-  read_at: string | Date | null;
-  created_at: string | Date;
-};
-
-/**
- * Desde quando a pessoa pode ter visto a pergunta; `null` = não chegou nela, então o chamado não encerra. Sem salão
- * não há app, e a leitura nunca é marcada.
- */
-function askSeenAt(ask: Ask): Date | null {
-  if (ask.wa_status === "sent") return new Date(ask.wa_claimed_at ?? ask.created_at);
-  if (ask.wa_status === "none") return new Date(ask.created_at);
-  const unsent = ask.wa_status === "failed" || ask.wa_status === "skipped";
-  return unsent && ask.read_at ? new Date(ask.read_at) : null;
 }
 
 /**
