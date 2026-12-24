@@ -42,6 +42,25 @@ describe("links para a login", () => {
   });
 });
 
+describe("Contratar abre a página de pagamento", () => {
+  it.each(SALES)("%s: nenhum data-base leva à login; todos levam a /assinar", (page) => {
+    const seg = page === "barbearia.html" ? "&seg=barbearia" : "";
+    const bases = [...load(page).querySelectorAll("a[data-base]")].map((a) => a.getAttribute("data-base"));
+    expect(bases.length).toBeGreaterThan(0);
+    for (const b of bases) {
+      expect(b).not.toContain("/login");
+      expect(b).toBe(`https://app.bubbly.app.br/assinar?de=site${seg}`);
+    }
+  });
+  it.each(SALES)("%s: Testar grátis e Entrar seguem na login", (page) => {
+    const links = [...load(page).querySelectorAll("a")].filter((a) =>
+      /^(Testar grátis|Entrar)$/.test(a.textContent!.trim()),
+    );
+    expect(links.length).toBeGreaterThan(0);
+    for (const a of links) expect(a.getAttribute("href")).toMatch(/^https:\/\/app\.bubbly\.app\.br\/login(\?seg=barbearia)?$/);
+  });
+});
+
 describe("o topo não leva sobra do selo", () => {
   it("home.css não tem a regra que reduzia a Bolha", () => {
     const css = read("css/home.css");
