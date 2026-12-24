@@ -9,11 +9,12 @@ import { SUPPORT_MAX_LEN } from "@/features/support/rules";
 import { SupportThread } from "@/features/support/ui/SupportThread";
 import type { AdminTicketDetail, WaStatus } from "../admin";
 import { answerTicket, retryTicketMessage } from "../admin-actions";
-import type { TeamKind } from "../admin-write";
+import type { ManualKind } from "../admin-write";
 import { STATUS_LABEL } from "../rules";
 import { ticketContext } from "./AdminTickets";
+import { SuggestionCard, suggestionView } from "./SuggestionCard";
 
-const SENT: Record<TeamKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado resolvido" };
+const SENT: Record<ManualKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado resolvido" };
 
 /** Chamado no /admin (folha no celular, painel à direita no desktop). Abre pelo ?chamado=. */
 export function AdminTicketSheet({ ticket, closeHref }: { ticket: AdminTicketDetail | null; closeHref: string }) {
@@ -49,6 +50,7 @@ function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
         </Drawer.Description>
       </div>
       <div className={`${SHEET_SCROLL} flex flex-col gap-3`}>
+        <SuggestionCard status={ticket.status} suggestion={ticket.suggestion} />
         {ticket.summary ? (
           <div className="shrink-0 rounded-2xl bg-surface p-4">
             <h3 className="font-bold">Resumo da Bubbly</h3>
@@ -71,6 +73,7 @@ function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
           hasAccount={ticket.tenantId !== null}
           hasPhone={ticket.phone !== null}
           resolved={ticket.status === "resolved"}
+          tucked={suggestionView(ticket.suggestion, ticket.status) === "ready"}
         />
         {ticket.phone ? (
           <a
@@ -128,18 +131,22 @@ function AnswerForm({
   hasAccount,
   hasPhone,
   resolved,
+  tucked,
 }: {
   number: number;
   hasAccount: boolean;
   hasPhone: boolean;
   resolved: boolean;
+  /** Há uma sugestão para aprovar: o envio manual fica atrás de um toque. */
+  tucked: boolean;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
+  const [opened, setOpened] = useState(false);
   const [pending, start] = useTransition();
   const blocked = pending || resolved || !text.trim();
 
-  function send(kind: TeamKind) {
+  function send(kind: ManualKind) {
     const body = text.trim();
     if (!body) return;
     start(async () => {
@@ -162,6 +169,19 @@ function AnswerForm({
   }
 
   if (resolved && !text) return null;
+
+  // Quem já começou a escrever continua vendo o campo quando a sugestão chega
+  if (tucked && !opened && !text) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpened(true)}
+        className="flex min-h-11 shrink-0 items-center justify-center text-sm font-bold text-primary-text"
+      >
+        Responder de outro jeito
+      </button>
+    );
+  }
 
   return (
     <div className="grid shrink-0 gap-2">

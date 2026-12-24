@@ -8,6 +8,7 @@ import { buildNotice } from "@/features/messaging/notice";
 import type { MessagingPort } from "@/features/messaging/port";
 import { MessagingOfflineError, MessagingRejectedError, sendFailReason } from "@/features/messaging/port";
 import { recordMessage } from "@/features/messaging/store";
+import { failReasonOf, recordSendFailure, type FailReason } from "@/features/messaging/send-failures";
 import { isQuietHour } from "./quiet";
 import { isDepositDue, noticeVars, professionalLabel, reminderText } from "./text";
 import { proofUnderReview, recentUnpaidWarning, sendDepositDue } from "./deposit-due";
@@ -151,10 +152,14 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
   const failedIds: string[] = [];
   let sent = 0;
   let rejected = 0;
-  let offline = false;
+  // Motivo que derrubou a rodada (WhatsApp offline ou sem saldo): quem sobrou falha pelo mesmo
+  let stopped: FailReason | null = null;
+  const recordFailure = (a: Due, reason: FailReason) =>
+    recordSendFailure(tx, { tenantId: a.tenantId, appointmentId: a.id, kind: "reminder", reason, now });
   for (const a of due) {
-    if (offline) {
+    if (stopped) {
       failedIds.push(a.id);
+      await recordFailure(a, stopped);
       continue;
     }
     try {
@@ -207,11 +212,13 @@ export async function sendReminders(tx: Tx, port: MessagingPort, now: Date): Pro
       // Recusado (número sem WhatsApp): fica marcado como tentado e não volta para a fila, senão repete a cada 5 min
       if (e instanceof MessagingRejectedError) rejected++;
       else failedIds.push(a.id);
-      if (e instanceof MessagingOfflineError) offline = true;
+      const reason = failReasonOf(e);
+      await recordFailure(a, reason);
+      if (e instanceof MessagingOfflineError) stopped = reason;
     }
   }
   await release(tx, failedIds);
-  return { sent, failed: failedIds.length + rejected, offline };
+  return { sent, failed: failedIds.length + rejected, offline: stopped !== null };
 }
 
 export const getReminderHours = async (tx: Tx) =>

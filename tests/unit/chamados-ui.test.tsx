@@ -41,6 +41,7 @@ const ticket = (o: Partial<TicketDetail> = {}): TicketDetail => ({
   createdAt: daysAgo(10),
   resolvedAt: null,
   confirmedAt: null,
+  checking: false,
   messages: [{ id: "m1", author: "customer", body: "O lembrete não saiu", createdAt: daysAgo(10) }],
   ...o,
 });
@@ -88,6 +89,13 @@ describe("lista de chamados", () => {
     expect(other).toHaveTextContent("Falta uma resposta sua para a gente seguir.");
   });
 
+  it("chamado em check pede para contar se deu certo, sem dizer que falta resposta", () => {
+    show({ tickets: [ticket({ status: "waiting", checking: true })] });
+    const link = screen.getByRole("link", { name: /Lembrete/ });
+    expect(link).toHaveTextContent("Conta pra gente se deu certo");
+    expect(link).not.toHaveTextContent("Falta uma resposta sua");
+  });
+
   it("?texto= abre a folha nova já preenchida e, ao enviar, vai para o chamado criado", async () => {
     actions.openTicketAction.mockResolvedValueOnce({ ok: true, data: { number: 1050 } });
     show({ initialText: "Procurei por nota e não achei. " });
@@ -121,6 +129,24 @@ describe("folha do chamado", () => {
     show({ open: resolved(1) });
     await userEvent.click(screen.getByRole("button", { name: "Deu certo" }));
     expect(actions.confirmTicketAction).toHaveBeenCalledWith(1042);
+  });
+
+  it("esperando o 'deu certo': os dois botões, sem a frase de falta resposta", async () => {
+    actions.confirmTicketAction.mockResolvedValueOnce({ ok: true });
+    show({ open: ticket({ status: "waiting", checking: true }) });
+    expect(screen.queryByText("Falta uma resposta sua para a gente seguir.")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Mensagem no chamado #1042")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Deu certo" }));
+    expect(actions.confirmTicketAction).toHaveBeenCalledWith(1042);
+    await userEvent.click(screen.getByRole("button", { name: "Ainda preciso de ajuda" }));
+    expect(screen.getByLabelText("Mensagem no chamado #1042")).toBeInTheDocument();
+  });
+
+  it("esperando uma informação: campo para escrever e a frase, sem Deu certo", () => {
+    show({ open: ticket({ status: "waiting" }) });
+    expect(screen.getByText("Falta uma resposta sua para a gente seguir.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mensagem no chamado #1042")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Deu certo" })).not.toBeInTheDocument();
   });
 
   it.each([

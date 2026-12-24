@@ -16,6 +16,8 @@ export const PROOF_DAYS = 90;
 export const PAYROLL_RECEIPT_YEARS = 5;
 /** Registro de acesso ao painel do dono: 12 meses. */
 export const ADMIN_AUDIT_DAYS = 365;
+/** Falhas de envio do WhatsApp (diagnóstico dos chamados): 30 dias. */
+export const SEND_FAILURE_DAYS = 30;
 
 /** Chamado resolvido: 12 meses com conta; sem conta, 90 dias. */
 export const TICKET_DAYS = 365;
@@ -33,6 +35,7 @@ export async function runRetention(
   adminAudit: number;
   bolha: number;
   tickets: number;
+  sendFailures: number;
 }> {
   const db = getDb();
   const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -61,6 +64,9 @@ export async function runRetention(
       when tenant_id is null then ${before(TICKET_NO_ACCOUNT_DAYS * DAY)}::timestamptz
       else ${before(TICKET_DAYS * DAY)}::timestamptz end
     returning id`);
+  const sendFailures = await db.execute(
+    sql`delete from message_send_failures where last_at < ${before(SEND_FAILURE_DAYS * DAY)} returning appointment_id`,
+  );
   // Conversas da Bolha (potenciais clientes): 90 dias, e o contato que ficou sem mensagem
   const bolha = await purgeBolha(now);
   return {
@@ -72,5 +78,6 @@ export async function runRetention(
     adminAudit: audit.length,
     bolha,
     tickets: tickets.length,
+    sendFailures: sendFailures.length,
   };
 }

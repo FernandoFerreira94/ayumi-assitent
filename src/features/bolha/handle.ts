@@ -1,5 +1,5 @@
-import { askedTicket, customerUpdateText, joinedText, openedText } from "@/features/chamados/texts";
-import type { TicketReason } from "@/features/chamados/rules";
+import { askedTicket, checkedTicket, customerUpdateText, joinedText, openedText } from "@/features/chamados/texts";
+import { saysItWorked, type TicketReason } from "@/features/chamados/rules";
 import type { OpenInput, PhoneTicket, TicketPort } from "@/features/chamados/whatsapp";
 import type { MessagingPort } from "@/features/messaging/port";
 import type { InboundText } from "@/features/messaging/replies";
@@ -222,25 +222,26 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     if (!ticketing || WAITS_TEAM.has(reason)) await waitForTeam();
   };
 
-  /** Resposta a um "Esperando você" entra no chamado pelo código, sem depender do modelo. */
+  /** Resposta a um "Esperando você" entra no chamado (ou o encerra) pelo código, sem depender do modelo. */
   const answerWaiting = async (only?: number) => {
     if (!deps.tickets) return null;
-    let number: number | null;
+    let answered: Awaited<ReturnType<TicketPort["answerWaiting"]>>;
     try {
-      number = await deps.tickets.answerWaiting(phone, incoming, now, only);
+      answered = await deps.tickets.answerWaiting(phone, incoming, now, only);
     } catch (e) {
       logTicketError(e);
       return null;
     }
-    if (number !== null) await alertTicket(number, "resposta", null);
-    return number;
+    // "Deu certo" não precisa de ninguém
+    if (answered && !answered.confirmed) await alertTicket(answered.number, "resposta", null);
+    return answered;
   };
 
   /** O mesmo, fora do silêncio: a pessoa recebe a confirmação no lugar da resposta automática. */
   const acknowledgeWaiting = async (kind: OutKind = "fixed", only?: number) => {
-    const number = await answerWaiting(only);
-    if (number !== null) await reply(customerUpdateText(number, "respondeu"), kind);
-    return number !== null;
+    const answered = await answerWaiting(only);
+    if (answered) await reply(customerUpdateText(answered.number, answered.confirmed ? "confirmou" : "respondeu"), kind);
+    return answered !== null;
   };
 
   const sendVideo = async (video: VideoKey) => {
@@ -305,6 +306,13 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     return { handled: true, reason: "command" };
   }
 
+  // "Deu certo" ao que a equipe perguntou encerra antes de qualquer chamada ao modelo, mesmo com o limite estourado
+  const lastOut = rows.findLast((h) => h.role === "out");
+  const checked = lastOut?.kind === "notice" ? checkedTicket(lastOut.text) : null;
+  if (checked !== null && saysItWorked(incoming.text) && (await acknowledgeWaiting("fixed", checked))) {
+    return { handled: true, reason: "ticket" };
+  }
+
   if (media) {
     if (!(await acknowledgeWaiting())) await reply(ASK_TEXT, "fixed");
     return { handled: true, reason: "media" };
@@ -344,7 +352,6 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     const template = output.kind === "template" ? output.id : null;
     // A última coisa que a pessoa recebeu foi uma pergunta da equipe e o agente não gravou nada: o que ela escreveu
     // é a resposta, e isso não pode depender do modelo
-    const lastOut = rows.findLast((h) => h.role === "out");
     const question = lastOut?.kind === "notice" ? askedTicket(lastOut.text) : null;
     const asked = updated ? undefined : tickets.find((t) => t.number === question && t.status === "waiting");
     // Toda saída do agente custou uma chamada ao modelo: grava como `ai` para contar no limite do dia

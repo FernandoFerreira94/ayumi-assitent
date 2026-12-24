@@ -6,7 +6,12 @@ import { logAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
 import { adminFromEnv, WhatsAppAdminError, type WhatsAppAdmin } from "@/features/messaging/evolution-admin";
 import { bolhaWebhookUrl } from "@/features/messaging/webhook-url";
-import { getSupportAgentEnabled, getSupportPhone, setSupportAgentEnabled } from "@/features/support/contact";
+import {
+  getSupportAgentEnabled,
+  getSupportPhone,
+  getTicketAgentSince,
+  setSupportAgentEnabled,
+} from "@/features/support/contact";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
@@ -29,11 +34,15 @@ function unavailable(action: string, e: unknown) {
   return fail("WHATSAPP_UNAVAILABLE");
 }
 
-/** Situação do número, da chave e do número salvo. Conectado: garante o webhook da Bolha. */
-export async function supportWhatsappStatus(): Promise<ActionResult<SupportWa | { missing: "evolution" }>> {
+/** Situação do número, das duas chaves e do número salvo. Conectado: garante o webhook da Bolha. */
+export async function supportWhatsappStatus(): Promise<
+  ActionResult<(SupportWa | { missing: "evolution" }) & { ticketAgentOn: boolean }>
+> {
   await requireAdmin();
+  // O agente dos chamados não depende do WhatsApp: a chave dele vem mesmo sem a Evolution
+  const ticketAgentOn = (await getTicketAgentSince()) !== null;
   const s = setup();
-  if ("missing" in s) return ok({ missing: s.missing });
+  if ("missing" in s) return ok({ missing: s.missing, ticketAgentOn });
   try {
     const [state, agentEnabled, phone] = await Promise.all([
       s.admin.state(s.instance),
@@ -50,7 +59,7 @@ export async function supportWhatsappStatus(): Promise<ActionResult<SupportWa | 
         }
       }
     }
-    return ok({ state, agentEnabled, phone });
+    return ok({ state, agentEnabled, phone, ticketAgentOn });
   } catch (e) {
     return unavailable("status", e);
   }

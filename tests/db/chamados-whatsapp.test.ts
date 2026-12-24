@@ -148,7 +148,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(await port.answerWaiting(phone, msg(), new Date())).toBeNull();
 
     await db`update support_tickets set confirmed_at = null where number = ${number}`;
-    expect(await port.answerWaiting(phone, msg("é na agenda"), new Date())).toBe(number);
+    expect(await port.answerWaiting(phone, msg("é na agenda"), new Date())).toEqual({ number, confirmed: false });
     expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null });
 
     const old = newPhone();
@@ -290,10 +290,66 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
         from support_tickets where number = ${n}`;
     }
     const answer = msg("a agenda");
-    for (let i = 0; i < 2; i++) expect(await port.answerWaiting(phone, answer, new Date())).toBe(a.number);
+    for (let i = 0; i < 2; i++) expect(await port.answerWaiting(phone, answer, new Date())).toEqual({ number: a.number, confirmed: false });
     expect((await ticket(a.number)).status).toBe("open");
     expect((await ticket(b.number)).status).toBe("waiting");
     expect((await messages(a.number)).filter((m) => m.body === "a agenda")).toHaveLength(1);
+  });
+
+  /** Chamado esperando o "Deu certo por aí?". */
+  async function checking(phone: string, waStatus = "none") {
+    const { number } = await open(phone);
+    await db`update support_tickets set status = 'waiting', waiting_since = null where number = ${number}`;
+    await db`insert into support_ticket_messages (ticket_id, author, body, wa_kind, wa_status, created_at)
+      select id, 'team', 'Reconecte.', 'check', ${waStatus}, now() - interval '1 minute'
+      from support_tickets where number = ${number}`;
+    return number;
+  }
+
+  it("num check, o sim encerra e confirma, uma vez só", async () => {
+    const phone = newPhone();
+    const number = await checking(phone);
+    const answer = msg("Deu certo!");
+    for (let i = 0; i < 2; i++) {
+      expect(await port.answerWaiting(phone, answer, new Date())).toEqual({ number, confirmed: true });
+    }
+    const row = await ticket(number);
+    expect(row).toMatchObject({ status: "resolved", waiting_since: null });
+    expect(row.resolved_at).not.toBeNull();
+    expect(row.confirmed_at).not.toBeNull();
+    expect((await messages(number)).filter((m) => m.body === "Deu certo!")).toHaveLength(1);
+  });
+
+  it.each(["pending", "sending", "failed", "skipped"])("check %s: o sim não encerra", async (waStatus) => {
+    const phone = newPhone();
+    const number = await checking(phone, waStatus);
+    expect(await port.update(phone, number, "confirmar", msg("sim"), new Date())).toBe("nao_permitido");
+    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: false });
+    expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null, confirmed_at: null });
+  });
+
+  it("check que saiu pelo WhatsApp: o sim encerra", async () => {
+    const phone = newPhone();
+    const number = await checking(phone, "sent");
+    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: true });
+  });
+
+  it("num check, outra resposta volta para Aberto", async () => {
+    const phone = newPhone();
+    const number = await checking(phone);
+    expect(await port.answerWaiting(phone, msg("não deu certo"), new Date())).toEqual({ number, confirmed: false });
+    expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null, confirmed_at: null });
+  });
+
+  it("confirmar pelo agente vale num check, mas nunca com 'sim, mas'", async () => {
+    const phone = newPhone();
+    const number = await checking(phone);
+    const update = (text: string) => port.update(phone, number, "confirmar", msg(text), new Date());
+    expect(await update("Sim, mas agora não aparece o nome")).toBe("nao_permitido");
+    expect((await ticket(number)).status).toBe("waiting");
+    expect(await update("deu certo")).toBe("ok");
+    expect(await ticket(number)).toMatchObject({ status: "resolved", waiting_since: null });
+    expect((await ticket(number)).confirmed_at).not.toBeNull();
   });
 
   it("com o número da pergunta, grava só naquele chamado, mesmo havendo pergunta mais nova em outro", async () => {
@@ -306,7 +362,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
         select id, 'team', 'qual tela?', 'ask', now() - make_interval(mins => ${minutes}::int)
         from support_tickets where number = ${n}`;
     }
-    expect(await port.answerWaiting(phone, msg("a agenda"), new Date(), a.number)).toBe(a.number);
+    expect(await port.answerWaiting(phone, msg("a agenda"), new Date(), a.number)).toEqual({ number: a.number, confirmed: false });
     expect((await ticket(a.number)).status).toBe("open");
     expect((await ticket(b.number)).status).toBe("waiting");
     // Já não espera resposta: nada é gravado, nem em outro
