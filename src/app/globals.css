@@ -3894,3 +3894,10 @@ html[data-select] .tabbar {
 .abas-curtas [role="tab"] {
   padding-inline: 18px;
 }
+
+/* Liquid Glass: barra de baixo. Conteúdo acima do vidro; o fundo atual fica até o motor desenhar */
+.tab-pill[data-glass-host] > :is(.tab-lens, ul),
+.tab-act[data-glass-host] > svg {
+  position: relative;
+  z-index: 1;
+}
