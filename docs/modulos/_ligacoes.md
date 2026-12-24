@@ -18,7 +18,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | broadcasts | messaging, team | reminders | appointments, broadcast_recipients, broadcasts, clients, messages, professionals, tenants |
 | calendar | appointments, hours, team | appointments, dashboard | blocks |
 | calendar-feed | appointments, install, salon, team | api, appointments, blocks, google, payments, settings, team | appointments, blocks, clients, icloud_calendars, professionals, services, tenants |
-| chamados | admin, bolha, messaging, notifications, push, suporte-ia, support, team | admin, settings, suporte-ia, support, worker | — |
+| chamados | admin, bolha, google, messaging, notifications, push, reminders, suporte-ia, support, team | admin, settings, suporte-ia, support, worker | — |
 | clients | appointments, fichas, fixed-slots, messaging, native, returns, salon, services, team, waitlist, wallet, whatsapp | api, appointments, contacts, dashboard, fixed-slots, management, messaging, native, owner-notices, wallet, worker | appointments, birthday_gifts, birthday_sends, client_ledger, client_packages, client_profile_links, clients, deposit_proofs, messages, professionals, profile_link_attempts, promotions, services, tenants, unclear_replies |
 | consumption | appointments, blocks, google, products, team | appointments, services | appointment_products, appointments, clients, products, service_products, services, stock_moves |
 | contacts | clients, google, install, native, onboarding, push, team | google, native, notifications, onboarding, team | clients, contact_shares, professionals |
@@ -27,7 +27,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | fichas | — | appointments, clients | client_fichas, clients, tenants |
 | finance | appointments, management, salon, services, team, wallet | appointments, dashboard, management, products, salon, team, worker | appointments, client_ledger, clients, expense_categories, expenses, professionals, recurring_expenses, services, tenants |
 | fixed-slots | appointments, blocks, clients, google, hours, messaging, owner-notices, push, team, wallet | appointments, clients, wallet, worker | appointment_services, appointments, client_ledger, client_packages, clients, fixed_slot_misses, fixed_slots, professionals, services, tenants |
-| google | appointments, calendar-feed, contacts, install, native, salon, team | appointments, billing, blocks, consumption, contacts, dashboard, deposit-proofs, fixed-slots, messaging, payments, public-booking, reschedule-offers, salon, settings, shell, team, waitlist, whatsapp | appointments, blocks, clients, google_event_links, professionals, services, tenants |
+| google | appointments, calendar-feed, contacts, install, native, salon, team | appointments, billing, blocks, chamados, consumption, contacts, dashboard, deposit-proofs, fixed-slots, messaging, payments, public-booking, reschedule-offers, salon, settings, shell, team, waitlist, whatsapp | appointments, blocks, clients, google_event_links, professionals, services, tenants |
 | hours | appointments, blocks, services, team | appointments, calendar, dashboard, fixed-slots, management, messaging, onboarding, owner-notices, payments, public-booking, returns, settings, team, waitlist, wallet | professionals, slot_lists, working_hours |
 | install | — | calendar-feed, contacts, google, native, onboarding, push, team, whatsapp | — |
 | launch | admin | onboarding, support | — |
@@ -43,7 +43,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | products | blocks, finance, salon, team | consumption | expenses, products, stock_moves |
 | public-booking | appointments, blocks, google, hours, messaging, notifications, payments, push, reminders, reschedule-offers, services, shell, team, waitlist, wallet | notifications, settings, team, worker | appointment_services, appointments, clients, payment_accounts, payments_online, professionals, public_booking_attempts, public_booking_codes, public_booking_devices, services, tenants, waitlist_entries |
 | push | appointments, install, native, settings, team | admin, api, billing, contacts, deposit-proofs, fixed-slots, messaging, native, onboarding, owner-notices, payments, payroll, public-booking, reminders, reschedule-offers, settings, team, waitlist, worker | push_subscriptions, tenants |
-| reminders | appointments, broadcasts, messaging, payments, push, reschedule-offers, salon, team, wallet | appointments, deposit-proofs, loose-requests, messaging, onboarding, payments, public-booking, reschedule-offers, settings, whatsapp, worker | appointments, tenants |
+| reminders | appointments, broadcasts, messaging, payments, push, reschedule-offers, salon, team, wallet | appointments, chamados, deposit-proofs, loose-requests, messaging, onboarding, payments, public-booking, reschedule-offers, settings, whatsapp, worker | appointments, tenants |
 | reschedule-offers | appointments, google, messaging, push, reminders | appointments, messaging, public-booking, reminders | appointments, clients, reschedule_offers, services, tenants |
 | retention | bolha | worker | — |
 | returns | appointments, blocks, hours, messaging, team | appointments, clients, dashboard | appointment_services, appointments, clients, services |
@@ -73,6 +73,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 - **Retorno da cliente**: Concluir → `appointments/core.setStatus` grava `return_due_on` → `returns/ReturnPrompt` sugere dias/horários (`freeSlots`) → agendar normal; "Para chamar" em Clientes lista quem está no prazo.
 - **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push à dona e a quem abriu (`sendToAll`).
 - **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp.
+- **Agente dos chamados**: falha de envio (`messaging/send-failures`) → worker `support-ticket-agent` → `chamados/agente` (`findings` → `diagnose` → `support_ticket_runs`) → aviso ao dono → aprovação em `/admin/suporte` (`decide`) → fila do chamado e, no reenvio, `appointments.booking_retry_at` → `send-reminders`.
 - **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` (código de uso único, 2 min) → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
 - **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar ao app; recarrega só sem sheet/diálogo/campo em foco; depois só o toast "App atualizado".
 
@@ -91,7 +92,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `package-nudges` | 10:00 BRT | aviso de saldo do pacote (só com a chave ligada) |
 | `whatsapp-meta-sync` | de hora em hora | confere modelos e quedas do WhatsApp oficial (só `WHATSAPP_META_ENABLED`) |
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
-| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90) |
+| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90), falha de envio > 30 dias |
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
 | `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`); com o número fora do ar esperam na fila |
 | `support-ticket-agent` | 1 min | investiga os chamados novos e guarda a sugestão para o dono aprovar (`chamados/agente/runs`); só com o agente ligado; precisa `ANTHROPIC_API_KEY` no worker |
