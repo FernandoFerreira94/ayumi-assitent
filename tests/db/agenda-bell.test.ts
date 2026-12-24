@@ -168,6 +168,25 @@ d("mudanças da agenda no sino (Postgres real)", () => {
     expect(again!.id).not.toBe(first!.id);
   });
 
+  it("remarcado pela cliente num horário do link não ganha segunda linha", async () => {
+    const id = await book(ana);
+    await admin`update appointments set booked_via = 'public' where id = ${id}`;
+    const startsAt = new Date(Date.UTC(2030, 5, 5, 17));
+    await withTenant(
+      T,
+      (tx) =>
+        tx
+          .update(schema.appointments)
+          .set({ startsAt, endsAt: new Date(startsAt.getTime() + 3_600_000) })
+          .where(eq(schema.appointments.id, id)),
+      { kind: "client_link" },
+    );
+    const viewer = { ...anaViewer(), tenantId: T };
+    expect((await loadBell(viewer, new Date(), new Set())).map((a) => a.id)).toEqual([line(id)]);
+    // O sino já mostra este horário na linha do agendamento pelo link
+    expect(await loadBell(viewer, new Date(), new Set([id]))).toEqual([]);
+  });
+
   it("entrou e saiu: ícone próprio; cancelado leva ao dia que era", async () => {
     const added = await book(ana);
     expect((await bell(anaViewer()))[0]).toMatchObject({ id: line(added), icon: "calendar" });
