@@ -1,7 +1,7 @@
 // Regras puras do feedback do lançamento (testáveis sem banco).
 import { z } from "zod";
 
-/** O cartão aparece depois desses dias de estúdio: tempo para a dona ter usado de verdade. */
+/** O alerta aparece depois desses dias de estúdio: tempo para a dona ter usado de verdade. */
 export const FEEDBACK_AFTER_DAYS = 7;
 export const FEEDBACK_MAX_LEN = 500;
 
@@ -24,7 +24,7 @@ export const feedbackInput = z.object({
 });
 export type FeedbackInput = z.infer<typeof feedbackInput>;
 
-/** Mostra o cartão quando o estúdio tem 7 dias ou mais e esta pessoa ainda não respondeu nem pulou. */
+/** Mostra o alerta quando o estúdio tem 7 dias ou mais e esta pessoa ainda não respondeu nem pulou. */
 export function shouldAskFeedback(tenantCreatedAt: Date, now: Date, alreadyAnswered: boolean): boolean {
   if (alreadyAnswered) return false;
   return now.getTime() - tenantCreatedAt.getTime() >= FEEDBACK_AFTER_DAYS * 24 * 60 * 60 * 1000;
