@@ -308,7 +308,7 @@ body::before {
 }
 .next-drawer {
   position: fixed;
-  inset: 10px 8px 10px auto;
+  inset: 8px 8px 8px auto;
   width: calc(100% - 26px);
   max-width: 460px;
   height: auto;
@@ -316,12 +316,15 @@ body::before {
   margin: 0;
   padding: 0;
   border: 1px solid var(--glass-line);
-  border-radius: 30px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
+  border-radius: 32px;
+  overflow: hidden;
+  flex-direction: column;
   color: var(--fg);
-  /* Mesmo fundo quase opaco da .sheet: com o vidro comum o Painel aparecia atrás do texto */
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 247, 252, 0.93));
+  /* Quase opaco (com o vidro comum o Painel aparecia atrás do texto), com um toque da marca nos cantos */
+  background:
+    radial-gradient(70% 32% at 0% 0%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 75%),
+    radial-gradient(60% 30% at 100% 46%, rgba(255, 143, 177, 0.12), transparent 75%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(248, 247, 252, 0.95));
   box-shadow: var(--glass-rim), var(--glass-drop);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -334,6 +337,7 @@ body::before {
     display 0.45s allow-discrete;
 }
 .next-drawer[open] {
+  display: flex;
   transform: none;
 }
 @starting-style {
@@ -344,25 +348,445 @@ body::before {
 .next-drawer::backdrop {
   background: rgba(23, 20, 43, 0.28);
 }
-.next-drawer-body {
-  padding: 16px 14px max(env(safe-area-inset-bottom), 16px);
+/* Topo fixo, sempre abaixo do relógio do iPhone; só o corpo rola */
+.next-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: max(16px, calc(env(safe-area-inset-top) - 2px)) 16px 12px;
 }
-/* Dentro da gaveta a caixa do NextClient já está sobre vidro: vira cartão plano (sem vidro sobre vidro) */
-.next-drawer-body .glass,
-.next-later-item {
-  background: color-mix(in srgb, var(--soft) 55%, transparent);
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+.next-head h2 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.next-head p {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.next-x {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+}
+.next-drawer-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px max(env(safe-area-inset-bottom), 24px);
+  scrollbar-width: none;
+}
+.next-day {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.next-drawer-body > *,
+.next-day > * {
+  flex: none;
+}
+.next-section {
+  margin-bottom: -4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
 }
 
-/* Chips de profissional da gaveta (Empresa): rolam de lado sem barra visível */
+/* Abas de dia */
+.next-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 9%, transparent);
+}
+.next-tabs button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.next-tabs [aria-selected="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Barra do dia */
+.next-day-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.next-day-title span {
+  font-weight: 600;
+  color: var(--muted);
+}
+.next-bar {
+  position: relative;
+  height: 14px;
+  margin-top: 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.next-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 5px;
+}
+.next-bar i.is-done {
+  opacity: 0.28;
+}
+.next-bar u {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--rose);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.next-ruler {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Cartão do próximo */
+.next-hero {
+  padding: 16px;
+  border-radius: 26px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.next-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.next-when {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--primary-text);
+}
+.next-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.next-avatar.is-big {
+  width: 54px;
+  height: 54px;
+  font-size: 18px;
+}
+.next-avatar.is-small {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+.next-progress {
+  height: 8px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--soft);
+}
+.next-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--primary);
+}
+.next-name {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.next-service {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.next-meta {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.next-meta b {
+  color: var(--fg);
+}
+.next-badge {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.next-memory,
+.next-notes {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.next-memory svg,
+.next-notes svg {
+  flex: none;
+  margin-top: 2px;
+}
+.next-notes {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--wait-bg);
+  color: var(--wait);
+}
+.next-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 14px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.next-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 60px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* "Depois": linha do tempo */
+.next-trail {
+  display: grid;
+  gap: 8px;
+}
+.next-trail li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.next-trail time {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.next-trail li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 48px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 9px;
+  background: var(--c);
+}
+.next-trail li::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: 52px;
+  width: 2px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+.next-trail li:first-child::after {
+  top: 50%;
+}
+.next-trail li:last-child::after {
+  bottom: 50%;
+}
+.next-trail li:only-child::after {
+  display: none;
+}
+.next-trail .is-free time {
+  font-weight: 600;
+  color: var(--muted);
+}
+.next-trail .is-free::before {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--muted) 55%, var(--surface));
+}
+.next-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+  text-align: left;
+}
+.next-line time {
+  flex: none;
+  width: 42px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.next-stripe {
+  flex: none;
+  align-self: stretch;
+  width: 4px;
+  min-height: 36px;
+  border-radius: 2px;
+}
+.next-line-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.next-line-text b {
+  font-size: 15px;
+}
+.next-line-text small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.next-line-text b,
+.next-line-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next-line-text .next-badge {
+  justify-self: start;
+  margin-top: 5px;
+}
+.next-free {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px dashed color-mix(in srgb, var(--primary) 28%, var(--line));
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.next-free b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary-text);
+}
+.next-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+/* Dia sem ninguém */
+.next-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 48px 12px 0;
+  text-align: center;
+}
+.next-hint {
+  max-width: 30ch;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Empresa: chips de profissional (rolam de lado sem barra visível) e os blocos de Todas */
 .next-chips {
-  scrollbar-width: none;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
   overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 .next-chips::-webkit-scrollbar {
   display: none;
+}
+.next-chips button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.next-chips i {
+  width: 8px;
+  height: 8px;
+  border-radius: 9px;
+}
+.next-chips [aria-selected="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.next-team {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  box-shadow: var(--card-shadow);
+}
+.next-team .next-line {
+  box-shadow: none;
 }
 
 /* Folha inferior (drawers) em vidro fosco, como as sheets do iOS */

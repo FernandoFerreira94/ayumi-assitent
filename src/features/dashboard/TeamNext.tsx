@@ -5,6 +5,7 @@ import type { Status } from "@/features/appointments/schema";
 import { formatTime, todayStr } from "@/lib/dates";
 import type { TeamGroup } from "./drawer";
 import { appointmentHref, sameTimeNext, untilLabel } from "./rules";
+import { NEXT_STATUS } from "./ui";
 import { initials, useNow } from "./use-now";
 
 /** Item de "Depois": hora, cliente, serviço e situação. */
@@ -19,12 +20,6 @@ export type LaterItem = {
   professionalId?: string;
 };
 
-const STATUS: Partial<Record<Status, { text: string; cls: string }>> = {
-  confirmed: { text: "Confirmou", cls: "bg-ok-bg text-ok" },
-  pending_confirmation: { text: "Sem resposta ainda", cls: "bg-wait-bg text-wait" },
-  reschedule_requested: { text: "Pediu para remarcar", cls: "bg-fail-bg text-fail" },
-};
-
 /** Cor da profissional (token de serviço) em fundo suave com tinta escura; sem cor, o lilás do app. */
 const softOf = (color: string | null) =>
   color ? { background: `var(--svc-${color}-soft)`, color: `var(--svc-${color}-ink)` } : undefined;
@@ -34,7 +29,7 @@ export function LaterList({ items, compact = false }: { items: LaterItem[]; comp
   return (
     <ul className={compact ? "grid gap-1" : "grid gap-2"}>
       {items.map((item) => {
-        const status = STATUS[item.status];
+        const status = NEXT_STATUS[item.status];
         const color = item.serviceColor || "lav";
         return (
           <li key={item.id}>
