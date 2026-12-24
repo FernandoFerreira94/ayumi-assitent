@@ -37,18 +37,18 @@ export default async function AdminSubscribersPage({ searchParams }: PageProps<"
   if (!BILLING_LIVE)
     return (
       <AdminShell title="Assinantes" subtitle="Planos e situação de cada estabelecimento" icon="users" tint="blue">
-        <div className="grid gap-4">
-          <TestPlanCard accounts={accounts} />
+        <div className="grid grid-cols-1 gap-4">
           <BillingPending what="Plano, situação (teste, ativa, em atraso) e vencimento de cada estabelecimento" />
+          <TestPlanCard accounts={accounts} />
         </div>
       </AdminShell>
     );
 
   return (
     <AdminShell title="Assinantes" subtitle={`${rows.length} estabelecimentos com assinatura`} icon="users" tint="blue">
-      <div className="grid gap-4">
-        <TestPlanCard accounts={accounts} />
+      <div className="grid grid-cols-1 gap-4">
         <SubscribersView rows={rows} />
+        <TestPlanCard accounts={accounts} />
       </div>
       <SubscriberSheet row={row} payments={payments} courtesies={courtesies} courtesyChoices={COURTESY_DAYS} />
     </AdminShell>

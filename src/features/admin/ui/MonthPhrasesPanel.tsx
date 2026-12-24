@@ -19,7 +19,8 @@ import {
 import { dayEndText, morningText, weekFallback, type NoticeText } from "@/features/owner-notices/texts";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { TONE_CLASS } from "./format";
-import { adminCard, adminInput } from "./styles";
+import { AdminBlock, AdminBlockBody, adminRows } from "./AdminBlock";
+import { adminInput } from "./styles";
 
 const NAME = "Ana";
 const SALON = "Studio Exemplo";
@@ -207,10 +208,10 @@ function GroupCard({ month, group, open }: { month: string; group: Group; open: 
   const short = group.phrases.length < group.min;
   const preview = group.phrases[0] ? group.preview(group.phrases[0]) : null;
   return (
-    <details open={open} className="group mb-3 break-inside-avoid rounded-2xl bg-surface px-4">
+    <details open={open} className="group px-4">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 py-2 [&::-webkit-details-marker]:hidden">
         <span className="grid min-w-0 flex-1">
-          <h2 className="font-bold">{group.title}</h2>
+          <h3 className="font-bold">{group.title}</h3>
           {short ? (
             <span className="text-sm font-bold text-wait">Com poucas frases, este grupo usa as fixas.</span>
           ) : null}
@@ -341,7 +342,7 @@ export function MonthPhrasesPanel({
   }
 
   return (
-    <div className="group/frases grid gap-4">
+    <div className="group/frases grid grid-cols-1 gap-4">
       {months.length > 1 ? (
         <nav aria-label="Mês" className="flex flex-wrap gap-2">
           {months.map((m) => (
@@ -357,12 +358,20 @@ export function MonthPhrasesPanel({
         </nav>
       ) : null}
 
-      <section aria-label="Situação do mês" className={adminCard}>
+      <AdminBlock
+        id="frases-situacao"
+        title="Situação do mês"
+        icon="calendar"
+        tint="lavender"
+        aside={
+          status ? (
+            <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${TONE_CLASS[status.tone]}`}>{status.label}</span>
+          ) : null
+        }
+      >
+        <AdminBlockBody>
         {status ? (
-          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-muted">
-            <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${TONE_CLASS[status.tone]}`}>
-              {status.label}
-            </span>
+          <p className="text-sm font-semibold text-muted">
             {data!.running
               ? "Volte em alguns minutos."
               : data!.approvedAt
@@ -375,15 +384,17 @@ export function MonthPhrasesPanel({
           <p className="font-semibold text-muted">{emptyText}</p>
         )}
         {!data?.running && (data || canGenerateFirst) ? <Generate month={month} data={data} replaces={hasPhrases} /> : null}
-      </section>
+        </AdminBlockBody>
+      </AdminBlock>
 
-      {/* Colunas, não grade: abrir um grupo não deixa buraco ao lado */}
       {hasPhrases ? (
-        <div className="lg:columns-2 lg:gap-3">
-          {groupsOf(data!, dates).map((g, i) => (
-            <GroupCard key={g.id} month={month} group={g} open={i === 0} />
-          ))}
-        </div>
+        <AdminBlock id="frases-grupos" title="Frases por grupo" icon="message" tint="teal">
+          <div className={adminRows}>
+            {groupsOf(data!, dates).map((g, i) => (
+              <GroupCard key={g.id} month={month} group={g} open={i === 0} />
+            ))}
+          </div>
+        </AdminBlock>
       ) : null}
 
       {/* No celular some enquanto há um campo aberto, para não cobrir o Salvar */}

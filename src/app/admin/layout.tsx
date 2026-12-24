@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
-    <div data-mascot="bolha">
+    <div data-mascot="bolha" className="admin-bg">
       <Suspense
         fallback={
           <LoadingRegion label="Carregando">
