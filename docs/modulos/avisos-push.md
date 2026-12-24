@@ -8,16 +8,24 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Arquivos
 - Push: `features/push/webpush.ts` (`pushFromEnv`; emoji do mascote da pessoa no título, cache 5 min), `port.ts` (mesma `tag` substitui o aviso anterior), `core.ts` (`saveSubscription`, `sendToAll`, `notifyPendencias`), `claim.ts` (`saveDeviceSubscription`), `actions.subscribePush`/`unsubscribePush`, `PushToggle.tsx` (no computador não há o que ativar: mostra só a explicação, #358), `PushCard.tsx` (cartão de Ajustes > Notificação, igual no navegador e no app da loja), `NativePushToggle.tsx` (app da loja), `run.ts` (`runPushPendencias`), `enable.ts` (`enablePush`, `disablePushOnSignOut`).
-- Avisos: `features/owner-notices/run.ts` (`runOwnerNotices`), `plan.ts` (regra pura: `dueNotices`, `isDayOff`, `dayEndMin`), `core.ts` (`runTenantNotices`, `daySummary`, `testNotice`), `phrases.ts` (bancos de frases, regras de cada frase e reserva fixa), `texts.ts` (monta o texto com os dados, `pickVariant`), `ai.ts` (texto maior pela IA; sem chave cai no texto pronto), `weather.ts` (Open-Meteo), `holidays.ts`, `device-location.ts` (GPS + BigDataCloud), `mascots.ts`.
+- Avisos: `features/owner-notices/run.ts` (`runOwnerNotices`), `plan.ts` (regra pura: `dueNotices`, `isDayOff`, `dayEndMin`), `core.ts` (`runTenantNotices`, `daySummary`, `testNotice`), `phrases.ts` (bancos de frases, regras de cada frase e reserva fixa), `texts.ts` (monta o texto com os dados, `pickVariant`), `generate.ts`, `months.ts`, `month-run.ts`, `month-actions.ts`, `month-name.ts` (frases do mês, abaixo), `weather.ts` (Open-Meteo), `holidays.ts`, `device-location.ts` (GPS + BigDataCloud), `mascots.ts`.
 - UI: `PushToggle` (`features/push`, `/ajustes/notificacoes`, sem texto longo nem botão de teste desde 13/11; a action `sendTestNotice` ficou sem tela), `LocationToggle.tsx` (Ajustes > Notificações), `NoticeHost.tsx` (`?aviso=<id>` abre o texto num diálogo).
 - Mudança na agenda: `features/appointment-history/` (`changes.ts` e `push-rules.ts` puros, `bell.ts` para o sino, `push-run.ts` para o celular).
-- Worker: fila `agenda-changes` a cada 1 min e `owner-notices` a cada 5 min. O parabéns automático à cliente (`birthdays`, 09:00 BRT) é outra fila: ver [clientes.md](clientes.md).
+- Worker: fila `agenda-changes` a cada 1 min `owner-notices` a cada 5 min e `notice-month` todo dia às 10:00 BRT. O parabéns automático à cliente (`birthdays`, 09:00 BRT) é outra fila: ver [clientes.md](clientes.md).
 
 ## Por pessoa (equipe, A5)
 - `push/recipients.ts` (regra pura): `appointmentRecipients(members, professionalId)` = login ligado à profissional do atendimento + owner/admin (Set, sem duplicar); sem login dela, só owner/admin (vale para o que vem do cliente e do sistema; mudança feita pela equipe segue a tabela abaixo). `noticeScope(member)`: owner/admin = salão; profissional = só a própria agenda (D5); sem agenda ligada = sem aviso do dia.
 - `sendToAll(tx, port, payload, only?)`: `only` = ids de login. Push de resposta da cliente (`messaging/inbound.ts`) e "não respondeu" (`reminders/no-reply.ts`) usam o atendimento; conversa sem atendimento vai só para owner/admin. `team/membership.membersOf(tenantId)` lê os logins (papel dono do banco).
-- Avisos do dia: horário e registro (`owner_notices`, uma linha por tipo/dia) seguem o salão; o conteúdo é por login: owner/admin recebem o resumo do salão, profissional o da própria agenda (e só se trabalha no dia). Roteiro da semana da profissional não usa IA nem abre o diálogo (texto compartilhado); datas comemorativas (mensagem para clientes) só para owner/admin.
+- Avisos do dia: horário e registro (`owner_notices`, uma linha por tipo/dia) seguem o salão; o conteúdo é por login: owner/admin recebem o resumo do salão, profissional o da própria agenda (e só se trabalha no dia). Roteiro da semana da profissional não abre o diálogo (texto compartilhado); datas comemorativas (mensagem para clientes) só para owner/admin.
 - Limitação: sem migration não há aviso por profissional em `owner_notices` (unique por salão/tipo/dia), então a hora do aviso da profissional é a do salão. Pendências (`notifyPendencias`, contagem do salão todo) não vão aos aparelhos de profissionais (`members` vindo de `membersOf` em `push/run.ts`). Aparelho de login que não está na equipe (sem vínculo no salão) recebe o aviso do dia e as pendências do salão, como antes da equipe.
+
+## Frases do mês (IA uma vez por mês)
+Uma geração serve todos os estabelecimentos; nenhum aviso chama a IA e o pedido leva só o mês e as datas comemorativas.
+- **Gerar:** fila `notice-month` → `month-run.runNoticeMonth`. Do dia 20 em diante prepara o mês seguinte; antes disso, o atual só se não houver frases. `generate.generateMonth` faz uma chamada (Haiku, versão em `NOTICE_PROMPT_VERSION`); teto de 3 gerações por mês (`MAX_GENERATIONS`), falha do job só tenta no dia seguinte. Sem `ANTHROPIC_API_KEY` no worker o job nem reserva.
+- **Aprovar:** o dono recebe o aviso (`notifyOwner`) e um lembrete 2 dias antes de o mês virar; revisa em Admin > Frases do mês (ver [admin.md](admin.md)).
+- **Sortear:** `run.phrasesFor` lê uma vez por rodada só o mês com `approved_at` (o de hoje e o de amanhã: o aviso de 31/12 usa janeiro); `pickVariant` evita repetir o que o estabelecimento recebeu há pouco.
+- **Reserva:** sem mês aprovado, com grupo abaixo do mínimo (`phrases.BANKS`) ou com o banco fora, valem as frases fixas. `greetings` só existe para as datas de `months.greetDates`; nas outras, a mensagem à cliente é a fixa.
+- **Prova:** `pnpm eval:frases` gera quatro meses no modelo real (grupos no mínimo, até 10% de descarte, nenhuma data trocada). Gasta API (só com o ok do Fernando; não roda no CI). Rodar ao mudar o prompt, `BANKS` ou `phraseProblem`.
 
 ## Mudança na agenda e quem recebe o quê
 Sino e celular comparam só o antes e o depois do horário (`netChangeFor`): o que foi desfeito não conta. Cada pessoa compara com o que já sabe, a partir da última mudança que ela mesma fez (`sinceOwnChange`). "Própria" = só a agenda ligada ao login; dona ou gerente sem agenda própria não recebe o que é "própria".
@@ -39,7 +47,7 @@ Sino e celular comparam só o antes e o depois do horário (`netChangeFor`): o q
 - **Celular** (`runAgendaChangePush`, só mudança da equipe): espera 20 s pelo Desfazer; entre 21h e 6h espera as 6h, menos quando o horário (o antigo ou o novo) é antes das 9h dessa manhã. **Um push por pessoa por rodada** (várias viram "N mudanças na sua agenda"), com tag `agenda-mudou-<id do evento mais novo>` para a próxima rodada tocar em vez de trocar o aviso em silêncio. Profissional desativada não recebe no celular (o vínculo e o aparelho continuam); o sino não muda. Marca `notified_at` **antes** de enviar: melhor perder um push que repetir. Horário que passou, mudança com mais de 24 h ou seguida de outra que não é da equipe: sem push.
 
 ## Dados
-- `appointment_events` (ver [cartao-e-status.md](agenda/cartao-e-status.md)), `push_subscriptions`, `owner_notices` (kind, day, variant: garante uma vez por dia), `tenants` (localização, `location_source`).
+- `appointment_events` (ver [cartao-e-status.md](agenda/cartao-e-status.md)), `push_subscriptions`, `owner_notices` (kind, day, variant: garante uma vez por dia), `platform_notice_months` (migration 0165: uma linha por mês, sem estabelecimento; só o servidor, sem GRANT para `app_user`), `tenants` (localização, `location_source`).
 
 ## Ligações
 - **Usa:** hours (expediente/folga), appointments e blocks (resumo do dia), push.
@@ -49,11 +57,11 @@ Sino e celular comparam só o antes e o depois do horário (`netChangeFor`): o q
 - Mesmo aparelho, outra conta (30/11): sair da conta (`signOutAndReload`) desliga o aviso do aparelho antes (servidor + aparelho, máx. 2 s). Ao ligar, `saveDeviceSubscription` apaga a inscrição do mesmo endpoint em outro estúdio (como dono do banco; a RLS esconde a linha) e grava no atual. Sem isso o estúdio antigo seguia mandando push (com nome/texto de cliente) e a RLS recusava gravar a nova.
 - Precisa de VAPID (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) em web e worker.
 - Toda regra de horário em `plan.ts` (pura e testada); fuso do estúdio.
-- Falha de clima/IA nunca bloqueia o aviso.
+- Falha de clima ou das frases do mês nunca bloqueia o aviso.
 - Bom dia (07/12): `DaySummary.birthdays` (primeiros nomes de quem faz aniversário hoje, sem anonimizadas) vira a linha "Hoje é aniversário de Ana e Bia 🎂" no resumo da manhã; dia sem cliente marcado mas com aniversariante usa a frase de agenda livre + a linha (`isEmptyDay`). `daySummary(tx, rows, today)` consulta `listBirthdays`.
 - Textos visíveis dizem "estabelecimento" (não "salão" nem "estúdio") desde 03/12; nomes de tabela e código não mudaram.
 - Mudou aqui: Redeploy do **worker**.
-- Testes: `tests/db/push.test.ts`, `tests/unit/owner-notices.test.ts`, `push-schema.test.ts`.
+- Testes: `tests/db/push.test.ts`, `tests/unit/owner-notices.test.ts`, `push-schema.test.ts`, `notice-*.test.ts`, `frases-eval.test.ts`, `month-phrases-panel.test.tsx`.
 
 - Push também é usado pelo painel do dono (`admin/alerts.notifyAdmins`: cadastro novo, resumo das 9h, suporte) e pelo suporte (`sendToAll` só à dona e a quem abriu o chamado). Ver [admin.md](admin.md) e [suporte.md](suporte.md).
 - App da loja: push nativo (FCM/APNs). `pushFromEnv` roteia pelo endpoint (`fcm:`/`apns:` vs URL Web Push); canal sem env lança erro comum (não apaga a inscrição). Ver [apps-loja.md](apps-loja.md).
