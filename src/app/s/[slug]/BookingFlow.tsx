@@ -295,7 +295,8 @@ export function BookingFlow({
     if (preselected.current || !preselect) return;
     preselected.current = true;
     const s = services.find((x) => x.id === preselect.serviceId);
-    if (s && bookable(s)) pickService(s, preselect);
+    // Depois do efeito, para não encadear renderizações na abertura
+    if (s && bookable(s)) queueMicrotask(() => pickService(s, preselect));
     // Roda só na abertura da página
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
