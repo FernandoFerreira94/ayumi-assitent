@@ -40,9 +40,14 @@ export function returnDay(to: string, week?: Day[]): string {
 
 const shortDay = (date: string) => `${WEEKDAYS[weekdayOf(date)]}, ${date.slice(8)}/${date.slice(5, 7)}`;
 
-export function rangeText(from: string, to: string, week?: Day[]): string {
+/** "De ter, 05/01 a qui, 14/01"; um dia só, "Ter, 05/01". */
+export function periodText(from: string, to: string): string {
   const first = shortDay(from);
-  const period = from === to ? first.charAt(0).toUpperCase() + first.slice(1) : `De ${first} a ${shortDay(to)}`;
+  return from === to ? first.charAt(0).toUpperCase() + first.slice(1) : `De ${first} a ${shortDay(to)}`;
+}
+
+export function rangeText(from: string, to: string, week?: Day[]): string {
+  const period = periodText(from, to);
   const back = returnDay(to, week);
   const article = [0, 6].includes(weekdayOf(back)) ? "no" : "na"; // no domingo, no sábado
   return `${period}. Volta ${article} ${shortDay(back)}.`;

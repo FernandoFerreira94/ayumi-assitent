@@ -5,8 +5,7 @@ import { z } from "zod";
 import { withTenant, type Tx } from "@/db/client";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
-import { bookingProfessionalId } from "@/features/team/agenda-scope";
-import { loadAgendaScope } from "@/features/team/agenda-scope-server";
+import { listProfessionals } from "@/features/team/core";
 import { mayEditBlock } from "@/features/team/guard";
 import { canAs, ownAgendaId } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
@@ -21,7 +20,9 @@ type Member = Extract<Awaited<ReturnType<typeof writableOrReadOnly>>, { ok: true
  */
 async function blockTarget(me: Member, chosen: string): Promise<ActionResult<{ professionalId: string | null }>> {
   const picked = me.role === "professional" ? "" : chosen;
-  if (picked && bookingProfessionalId(await loadAgendaScope(me), picked) !== picked) return fail("FORBIDDEN");
+  // Vale qualquer ativa do salão, mesmo quando só há uma (o Desfazer devolve o bloqueio à mesma pessoa)
+  if (picked && !(await withTenant(me.tenantId, listProfessionals)).some((p) => p.id === picked && p.active))
+    return fail("FORBIDDEN");
   const professionalId = picked || ownAgendaId(me);
   return canAs(me, "agenda.edit", professionalId) ? ok({ professionalId: professionalId ?? null }) : fail("FORBIDDEN");
 }

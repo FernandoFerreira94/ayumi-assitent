@@ -108,6 +108,13 @@ export function conflictReason(span: Placed & { professionalId?: string | null }
   return `Choca com ${hit.label.trim().split(/\s+/)[0]} às ${hhmm(hit.start)}`;
 }
 
+/**
+ * Ocupados para esticar um atendimento pela bolinha de baixo: sem os bloqueios que já o cobriam (dia bloqueado com
+ * cliente marcado), como no servidor (`overlapsBlock` com `held`).
+ */
+export const withoutHeld = (others: Occupant[], from: Span) =>
+  others.filter((o) => o.kind !== "block" || o.end <= from.start || o.start >= from.end);
+
 /** Texto do aviso quando o horário cai fora do expediente (pode agendar mesmo assim). */
 export const OUTSIDE_HOURS = "Esse horário está fora do expediente";
 

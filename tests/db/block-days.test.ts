@@ -136,6 +136,19 @@ d("bloquear o dia todo e vários dias (Postgres real)", () => {
     expect(res.data.items.map((i) => i.id)).toEqual([mine]);
   });
 
+  it("salão que ficou com uma ativa só: o Desfazer ainda devolve o bloqueio a ela", async () => {
+    await admin`update professionals set active = false where id = ${p2}`;
+    try {
+      const res = await days({ professionalId: p1 });
+      expect(res).toMatchObject({ ok: true });
+      const [row] = await admin`select professional_id from blocks where tenant_id = ${T}`;
+      expect(row!.professional_id).toBe(p1);
+      expect(await days({ professionalId: p2 })).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    } finally {
+      await admin`update professionals set active = true where id = ${p2}`;
+    }
+  });
+
   it("Horário não força: segue recusando em cima de atendimento", async () => {
     await appt("2030-01-06", "10:00");
     const res = await actions.createBlock(null, form({ date: "2030-01-06", start: "10:00", end: "11:00", force: "1" }));
