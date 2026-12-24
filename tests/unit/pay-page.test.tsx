@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: vi.fn() }) }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   switchToYearlyAction: vi.fn(),
@@ -11,8 +12,9 @@ vi.mock("@/features/billing/actions", () => ({
   syncMySubscriptionAction: vi.fn(),
 }));
 const problem = vi.fn();
+const warning = vi.fn();
 vi.mock("@/components/feedback/toast", () => ({
-  notify: { error: (...a: unknown[]) => problem(...a), success: vi.fn(), problem: vi.fn() },
+  notify: { error: (...a: unknown[]) => problem(...a), success: vi.fn(), problem: (...a: unknown[]) => warning(...a) },
 }));
 
 import * as actions from "@/features/billing/actions";
@@ -51,6 +53,8 @@ const props = (o: Partial<Props> = {}): Props => ({
   choice: null,
   trialEndsAt: "2027-01-08T02:59:59.999Z",
   paidUntil: null,
+  paidApproved: false,
+  serverNow: "2026-12-26T12:00:00Z",
   ...o,
 });
 const show = (o: Partial<Props> = {}) => render(<PayPage {...props(o)} />);
@@ -91,6 +95,7 @@ describe("PayPage", () => {
       interval: "month",
       autoAgenda: false,
       payerEmail: "dona@teste.local",
+      shownDay: "08/01/2027",
     });
     expect(problem).toHaveBeenCalled();
   });
@@ -201,12 +206,40 @@ describe("PayPage", () => {
     expect(actions.startSubscriptionAction).toHaveBeenCalledOnce();
   });
 
+  const canceledProps = { view: view({ state: "canceled", trialEndsAt: null }), trialEndsAt: null, paidUntil: "2027-02-10T12:00:00Z" };
+
+  it("cancelada sem pagamento aprovado: pode usar até, sem dizer que pagou", () => {
+    show(canceledProps);
+    expect(text()).toContain("Você pode usar até 10/02/2027.");
+    expect(text()).not.toContain("pago até");
+  });
+
   it("cancelada com período pago: diz até quando e só cobra depois", () => {
-    show({ view: view({ state: "canceled", trialEndsAt: null }), trialEndsAt: null, paidUntil: "2027-02-10T12:00:00Z" });
+    show({ ...canceledProps, paidApproved: true });
     expect(text()).toContain("Seu plano atual está pago até 10/02/2027.");
     expect(text()).toContain("Primeira cobrança em 10/02/2027");
     expect(text()).not.toContain("período grátis");
     expect(screen.getByRole("button", { name: "Cadastrar cartão" })).toBeInTheDocument();
+  });
+
+  it("aparelho com o relógio atrasado: vale a hora do servidor", () => {
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+    show({ serverNow: AFTER_TRIAL.toISOString() });
+    expect(text()).toContain("Primeira cobrança hoje");
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(text()).toContain("Primeira cobrança hoje");
+  });
+
+  it("o servidor vê outra data: avisa, atualiza a tela e não sai dela", async () => {
+    vi.mocked(actions.startSubscriptionAction).mockResolvedValue({ ok: false, code: "BILLING_UNAVAILABLE", field: "shownDay" });
+    show();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cadastrar cartão" })));
+    expect(refresh).toHaveBeenCalled();
+    expect(warning).toHaveBeenCalledWith("A data da cobrança mudou. Confira e toque de novo.");
+    expect(problem).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Cadastrar cartão" })).toBeEnabled();
   });
 
   const restore = (persisted: boolean) =>

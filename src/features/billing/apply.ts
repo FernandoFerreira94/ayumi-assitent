@@ -1,9 +1,10 @@
 import { and, eq, gt, isNotNull } from "drizzle-orm";
 import type { getDb } from "@/db/client";
 import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
-import { chargeStartAt, paidPeriodEnd } from "./first-charge";
+import { chargeStartAt } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { log } from "@/lib/log";
+import { loadPaidPeriod } from "./paid-period";
 import { isStrayPreapproval, mapPreapprovalStatus, matchesPlan } from "./rules";
 
 type Db = ReturnType<typeof getDb>;
@@ -67,11 +68,8 @@ export async function applyPreapproval(
       .select({ trialEndsAt: tenants.trialEndsAt })
       .from(tenants)
       .where(eq(tenants.id, sub.tenantId));
-    const canceled = await tx
-      .select({ status: billingSubscriptions.status, currentPeriodEnd: billingSubscriptions.currentPeriodEnd })
-      .from(billingSubscriptions)
-      .where(and(eq(billingSubscriptions.tenantId, sub.tenantId), eq(billingSubscriptions.status, "canceled")));
-    const firstCharge = courtesy ? null : chargeStartAt(tenant.trialEndsAt, paidPeriodEnd(canceled, now), now);
+    const paid = courtesy ? null : await loadPaidPeriod(tx, sub.tenantId, now);
+    const firstCharge = courtesy ? null : chargeStartAt(tenant.trialEndsAt, paid?.until ?? null, now);
     const activeNextPayment = laterOf(mp.nextPaymentAt, firstCharge);
     // O MP pode estar para cobrar antes do fim do teste: a tela mostra o fim dele, então fica o registro
     if (next === "active" && firstCharge && mp.nextPaymentAt && mp.nextPaymentAt < tenant.trialEndsAt) {

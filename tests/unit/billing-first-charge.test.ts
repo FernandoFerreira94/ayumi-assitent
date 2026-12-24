@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chargeStartAt, firstChargeAt, linkStartStillRight, notTooSoon, canSwitchYearly, paidPeriodEnd } from "@/features/billing/first-charge";
 import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
+import type { BillingPayStatus } from "@/db/schema";
 
 const at = (iso: string) => firstChargeAt(LAUNCH_TRIAL_END, new Date(iso))?.toISOString() ?? null;
 
@@ -94,18 +95,46 @@ describe("chargeStartAt: quando a assinatura nova começa a cobrar", () => {
   });
 });
 
-describe("paidPeriodEnd: até quando uma cancelada ainda está paga", () => {
+describe("paidPeriodEnd: até quando uma cancelada ainda vale", () => {
   const NOW = new Date("2026-12-26T12:00:00Z");
-  const sub = (status: string, end: string | null) => ({ status, currentPeriodEnd: end ? new Date(end) : null });
+  const sub = (id: string, end: string | null, status = "canceled") => ({ id, status, currentPeriodEnd: end ? new Date(end) : null });
+  const pay = (subscriptionId: string, status: BillingPayStatus) => ({ subscriptionId, status });
+  const END = "2027-02-10T00:00:00.000Z";
+  const run = (subs: ReturnType<typeof sub>[], pays: ReturnType<typeof pay>[] = []) => {
+    const r = paidPeriodEnd(subs, pays, NOW);
+    return r && { until: r.until.toISOString(), approved: r.approved };
+  };
 
   it("a maior data futura entre as canceladas", () => {
-    const subs = [sub("canceled", "2027-01-10T00:00:00Z"), sub("canceled", "2027-02-10T00:00:00Z")];
-    expect(paidPeriodEnd(subs, NOW)?.toISOString()).toBe("2027-02-10T00:00:00.000Z");
+    expect(run([sub("a", "2027-01-10T00:00:00Z"), sub("b", END)])).toEqual({ until: END, approved: false });
   });
 
   it("vencida, sem data ou de outro estado não conta", () => {
-    const subs = [sub("canceled", "2026-12-01T00:00:00Z"), sub("canceled", null), sub("expired", "2027-02-10T00:00:00Z")];
-    expect(paidPeriodEnd(subs, NOW)).toBeNull();
+    expect(run([sub("a", "2026-12-01T00:00:00Z"), sub("b", null), sub("c", END, "expired")])).toBeNull();
+  });
+
+  it.each(["rejected", "refunded", "charged_back"] as const)("último pagamento %s: não vale", (status) => {
+    expect(run([sub("a", END)], [pay("a", status), pay("a", "approved")])).toBeNull();
+  });
+
+  it("vale o último pagamento (a lista vem do mais novo): recusa antiga não pesa", () => {
+    expect(run([sub("a", END)], [pay("a", "approved"), pay("a", "rejected")])).toEqual({ until: END, approved: true });
+  });
+
+  it.each(["pending", "cancelled"] as const)("último pagamento %s: vale, sem dizer que foi pago", (status) => {
+    expect(run([sub("a", END)], [pay("a", status)])).toEqual({ until: END, approved: false });
+  });
+
+  it("estornada não derruba outra que foi paga", () => {
+    const early = "2027-01-10T00:00:00.000Z";
+    expect(run([sub("a", END), sub("b", early)], [pay("a", "refunded"), pay("b", "approved")])).toEqual({
+      until: early,
+      approved: true,
+    });
+  });
+
+  it("mesma data em duas: basta uma ter pagamento aprovado", () => {
+    expect(run([sub("a", END), sub("b", END)], [pay("b", "approved")])).toEqual({ until: END, approved: true });
   });
 });
 

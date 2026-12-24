@@ -52,6 +52,10 @@ export type PayPageProps = {
   trialEndsAt: string | null;
   /** Fim do período já pago de uma assinatura cancelada. */
   paidUntil: string | null;
+  /** Esse período teve pagamento aprovado. */
+  paidApproved: boolean;
+  /** Hora do servidor ao montar a página. */
+  serverNow: string;
 };
 
 /** Página /assinar: um estado por vez. O que mostrar sai de `payState`. */
@@ -79,7 +83,7 @@ export function PayPage(p: PayPageProps) {
   );
 }
 
-function Body({ state, view, choice, returned, yearlyReturn, noStudio, trialEndsAt, paidUntil }: PayPageProps & { state: ReturnType<typeof payState> }) {
+function Body({ state, view, choice, returned, yearlyReturn, noStudio, trialEndsAt, paidUntil, paidApproved, serverNow }: PayPageProps & { state: ReturnType<typeof payState> }) {
   switch (state) {
     case "app":
       // Regra das lojas: sem preço nem caminho para pagar; só a volta para o app
@@ -142,6 +146,8 @@ function Body({ state, view, choice, returned, yearlyReturn, noStudio, trialEnds
           initial={choice ?? DEFAULT_CHOICE}
           trialEndsAt={trialEndsAt}
           paidUntil={paidUntil}
+          paidApproved={paidApproved}
+          serverNow={serverNow}
           payerEmail={state === "choose" ? (view?.defaultPayerEmail ?? "") : null}
         />
       );

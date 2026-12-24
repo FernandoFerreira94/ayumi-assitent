@@ -18,11 +18,16 @@ export function Row({ label, children }: { label: string; children: React.ReactN
   );
 }
 
+type Refusal = Extract<ActionResult<unknown>, { ok: false }>;
+
 /**
  * Pede o link ao servidor e vai para o Mercado Pago; `busy` segue ligado enquanto a página troca.
- * `mayOpen` falso segura o toque (a tela mudou e a pessoa precisa ver antes).
+ * `mayOpen` falso segura o toque (a tela mudou e a pessoa precisa ver antes); `handled` trata uma recusa à parte.
  */
-export function useCheckoutRedirect(open: () => Promise<ActionResult<{ url: string }>>, mayOpen?: () => boolean) {
+export function useCheckoutRedirect(
+  open: () => Promise<ActionResult<{ url: string }>>,
+  { mayOpen, handled }: { mayOpen?: () => boolean; handled?: (r: Refusal) => boolean } = {},
+) {
   const [busy, setBusy] = useState(false);
 
   // Voltar pelo navegador restaura a página do cache: sem isso o botão ficaria preso em "Abrindo o Mercado Pago…"
@@ -40,7 +45,7 @@ export function useCheckoutRedirect(open: () => Promise<ActionResult<{ url: stri
     try {
       const r = await open();
       if (!r.ok) {
-        notify.error(r.code, () => void go());
+        if (!handled?.(r)) notify.error(r.code, () => void go());
         setBusy(false);
         return;
       }

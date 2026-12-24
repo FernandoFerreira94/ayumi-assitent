@@ -1,3 +1,4 @@
+import type { BillingPayStatus } from "@/db/schema";
 import { trialInfo } from "./trial";
 
 /** Folga para a data de início não chegar no passado ao Mercado Pago (fim do teste ou do período pago). */
@@ -34,12 +35,29 @@ export function linkStartStillRight(linkStart: Date | null, wanted: Date | null,
   return !!linkStart && Math.abs(linkStart.getTime() - wanted.getTime()) <= SAME_DATE_MS;
 }
 
-/** Até quando a conta já pagou numa assinatura cancelada: o maior fim de período ainda por vir, ou null. */
-export function paidPeriodEnd(subs: { status: string; currentPeriodEnd: Date | null }[], now: Date): Date | null {
-  const ends = subs.flatMap((s) =>
-    s.status === "canceled" && s.currentPeriodEnd && s.currentPeriodEnd > now ? [s.currentPeriodEnd.getTime()] : [],
-  );
-  return ends.length ? new Date(Math.max(...ends)) : null;
+/** Último pagamento que não aconteceu ou voltou: o período gravado não foi pago. */
+const UNPAID: readonly BillingPayStatus[] = ["rejected", "refunded", "charged_back"];
+
+/**
+ * Até quando a conta ainda tem direito a não ser cobrada por causa de uma cancelada: o maior fim de período por vir.
+ * Cancelada sem pagamento (no teste, cortesia) conta. `payments` vem do mais novo para o mais antigo.
+ * `approved`: dá para dizer que esse período foi pago.
+ */
+export function paidPeriodEnd(
+  subs: { id: string; status: string; currentPeriodEnd: Date | null }[],
+  payments: { subscriptionId: string; status: BillingPayStatus }[],
+  now: Date,
+): { until: Date; approved: boolean } | null {
+  let best: { until: Date; approved: boolean } | null = null;
+  for (const s of subs) {
+    const until = s.currentPeriodEnd;
+    if (s.status !== "canceled" || !until || until <= now) continue;
+    const last = payments.find((p) => p.subscriptionId === s.id)?.status;
+    if (last && UNPAID.includes(last)) continue;
+    const approved = last === "approved";
+    if (!best || until > best.until || (approved && until.getTime() === best.until.getTime())) best = { until, approved };
+  }
+  return best;
 }
 
 /**

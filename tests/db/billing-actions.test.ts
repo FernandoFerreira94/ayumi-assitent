@@ -841,6 +841,17 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(gw.createPreapproval).toHaveBeenCalledWith(expect.objectContaining({ startAt: paidUntil }));
     });
 
+    it("plano estornado, cancelado e assinado de novo: cobra na hora", async () => {
+      const end = new Date(Date.now() + 300 * 24 * 3_600_000);
+      const [{ id }] = await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, current_period_end, canceled_at, cancel_at_period_end)
+        values (${T}, 'individual', 'year', 'canceled', 39900, ${end}, now(), true) returning id`;
+      await admin`insert into billing_payments (tenant_id, subscription_id, mp_payment_id, amount_cents, status)
+        values (${T}, ${id}, 'pay-refunded', 39900, 'refunded')`;
+      await admin`update tenants set trial_ends_at = '2026-01-01T00:00:00Z' where id = ${T}`;
+      expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: true });
+      expect(gw.createPreapproval.mock.calls[0][0].startAt).toBeUndefined();
+    });
+
     it("reativar em só consulta cria a linha pending normal e abre o checkout", async () => {
       await canceled();
       await readOnly();

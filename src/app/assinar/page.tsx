@@ -8,7 +8,7 @@ import { parseSiteChoice } from "@/features/billing/site-choice";
 import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { trialEndFor } from "@/features/billing/trial";
 import { PayPage } from "@/features/billing/ui/PayPage";
-import { loadPaidUntil, loadPlanView } from "@/features/billing/view";
+import { loadPaid, loadPlanView } from "@/features/billing/view";
 import { nativeShellRequest } from "@/features/install/server";
 import { canAs } from "@/features/team/permissions";
 import { getSession } from "@/lib/session";
@@ -42,13 +42,13 @@ async function Assinar({ searchParams }: Pick<PageProps<"/assinar">, "searchPara
   let accountClosed = false;
   let open = checkoutOpen();
   let view = null;
-  let paidUntil: Date | null = null;
+  let paid = null;
   if (session && me && owner) {
     const [t] = await getDb().select({ closedAt: tenants.closedAt }).from(tenants).where(eq(tenants.id, me.tenantId));
     accountClosed = !!t?.closedAt;
     open = await checkoutOpenFor(me.tenantId);
     view = await loadPlanView(me.tenantId, session.user.email);
-    paidUntil = await loadPaidUntil(me.tenantId, new Date());
+    paid = await loadPaid(me.tenantId, new Date());
   }
 
   const now = new Date();
@@ -69,7 +69,9 @@ async function Assinar({ searchParams }: Pick<PageProps<"/assinar">, "searchPara
       view={view}
       choice={parseSiteChoice(query)}
       trialEndsAt={trialEndsAt}
-      paidUntil={paidUntil?.toISOString() ?? null}
+      paidUntil={paid?.until.toISOString() ?? null}
+      paidApproved={!!paid?.approved}
+      serverNow={now.toISOString()}
     />
   );
 }

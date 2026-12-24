@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { notify } from "@/components/feedback/toast";
 import { Mascot } from "@/components/brand/Mascot";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
@@ -25,19 +27,30 @@ const SELLABLE = PLANS.filter((p) => p.sellable);
 
 const CLOCK_MS = 30_000;
 
-/** A hora de agora, relida de tempos em tempos e quando a aba volta: o teste pode acabar com a tela aberta. */
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
+/**
+ * A hora do servidor, que corre pelo relógio do aparelho: um aparelho atrasado não promete o que já venceu.
+ * Relida de tempos em tempos e quando a aba volta, porque o teste pode acabar com a tela aberta.
+ */
+function useServerNow(serverNow: string) {
+  const offset = useRef(0);
+  const [clock, setClock] = useState(() => ({ from: serverNow, at: new Date(serverNow) }));
+  const read = useCallback(() => new Date(Date.now() + offset.current), []);
+  const refresh = useCallback((at: Date) => setClock({ from: serverNow, at }), [serverNow]);
+
   useEffect(() => {
-    const tick = () => setNow(new Date());
+    offset.current = Date.parse(serverNow) - Date.now();
+    const tick = () => refresh(read());
     const timer = window.setInterval(tick, CLOCK_MS);
     document.addEventListener("visibilitychange", tick);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
-  return [now, setNow] as const;
+  }, [serverNow, read, refresh]);
+
+  // Página recarregada pelo servidor: a hora nova vale já, sem esperar o relógio
+  const now = clock.from === serverNow ? clock.at : new Date(serverNow);
+  return { now, read, refresh };
 }
 
 /**
@@ -48,29 +61,42 @@ export function PayForm({
   initial,
   trialEndsAt,
   paidUntil,
+  paidApproved,
+  serverNow,
   payerEmail,
 }: {
   initial: SiteChoice;
   trialEndsAt: string | null;
   /** Fim do período já pago de uma assinatura cancelada. */
   paidUntil: string | null;
+  paidApproved: boolean;
+  serverNow: string;
   payerEmail: string | null;
 }) {
   const [planId, setPlanId] = useState<Plan["id"]>(initial.planId);
   const [interval, setInterval] = useState<BillingInterval>(initial.interval);
   const [autoAgenda, setAutoAgenda] = useState(initial.autoAgenda);
   const [email, setEmail] = useState(payerEmail ?? "");
-  const [now, setNow] = useNow();
+  const router = useRouter();
+  const { now, read, refresh } = useServerNow(serverNow);
   const day = chargeDay(trialEndsAt, paidUntil, now);
   const paid = paidUntil && Date.parse(paidUntil) > now.getTime() ? fmtPlanDate(paidUntil) : null;
   const { busy, go: subscribe } = useCheckoutRedirect(
-    () => startSubscriptionAction({ planId, interval, autoAgenda, payerEmail: email }),
-    // O que a tela promete pode ter vencido: se mudou, mostra a nova data e não envia neste toque
-    () => {
-      const fresh = new Date();
-      if (chargeDay(trialEndsAt, paidUntil, fresh) === day) return true;
-      setNow(fresh);
-      return false;
+    () => startSubscriptionAction({ planId, interval, autoAgenda, payerEmail: email, shownDay: day }),
+    {
+      // O que a tela promete pode ter vencido: se mudou, mostra a nova data e não envia neste toque
+      mayOpen: () => {
+        const fresh = read();
+        if (chargeDay(trialEndsAt, paidUntil, fresh) === day) return true;
+        refresh(fresh);
+        return false;
+      },
+      handled: (r) => {
+        if (r.field !== "shownDay") return false;
+        notify.problem("A data da cobrança mudou. Confira e toque de novo.");
+        router.refresh();
+        return true;
+      },
     },
   );
 
@@ -146,7 +172,11 @@ export function PayForm({
           <p className="min-h-5 text-sm font-semibold text-muted">{interval === "year" ? `${formatBRL(total)} por ano` : ""}</p>
         </div>
 
-        {paid ? <p className="text-center text-sm font-bold">Seu plano atual está pago até {paid}.</p> : null}
+        {paid ? (
+          <p className="text-center text-sm font-bold">
+            {paidApproved ? "Seu plano atual está pago até" : "Você pode usar até"} {paid}.
+          </p>
+        ) : null}
 
         <dl className="rounded-3xl bg-surface px-5 py-1 shadow-(--card-shadow)">
           {day ? (

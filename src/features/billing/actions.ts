@@ -19,6 +19,7 @@ import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "
 import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
 import { cancelOrThrow, expireRow, readLink } from "./preapproval";
 import { billingCollectorId } from "./receiver";
+import { chargeDay } from "./pay-state";
 import { pendingLinkAction } from "./rules";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
 import {
@@ -29,7 +30,7 @@ import {
   type Plan,
 } from "./plans";
 import { CANCEL_REASON_IDS } from "./ui/cancel-reasons";
-import { loadPaidUntil, loadPlanView, teamEmails, tenantInCourtesy, type PlanView } from "./view";
+import { loadPaid, loadPlanView, teamEmails, tenantInCourtesy, type PlanView } from "./view";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -48,6 +49,9 @@ const startInput = z.object({
 });
 
 const changeInput = startInput.omit({ payerEmail: true });
+
+/** Dia da primeira cobrança que a tela mostrou (null = hoje); ausente = a tela não mostra data. Só é comparado. */
+const shownDayInput = z.string().max(10).nullable().optional();
 
 const done = () => {
   revalidatePath("/ajustes/plano");
@@ -264,6 +268,7 @@ export async function startSubscriptionAction(input: {
   interval: unknown;
   autoAgenda: unknown;
   payerEmail: unknown;
+  shownDay?: unknown;
 }): Promise<ActionResult<{ url: string }>> {
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
@@ -287,6 +292,13 @@ export async function startSubscriptionAction(input: {
     if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
 
     const now = new Date();
+    const paidUntil = (await loadPaid(tenantId, now))?.until ?? null;
+    const shown = shownDayInput.safeParse(input.shownDay);
+    if (!shown.success) return fail("VALIDATION", "shownDay");
+    // A data é decidida aqui; se a tela mostrava outra, ela se atualiza e a pessoa toca de novo
+    const day = chargeDay(account.trialEndsAt.toISOString(), paidUntil?.toISOString() ?? null, now);
+    if (shown.data !== undefined && shown.data !== day) return fail("BILLING_UNAVAILABLE", "shownDay");
+
     const r = await openCheckout(
       db,
       createMercadoPagoBilling(),
@@ -299,7 +311,7 @@ export async function startSubscriptionAction(input: {
         payerEmail,
         reason: reasonFor(plan, interval, autoAgenda),
         // Só é cobrado depois do teste e do que já pagou
-        startAt: chargeStartAt(account.trialEndsAt, await loadPaidUntil(tenantId, now), now) ?? undefined,
+        startAt: chargeStartAt(account.trialEndsAt, paidUntil, now) ?? undefined,
       },
       now,
     );

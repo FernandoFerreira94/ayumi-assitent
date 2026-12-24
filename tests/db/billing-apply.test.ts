@@ -103,6 +103,16 @@ d("transições da assinatura (Postgres real)", () => {
     expect(await row(id)).toMatchObject({ next_payment_at: paidUntil, current_period_end: paidUntil });
   });
 
+  it("a cancelada teve o pagamento estornado: sem piso, a data fica a do MP", async () => {
+    const old = await sub(A, "canceled");
+    await admin`update billing_subscriptions set current_period_end = '2027-12-10T12:00:00Z' where id = ${old}`;
+    await admin`insert into billing_payments (tenant_id, subscription_id, mp_payment_id, amount_cents, status)
+      values (${A}, ${old}, 'pay-refunded', 3990, 'refunded')`;
+    const id = await sub(A, "pending");
+    await apply.applyPreapproval(db, pre("pre-1", id), NOW);
+    expect(await row(id)).toMatchObject({ next_payment_at: NEXT, current_period_end: NEXT });
+  });
+
   describe("autorizada durante o teste grátis", () => {
     const FIRST = new Date("2027-01-08T03:00:00.000Z");
     beforeEach(async () => {
