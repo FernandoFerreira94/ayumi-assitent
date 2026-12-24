@@ -18,7 +18,10 @@ import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
 import { updateStatus } from "./actions";
 import { NotifyAsk } from "./NotifyAsk";
-import { dayShort, RescheduleOptions } from "./RescheduleOptions";
+import { useGlass } from "@/features/glass/useGlass";
+import { Vidro } from "@/components/ui/Vidro";
+import { dayShort } from "./day-short";
+import { RescheduleOptions } from "./RescheduleOptions";
 import { EditAppointmentSheet } from "./EditAppointmentSheet";
 import { EditDetailsSheet } from "./EditDetailsSheet";
 import { mainAction } from "./main-action";
@@ -261,6 +264,45 @@ export function AppointmentCard({
     },
     new Date(now),
   );
+  // Liquid Glass (só com a chave da conta): o pedido de remarcar aberto ganha o desenho aprovado em 24/12
+  const glass = useGlass();
+  const pedidoVidro = glass && status === "reschedule_requested" && !past;
+  const paymentRow = payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
+  <PaymentSheet
+    id={id}
+    clientName={clientName}
+    price={price}
+    payment={payment}
+    nested={inSheet}
+    canNotify={canTell}
+    triggerClassName={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-bold ${
+      payment.state === "unpaid"
+        ? "bg-soft text-primary-text"
+        : payment.state === "deposit" || payment.state === "deposit_requested"
+          ? "bg-wait-bg text-wait"
+          : "bg-ok-bg text-ok"
+    }`}
+  >
+    <Icon
+      name={
+        payment.state === "unpaid" || payment.state === "deposit" || payment.state === "deposit_requested"
+          ? "wallet"
+          : "checkCircle"
+      }
+      size={18}
+    />
+    <span className="flex-1">{payment.label}</span>
+    <span className="text-xs font-semibold opacity-80">
+      {payment.state === "unpaid"
+        ? "Marcar pago"
+        : payment.state === "deposit"
+          ? "Receber o resto"
+          : payment.state === "deposit_requested"
+            ? "Sinal recebido"
+            : "Mudar"}
+    </span>
+  </PaymentSheet>
+) : null;
   return (
     // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
     <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
@@ -269,7 +311,7 @@ export function AppointmentCard({
         <div className={dateBadge ? "grid min-w-0 flex-1 content-start gap-1" : "contents"}>
           <div className="flex items-baseline justify-between gap-3">
             <p className="min-w-0 font-bold">
-              {dateBadge ? null : (
+              {dateBadge || pedidoVidro ? null : (
                 <>
                   <span className="text-primary-text">{time}</span> ·{" "}
                 </>
@@ -280,7 +322,7 @@ export function AppointmentCard({
           </div>
           <p className="text-sm font-semibold text-muted">
             {tag ? <TagPill {...tag} /> : null}
-            {label.reserved
+            {label.reserved || pedidoVidro
               ? serviceName
               : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : label.text}`}
           </p>
@@ -295,42 +337,7 @@ export function AppointmentCard({
           {label.text}
         </p>
       ) : null}
-      {payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
-        <PaymentSheet
-          id={id}
-          clientName={clientName}
-          price={price}
-          payment={payment}
-          nested={inSheet}
-          canNotify={canTell}
-          triggerClassName={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-bold ${
-            payment.state === "unpaid"
-              ? "bg-soft text-primary-text"
-              : payment.state === "deposit" || payment.state === "deposit_requested"
-                ? "bg-wait-bg text-wait"
-                : "bg-ok-bg text-ok"
-          }`}
-        >
-          <Icon
-            name={
-              payment.state === "unpaid" || payment.state === "deposit" || payment.state === "deposit_requested"
-                ? "wallet"
-                : "checkCircle"
-            }
-            size={18}
-          />
-          <span className="flex-1">{payment.label}</span>
-          <span className="text-xs font-semibold opacity-80">
-            {payment.state === "unpaid"
-              ? "Marcar pago"
-              : payment.state === "deposit"
-                ? "Receber o resto"
-                : payment.state === "deposit_requested"
-                  ? "Sinal recebido"
-                  : "Mudar"}
-          </span>
-        </PaymentSheet>
-      ) : null}
+      {pedidoVidro ? null : paymentRow}
       {payment?.state === "deposit" && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
         <div className="-mt-1 px-3">
           <PixKeyLineFor appointmentId={id} />
@@ -391,8 +398,18 @@ export function AppointmentCard({
       ) : null}
       {inSheet ? <FichaHint clientId={clientId} clientName={clientName} appointmentId={id} nested /> : null}
       {status === "reschedule_requested" && !past ? (
-        <RescheduleOptions id={id} clientName={clientName} onSettled={onSettled} cancelAsked={!!cancelAskedAt} />
+        <RescheduleOptions
+          id={id}
+          clientName={clientName}
+          onSettled={onSettled}
+          cancelAsked={!!cancelAskedAt}
+          current={{ date, time: startHHMM }}
+          inSheet={inSheet}
+          onKeep={action === "reschedule" ? () => change("confirmed") : undefined}
+          keeping={busy === "confirmed"}
+        />
       ) : null}
+      {pedidoVidro ? paymentRow : null}
       {/* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */}
       {action === "confirm" ? (
         <button
@@ -404,7 +421,7 @@ export function AppointmentCard({
           <Icon name="check" size={18} />
           {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
         </button>
-      ) : action === "reschedule" ? (
+      ) : action === "reschedule" && !pedidoVidro ? (
         // Recusar o pedido: discreto e com a data, para não ser lido como aceitar o horário novo
         <button
           type="button"
@@ -451,6 +468,41 @@ export function AppointmentCard({
           Concluir com produtos usados
         </ConcludeWithProductsSheet>
       ) : null}
+      {pedidoVidro ? (
+        <div role="group" aria-label="Ações do atendimento" data-glass-host={inSheet ? "" : undefined} className="vidro vidro-claro grupo-vidro">
+          {inSheet ? <Vidro parado /> : null}
+          <div>
+            <ChatSheet nested={inSheet} clientId={clientId} clientName={clientName} phone={clientPhone} triggerClassName="is-chat">
+              <ChatGlyph />
+              WhatsApp
+            </ChatSheet>
+            <EditDetailsSheet id={id} clientName={clientName} date={date} start={startHHMM} nested={inSheet} triggerClassName="" />
+            <AppointmentHistorySheet id={id} nested={inSheet} triggerClassName="" />
+          </div>
+          <div className="is-linha">
+            <button
+              type="button"
+              disabled={pending || !noShowOk}
+              aria-describedby={noShowOk ? undefined : `falta-${id}`}
+              onClick={() => change("no_show", status)}
+            >
+              <Icon name="userX" size={18} />
+              {busy === "no_show" ? "Salvando…" : "Faltou"}
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              aria-expanded={asking}
+              aria-controls={`cancelar-${id}`}
+              onClick={() => setAsking(true)}
+              className="is-danger"
+            >
+              <Icon name="close" size={18} />
+              {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-3 gap-2">
         <ChatSheet
           nested={inSheet}
@@ -488,6 +540,7 @@ export function AppointmentCard({
           />
         ) : null}
       </div>
+      )}
       {/* Mensagem de agendamento e pedido de confirmação na mão (03/12): horário futuro, em aberto, com telefone */}
       {(status === "pending_confirmation" || status === "confirmed") && canTell ? (
         <ClientMessagesSheet
@@ -497,7 +550,13 @@ export function AppointmentCard({
           nested={inSheet}
         />
       ) : null}
-      {open || status === "done" ? (
+      {pedidoVidro ? (
+        noShowOk ? null : (
+          <p id={`falta-${id}`} className="px-1 text-xs font-semibold text-muted">
+            Faltou: {noShowHint(startHHMM).toLowerCase()}
+          </p>
+        )
+      ) : open || status === "done" ? (
         <>
           {/* Concluído (pelo sistema ou sem querer) ainda pode virar falta ou cancelamento */}
           <p className="mt-1 text-xs font-bold uppercase tracking-wide text-muted">
@@ -593,7 +652,9 @@ export function AppointmentCard({
           )}
         </div>
       ) : null}
-      <AppointmentHistorySheet id={id} nested={inSheet} triggerClassName={`${btn} btn-glass w-full`} />
+      {pedidoVidro ? null : (
+        <AppointmentHistorySheet id={id} nested={inSheet} triggerClassName={`${btn} btn-glass w-full`} />
+      )}
     </li>
   );
 }

@@ -8,7 +8,7 @@ const test = base.extend(umPorVez);
 const expect = baseExpect.configure({ timeout: 30_000 });
 
 // Link /s/<nome> em Liquid Glass: ligado só quando o dono do estabelecimento tem a chave (ADMIN_USER_IDS no playwright.config).
-const OWNER = "e2e-vidro";
+const OWNER = "e2e-vidro-link";
 // Cada pessoa tem um estabelecimento só (memberships_user_unique): um teste por vez
 test.describe.configure({ mode: "default" });
 // WebGL em software no CI: o fluxo inteiro chega perto dos 30 s padrão
@@ -18,7 +18,7 @@ const created: string[] = [];
 
 test.beforeAll(async () => {
   sql = postgres(process.env.DATABASE_URL!, { max: 2 });
-  await sql`insert into "user" (id, name, email, "emailVerified") values (${OWNER}, 'Dona do Vidro', 'vidro@e2e.test', true) on conflict (id) do nothing`;
+  await sql`insert into "user" (id, name, email, "emailVerified") values (${OWNER}, 'Dona do Vidro', 'vidro-link@e2e.test', true) on conflict (id) do nothing`;
 });
 test.afterEach(async () => {
   while (created.length) await sql`delete from tenants where id = ${created.pop()!}`;
