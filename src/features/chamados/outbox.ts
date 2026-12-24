@@ -22,7 +22,7 @@ export type OutboxDeps = {
   pause(): Promise<void>;
 };
 
-type WaKind = "received" | "reply" | "ask" | "resolve" | "auto_close";
+type WaKind = "received" | "reply" | "ask" | "resolve" | "auto_close" | "check";
 export type Claimed = {
   id: string;
   kind: WaKind;
@@ -129,7 +129,7 @@ export async function runTicketOutbox(
     // Saiu: marca antes de qualquer outra coisa. Se a marcação falhar, a linha fica em `sending` e não é reenviada
     await settle("sent");
     run.sent++;
-    const fromAdmin = m.kind === "reply" || m.kind === "ask" || m.kind === "resolve";
+    const fromAdmin = m.kind !== "received" && m.kind !== "auto_close";
     await store.record(m.phone, text, fromAdmin ? m.id : null, deps.now()).catch((e) => {
       log("warn", "ticket_outbox_record_failed", { number: m.number, ...errCode(e) });
     });
@@ -261,8 +261,8 @@ function askSeenAt(ask: Ask): Date | null {
 
 /**
  * "Esperando você" há 7 dias sem a pessoa escrever nada (em qualquer assunto): encerra, com aviso. Os 7 dias contam
- * do que vier por último: o "Pedir informação" (`status_changed_at`) ou a chegada da pergunta à pessoa. Devolve
- * quantos encerrou.
+ * do que vier por último: o "Pedir informação" ou o "Deu certo por aí?" (`status_changed_at`) ou a chegada dele à
+ * pessoa. Devolve quantos encerrou.
  */
 export async function autoCloseTickets(now: Date): Promise<number> {
   const before = new Date(now.getTime() - AUTO_CLOSE_DAYS * DAY_MS);
@@ -284,7 +284,7 @@ export async function autoCloseTickets(now: Date): Promise<number> {
       if (!t) return 0;
       const [ask] = await tx.execute<Ask>(sql`
         select wa_status, wa_claimed_at, read_at, created_at from support_ticket_messages
-        where ticket_id = ${id} and wa_kind = 'ask' order by created_at desc, id desc limit 1`);
+        where ticket_id = ${id} and wa_kind in ('ask', 'check') order by created_at desc, id desc limit 1`);
       if (ask) {
         const seen = askSeenAt(ask);
         if (!seen || seen >= before) return 0;

@@ -8,6 +8,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb, type Tx } from "@/db/client";
 import { phoneKey } from "@/features/suporte-ia/identify";
+import { IN_CHECK } from "./core";
 import {
   canReopen,
   defaultTitle,
@@ -15,6 +16,7 @@ import {
   NEW_PER_DAY,
   nextStatus,
   REOPEN_DAYS,
+  saysItWorked,
   SUMMARY_MAX,
   titleFrom,
   type TicketEvent,
@@ -55,8 +57,9 @@ export type TicketPort = {
   /**
    * Grava no chamado em "Esperando você" perguntado por último ou, sem nenhum, no encerrado por falta de resposta
    * há até 7 dias (reabre); `null` = não há, nada gravado. Com `only`, grava naquele chamado ou em nenhum.
+   * `confirmed`: o chamado esperava o "deu certo", a mensagem é um sim, e ele foi encerrado.
    */
-  answerWaiting(phone: string, m: Incoming, now: Date, only?: number): Promise<number | null>;
+  answerWaiting(phone: string, m: Incoming, now: Date, only?: number): Promise<{ number: number; confirmed: boolean } | null>;
   /** O dono respondeu pelo celular: só entra se a pessoa tem um único chamado não resolvido. */
   ownerSpoke(phone: string, m: Incoming, now: Date): Promise<void>;
 };
@@ -120,11 +123,11 @@ function inPhoneLock<T>(phone: string, fn: (tx: Tx, key: string) => Promise<T>):
 
 /** Chamado deste telefone onde a mensagem já foi gravada (webhook repetido). */
 async function recorded(tx: DbOrTx, key: string, externalId: string) {
-  const [r] = await tx.execute<{ number: string | number; title: string; joined: boolean }>(sql`
-    select t.number, t.title, m.created_at > t.created_at as joined
+  const [r] = await tx.execute<{ number: string | number; title: string; joined: boolean; confirmed: boolean }>(sql`
+    select t.number, t.title, m.created_at > t.created_at as joined, t.confirmed_at is not null as confirmed
     from support_ticket_messages m join support_tickets t on t.id = m.ticket_id
     where m.external_id = ${externalId} and t.phone_key = ${key}`);
-  return r ? { number: Number(r.number), title: r.title, joined: r.joined } : null;
+  return r ? { number: Number(r.number), title: r.title, joined: r.joined, confirmed: r.confirmed } : null;
 }
 
 async function recentTickets(db: DbOrTx, key: string, now: Date): Promise<Ticket[]> {
@@ -177,6 +180,25 @@ async function move(tx: DbOrTx, ticket: Ticket, event: TicketEvent, now: Date) {
 async function customerWrite(tx: DbOrTx, ticket: Ticket, body: string, externalId: string, now: Date) {
   await insertMessage(tx, ticket, "customer", body, externalId, now);
   await move(tx, ticket, ticket.status === "resolved" ? "reopen" : "customer_message", now);
+}
+
+/** A linha precisa estar travada por quem chama: assim a leitura vê a última mensagem da equipe. */
+async function inCheck(tx: DbOrTx, ticket: Ticket): Promise<boolean> {
+  const [r] = await tx.execute<{ checking: boolean }>(
+    sql`select ${IN_CHECK} as checking from support_tickets where id = ${ticket.id}`,
+  );
+  return r!.checking;
+}
+
+/** O "sim" ao "Deu certo por aí?": encerra já confirmado. */
+async function confirmCheck(tx: DbOrTx, ticket: Ticket, body: string, externalId: string, now: Date) {
+  await insertMessage(tx, ticket, "customer", body, externalId, now);
+  const next = nextStatus(ticket.status, "customer_confirm");
+  if (!next) throw new Error(`chamado: customer_confirm não vale em ${ticket.status}`);
+  await tx.execute(sql`
+    update support_tickets set status = ${next}, status_changed_at = ${at(now)}, waiting_since = null,
+      resolved_at = ${at(now)}, confirmed_at = ${at(now)}
+    where id = ${ticket.id}`);
 }
 
 /**
@@ -251,7 +273,7 @@ export function dbTicketPort(): TicketPort {
     open: (input, now) =>
       inPhoneLock(input.phone, async (tx, key) => {
         const done = await recorded(tx, key, input.externalId);
-        if (done) return done;
+        if (done) return { number: done.number, title: done.title, joined: done.joined };
         const target = await ticketToJoin(tx, key, input, now);
         if (!target) return createTicket(tx, key, input, now);
         const joined = { number: target.number, title: target.title, joined: true };
@@ -276,7 +298,12 @@ export function dbTicketPort(): TicketPort {
         const ticket = toTicket(row, now);
         const resolved = ticket.status === "resolved";
         if (action === "confirmar") {
-          if (!resolved) return "nao_permitido";
+          if (!resolved) {
+            // Quem pede é o modelo: encerrar de vez só com um sim inteiro, nunca com "sim, mas…"
+            if (!saysItWorked(m.text) || !(await inCheck(tx, ticket))) return "nao_permitido";
+            await confirmCheck(tx, ticket, toBody(m.text), m.externalId, now);
+            return "ok";
+          }
           await insertMessage(tx, ticket, "customer", toBody(m.text), m.externalId, now);
           await tx.execute(sql`update support_tickets set confirmed_at = coalesce(confirmed_at, ${at(now)}) where id = ${ticket.id}`);
           return "ok";
@@ -289,7 +316,7 @@ export function dbTicketPort(): TicketPort {
     answerWaiting: (phone, m, now, only) =>
       inPhoneLock(phone, async (tx, key) => {
         const done = await recorded(tx, key, m.externalId);
-        if (done) return done.number;
+        if (done) return { number: done.number, confirmed: done.confirmed && saysItWorked(m.text) };
         // O aviso do encerramento pede para "só escrever". Ele é gravado com a mesma hora do `resolved_at`,
         // o que separa do resolvido pela equipe
         const since = new Date(now.getTime() - REOPEN_DAYS * 86_400_000);
@@ -303,14 +330,16 @@ export function dbTicketPort(): TicketPort {
             ${only === undefined ? sql`` : sql`and number = ${only}`}
           order by (status = 'waiting') desc,
             (select max(q.created_at) from support_ticket_messages q
-             where q.ticket_id = support_tickets.id and q.wa_kind = 'ask') desc nulls last,
+             where q.ticket_id = support_tickets.id and q.wa_kind in ('ask', 'check')) desc nulls last,
             status_changed_at desc
           limit 1
           for update`);
         if (!row) return null;
         const ticket = toTicket(row, now);
-        await customerWrite(tx, ticket, toBody(m.text), m.externalId, now);
-        return ticket.number;
+        const confirmed = saysItWorked(m.text) && (await inCheck(tx, ticket));
+        if (confirmed) await confirmCheck(tx, ticket, toBody(m.text), m.externalId, now);
+        else await customerWrite(tx, ticket, toBody(m.text), m.externalId, now);
+        return { number: ticket.number, confirmed };
       }),
 
     ownerSpoke: (phone, m, now) =>

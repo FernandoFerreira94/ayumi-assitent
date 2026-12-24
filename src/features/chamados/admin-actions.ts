@@ -11,7 +11,7 @@ import { supportBody } from "@/features/support/rules";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { isUuid } from "@/lib/uuid";
-import { pushTargets, teamRetry, teamWrite, type TeamKind } from "./admin-write";
+import { pushTargets, teamRetry, teamWrite, type ManualKind } from "./admin-write";
 import { ticketPush } from "./texts";
 
 const answerInput = z.object({ number: z.number().int().positive(), kind: z.enum(["reply", "ask", "resolve"]) });
@@ -25,7 +25,7 @@ async function pushTicketNews(number: number, tenantId: string, openedBy: string
 }
 
 /** Responder, pedir informação ou resolver. O push sai depois de gravado e não segura a tela. */
-export async function answerTicket(input: { number: number; kind: TeamKind; body: string }): Promise<ActionResult> {
+export async function answerTicket(input: { number: number; kind: ManualKind; body: string }): Promise<ActionResult> {
   const { userId } = await requireAdmin();
   const p = answerInput.safeParse(input);
   if (!p.success) return fail("NOT_FOUND");

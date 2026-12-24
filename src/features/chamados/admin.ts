@@ -94,7 +94,7 @@ export async function getAdminTicket(number: number): Promise<AdminTicketDetail 
       body: m.body,
       createdAt: new Date(m.created_at),
       waStatus: m.wa_status,
-      noRetry: m.wa_kind === "ask" && t.status !== "waiting",
+      noRetry: (m.wa_kind === "ask" || m.wa_kind === "check") && t.status !== "waiting",
     })),
   };
 }

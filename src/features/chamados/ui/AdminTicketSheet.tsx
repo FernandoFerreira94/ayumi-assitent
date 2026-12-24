@@ -9,11 +9,11 @@ import { SUPPORT_MAX_LEN } from "@/features/support/rules";
 import { SupportThread } from "@/features/support/ui/SupportThread";
 import type { AdminTicketDetail, WaStatus } from "../admin";
 import { answerTicket, retryTicketMessage } from "../admin-actions";
-import type { TeamKind } from "../admin-write";
+import type { ManualKind } from "../admin-write";
 import { STATUS_LABEL } from "../rules";
 import { ticketContext } from "./AdminTickets";
 
-const SENT: Record<TeamKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado resolvido" };
+const SENT: Record<ManualKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado resolvido" };
 
 /** Chamado no /admin (folha no celular, painel à direita no desktop). Abre pelo ?chamado=. */
 export function AdminTicketSheet({ ticket, closeHref }: { ticket: AdminTicketDetail | null; closeHref: string }) {
@@ -139,7 +139,7 @@ function AnswerForm({
   const [pending, start] = useTransition();
   const blocked = pending || resolved || !text.trim();
 
-  function send(kind: TeamKind) {
+  function send(kind: ManualKind) {
     const body = text.trim();
     if (!body) return;
     start(async () => {

@@ -1,15 +1,53 @@
 // Escritas do dono nos chamados, como dono do banco. Sem checagem de admin aqui: quem chama (admin-actions.ts)
 // já passou pelo requireAdmin. Separado para os testes de banco chamarem direto.
 import { sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, type Tx } from "@/db/client";
 import { nextStatus, type TicketStatus } from "./rules";
 
-export type TeamKind = "reply" | "ask" | "resolve";
+export type TeamKind = "reply" | "ask" | "resolve" | "check";
+/** O que a tela do Admin envia à mão; `check` só sai da aprovação de uma sugestão. */
+export type ManualKind = Exclude<TeamKind, "check">;
 
 /**
  * Envio da equipe: grava a mensagem e muda a situação. `null` = chamado não existe ou a situação não aceita
- * (resolvido). Tudo na mesma transação: não peça outra conexão aqui dentro.
+ * (resolvido). Tudo na transação de quem chama: não peça outra conexão aqui dentro.
  */
+export async function teamWriteTx(
+  tx: Tx,
+  number: number,
+  kind: TeamKind,
+  userId: string,
+  body: string,
+  now: Date,
+): Promise<{ tenantId: string | null; openedBy: string | null } | null> {
+  // Linha travada: se o cliente responder ao mesmo tempo, um espera o outro e a situação segue a tabela
+  const [t] = await tx.execute<{
+    id: string;
+    tenant_id: string | null;
+    opened_by: string | null;
+    phone: string | null;
+    status: TicketStatus;
+  }>(sql`select id, tenant_id, opened_by, phone, status from support_tickets where number = ${number} for update`);
+  if (!t) return null;
+  const next = nextStatus(t.status, `team_${kind}`);
+  if (!next) return null;
+
+  const at = sql`${now.toISOString()}::timestamptz`;
+  await tx.execute(sql`
+    insert into support_ticket_messages (ticket_id, tenant_id, author, user_id, body, wa_kind, wa_status)
+    values (${t.id}, ${t.tenant_id}, 'team', ${userId}, ${body}, ${kind}, ${t.phone ? "pending" : "none"})`);
+  await tx.execute(sql`
+    update support_tickets set
+      -- Perguntar de novo reinicia o prazo do encerramento automático
+      status_changed_at = case when status = ${next} and ${next} <> 'waiting' then status_changed_at else ${at} end,
+      status = ${next},
+      waiting_since = null,
+      resolved_at = ${next === "resolved" ? at : sql`null`},
+      confirmed_at = null
+    where id = ${t.id}`);
+  return { tenantId: t.tenant_id, openedBy: t.opened_by };
+}
+
 export async function teamWrite(
   number: number,
   kind: TeamKind,
@@ -17,34 +55,7 @@ export async function teamWrite(
   body: string,
   now: Date,
 ): Promise<{ tenantId: string | null; openedBy: string | null } | null> {
-  return getDb().transaction(async (tx) => {
-    // Linha travada: se o cliente responder ao mesmo tempo, um espera o outro e a situação segue a tabela
-    const [t] = await tx.execute<{
-      id: string;
-      tenant_id: string | null;
-      opened_by: string | null;
-      phone: string | null;
-      status: TicketStatus;
-    }>(sql`select id, tenant_id, opened_by, phone, status from support_tickets where number = ${number} for update`);
-    if (!t) return null;
-    const next = nextStatus(t.status, `team_${kind}`);
-    if (!next) return null;
-
-    const at = sql`${now.toISOString()}::timestamptz`;
-    await tx.execute(sql`
-      insert into support_ticket_messages (ticket_id, tenant_id, author, user_id, body, wa_kind, wa_status)
-      values (${t.id}, ${t.tenant_id}, 'team', ${userId}, ${body}, ${kind}, ${t.phone ? "pending" : "none"})`);
-    await tx.execute(sql`
-      update support_tickets set
-        -- Perguntar de novo reinicia o prazo do encerramento automático
-        status_changed_at = case when status = ${next} and ${next} <> 'waiting' then status_changed_at else ${at} end,
-        status = ${next},
-        waiting_since = null,
-        resolved_at = ${next === "resolved" ? at : sql`null`},
-        confirmed_at = null
-      where id = ${t.id}`);
-    return { tenantId: t.tenant_id, openedBy: t.opened_by };
-  });
+  return getDb().transaction((tx) => teamWriteTx(tx, number, kind, userId, body, now));
 }
 
 /**
@@ -56,7 +67,7 @@ export async function teamRetry(messageId: string, now: Date): Promise<{ tenantI
     update support_ticket_messages m set wa_status = 'pending', wa_attempts = 0, wa_claimed_at = ${now.toISOString()}::timestamptz
     from support_tickets t
     where t.id = m.ticket_id and m.id = ${messageId} and m.wa_status = 'failed'
-      and (m.wa_kind is distinct from 'ask' or t.status = 'waiting')
+      and (m.wa_kind is null or m.wa_kind not in ('ask', 'check') or t.status = 'waiting')
     returning m.tenant_id`);
   if (m) return { tenantId: m.tenant_id };
   const [failed] = await getDb().execute(

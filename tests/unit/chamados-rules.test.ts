@@ -4,6 +4,7 @@ import {
   defaultTitle,
   joinTarget,
   nextStatus,
+  saysItWorked,
   STATUS_LABEL,
   titleFrom,
   type TicketEvent,
@@ -24,6 +25,8 @@ describe("chamados: situações", () => {
     team_resolve: { open: "resolved", in_progress: "resolved", waiting: "resolved", resolved: null },
     reopen: { open: null, in_progress: null, waiting: null, resolved: "open" },
     auto_close: { open: null, in_progress: null, waiting: "resolved", resolved: null },
+    team_check: { open: "waiting", in_progress: "waiting", waiting: "waiting", resolved: null },
+    customer_confirm: { open: null, in_progress: null, waiting: "resolved", resolved: null },
   };
   const pairs = Object.entries(table).flatMap(([e, row]) =>
     Object.entries(row).map(([s, to]) => [s as TicketStatus, e as TicketEvent, to] as const),
@@ -106,4 +109,14 @@ describe("chamados: juntar ou abrir", () => {
     expect(joinTarget(open, "nao_sei", null, now)).toBe(1003);
     expect(joinTarget(open.slice(0, 2), "nao_sei", null, now)).toBeNull();
   });
+});
+
+describe("chamados: deu certo", () => {
+  it.each(["Sim!", "deu certo 💜", "Funcionou, obrigada", "  SIM, DEU CERTO. ", "Agora foi 🙌🏽"])("encerra: %s", (t) =>
+    expect(saysItWorked(t)).toBe(true),
+  );
+  it.each(["Sim, mas agora não aparece o nome", "não deu certo", "não", "sim e outra coisa", "ok", "", "💜"])(
+    "não encerra: %s",
+    (t) => expect(saysItWorked(t)).toBe(false),
+  );
 });

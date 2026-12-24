@@ -57,7 +57,7 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
       returning id, number`;
     return { id: t!.id as string, number: Number(t!.number), phone };
   }
-  const send = (n: number, kind: "reply" | "ask" | "resolve" = "reply", body = "Já voltou") =>
+  const send = (n: number, kind: "reply" | "ask" | "resolve" | "check" = "reply", body = "Já voltou") =>
     write.teamWrite(n, kind, team, body, new Date());
   const messages = (n: number) => db`
     select m.* from support_ticket_messages m join support_tickets t on t.id = m.ticket_id
@@ -219,10 +219,10 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
   });
 
   /** A pergunta do chamado, escrita há 8 dias. `sent` = dias desde que saiu (ou desde o toque que falhou). */
-  async function ask(ticketId: string, status: string, o: { sent?: number; read?: boolean } = {}) {
+  async function ask(ticketId: string, status: string, o: { sent?: number; read?: boolean } = {}, kind = "ask") {
     await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status,
         wa_claimed_at, read_at, created_at)
-      select id, tenant_id, 'team', 'Qual tela?', 'ask', ${status},
+      select id, tenant_id, 'team', 'Qual tela?', ${kind}, ${status},
         ${o.sent === undefined ? null : db`now() - make_interval(days => ${o.sent}::int)`},
         ${o.read ? db`now() - interval '8 days'` : null}, now() - interval '8 days'
       from support_tickets where id = ${ticketId}`;
@@ -233,6 +233,15 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
     await ask(wa.id, "sent", { sent: 8 });
     await ask(app.id, "none");
     expect(await outbox.autoCloseTickets(new Date())).toBe(2);
+  });
+
+  it("'deu certo por aí?' enviado há 8 dias sem resposta: encerra; ainda na fila, não", async () => {
+    const [sentCheck, queued] = [await waiting(8), await waiting(8)];
+    await ask(sentCheck.id, "sent", { sent: 8 }, "check");
+    await ask(queued.id, "pending", {}, "check");
+    expect(await outbox.autoCloseTickets(new Date())).toBe(1);
+    expect((await row(sentCheck.number)).status).toBe("resolved");
+    expect((await row(queued.number)).status).toBe("waiting");
   });
 
   it.each(["pending", "sending", "failed", "skipped"])("pergunta %s não encerra", async (status) => {

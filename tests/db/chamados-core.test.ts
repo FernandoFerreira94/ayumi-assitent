@@ -150,6 +150,39 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
     expect((await ticketRow(old)).confirmed_at).not.toBeNull();
   });
 
+  /** Chamado em "Esperando você" cuja última mensagem da equipe é do tipo `kind`. */
+  async function teamWaiting(number: number, kind: "ask" | "check") {
+    await db`update support_tickets set status = 'waiting', waiting_since = null where number = ${number}`;
+    await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind)
+      select id, tenant_id, 'team', 'Reconecte.', ${kind} from support_tickets where number = ${number}`;
+  }
+
+  it("deu certo num chamado em check encerra e confirma; num ask é recusado", async () => {
+    const s = await salon();
+    const [checked, asked] = [await s.open(s.owner), await s.open(s.owner)];
+    await teamWaiting(checked, "check");
+    await teamWaiting(asked, "ask");
+    expect((await s.run((tx) => core.getTicket(tx, s.owner, checked)))!.checking).toBe(true);
+    expect((await s.run((tx) => core.getTicket(tx, s.owner, asked)))!.checking).toBe(false);
+
+    expect(await s.run((tx) => core.confirmTicket(tx, s.owner, asked))).toBe(false);
+    expect((await ticketRow(asked)).status).toBe("waiting");
+    expect(await s.run((tx) => core.confirmTicket(tx, s.owner, checked))).toBe(true);
+    const row = await ticketRow(checked);
+    expect(row).toMatchObject({ status: "resolved", waiting_since: null });
+    expect(row.resolved_at).not.toBeNull();
+    expect(row.confirmed_at).not.toBeNull();
+    expect(await s.run((tx) => core.confirmTicket(tx, s.owner, checked))).toBe(false);
+  });
+
+  it("profissional não confirma o chamado em check da dona", async () => {
+    const s = await salon();
+    const hers = await s.open(s.owner);
+    await teamWaiting(hers, "check");
+    expect(await s.run((tx) => core.confirmTicket(tx, s.pro, hers))).toBe(false);
+    expect((await ticketRow(hers)).status).toBe("waiting");
+  });
+
   it("resolver e responder ao mesmo tempo não perde a mensagem", async () => {
     const s = await salon();
     const n = await s.open(s.owner);

@@ -15,7 +15,15 @@ export const TITLE_MAX = 60;
 export const SUMMARY_MAX = 300;
 
 export type TicketStatus = "open" | "in_progress" | "waiting" | "resolved";
-export type TicketEvent = "customer_message" | "team_reply" | "team_ask" | "team_resolve" | "reopen" | "auto_close";
+export type TicketEvent =
+  | "customer_message"
+  | "customer_confirm"
+  | "team_reply"
+  | "team_ask"
+  | "team_check"
+  | "team_resolve"
+  | "reopen"
+  | "auto_close";
 export type TicketReason = HandoffReason;
 export type TicketRef = {
   number: number;
@@ -41,10 +49,40 @@ const TRANSITIONS: Record<TicketEvent, Partial<Record<TicketStatus, TicketStatus
   team_resolve: { open: "resolved", in_progress: "resolved", waiting: "resolved" },
   reopen: { resolved: "open" },
   auto_close: { waiting: "resolved" },
+  team_check: { open: "waiting", in_progress: "waiting", waiting: "waiting" },
+  customer_confirm: { waiting: "resolved" },
 };
 
 export function nextStatus(s: TicketStatus, e: TicketEvent): TicketStatus | null {
   return TRANSITIONS[e][s] ?? null;
+}
+
+/** A mensagem inteira, nunca um pedaço: "sim, mas…" é um problema, não uma confirmação. */
+const IT_WORKED: ReadonlySet<string> = new Set([
+  "sim",
+  "deu certo",
+  "sim deu certo",
+  "deu certo sim",
+  "funcionou",
+  "sim funcionou",
+  "resolveu",
+  "resolvido",
+  "deu certo obrigada",
+  "deu certo obrigado",
+  "funcionou obrigada",
+  "funcionou obrigado",
+  "agora foi",
+]);
+
+/** Resposta curta ao "Deu certo por aí?", reconhecida sem o modelo. Ignora acento, pontuação, emoji e maiúscula. */
+export function saysItWorked(text: string): boolean {
+  const plain = text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return IT_WORKED.has(plain);
 }
 
 export function canReopen(t: { status: TicketStatus; resolvedAt: Date | null }, now: Date): boolean {

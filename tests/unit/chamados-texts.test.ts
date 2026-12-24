@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  askedTicket,
   autoClosedText,
+  checkedTicket,
   customerUpdateText,
   joinedText,
   openedText,
@@ -34,6 +36,16 @@ describe("chamados: textos do WhatsApp", () => {
     expect(teamText("resolve", 1042, "Corrigido.")).toBe(
       "Chamado #1042 resolvido ✅\nCorrigido.\n\nDeu certo por aí?",
     );
+  });
+
+  it("resposta que pergunta se deu certo é reconhecida como pergunta", () => {
+    const check = teamText("check", 1042, "Reconecte.");
+    expect(check).toBe("Sobre o chamado #1042:\nReconecte.\n\nDeu certo por aí?");
+    expect(askedTicket(check)).toBe(1042);
+    expect(checkedTicket(check)).toBe(1042);
+    expect(checkedTicket(teamText("ask", 1042, "Qual tela?"))).toBeNull();
+    expect(askedTicket(teamText("reply", 1042, "Já vi."))).toBeNull();
+    expect(checkedTicket(teamText("resolve", 1042, "Corrigido."))).toBeNull();
   });
 
   it("confirmação ao cliente", () => {

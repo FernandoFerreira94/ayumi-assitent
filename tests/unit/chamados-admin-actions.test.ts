@@ -49,6 +49,11 @@ describe("answerTicket", () => {
     expect(sendToAll).not.toHaveBeenCalled();
   });
 
+  it("a tela do Admin não envia 'check'", async () => {
+    expect(await answerTicket({ number: 1042, kind: "check" as never, body: "Reconecte." })).toMatchObject({ ok: false });
+    expect(teamWrite).not.toHaveBeenCalled();
+  });
+
   it("falha ao gravar: erro e nenhum push", async () => {
     teamWrite.mockRejectedValue(new Error("banco"));
     expect(await answer()).toMatchObject({ ok: false, code: "UNKNOWN" });

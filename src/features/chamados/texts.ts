@@ -21,16 +21,29 @@ export function joinedText(n: number): string {
 
 const ASK_FOOTER = "Me responde por aqui que eu encaminho.";
 
-export function teamText(kind: "reply" | "ask" | "resolve", n: number, body: string): string {
-  if (kind === "resolve") return `Chamado #${n} resolvido ✅\n${body}\n\nDeu certo por aí?`;
+const CHECK_FOOTER = "Deu certo por aí?";
+
+export function teamText(kind: "reply" | "ask" | "resolve" | "check", n: number, body: string): string {
+  if (kind === "resolve") return `Chamado #${n} resolvido ✅\n${body}\n\n${CHECK_FOOTER}`;
   const reply = `Sobre o chamado #${n}:\n${body}`;
-  return kind === "ask" ? `${reply}\n\n${ASK_FOOTER}` : reply;
+  if (kind === "reply") return reply;
+  return `${reply}\n\n${kind === "ask" ? ASK_FOOTER : CHECK_FOOTER}`;
 }
 
-/** O número do chamado se o texto enviado é um "Pedir informação"; senão `null`. */
-export function askedTicket(text: string): number | null {
-  const found = text.endsWith(ASK_FOOTER) ? /^Sobre o chamado #(\d+):\n/.exec(text) : null;
+/** O número do chamado se o texto é uma mensagem da equipe que termina com `footer`; senão `null`. */
+function ticketEndingWith(text: string, footer: string): number | null {
+  const found = text.endsWith(footer) ? /^Sobre o chamado #(\d+):\n/.exec(text) : null;
   return found ? Number(found[1]) : null;
+}
+
+/** O número do chamado se o texto enviado pergunta se deu certo; senão `null`. */
+export function checkedTicket(text: string): number | null {
+  return ticketEndingWith(text, CHECK_FOOTER);
+}
+
+/** O número do chamado se o texto enviado espera resposta ("Pedir informação" ou "Deu certo por aí?"). */
+export function askedTicket(text: string): number | null {
+  return ticketEndingWith(text, ASK_FOOTER) ?? checkedTicket(text);
 }
 
 export function autoClosedText(n: number): string {
