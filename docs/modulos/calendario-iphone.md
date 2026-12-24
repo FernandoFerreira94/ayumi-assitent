@@ -42,7 +42,7 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Regras
 
-- Entram os agendamentos não cancelados da profissional do link e os bloqueios `source='app'` dela e do salão todo (`professional_id` nulo). Ficam fora os eventos importados do Google, o telefone, o valor e a observação.
+- Entram os agendamentos não cancelados da profissional do link e os bloqueios `source='app'` dela e do salão todo (`professional_id` nulo). Ficam fora os eventos importados do Google, o telefone, o valor e a observação. Bloqueio entra pelo fim (`ends_at` depois do começo da janela): férias longas que começaram antes dos 30 dias continuam no calendário.
 - Título: "Primeiro nome · Serviço" ou "Atendimento · Serviço" (nome oculto), com "(a confirmar)", "(pediu para remarcar)" ou "(faltou)". Nome do calendário sem `, ; \` (nem todo leitor desfaz o escape). `UID = <id>@bubbly`, assim uma edição atualiza o evento sem duplicar.
 - Link vazado: "Gerar link novo" invalida o anterior na hora.
 - Token nunca em log nem Sentry: `redactUrl` (`lib/log.ts`) limpa `/api/calendar/<token>` e `?token=` no `onRequestError` e no `beforeSend`/`beforeSendTransaction` do Sentry. O log HTTP do próprio Railway ainda mostra o caminho (só o dono vê).
