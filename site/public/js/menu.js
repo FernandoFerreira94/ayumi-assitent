@@ -16,6 +16,7 @@
   var fino = matchMedia("(hover:hover) and (pointer:fine)");
   var celular = matchMedia("(max-width:980px)");
   var aberto = null; // "pro" | "res" | null
+  var abriuPassando = false; // o mouse abriu ao passar por cima e ainda não houve clique
   var voltarPara = null;
   var fechaEm = 0;
 
@@ -74,8 +75,10 @@
   botoes.forEach(function (b) {
     var chave = b.getAttribute("data-p");
     b.addEventListener("click", function () {
-      if (aberto === chave) fecharPainel(false);
+      // Passar o mouse já abriu: o primeiro clique confirma, só o seguinte fecha.
+      if (aberto === chave && !abriuPassando) fecharPainel(false);
       else abrir(chave, false);
+      abriuPassando = false;
     });
     b.addEventListener("keydown", function (e) {
       if (e.key === "ArrowDown") {
@@ -85,7 +88,9 @@
     });
     // Com mouse o painel abre ao passar por cima; com toque só no clique.
     b.addEventListener("mouseenter", function () {
-      if (fino.matches) abrir(chave, false);
+      if (!fino.matches) return;
+      if (aberto !== chave) abriuPassando = true;
+      abrir(chave, false);
     });
   });
   [topo.querySelector(".seg-nav"), pop].forEach(function (el) {
