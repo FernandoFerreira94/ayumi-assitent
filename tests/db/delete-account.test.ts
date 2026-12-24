@@ -45,6 +45,21 @@ d("excluir minha conta (Postgres real)", () => {
     expect(await admin`select id from clients where tenant_id = ${B}`).toHaveLength(1);
   });
 
+  it("dona exclui: a profissional perde o vínculo, mas o login dela continua e pode ter estabelecimento próprio", async () => {
+    await admin`delete from "user" where id = 'del-pro'`;
+    const A = await seed("del-a", null);
+    const [{ id: pro }] = await admin`insert into professionals (tenant_id, display_name) values (${A}, 'Bia') returning id`;
+    await admin`insert into "user" (id, name, email) values ('del-pro', 'Bia', 'del-pro@t.test')`;
+    await admin`insert into memberships (user_id, tenant_id, role, professional_id) values ('del-pro', ${A}, 'professional', ${pro})`;
+    await deleteAccountData("del-a", { revokeGoogle: async () => undefined, disconnect: async () => undefined });
+    const { hasMembershipRow, membershipOf } = await import("@/features/team/membership");
+    expect(await admin`select id from "user" where id = 'del-pro'`).toHaveLength(1);
+    expect(await hasMembershipRow("del-pro")).toBe(false);
+    const { createOwnStudio } = await import("@/features/team/invite-accept");
+    await createOwnStudio({ id: "del-pro", name: "Bia" });
+    expect(await membershipOf("del-pro")).toMatchObject({ role: "owner" });
+  });
+
   it("falha no WhatsApp ou no Google não impede apagar os dados", async () => {
     await admin`truncate tenants cascade`;
     await seed("del-a", "studio-a");
