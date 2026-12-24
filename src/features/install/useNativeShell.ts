@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { isNativeShell } from "./platform";
+import { isIosStoreApp, isNativeShell } from "./platform";
 
 const noSubscription = () => () => {};
 
@@ -13,6 +13,15 @@ export function useNativeShell(server = false): boolean {
   return useSyncExternalStore(
     noSubscription,
     () => isNativeShell(navigator.userAgent),
+    () => server,
+  );
+}
+
+/** true no app da loja em iPhone ou iPad (sem preço nem assinatura). `server` é o palpite do servidor pelo cabeçalho. */
+export function useIosStoreApp(server = false): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => isIosStoreApp(navigator.userAgent),
     () => server,
   );
 }

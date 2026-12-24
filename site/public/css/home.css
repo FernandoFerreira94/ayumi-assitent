@@ -108,7 +108,7 @@ h1 em{font-style:normal;color:var(--primary)}
 .ceu .sol{--d:clamp(84px,8.500vw,170px)}
 .ceu .sol:after{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 38% 34%,#fffbe0,#ffe07a 52%,#ffc23d);box-shadow:0 0 50px 16px rgba(255,226,130,.75),0 0 170px 80px rgba(255,232,160,.5)}
 .ceu .sol b{inset:-120%;border-radius:50%;background:repeating-conic-gradient(rgba(255,244,196,.6) 0 7deg,rgba(255,244,196,0) 13deg 24deg,rgba(255,244,196,.6) 30deg);-webkit-mask:radial-gradient(closest-side,#000 30%,transparent);mask:radial-gradient(closest-side,#000 30%,transparent);animation:spin 90s linear infinite}
-.ceu .lua{--d:clamp(80px,11vw,210px);box-shadow:0 0 46px 10px rgba(236,226,255,.55),0 0 130px 50px rgba(170,140,255,.42),0 0 300px 130px rgba(120,90,240,.25)}
+.ceu .lua{--d:var(--lua,clamp(80px,11vw,210px));box-shadow:0 0 46px 10px rgba(236,226,255,.55),0 0 130px 50px rgba(170,140,255,.42),0 0 300px 130px rgba(120,90,240,.25)}
 .ceu .nuvem{left:0;width:calc(var(--w)*clamp(170px,17vw,380px));opacity:var(--o);animation:passa 120s linear infinite}
 @keyframes passa{from{transform:translate3d(-30vw,0,0)}to{transform:translate3d(105vw,0,0)}}
 .ceu .folhinha{left:0;width:var(--t);animation:vento 15s linear infinite}

@@ -1,7 +1,12 @@
+"use client";
+
 import Link from "next/link";
+import { useIosStoreApp } from "@/features/install/useNativeShell";
 
 /** Faixa de cima do app: uma frase e um link para Ajustes > Plano. Base do aviso de só consulta e do de teste grátis. */
-export function TopBanner({ text, cta }: { text: string; cta: string | null }) {
+export function TopBanner({ text, cta, iosStore }: { text: string; cta: string | null; iosStore?: boolean }) {
+  // No app do iPhone o link não convida a assinar nem a reativar
+  const ios = useIosStoreApp(iosStore);
   return (
     <div
       role="status"
@@ -10,7 +15,7 @@ export function TopBanner({ text, cta }: { text: string; cta: string | null }) {
       <span>{text}</span>
       {cta ? (
         <Link href="/ajustes/plano" className="text-primary-text underline-offset-2 hover:underline">
-          {cta}
+          {ios ? "Ver plano" : cta}
         </Link>
       ) : null}
     </div>

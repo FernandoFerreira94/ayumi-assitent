@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { icloudCalendars, tenants } from "@/db/schema";
 import { billingEnabledFor } from "@/features/billing/tenant-flag";
-import { planStatusLine } from "@/features/billing/ui/status-line";
+import { planStatusLine, storePlanBadge } from "@/features/billing/ui/status-line";
 import { loadPlanView } from "@/features/billing/view";
 import { calendarSettings } from "@/features/calendar-feed/server";
 import { getHours } from "@/features/hours/core";
@@ -46,6 +46,8 @@ export type SettingsFacts = {
   online: { on: boolean; slug: string | null };
   /** Plano só existe com a cobrança ligada: desligada, null e a linha some */
   plan: Awaited<ReturnType<typeof loadPlanView>> | null;
+  /** App da loja no iPhone: a linha Plano diz só a situação, sem convite a assinar. */
+  iosStore?: boolean;
 };
 
 /**
@@ -79,7 +81,7 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
       ],
     },
     ...(f.plan && f.plan.state !== "off"
-      ? [{ title: "Assinatura", lines: [{ section: "plano" as const, status: planStatusLine(f.plan), todo: f.plan.state === "past_due" ? "Cobrança" : undefined }] }]
+      ? [{ title: "Assinatura", lines: [{ section: "plano" as const, status: f.iosStore ? storePlanBadge(f.plan).text : planStatusLine(f.plan), todo: f.plan.state === "past_due" ? "Cobrança" : undefined }] }]
       : []),
     {
       title: "Ajuda",
@@ -107,6 +109,7 @@ export const loadSettingsSummary = cache(async (
   role: Role = "owner",
   /** Só importa fora da dona: a linha de Ajuda conta os chamados que a pessoa abriu. */
   userId = "",
+  iosStore = false,
 ): Promise<SettingsGroupData[]> => {
   const ownAgenda = role === "professional" ? (professionalId ?? undefined) : undefined;
   const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, online }, [salon], link] = await Promise.all([
@@ -137,6 +140,7 @@ export const loadSettingsSummary = cache(async (
       replies,
       online,
       plan,
+      iosStore,
     },
     role,
   );

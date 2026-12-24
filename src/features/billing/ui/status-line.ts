@@ -24,6 +24,28 @@ export function planStatusLine(v: PlanView): string {
   }
 }
 
+/**
+ * Selo do plano no app do iPhone: só a situação, sem convite a assinar, sem "grátis até" e sem falar de cartão.
+ */
+export function storePlanBadge(v: PlanView): { text: string; tone: "ok" | "wait" } {
+  switch (v.state) {
+    case "courtesy":
+      return { text: "Cortesia", tone: "ok" };
+    case "trial":
+      return { text: v.trialEndsAt ? `Em teste até ${fmtPlanDay(v.trialEndsAt)}` : "Em teste", tone: "ok" };
+    case "pending":
+      return { text: "Em confirmação", tone: "wait" };
+    case "past_due":
+      return { text: "Pagamento pendente", tone: "wait" };
+    case "canceled":
+      return { text: "Cancelado", tone: "wait" };
+    case "read_only":
+      return { text: v.readOnlyUntil ? `Só consulta até ${fmtPlanDay(v.readOnlyUntil)}` : "Só consulta", tone: "wait" };
+    default:
+      return { text: "Ativo", tone: "ok" };
+  }
+}
+
 /** "04/01/2027", no fuso do estabelecimento. */
 export function fmtPlanDate(iso: string | null): string {
   if (!iso) return "";

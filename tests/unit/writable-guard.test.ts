@@ -132,7 +132,7 @@ describe("guarda de escrita (só consulta)", () => {
 
   it("o catálogo de erros tem ACCOUNT_READ_ONLY com o texto do plano", () => {
     expect(ERROR_MESSAGES.ACCOUNT_READ_ONLY).toBe(
-      "Sua conta está só para consulta. Reative o plano para voltar a agendar.",
+      "Sua conta está só para consulta. Veja os detalhes em Meu plano.",
     );
   });
 });

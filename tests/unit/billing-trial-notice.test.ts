@@ -8,7 +8,7 @@ describe("trialPush", () => {
   it("aviso de 3 dias", () => {
     expect(trialPush("warn3")).toEqual({
       title: "Seu teste grátis acaba em 3 dias",
-      body: "Assine em Ajustes > Plano para continuar sem parar.",
+      body: "Veja os detalhes em Meu plano.",
       url: "/ajustes/plano",
       tag: "teste-3-dias",
     });
@@ -17,6 +17,7 @@ describe("trialPush", () => {
   it("último dia", () => {
     const p = trialPush("lastDay");
     expect(p.title).toBe("Seu teste grátis acaba hoje");
+    expect(p.body).toBe("Depois a conta fica só para consulta. Veja os detalhes em Meu plano.");
     expect(p.tag).toBe("teste-ultimo-dia");
   });
 });
