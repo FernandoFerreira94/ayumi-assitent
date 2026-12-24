@@ -91,6 +91,24 @@ export function cut(text: string, max: number): string {
   return text.slice(0, space > max / 2 ? space : max).trimEnd();
 }
 
+/** "WhatsApp (está) desconectado" no presente; o que veio depois de "não", "se" ou "quando" não afirma nada. */
+const SAYS_OFF = /(?<!\bnao )(?<!\b(?:se|quando|caso)\b[^,]{0,40})\b(?:esta|segue|continua|ficou|aparece como) (?:ainda )?desconectad/;
+/** Sem verbo ("WhatsApp do salão desconectado"). Depois de preposição é o motivo de uma falha que já passou. */
+const BARE_OFF = /(?<!\b(?:por|com|de|do|pelo)(?: o)? )(?<!\b(?:se|quando|caso)\b[^,]{0,40})\bwhatsapp(?: do(?: seu)? (?:salao|estudio))?(?: agora| ainda)?:? desconectad/;
+
+/** O texto diz que o WhatsApp está desconectado e a conferência diz que está conectado. */
+export function contradicts(texts: string[], f: Findings | null): boolean {
+  if (!f?.whatsapp.ok || f.whatsapp.state !== "conectado") return false;
+  return texts
+    .flatMap((t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[.;!?\n]+/))
+    .some(
+      (s) =>
+        (/\b(?:whatsapp|numero)\b/.test(s) && SAYS_OFF.test(s)) ||
+        // Numa frase sobre falha ("falhou, WhatsApp desconectado") é história, não o estado de agora
+        (!/\bfalh/.test(s) && BARE_OFF.test(s)),
+    );
+}
+
 function fixAllowed(fix: Fix, f: Findings | null, provenOwner: boolean): boolean {
   // Sem salão, nenhum conserto
   if (!f) return false;

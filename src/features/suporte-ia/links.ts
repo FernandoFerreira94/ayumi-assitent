@@ -33,6 +33,17 @@ const PROMISES: [RegExp, string][] = [
   [/\blink\b[^.!?\n]{0,30}\bsite\b/i, LINKS.site],
 ];
 
+/** O endereço como é comparado com a lista: sem a pontuação que veio colada nem a barra final. */
+function split(raw: string): { url: string; tail: string } {
+  const tail = /[.,;:!?)*_]+$/.exec(raw)?.[0] ?? "";
+  return { url: raw.slice(0, raw.length - tail.length).replace(/\/$/, ""), tail };
+}
+
+/** O texto traz endereço que `withLinks` trocaria. Serve para quem pode pedir ao modelo que corrija. */
+export function hasUnknownLink(text: string): boolean {
+  return Array.from(text.matchAll(URL_RE), (m) => split(m[0]).url).some((url) => !ALLOWED.has(url));
+}
+
 /**
  * Garantia no código para a resposta livre: endereço fora da lista vira o do site, e texto que fala do link de
  * cadastro, do app ou do site sem trazer endereço ganha o endereço no fim (a pessoa não fica esperando).
@@ -41,8 +52,7 @@ export function withLinks(text: string): string {
   let hasLink = false;
   const safe = text.replace(URL_RE, (raw) => {
     hasLink = true;
-    const tail = /[.,;:!?)*_]+$/.exec(raw)?.[0] ?? "";
-    const url = raw.slice(0, raw.length - tail.length).replace(/\/$/, "");
+    const { url, tail } = split(raw);
     return (ALLOWED.has(url) ? url : LINKS.site) + tail;
   });
   if (hasLink) return safe;
