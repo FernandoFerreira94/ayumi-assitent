@@ -29,12 +29,15 @@ export function DayRangePicker({
   onChange,
   min,
   maxDays,
+  today,
 }: {
   value: PickedRange | null;
   onChange: (v: PickedRange) => void;
   /** Primeiro dia que pode ser escolhido (YYYY-MM-DD) */
   min: string;
   maxDays: number;
+  /** Ganha o contorno de hoje, como no DateField */
+  today?: string;
 }) {
   const [month, setMonth] = useState((value?.from ?? min).slice(0, 7));
   const arrow = "grid size-11 place-items-center rounded-full bg-white/70 text-fg";
@@ -64,6 +67,7 @@ export function DayRangePicker({
           // O limite só vale enquanto falta o último dia: com o período pronto, o próximo toque recomeça
           const tooFar = !!value && !value.to && daysBetween(value.from, date) > maxDays;
           const disabled = date < min || tooFar;
+          const isToday = date === today;
           return (
             <button
               key={date}
@@ -71,7 +75,7 @@ export function DayRangePicker({
               disabled={disabled}
               onClick={() => onChange(nextRange(value, date))}
               aria-pressed={end}
-              aria-label={`${Number(date.slice(8))}, ${WEEK_LONG[i % 7]}${middle ? ", no período" : ""}`}
+              aria-label={`${Number(date.slice(8))}, ${WEEK_LONG[i % 7]}${isToday ? ", hoje" : ""}${middle ? ", no período" : ""}`}
               className={`mx-auto grid size-11 place-items-center rounded-full text-base font-bold tabular-nums ${
                 end
                   ? "bg-primary text-on-primary"
@@ -79,6 +83,8 @@ export function DayRangePicker({
                     ? "bg-soft text-primary-text"
                     : disabled
                       ? "text-muted/40"
+                      : isToday
+                        ? "text-primary-text shadow-[inset_0_0_0_1.5px_var(--primary)]"
                       : inMonth
                         ? "text-fg active:bg-soft md:hover:bg-soft"
                         : "text-muted/50"

@@ -30,6 +30,11 @@ describe("DayRangePicker", () => {
     expect(day("4, segunda")).toBeEnabled();
   });
 
+  it("diz qual dia é hoje, quando informado", () => {
+    render(<DayRangePicker value={null} onChange={() => {}} min="2027-01-04" today="2027-01-04" maxDays={90} />);
+    expect(day("4, segunda")).toHaveAccessibleName("4, segunda, hoje");
+  });
+
   it("com só o começo marcado, desliga o que passa do limite; com o período completo, libera", () => {
     render(<Picker maxDays={10} />);
     tap("5, terça");
