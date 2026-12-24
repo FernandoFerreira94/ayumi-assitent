@@ -249,7 +249,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
       expect(r).toEqual({ notice: "now", result: "sent" });
       expect(sent).toHaveLength(1);
       expect(sent[0].text).toContain("foi remarcado");
-      expect(sent[0].text).toMatch(/1 - /);
+      expect(sent[0].text).toMatch(/Se precisar remarcar ou cancelar/);
       expect((await row(id)).reminder_sent_at).not.toBeNull();
       expect((await reminders(id))[0].n).toBe(1);
       // O worker de lembretes não encontra o horário como devido: reminder_sent_at já está preenchido

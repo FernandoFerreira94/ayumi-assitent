@@ -127,7 +127,7 @@ d("mensagens ao cliente pelo cartão do agendamento (Postgres real)", () => {
     expect(msgs.map((m) => m.kind)).toEqual(["reminder"]);
     const port = fakePort({ sendText: async (_: string, t: string) => (sent.push(t), { id: "w1" }) });
     await withTenant(T, (tx) => sendReminders(tx, port, now));
-    expect(sent.filter((t) => t.includes("Escova") && t.includes("Responda"))).toHaveLength(1);
+    expect(sent.filter((t) => t.includes("Escova") && t.includes("Se precisar remarcar ou cancelar"))).toHaveLength(1);
   });
 
   it("quem já confirmou recebe só o lembrete, sem pedir confirmação", async () => {
