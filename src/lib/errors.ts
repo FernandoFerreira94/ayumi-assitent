@@ -101,6 +101,7 @@ export const ERROR_MESSAGES = {
   BILLING_OFFER_USED: "Você já usou essa oferta.",
   BILLING_SEATS_FULL: "Seu plano não tem vaga para mais uma pessoa. Veja os planos para aumentar a equipe.",
   BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
+  WA_PACK_PLAN_INACTIVE: "Regularize seu plano em Ajustes > Plano para comprar mensagens.",
   BILLING_RECEIVER_LOCKED:
     "Ainda não dá trocar a conta: há assinaturas no cartão ligadas à conta atual e o Mercado Pago não move assinatura entre contas.",
   ADMIN_CODE_INVALID: "Código incorreto. Confira o app autenticador e tente de novo.",

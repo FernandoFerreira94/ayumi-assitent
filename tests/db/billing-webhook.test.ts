@@ -213,14 +213,65 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
     expect((await row(id)).amount_cents).toBe(3990);
   });
 
-  it("tópico payment (ou desconhecido) é ignorado sem chamar a API", async () => {
+  it("tópico desconhecido é ignorado sem chamar a API", async () => {
     const gw = gwWith(pre(null), ap());
-    expect(await wh.handleBillingWebhook(request({ topic: "payment", dataId: "123" }), gw, env)).toEqual({
+    expect(await wh.handleBillingWebhook(request({ topic: "merchant_order", dataId: "123" }), gw, env)).toEqual({
       status: 200,
       result: "ignored",
     });
     expect(gw.getPreapproval).not.toHaveBeenCalled();
     expect(gw.getAuthorizedPayment).not.toHaveBeenCalled();
+    expect(gw.getPayment).not.toHaveBeenCalled();
+  });
+
+  const pack = async () =>
+    (
+      await admin`insert into billing_message_packs (tenant_id, pack_id, messages, amount_cents, status)
+        values (${A}, 'msgs_500', 500, 4490, 'pending') returning id`
+    )[0].id as string;
+  const packStatus = async (id: string) => (await admin`select status from billing_message_packs where id = ${id}`)[0].status;
+  const packGw = (externalReference: string) => {
+    const gw = gwWith();
+    gw.getPayment.mockResolvedValue({
+      id: "123",
+      status: "approved",
+      externalReference,
+      amountCents: 4490,
+      currency: "BRL",
+      collectorId: "111",
+      approvedAt: new Date("2026-12-07T12:00:00Z"),
+    });
+    return gw;
+  };
+  const payment = (o: { requestId?: string; secretUsed?: string } = {}) =>
+    request({ topic: "payment", dataId: "123", ...o });
+
+  it("payment assinado relê o pagamento e aprova o pacote; o reenvio não relê", async () => {
+    const id = await pack();
+    const gw = packGw(id);
+    expect(await wh.handleBillingWebhook(payment({ requestId: "p1" }), gw, env)).toEqual({ status: 200, result: "approved" });
+    expect(gw.getPayment).toHaveBeenCalledExactlyOnceWith("123");
+    expect(await packStatus(id)).toBe("approved");
+    expect(await wh.handleBillingWebhook(payment({ requestId: "p1" }), gw, env)).toEqual({ status: 200, result: "duplicate" });
+    expect(await wh.handleBillingWebhook(payment({ requestId: "p2" }), gw, env)).toEqual({ status: 200, result: "unchanged" });
+    expect(gw.getPayment).toHaveBeenCalledTimes(2);
+  });
+
+  it("payment com assinatura inválida: 401 e o pacote segue pending", async () => {
+    const id = await pack();
+    const gw = packGw(id);
+    expect(await wh.handleBillingWebhook(payment({ secretUsed: "outro" }), gw, env)).toEqual({ status: 401 });
+    expect(gw.getPayment).not.toHaveBeenCalled();
+    expect(await packStatus(id)).toBe("pending");
+  });
+
+  it("pagamento de assinatura no tópico payment é ignorado", async () => {
+    const subscription = await sub("active", { mp: "pre-1" });
+    const id = await pack();
+    const r = await wh.handleBillingWebhook(payment(), packGw(subscription), env);
+    expect(r).toEqual({ status: 200, result: "ignored" });
+    expect(await packStatus(id)).toBe("pending");
+    expect((await row(subscription)).status).toBe("active");
   });
 
   it("depois de ativar com replaces_id, cancela a antiga no MP só depois do commit", async () => {
