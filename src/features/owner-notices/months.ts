@@ -34,7 +34,7 @@ export const canGenerateFirst = (month: string, today: string): boolean =>
 /** Datas do mês que ganham mensagem às clientes. */
 export function greetDates(month: string): { date: string; name: string }[] {
   return holidaysBetween(`${month}-01`, `${month}-31`)
-    .filter((h) => h.scope === "nacional" && h.greet)
+    .filter((h) => h.greet)
     .map(({ date, name }) => ({ date, name }));
 }
 

@@ -55,7 +55,7 @@ describe("prova das frases do mês", () => {
     expect((await runMonth("2026-12", clientFor(answer(natal(text))))).errors).toEqual([`Natal cita outra data: "${text}"`]);
   });
   it("frase de grupo pode citar data do próprio mês, não a de outro", async () => {
-    const value = answer();
+    const value = answer({ "2027-05-09": ["Feliz Dia das Mães! Com carinho, {salao}."] });
     value.banks.weekOpener = ["Semana de Dia das Mães!", "Já pensou no Natal?"];
     expect((await runMonth("2027-05", clientFor(value))).errors).toEqual(['weekOpener cita outra data: "Já pensou no Natal?"']);
   });

@@ -28,7 +28,7 @@ Os avisos do dia (`features/owner-notices`) sorteiam frases fixas do código. O 
 | `weekOpener`, `weekTip` | 5 cada | 2 | roteiro da semana |
 | `greetings[data]` | 3 por data | 1 | mensagem para as clientes, com `{salao}` |
 
-Só entram em `greetings` as datas nacionais com `greet` do mês. O aviso sai na véspera, então o de 31/12 usa as frases de janeiro.
+Só entram em `greetings` as datas do mês com `greet` (feriados nacionais e comemorativas, como o Dia das Mães). O aviso sai na véspera, então o de 31/12 usa as frases de janeiro.
 
 ## Regras conferidas no código
 

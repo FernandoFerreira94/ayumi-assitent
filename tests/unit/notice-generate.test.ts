@@ -26,6 +26,8 @@ describe("qual mês gerar e quais datas", () => {
   it("só as datas nacionais de mandar carinho", () => {
     expect(greetDates("2027-01")).toEqual([{ date: "2027-01-01", name: "Ano Novo" }]);
     expect(greetDates("2027-07")).toEqual([]);
+    // Dia das Mães é "comemorativa", não feriado: também ganha mensagem da IA
+    expect(greetDates("2027-05")).toEqual([{ date: "2027-05-09", name: "Dia das Mães" }]);
   });
 });
 
