@@ -3,12 +3,14 @@ import { expect as baseExpect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { lastCodeSentTo } from "./fake-whatsapp";
 
-const expect = baseExpect.configure({ timeout: 15_000 });
+const expect = baseExpect.configure({ timeout: 30_000 });
 
 // Link /s/<nome> em Liquid Glass: ligado só quando o dono do estabelecimento tem a chave (ADMIN_USER_IDS no playwright.config).
 const OWNER = "e2e-vidro";
 // Cada pessoa tem um estabelecimento só (memberships_user_unique): um teste por vez
 test.describe.configure({ mode: "default" });
+// WebGL em software no CI: o fluxo inteiro chega perto dos 30 s padrão
+test.beforeEach(() => test.slow());
 let sql: ReturnType<typeof postgres>;
 const created: string[] = [];
 
