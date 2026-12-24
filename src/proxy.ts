@@ -7,7 +7,7 @@ import { SEG_COOKIE, SEG_MAX_AGE, isDeviceSegment, segCookieDomain } from "@/lib
 // Checagem otimista (só olha o cookie). A validação real é feita no servidor por requireSession().
 // Se o cookie existe mas a sessão não vale mais, requireSession() manda para /login?sessao=invalida:
 // aqui apagamos os cookies do Better Auth, senão /login voltaria para /agenda em loop infinito.
-const PUBLIC_PATHS = new Set(["/privacidade", "/termos", "/redefinir-senha"]);
+const PUBLIC_PATHS = new Set(["/privacidade", "/termos", "/redefinir-senha", "/assinar"]);
 
 /** Endereços fixos do ícone de instalação: num aparelho de barbearia, saem os do Topete (Android e iPhone). */
 const TOPETE_ASSETS: Record<string, string> = {
@@ -37,7 +37,7 @@ export function proxy(request: NextRequest) {
       domain: segCookieDomain(host),
     });
   }
-  // ?plano=&ia=&periodo= (Contratar do site): guarda a escolha até o login; o /entrar leva para Ajustes › Plano
+  // ?plano=&ia=&periodo= (Contratar do site): guarda a escolha até o login; o /entrar devolve ao /assinar
   const choice = request.nextUrl.pathname.startsWith("/login") ? parseSiteChoice(request.nextUrl.searchParams) : null;
   if (choice) {
     res.cookies.set(SITE_PLAN_COOKIE, encodeSiteChoice(choice), {
@@ -59,6 +59,7 @@ function route(request: NextRequest) {
   const logged = !!getSessionCookie(request);
   const { pathname, searchParams } = request.nextUrl;
   // Páginas públicas (Google OAuth exige as legais; nova senha vem do link do e-mail): abertas com ou sem login
+  // /assinar: o Contratar do site abre o pagamento; a própria página decide o que mostrar para quem não entrou
   // /mapa/<token>: link {mapa} da mensagem, aberto pela cliente (e pela prévia do WhatsApp) sem login
   // /p/<token>: página do sinal pelo Mercado Pago, aberta pela cliente sem login (o token é a credencial)
   // /c/<token>: página "complete seu cadastro" da 1ª mensagem, aberta pelo cliente sem login (o token é a credencial)

@@ -1,10 +1,11 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { isPlatformAdmin } from "@/features/admin/access";
-import { billingEnabled } from "@/features/billing/flags";
+import { checkoutOpen } from "@/features/billing/flags";
 import { SITE_PLAN_COOKIE, afterLoginTarget, decodeSiteChoice } from "@/features/billing/site-choice";
 import { getSession } from "@/lib/session";
 import { landingAfterLogin } from "@/features/admin/landing";
 import { inviteFromCookie } from "@/features/team/invite-server";
+import { isNativeShell } from "@/features/install/platform";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { entryPending } from "@/features/onboarding/server";
@@ -22,18 +23,20 @@ export async function GET() {
   const landing = landingAfterLogin(session ? isPlatformAdmin(session.user.id) : null);
   // Entrou por um convite (Google ou e-mail): primeiro a pergunta "Entrar na equipe de ...?", nunca entrar sozinho
   const invite = session ? await inviteFromCookie() : null;
-  // Escolheu um plano no site antes de entrar: vai direto para a folha de assinar (uma vez só; o cookie é apagado)
+  // Escolheu um plano no site antes de entrar: volta à página de pagamento (uma vez só; o cookie é apagado)
   const jar = await cookies();
   const choice = decodeSiteChoice(jar.get(SITE_PLAN_COOKIE)?.value);
   // Conta nova (e-mail recém-confirmado ou Google): vai direto ao primeiro acesso, sem depender do redirecionamento
   // do layout do app (que acontece depois de a página já ter começado a abrir)
   const first = !invite && landing === "/agenda" && session ? await stopBeforeApp(session.user.id) : null;
-  const to = invite ? `/convite/${invite}` : (first ?? afterLoginTarget(landing, choice, billingEnabled()));
-  const headers = new Headers({ Location: to, "Cache-Control": "no-store" });
+  // No app da loja não existe caminho para /assinar (regra das lojas)
+  const canPay = checkoutOpen() && !isNativeShell((await headers()).get("user-agent") ?? "");
+  const to = invite ? `/convite/${invite}` : afterLoginTarget({ landing, stop: first, choice, canPay });
+  const response = new Headers({ Location: to, "Cache-Control": "no-store" });
   if (!invite && jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
-    headers.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+    response.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
   }
-  return new Response(null, { status: 307, headers });
+  return new Response(null, { status: 307, headers: response });
 }
 
 /**

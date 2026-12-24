@@ -16,10 +16,10 @@ describe("shouldOfferStore (a login mostra a tela da Play Store?)", () => {
   );
   it("quem veio de convite segue no navegador", () =>
     expect(shouldOfferStore({ ...base, hasInvite: true })).toBe(false));
-  it.each(["error", "confirmado", "esqueci"])("?%s abre o formulário", (k) =>
+  it.each(["error", "confirmado", "esqueci", "plano"])("?%s abre o formulário", (k) =>
     expect(shouldOfferStore({ ...base, params: { [k]: "1" } })).toBe(false),
   );
-  it.each(["criar", "plano", "seg", "sessao"])("?%s ainda oferece a loja", (k) =>
+  it.each(["criar", "seg", "sessao"])("?%s ainda oferece a loja", (k) =>
     expect(shouldOfferStore({ ...base, params: { [k]: "1" } })).toBe(true),
   );
 });

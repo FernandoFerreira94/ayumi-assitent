@@ -1,7 +1,10 @@
 import { detectPlatform, isNativeShell } from "./platform";
 
-/** Voltas ao formulário (Google, confirmação de e-mail, senha): a pessoa precisa ver o motivo, não a loja. */
-const FORM_PARAMS = ["error", "confirmado", "esqueci"];
+/**
+ * Voltas ao formulário (Google, confirmação de e-mail, senha): a pessoa precisa ver o motivo, não a loja.
+ * "plano": quem vai pagar faz isso no navegador, onde a assinatura existe.
+ */
+const FORM_PARAMS = ["error", "confirmado", "esqueci", "plano"];
 
 type Params = Record<string, string | string[] | undefined>;
 

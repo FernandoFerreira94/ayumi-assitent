@@ -4,7 +4,9 @@ import {
   afterLoginTarget,
   decodeSiteChoice,
   encodeSiteChoice,
+  loginHref,
   parseSiteChoice,
+  payHref,
   planSheetHref,
 } from "@/features/billing/site-choice";
 
@@ -51,11 +53,23 @@ describe("escolha de plano vinda do site", () => {
     );
   });
 
-  it("depois do login só desvia quem ia para o Painel, com escolha e cobrança ligada", () => {
-    const c = { planId: "individual", interval: "month", autoAgenda: false } as const;
-    expect(afterLoginTarget("/agenda", c, true)).toBe("/ajustes/plano?plano=individual&ia=0&periodo=m");
-    expect(afterLoginTarget("/agenda", c, false)).toBe("/agenda");
-    expect(afterLoginTarget("/agenda", null, true)).toBe("/agenda");
-    expect(afterLoginTarget("/admin", c, true)).toBe("/admin");
+  it("monta os endereços da página de pagamento e do login com a escolha", () => {
+    const c = { planId: "individual", interval: "year", autoAgenda: false } as const;
+    expect(payHref(c)).toBe("/assinar?plano=individual&ia=0&periodo=a");
+    expect(payHref()).toBe("/assinar");
+    expect(loginHref(c)).toBe("/login?plano=individual&ia=0&periodo=a");
+  });
+
+  it("depois do login leva à página de pagamento quem trouxe uma escolha e pode pagar", () => {
+    const c = { planId: "individual", interval: "year", autoAgenda: false } as const;
+    const t = (o: Partial<Parameters<typeof afterLoginTarget>[0]> = {}) =>
+      afterLoginTarget({ landing: "/agenda", stop: null, choice: c, canPay: true, ...o });
+    expect(t()).toBe("/assinar?plano=individual&ia=0&periodo=a");
+    expect(t({ stop: "/primeiro-acesso" })).toBe("/assinar?plano=individual&ia=0&periodo=a"); // paga antes da entrada
+    expect(t({ stop: "/sem-acesso" })).toBe("/sem-acesso");
+    expect(t({ canPay: false, stop: "/primeiro-acesso" })).toBe("/primeiro-acesso");
+    expect(t({ choice: null })).toBe("/agenda");
+    expect(t({ choice: null, stop: "/primeiro-acesso" })).toBe("/primeiro-acesso");
+    expect(t({ landing: "/admin" })).toBe("/admin");
   });
 });

@@ -33,8 +33,9 @@ export function appleAppSiteAssociation(rawTeamId: string | undefined) {
       details: [
         {
           appIDs: [appID],
-          // API e webhooks nunca abrem o app; o resto (avisos, links da agenda, volta do login) abre
-          components: [{ "/": "/api/*", exclude: true }, { "/": "/*" }],
+          // API e webhooks nunca abrem o app, nem o pagamento (a loja não deixa assinar dentro dele); o resto
+          // (avisos, links da agenda, volta do login) abre
+          components: [{ "/": "/api/*", exclude: true }, { "/": "/assinar*", exclude: true }, { "/": "/*" }],
         },
       ],
     },
