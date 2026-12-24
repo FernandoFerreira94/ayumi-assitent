@@ -101,7 +101,7 @@ export const ERROR_MESSAGES = {
   BILLING_OFFER_USED: "Você já usou essa oferta.",
   BILLING_SEATS_FULL: "Seu plano não tem vaga para mais uma pessoa. Confira em Meu plano.",
   BILLING_SEATS_PENDING:
-    "Há um pagamento em andamento para um plano com menos vagas, então não dá para adicionar mais gente. Sem pagar, o link vence em 24 horas.",
+    "Há um pagamento em andamento para um plano com menos vagas, então não dá para adicionar mais gente. Se desistiu dele, escolha outra faixa na página de pagamento ou espere 24 horas.",
   BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
   BILLING_RECEIVER_LOCKED:
     "Ainda não dá trocar a conta: há assinaturas no cartão ligadas à conta atual e o Mercado Pago não move assinatura entre contas.",
