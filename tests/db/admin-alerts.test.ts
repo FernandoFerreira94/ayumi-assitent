@@ -70,7 +70,34 @@ d("avisos do dono (Postgres real)", () => {
       whatsappDown: 1,
       idleSalons: 1,
       staleTickets: 0,
+      pendingSuggestions: 0,
     });
     expect((await alerts.collectDigest(new Date(), null)).whatsappDown).toBe(0);
+  });
+
+  it("conta só a sugestão que ainda dá para aprovar", async () => {
+    const run = async (o: { result?: string; decision?: string; status?: string; ticket?: string; wroteAfter?: boolean }) => {
+      // A tabela exige resolved_at em chamado resolvido
+      const [t] = await db`insert into support_tickets (tenant_id, source, title, status, resolved_at)
+        values (${T}, 'app', 'Dúvida', ${o.ticket ?? "open"}, ${o.ticket === "resolved" ? new Date() : null}) returning id`;
+      await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, created_at)
+        values (${t!.id}, ${T}, 'customer', 'oi', now() - interval '1 hour')`;
+      await db`insert into support_ticket_runs (ticket_id, trigger, status, result, decision, seen_until, started_at)
+        values (${t!.id}, 'opened', ${o.status ?? "done"}, ${o.result ?? "resolvido"}, ${o.decision ?? "waiting"},
+          now() - interval '30 minutes', now() - interval '30 minutes')`;
+      if (o.wroteAfter) {
+        await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body)
+          values (${t!.id}, ${T}, 'customer', 'mais uma')`;
+      }
+    };
+    await run({});
+    await run({ result: "falta_dado", ticket: "in_progress" });
+    await run({ result: "so_equipe" });
+    await run({ decision: "approved" });
+    await run({ status: "failed" });
+    await run({ ticket: "resolved" });
+    await run({ wroteAfter: true });
+    expect((await alerts.collectDigest(new Date(), null)).pendingSuggestions).toBe(2);
+    await db`delete from support_tickets`;
   });
 });

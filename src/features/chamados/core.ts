@@ -17,6 +17,8 @@ export type TicketRow = {
   createdAt: Date;
   resolvedAt: Date | null;
   confirmedAt: Date | null;
+  /** A equipe perguntou se deu certo e o "sim" encerra. */
+  checking: boolean;
 };
 export type TicketMessage = { id: string; author: "customer" | "team" | "system"; body: string; createdAt: Date };
 export type TicketDetail = TicketRow & { messages: TicketMessage[] };
@@ -30,6 +32,12 @@ export function visibleTo(v: Viewer): SQL {
 /** Novidade para o cliente. O "recebemos o chamado" fica de fora: é a confirmação do que a própria pessoa fez. */
 const NEWS = sql`m.author <> 'customer' and m.read_at is null and m.wa_kind is distinct from 'received'`;
 
+/** Chamado esperando a pessoa cuja última mensagem da equipe pergunta se deu certo. Usa `support_tickets`. */
+export const IN_CHECK = sql`coalesce(support_tickets.status = 'waiting' and (
+  select k.wa_kind from support_ticket_messages k
+  where k.ticket_id = support_tickets.id and k.wa_kind in ('ask', 'check', 'reply')
+  order by k.created_at desc, k.id desc limit 1) = 'check', false)`;
+
 type Row = {
   number: string | number;
   title: string;
@@ -38,6 +46,7 @@ type Row = {
   created_at: string | Date;
   resolved_at: string | Date | null;
   confirmed_at: string | Date | null;
+  checking: boolean;
 };
 const toDate = (v: string | Date | null) => (v ? new Date(v) : null);
 const toRow = (r: Row): TicketRow => ({
@@ -48,10 +57,11 @@ const toRow = (r: Row): TicketRow => ({
   createdAt: new Date(r.created_at),
   resolvedAt: toDate(r.resolved_at),
   confirmedAt: toDate(r.confirmed_at),
+  checking: r.checking,
 });
 
 const ROW = sql`support_tickets.number, support_tickets.title, support_tickets.status, support_tickets.created_at,
-  support_tickets.resolved_at, support_tickets.confirmed_at,
+  support_tickets.resolved_at, support_tickets.confirmed_at, ${IN_CHECK} as checking,
   (select count(*)::int from support_ticket_messages m where m.ticket_id = support_tickets.id and ${NEWS}) as unread`;
 
 /** Não resolvidos primeiro, do mais novo para o mais antigo. */
@@ -185,11 +195,23 @@ export async function writeToTicket(tx: Tx, v: Viewer, number: number, body: str
   return (await replyToTicket(tx, v, number, body, now)).result;
 }
 
-/** "Deu certo": encerra o assunto. Falso se não é um resolvido sem confirmação que esta pessoa vê. */
+/**
+ * "Deu certo": encerra o assunto. Falso se esta pessoa não vê um resolvido sem confirmação nem um chamado que
+ * espera o "deu certo".
+ */
 export async function confirmTicket(tx: Tx, v: Viewer, number: number): Promise<boolean> {
+  const [t] = await tx.execute<{ id: string }>(sql`
+    select id from support_tickets where support_tickets.number = ${number} and ${visibleTo(v)} for update`);
+  if (!t) return false;
+  // Comando à parte, com a linha já travada: enxerga a pergunta que a equipe tenha acabado de mandar
   const rows = await tx.execute(sql`
-    update support_tickets set confirmed_at = now()
-    where support_tickets.number = ${number} and ${visibleTo(v)} and status = 'resolved' and confirmed_at is null
+    update support_tickets set
+      status_changed_at = case when status = 'resolved' then status_changed_at else now() end,
+      status = 'resolved',
+      waiting_since = null,
+      resolved_at = coalesce(resolved_at, now()),
+      confirmed_at = now()
+    where id = ${t.id} and confirmed_at is null and (status = 'resolved' or ${IN_CHECK})
     returning id`);
   return rows.length > 0;
 }

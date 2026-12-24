@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db/client";
-import { adminForTenant, loadWaTenant } from "@/features/messaging/provider";
+import { adminForTenant, loadWaTenant, paidByBubbly } from "@/features/messaging/provider";
 import { canAs } from "@/features/team/permissions";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { writableOrReadOnly } from "@/lib/writable";
@@ -34,6 +34,9 @@ export async function connectOfficial(input: z.input<typeof inputSchema>): Promi
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return fail("WHATSAPP_NOT_FINISHED");
   try {
+    const t = await loadWaTenant(getDb(), me.tenantId);
+    // Conectar pela Meta trocaria o provedor, e o saldo comprado deixaria de valer
+    if (t && paidByBubbly(t.provider)) return fail("NOT_ALLOWED");
     const result = await connectMeta(me.tenantId, parsed.data);
     if (result === "not_finished") return fail("WHATSAPP_NOT_FINISHED");
     if (result === "number_in_use") return fail("WHATSAPP_NUMBER_IN_USE");

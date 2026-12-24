@@ -15,6 +15,7 @@
     "worker": "tsx --conditions=react-server src/worker/index.ts",
     "backup": "tsx scripts/backup.ts",
     "eval:suporte": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-suporte-ia.ts",
+    "eval:chamados": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-chamados-ia.ts",
     "icons": "tsx --require ./scripts/ignore-css.cjs scripts/icons.tsx",
     "icons:app": "tsx --require ./scripts/ignore-css.cjs scripts/app-icons.tsx",
     "site:3d": "node scripts/site-3d.mjs",

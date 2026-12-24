@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
+import { setTicketAgentAction } from "@/features/chamados/admin-actions";
 import { QrImage } from "@/features/whatsapp/QrImage";
 import { phoneLabel } from "@/lib/phone";
 import {
@@ -15,7 +16,7 @@ import {
 import type { SupportWa } from "../connection";
 import { supportWaLabel } from "../wa-label";
 
-export type SupportWaInitial = SupportWa | { missing: "evolution" };
+export type SupportWaInitial = (SupportWa | { missing: "evolution" }) & { ticketAgentOn: boolean };
 
 const POLL_MS = 5000;
 const TONE = { ok: "text-ok", wait: "text-wait", off: "text-muted" } as const;
@@ -23,12 +24,14 @@ const MISSING_HELP = {
   evolution: "Defina EVOLUTION_URL e EVOLUTION_API_KEY no servidor para conectar o número.",
 } as const;
 
-/** Conecta o número de suporte da Bubbly (código + QR), mostra a situação e liga/desliga a IA de suporte. */
+/** Conecta o número de suporte da Bubbly (código + QR), mostra a situação e liga a IA de suporte e o agente. */
 export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) {
   const [wa, setWa] = useState<SupportWaInitial>(initial);
   const [pairing, setPairing] = useState<{ code: string; qr: string | null } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
+  const [ticketAgentOn, setTicketAgentOn] = useState(initial.ticketAgentOn);
+  const [savingAgent, startAgent] = useTransition();
 
   const missing = "missing" in wa ? wa.missing : null;
   const state = "state" in wa ? wa.state : null;
@@ -98,6 +101,20 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
       }
       if ("state" in wa) setWa({ ...wa, agentEnabled: on });
       notify.success(on ? "IA de suporte ligada" : "IA de suporte desligada");
+    });
+  }
+
+  // Muda na hora e volta se não salvar
+  function toggleTicketAgent(on: boolean) {
+    setTicketAgentOn(on);
+    startAgent(async () => {
+      const res = await setTicketAgentAction(on).catch(() => null);
+      if (!res?.ok) {
+        setTicketAgentOn(!on);
+        notify.error(res ? res.code : "NETWORK");
+        return;
+      }
+      notify.success(on ? "Agente dos chamados ligado" : "Agente dos chamados desligado");
     });
   }
 
@@ -187,6 +204,16 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
           />
         </div>
       ) : null}
+
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="font-bold">Agente dos chamados</p>
+          <p className="text-sm font-semibold text-muted">
+            Investiga os chamados novos e sugere a resposta. Nada sai sem o seu toque.
+          </p>
+        </div>
+        <Switch checked={ticketAgentOn} onChange={toggleTicketAgent} label="Agente dos chamados" busy={savingAgent} />
+      </div>
     </div>
   );
 }

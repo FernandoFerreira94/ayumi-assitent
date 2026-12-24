@@ -18,6 +18,12 @@ import { notifyOwner } from "@/features/admin/notify-owner";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { createSupportWatch } from "@/features/suporte-ia/watch";
 import { autoCloseTickets, isOptedOut, runTicketOutbox } from "@/features/chamados/outbox";
+import { diagnose } from "@/features/chamados/agente/diagnose";
+import { collectFindings, dbFindingsDeps } from "@/features/chamados/agente/findings";
+import { runTicketAgent } from "@/features/chamados/agente/runs";
+import { suggestionAlert } from "@/features/chamados/texts";
+import { anthropicSupportModel } from "@/features/suporte-ia/agent";
+import { getTicketAgentSince } from "@/features/support/contact";
 import { supportMessaging } from "@/features/support/messaging";
 import { adminIds } from "@/features/admin/access";
 import { log as jlog, errCode } from "@/lib/log";
@@ -34,6 +40,8 @@ import { runBillingSync } from "@/features/billing/sync-run";
 import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
 import { billingEnabled, checkoutOpen } from "@/features/billing/flags";
 import { realClosureDeps, runAccountClosure } from "@/features/billing/closure-run";
+import { runWaAlerts } from "@/features/billing/wa-alerts";
+import { pushOwners } from "@/features/push/owners";
 import { tenants } from "@/db/schema";
 import { isNotNull } from "drizzle-orm";
 
@@ -49,6 +57,7 @@ const FIXED_SLOTS_QUEUE = "fixed-slots";
 const PAYMENTS_QUEUE = "payments-sync";
 const BILLING_QUEUE = "billing-sync";
 const CLOSURE_QUEUE = "account-closure";
+const WA_ALERTS_QUEUE = "wa-alerts";
 const BIRTHDAYS_QUEUE = "birthdays";
 const PACKAGE_NUDGES_QUEUE = "package-nudges";
 const META_SYNC_QUEUE = "whatsapp-meta-sync";
@@ -56,6 +65,7 @@ const SUPPORT_WATCH_QUEUE = "support-wa-watch";
 const AGENDA_CHANGES_QUEUE = "agenda-changes";
 const TICKET_OUTBOX_QUEUE = "support-ticket-outbox";
 const TICKET_CLOSE_QUEUE = "support-ticket-close";
+const TICKET_AGENT_QUEUE = "support-ticket-agent";
 const log = ({
   level,
   msg,
@@ -167,6 +177,15 @@ async function main() {
     if (r.enteredReadOnly || r.trialNoticed || r.warned || r.purged || r.failed)
       log({ level: r.failed ? "warn" : "info", msg: "account_closure_run", ...r });
   });
+  // Saldo de mensagens do WhatsApp pago pela Bubbly: push à dona aos 80% e quando para
+  await boss.createQueue(WA_ALERTS_QUEUE);
+  await boss.schedule(WA_ALERTS_QUEUE, "*/5 * * * *");
+  await boss.work(WA_ALERTS_QUEUE, async () => {
+    // Sem push, não grava marca: o aviso sai quando o push for configurado
+    if (!pushFromEnv()) return log({ level: "warn", msg: "wa_alerts_skipped", reason: "push não configurado" });
+    const r = await runWaAlerts({ pushOwners });
+    if (r.warned || r.stopped || r.failed) log({ level: r.failed ? "warn" : "info", msg: "wa_alerts_run", ...r });
+  });
   // Parabéns automático às 9h BRT (só salões que ligaram a chave e têm WhatsApp); idempotente por cliente/ano
   await boss.createQueue(BIRTHDAYS_QUEUE);
   await boss.schedule(BIRTHDAYS_QUEUE, "0 12 * * *"); // 09:00 BRT
@@ -226,6 +245,30 @@ async function main() {
       pause: () => new Promise((done) => setTimeout(done, 1000 + Math.random() * 2000)),
     });
     if (r.sent || r.failed || r.skipped) log({ level: r.failed ? "warn" : "info", msg: "ticket_outbox_run", ...r });
+  });
+  // Agente dos chamados: investiga os novos e deixa a sugestão para o dono aprovar (nasce desligado)
+  const ticketModel = anthropicSupportModel();
+  await boss.createQueue(TICKET_AGENT_QUEUE);
+  await boss.schedule(TICKET_AGENT_QUEUE, "* * * * *");
+  await boss.work(TICKET_AGENT_QUEUE, async () => {
+    const r = await runTicketAgent({
+      since: getTicketAgentSince,
+      investigate: async (ticket, messages) => {
+        const found = await collectFindings(ticket, new Date(), dbFindingsDeps());
+        const findings = found?.findings ?? null;
+        const out = await diagnose(
+          { ticket, messages, findings, provenOwner: found?.provenOwner ?? false },
+          { callModel: ticketModel, now: () => new Date() },
+        );
+        return { ...out, findings };
+      },
+      notify: async (number, result) => {
+        const { ntfy, pushed } = await notifyOwner(suggestionAlert(number, result));
+        if (!ntfy && !pushed) log({ level: "warn", msg: "ticket_agent_alert_unsent", number });
+      },
+      now: () => new Date(),
+    });
+    if (r.done || r.failed) log({ level: r.failed ? "warn" : "info", msg: "ticket_agent_run", ...r });
   });
   // "Esperando você" há 7 dias sem resposta encerra sozinho, com aviso
   await boss.createQueue(TICKET_CLOSE_QUEUE);

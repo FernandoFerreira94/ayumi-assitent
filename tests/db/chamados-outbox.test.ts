@@ -57,7 +57,7 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
       returning id, number`;
     return { id: t!.id as string, number: Number(t!.number), phone };
   }
-  const send = (n: number, kind: "reply" | "ask" | "resolve" = "reply", body = "Já voltou") =>
+  const send = (n: number, kind: "reply" | "ask" | "resolve" | "check" = "reply", body = "Já voltou") =>
     write.teamWrite(n, kind, team, body, new Date());
   const messages = (n: number) => db`
     select m.* from support_ticket_messages m join support_tickets t on t.id = m.ticket_id
@@ -149,6 +149,26 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
     expect(sent.map(([, text]) => text.split("\n")[1])).toEqual(["primeira", "segunda"]);
   });
 
+  it.each(["open", "in_progress"])("'check' por teamWriteTx num chamado %s: passa a esperar", async (status) => {
+    const { getDb } = await import("@/db/client");
+    const { number } = await ticket(newPhone(), status);
+    await getDb().transaction((tx) => write.teamWriteTx(tx, number, "check", team, "Reconecte.", new Date()));
+    expect(await row(number)).toMatchObject({ status: "waiting", waiting_since: null });
+    expect((await messages(number)).map((m) => [m.author, m.wa_kind, m.wa_status])).toEqual([["team", "check", "pending"]]);
+  });
+
+  it("'Enviar de novo' num check que falhou: só com o chamado ainda esperando", async () => {
+    const { number } = await ticket();
+    await send(number, "check", "Reconecte.");
+    const [m] = await messages(number);
+    const fail = () => db`update support_ticket_messages set wa_status = 'failed' where id = ${m!.id}`;
+    await fail();
+    expect(await write.teamRetry(m!.id, new Date())).toEqual({ tenantId: null });
+    await fail();
+    await send(number, "reply");
+    expect(await write.teamRetry(m!.id, new Date())).toBe("not_waiting");
+  });
+
   it("PARAR: fica como pulada, sem envio", async () => {
     const { number, phone } = await ticket();
     await db`insert into bolha_contacts (phone, opted_out_at) values (${phone}, now())`;
@@ -219,10 +239,10 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
   });
 
   /** A pergunta do chamado, escrita há 8 dias. `sent` = dias desde que saiu (ou desde o toque que falhou). */
-  async function ask(ticketId: string, status: string, o: { sent?: number; read?: boolean } = {}) {
+  async function ask(ticketId: string, status: string, o: { sent?: number; read?: boolean } = {}, kind = "ask") {
     await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status,
         wa_claimed_at, read_at, created_at)
-      select id, tenant_id, 'team', 'Qual tela?', 'ask', ${status},
+      select id, tenant_id, 'team', 'Qual tela?', ${kind}, ${status},
         ${o.sent === undefined ? null : db`now() - make_interval(days => ${o.sent}::int)`},
         ${o.read ? db`now() - interval '8 days'` : null}, now() - interval '8 days'
       from support_tickets where id = ${ticketId}`;
@@ -233,6 +253,15 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
     await ask(wa.id, "sent", { sent: 8 });
     await ask(app.id, "none");
     expect(await outbox.autoCloseTickets(new Date())).toBe(2);
+  });
+
+  it("'deu certo por aí?' enviado há 8 dias sem resposta: encerra; ainda na fila, não", async () => {
+    const [sentCheck, queued] = [await waiting(8), await waiting(8)];
+    await ask(sentCheck.id, "sent", { sent: 8 }, "check");
+    await ask(queued.id, "pending", {}, "check");
+    expect(await outbox.autoCloseTickets(new Date())).toBe(1);
+    expect((await row(sentCheck.number)).status).toBe("resolved");
+    expect((await row(queued.number)).status).toBe("waiting");
   });
 
   it.each(["pending", "sending", "failed", "skipped"])("pergunta %s não encerra", async (status) => {

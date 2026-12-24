@@ -1436,6 +1436,9 @@ export const billingMessagePacks = pgTable("billing_message_packs", {
   paidAt: timestamp("paid_at", { withTimezone: true }),
   validUntil: timestamp("valid_until", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Forma escolhida e link do Mercado Pago (0163): o clique repetido reusa a compra pendente */
+  method: text("method").$type<"pix" | "card">(),
+  checkoutUrl: text("checkout_url"),
 });
 
 /** Uso do WhatsApp pago pela Bubbly (0160): reserva antes do envio, acerto depois. Escrita só pelo dono do banco. */
@@ -1458,6 +1461,21 @@ export const waUsage = pgTable(
     index("wa_usage_tenant_created").on(t.tenantId, t.createdAt),
     index("wa_usage_tenant_external").on(t.tenantId, t.externalId).where(sql`external_id IS NOT NULL`),
   ],
+);
+
+/** Avisos de uso já enviados (0163), um por mês, nível e limite; sem policy nem grant, só o dono do banco usa. */
+export const waUsageAlerts = pgTable(
+  "wa_usage_alerts",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    month: text("month").notNull(),
+    level: text("level").$type<"warn" | "stop">().notNull(),
+    usageLimit: integer("usage_limit").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.month, t.level, t.usageLimit] })],
 );
 
 /** Avisos de cobrança do Mercado Pago já tratados (0122); sem policy nem grant, só o dono do banco usa. */

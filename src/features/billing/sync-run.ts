@@ -10,6 +10,7 @@ import { notifyBillingPastDue } from "./notify";
 import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
 import { yearlyLinkTooLate } from "./first-charge";
 import { cancelOrThrow, expireRow, readLink } from "./preapproval";
+import { syncPendingPacks } from "./pack-purchase";
 import { billingCollectorId } from "./receiver";
 import { ignoredAuthorization } from "./rules";
 
@@ -23,6 +24,7 @@ const BATCH = 200;
  * chegou perto da renovação da mensal e a autorização que nunca vai ativar.
  * Decide só pelo que a API devolve (mesmo `applyPreapproval` do webhook); falha numa linha não para as outras.
  * Linha com id do MP só vence depois do cancelamento confirmado; sem ele, fica como está até a próxima rodada.
+ * Confere também as compras de pacote pendentes (`syncPendingPacks`).
  */
 export async function runBillingSync(gw: BillingGateway, now = new Date()) {
   const db = getDb();
@@ -101,6 +103,15 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
         .where(eq(billingSubscriptions.id, r.id))
         .catch((err) => console.error(JSON.stringify({ level: "warn", msg: "billing_sync_requeue_failed", ...errCode(err) })));
     }
+  }
+  // Depois das assinaturas e à parte: uma falha nos pacotes não as derruba
+  try {
+    const packs = await syncPendingPacks(db, gw, now);
+    if (packs.approved > 0 || packs.failed > 0) {
+      console.log(JSON.stringify({ level: "info", msg: "billing_pack_sync", ...packs }));
+    }
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", msg: "billing_pack_sync_failed", ...errCode(e) }));
   }
   return { checked: rows.length, changed, expired, failed };
 }

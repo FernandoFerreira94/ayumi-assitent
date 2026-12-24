@@ -76,6 +76,10 @@ export type ModelRequest = {
   system: Anthropic.TextBlockParam[];
   messages: Anthropic.MessageParam[];
   tools: Anthropic.Tool[];
+  /** JSON garantido pela API na resposta final; sem ele, texto livre. */
+  format?: Anthropic.JSONOutputFormat;
+  /** Teto da resposta; sem ele, `MAX_TOKENS`. */
+  maxTokens?: number;
 };
 
 type ModelBlock = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
@@ -365,7 +369,14 @@ export function toText(o: AgentOutput): string {
 /** Preço do Haiku 5.5 em micro-dólares por token (US$/MTok): entrada, leitura e escrita de cache (5 min), saída. */
 const PRICE = { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 };
 
-type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
+
+/** Custo das chamadas em micro-dólares. */
+export function costOf(usage: Usage): number {
+  return Math.round(
+    usage.input * PRICE.input + usage.cacheRead * PRICE.cacheRead + usage.cacheWrite * PRICE.cacheWrite + usage.output * PRICE.output,
+  );
+}
 
 /** Compara sem acento nem maiúscula: a pessoa escreve "espaco bia" para "Espaço Bia". */
 function mentions(text: string, name: string): boolean {
@@ -511,9 +522,7 @@ export async function runSupportAgent(
     inputTokens: usage.input,
     outputTokens: usage.output,
     cacheReadTokens: usage.cacheRead,
-    costMicros: Math.round(
-      usage.input * PRICE.input + usage.cacheRead * PRICE.cacheRead + usage.cacheWrite * PRICE.cacheWrite + usage.output * PRICE.output,
-    ),
+    costMicros: costOf(usage),
     latencyMs: deps.now().getTime() - started,
     promptVersion: PROMPT_VERSION,
   };
@@ -526,7 +535,7 @@ export async function runSupportAgent(
   return { output: final, run, updated: turn.updated };
 }
 
-/** `callModel` real: Haiku 5.5, 700 tokens, 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */
+/** `callModel` real: Haiku 5.5, 700 tokens (salvo pedido), 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */
 export function anthropicSupportModel(injected?: Pick<Anthropic, "messages">): AgentDeps["callModel"] {
   let client = injected ?? null;
   return async (req) => {
@@ -537,11 +546,12 @@ export function anthropicSupportModel(injected?: Pick<Anthropic, "messages">): A
     }
     const res = await client.messages.create({
       model: MODEL,
-      max_tokens: MAX_TOKENS,
+      max_tokens: req.maxTokens ?? MAX_TOKENS,
       thinking: { type: "disabled" },
       system: req.system,
       messages: req.messages,
       tools: req.tools,
+      ...(req.format && { output_config: { format: req.format } }),
     });
     return {
       content: res.content.flatMap((b): ModelBlock[] =>

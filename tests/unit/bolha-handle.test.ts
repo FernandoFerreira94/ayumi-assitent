@@ -633,7 +633,7 @@ describe("handleBolha com chamados", () => {
     await handleBolha(inbound("Me manda um print?", { fromMe: true }), s.deps);
     s.sendText.mockClear();
     s.run.mockClear();
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     expect((await handleBolha(inbound("é na agenda"), s.deps)).reason).toBe("human");
     expect(s.tickets.answerWaiting).toHaveBeenCalledWith(PHONE, { text: "é na agenda", externalId: "M3" }, NOW, undefined);
     expect(s.run).not.toHaveBeenCalled();
@@ -653,7 +653,7 @@ describe("handleBolha com chamados", () => {
   it("foto num 'Esperando você' grava o aviso de arquivo e confirma", async () => {
     const s = withTickets();
     await warm(s);
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     expect((await handleBolha(inbound("[foto]", { media: true }), s.deps)).reason).toBe("media");
     // Texto vazio: a porta grava "[mandou uma foto, áudio ou arquivo]"
     expect(s.tickets.answerWaiting.mock.calls[0]![1].text).toBe("");
@@ -669,7 +669,7 @@ describe("handleBolha com chamados", () => {
     s.run.mockClear();
     s.ask.mockClear();
     if (ai) s.deps.limits = { perPhone: 0, global: 2000 };
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     expect((await handleBolha(inbound("é na agenda"), s.deps)).reason).toBe(reason);
     expect(s.sent()).toEqual([customerUpdateText(1042, "respondeu")]);
     expect(s.run).not.toHaveBeenCalled();
@@ -806,7 +806,7 @@ describe("handleBolha com chamados", () => {
     const s = withTickets();
     await warm(s);
     s.run.mockResolvedValue({ output: { kind: "template", id: "fallback_humano", fields: {} } });
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     s.notifyTicket.mockClear();
     await handleBolha(inbound("é na agenda"), s.deps);
     expect(s.tickets.answerWaiting).toHaveBeenCalledWith(PHONE, { text: "é na agenda", externalId: "M2" }, NOW, undefined);
@@ -821,7 +821,7 @@ describe("handleBolha com chamados", () => {
     const s = withTickets();
     await warm(s);
     s.run.mockResolvedValue({ output: { kind: "template", id: "fallback_humano", fields: {} }, updated: { number: 1042, action: "responder" } });
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     s.notifyTicket.mockClear();
     await handleBolha(inbound("é na agenda"), s.deps);
     expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
@@ -863,7 +863,7 @@ describe("handleBolha com chamados", () => {
   it("'a tela não mostra o botão' respondendo à equipe entra no chamado, com a IA ligada ou não, sem vídeo", async () => {
     const off = withTickets(undefined, { ai: false });
     await warm(off);
-    off.tickets.answerWaiting.mockResolvedValue(1042);
+    off.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     expect((await handleBolha(inbound("a tela não mostra o botão"), off.deps)).reason).toBe("ticket");
     const on = await asked({ kind: "reply", text: "Anotado!" });
     await handleBolha(inbound("a tela não mostra o botão"), on.deps);
@@ -879,7 +879,7 @@ describe("handleBolha com chamados", () => {
         await warm(s);
         s.run.mockClear();
         s.sendText.mockClear();
-        s.tickets.answerWaiting.mockResolvedValue(1042);
+        s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
         expect((await handleBolha(inbound(t), s.deps)).reason).toBe("ticket");
         expect(s.sent()).toEqual([customerUpdateText(1042, "respondeu")]);
         expect(s.sendVideo).not.toHaveBeenCalled();
@@ -896,7 +896,7 @@ describe("handleBolha com chamados", () => {
         const s = withTickets(undefined, { ai });
         await warm(s);
         s.tickets.answerWaiting.mockClear();
-        s.tickets.answerWaiting.mockResolvedValue(1042);
+        s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
         expect((await handleBolha(inbound(t), s.deps)).reason).toBe("command");
         expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
         expect(s.notifyTicket).not.toHaveBeenCalled();
@@ -907,7 +907,7 @@ describe("handleBolha com chamados", () => {
   it("IA desligada: 'me mostra' pode ser a resposta à equipe", async () => {
     const s = withTickets(undefined, { ai: false });
     await warm(s);
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     expect((await handleBolha(inbound("me mostra"), s.deps)).reason).toBe("ticket");
   });
 
@@ -919,7 +919,7 @@ describe("handleBolha com chamados", () => {
     s.run.mockClear();
     // Mesmo com a equipe esperando: esta resposta é à pergunta da Bubbly
     s.tickets.answerWaiting.mockClear();
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     await handleBolha(inbound("agenda automática"), s.deps);
     expect(s.sendVideo).toHaveBeenCalledTimes(1);
     expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
@@ -930,7 +930,7 @@ describe("handleBolha com chamados", () => {
     const s = withTickets();
     await warm(s);
     s.tickets.open.mockClear();
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     await handleBolha(inbound(t), s.deps);
     expect(s.tickets.answerWaiting).not.toHaveBeenCalled();
     expect(s.tickets.open).toHaveBeenCalledTimes(1);
@@ -970,7 +970,7 @@ describe("handleBolha com chamados", () => {
     const s = withTickets();
     await warm(s);
     s.tickets.forPhone.mockResolvedValue([waitingTicket(reason)]);
-    s.tickets.answerWaiting.mockResolvedValue(1042);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
     s.run.mockResolvedValue({ output });
     await s.deps.store.saveOutgoing({ phone: PHONE, text: teamText("ask", 1042, "Qual tela?"), kind: "notice" }, NOW);
     s.tickets.open.mockClear();
@@ -978,6 +978,62 @@ describe("handleBolha com chamados", () => {
     s.sendText.mockClear();
     return s;
   }
+
+  /** A última coisa que a pessoa recebeu foi a resposta do #1042 que pergunta se deu certo. */
+  async function checked(opts: { ai?: boolean } = {}) {
+    const s = withTickets(undefined, opts);
+    await warm(s);
+    s.tickets.forPhone.mockResolvedValue([waitingTicket()]);
+    s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: true });
+    await s.deps.store.saveOutgoing({ phone: PHONE, text: teamText("check", 1042, "Reconecte."), kind: "notice" }, NOW);
+    s.run.mockClear();
+    s.notifyTicket.mockClear();
+    s.notifyHuman.mockClear();
+    s.sendText.mockClear();
+    return s;
+  }
+
+  it.each([true, false])("IA ligada=%s: 'deu certo' encerra sem chamar o modelo nem avisar a equipe", async (ai) => {
+    const s = await checked({ ai });
+    const ask = vi.spyOn(s.deps, "ask");
+    expect((await handleBolha(inbound("Deu certo 💜"), s.deps)).reason).toBe("ticket");
+    expect(s.tickets.answerWaiting).toHaveBeenCalledWith(PHONE, { text: "Deu certo 💜", externalId: "M2" }, NOW, 1042);
+    expect(s.sent()).toEqual([customerUpdateText(1042, "confirmou")]);
+    expect(s.run).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+    expect(s.notifyTicket).not.toHaveBeenCalled();
+  });
+
+  it("pessoa em silêncio: 'deu certo' encerra, sem resposta e sem aviso", async () => {
+    const s = await checked();
+    s.contacts.get(PHONE)!.humanUntil = HALF_HOUR;
+    expect((await handleBolha(inbound("funcionou"), s.deps)).reason).toBe("human");
+    expect(s.tickets.answerWaiting).toHaveBeenCalledTimes(1);
+    expect(s.run).not.toHaveBeenCalled();
+    expect(s.sendText).not.toHaveBeenCalled();
+    expect(s.notifyTicket).not.toHaveBeenCalled();
+    expect(s.notifyHuman).not.toHaveBeenCalled();
+  });
+
+  it("'deu certo' com o limite do dia estourado ainda encerra", async () => {
+    const s = await checked();
+    s.deps.limits = { perPhone: 0, global: 0 };
+    await handleBolha(inbound("sim"), s.deps);
+    expect(s.sent()).toEqual([customerUpdateText(1042, "confirmou")]);
+  });
+
+  it.each(["não deu certo", "Sim, mas agora não aparece o nome"])(
+    "'%s' segue para o agente e grava como resposta",
+    async (text) => {
+      const s = await checked();
+      s.tickets.answerWaiting.mockResolvedValue({ number: 1042, confirmed: false });
+      await handleBolha(inbound(text), s.deps);
+      expect(s.run).toHaveBeenCalledTimes(1);
+      expect(s.tickets.answerWaiting).toHaveBeenCalledWith(PHONE, { text, externalId: "M2" }, NOW, 1042);
+      expect(s.notifyTicket.mock.calls).toEqual([[1042, "resposta", null]]);
+      expect(s.sent()).toEqual(["ok"]);
+    },
+  );
 
   it("o agente só respondeu à pergunta da equipe: o código grava no chamado e avisa; a resposta sai", async () => {
     const s = await asked({ kind: "reply", text: "Obrigada!" });

@@ -7,7 +7,7 @@ import { AdminShell } from "@/features/admin/ui/AdminShell";
 import { countNeedsTeam, getAdminTicket, latestTicketOfSalon, listAdminTickets, type AdminTab } from "@/features/chamados/admin";
 import { AdminTicketSheet } from "@/features/chamados/ui/AdminTicketSheet";
 import { AdminTickets, ticketsHref } from "@/features/chamados/ui/AdminTickets";
-import { getSupportPhone } from "@/features/support/contact";
+import { getSupportPhone, getTicketAgentSince } from "@/features/support/contact";
 import { supportWhatsappStatus } from "@/features/suporte-ia/admin-actions";
 import { listHumanConversations } from "@/features/suporte-ia/human-conversations";
 import { HumanConversations } from "@/features/suporte-ia/ui/HumanConversations";
@@ -39,7 +39,7 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
   // Evolution fora do ar: o cartão abre como "desconectado" em vez de derrubar a página
   const wa: SupportWaInitial = waStatus.ok
     ? waStatus.data
-    : { state: "none", agentEnabled: false, phone: supportPhone };
+    : { state: "none", agentEnabled: false, phone: supportPhone, ticketAgentOn: (await getTicketAgentSince()) !== null };
   await logAdminAccess({ userId, action: "view_support", target: ticket?.tenantId ?? undefined });
   const waDown = "state" in wa && wa.state !== "open";
 
@@ -75,7 +75,8 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
         <HumanConversations items={humanConversations} />
       </div>
       <section id="whatsapp-suporte" aria-label="Contato do suporte" className="mt-5 scroll-mt-4 rounded-2xl bg-surface p-4">
-        <SupportWhatsAppCard key={JSON.stringify(wa)} initial={wa} />
+        {/* A chave do agente fica fora do key: ligar não pode apagar o código de pareamento na tela */}
+        <SupportWhatsAppCard key={JSON.stringify({ ...wa, ticketAgentOn: undefined })} initial={wa} />
         <div className="pt-4">
           <SupportPhoneForm key={supportPhone} current={supportPhone} />
         </div>

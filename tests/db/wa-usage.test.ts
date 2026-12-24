@@ -118,7 +118,8 @@ d("reserva, acerto e devolução do saldo de mensagens (Postgres real)", () => {
     await used(t, 5);
     expect(await usage.reserveUsage(t, "notice", NOW)).toEqual({ ok: false, reason: "paused" });
     expect(await rows(t)).toHaveLength(1);
-    expect((await usage.loadWaBalance(t, NOW)).balance).toEqual({ limit: 0, used: 5, planLeft: 0, packLeft: 0, remaining: 0 });
+    const zero = { limit: 0, used: 5, planLeft: 0, packLeft: 0, remaining: 0, packLimit: 0, packCount: 0, packUntil: null };
+    expect((await usage.loadWaBalance(t, NOW)).balance).toEqual(zero);
   });
 
   it("acerto grava o id do WhatsApp", async () => {

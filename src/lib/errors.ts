@@ -73,6 +73,8 @@ export const ERROR_MESSAGES = {
   TICKET_LIMIT: "Você já abriu muitos chamados hoje. Escreva em um que está aberto.",
   TICKET_CLOSED: "Esse chamado já foi encerrado. Abra um novo.",
   TICKET_NOT_WAITING: "O chamado não está mais esperando resposta. Essa pergunta não será reenviada.",
+  SUGGESTION_STALE: "A pessoa escreveu de novo. Confira a mensagem nova antes de responder.",
+  FIX_UNAVAILABLE: "Esse conserto não dá mais para fazer. Nada foi enviado.",
   RATE_LIMITED: "Você enviou muitas mensagens hoje. Tente de novo amanhã.",
   PLAN_REQUIRED: "A divulgação é um recurso do plano Empresa.",
   BROADCAST_INVALID_BODY: "Escreva a promoção com até 600 caracteres.",
@@ -103,6 +105,8 @@ export const ERROR_MESSAGES = {
   BILLING_SEATS_PENDING:
     "Há um pagamento em andamento para um plano com menos vagas, então não dá para adicionar mais gente. Se desistiu dele, escolha outra faixa na página de pagamento ou espere 24 horas.",
   BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
+  WA_PACK_RATE_LIMITED: "Muitas tentativas de compra seguidas. Espere uma hora e tente de novo.",
+  WA_PACK_PLAN_INACTIVE: "Regularize seu plano em Ajustes > Plano para comprar mensagens.",
   BILLING_RECEIVER_LOCKED:
     "Ainda não dá trocar a conta: há assinaturas no cartão ligadas à conta atual e o Mercado Pago não move assinatura entre contas.",
   ADMIN_CODE_INVALID: "Código incorreto. Confira o app autenticador e tente de novo.",

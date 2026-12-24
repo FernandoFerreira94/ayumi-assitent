@@ -10,6 +10,7 @@ import {
   layoutColumns,
   snap,
   weekOf,
+  withoutHeld,
   type Occupant,
 } from "@/features/appointments/agenda-grid";
 
@@ -133,5 +134,17 @@ describe("colunas por profissional", () => {
 
   it("bloqueio do estabelecimento todo ocupa todas as colunas", () => {
     expect(place.get("feriado")).toMatchObject({ all: true });
+  });
+});
+
+describe("esticar num dia bloqueado", () => {
+  const from = { start: h("10:00"), end: h("11:00") };
+  const others: Occupant[] = [
+    { id: "ferias", kind: "block", label: "Viagem", start: 0, end: 1440 },
+    { id: "almoco", kind: "block", label: "Almoço", start: h("11:00"), end: h("12:00") },
+    { id: "ana", kind: "appointment", label: "Ana", start: h("10:30"), end: h("11:30") },
+  ];
+  it("tira só o bloqueio que já cobria o atendimento", () => {
+    expect(withoutHeld(others, from).map((o) => o.id)).toEqual(["almoco", "ana"]);
   });
 });

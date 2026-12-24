@@ -18,6 +18,11 @@ export type AdminAction =
   | "ticket_ask"
   | "ticket_resolve"
   | "ticket_retry"
+  | "ticket_agent_approve"
+  | "ticket_agent_edit"
+  | "ticket_agent_reject"
+  | "ticket_agent_on"
+  | "ticket_agent_off"
   | "view_notices"
   | "view_unclear"
   | "unclear_labeled"
@@ -55,6 +60,11 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   ticket_ask: "Pediu informação num chamado",
   ticket_resolve: "Resolveu um chamado",
   ticket_retry: "Reenviou um aviso de chamado",
+  ticket_agent_approve: "Aprovou a sugestão de um chamado",
+  ticket_agent_edit: "Editou e enviou a sugestão de um chamado",
+  ticket_agent_reject: "Descartou a sugestão de um chamado",
+  ticket_agent_on: "Ligou o agente dos chamados",
+  ticket_agent_off: "Desligou o agente dos chamados",
   view_notices: "Abriu avisos",
   view_unclear: "Abriu respostas não entendidas",
   unclear_labeled: "Rotulou respostas não entendidas",

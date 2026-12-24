@@ -7,7 +7,26 @@ export const WA_UNITS: Readonly<Record<WaKind, number>> = { notice: 1, marketing
 /** `month` = "2026-12"; `franchise` é a do plano naquele mês. */
 export type MonthUsage = { month: string; used: number; franchise: number };
 export type PaidPack = { id: string; messages: number; paidAt: Date; validUntil: Date };
-export type WaBalance = { limit: number; used: number; planLeft: number; packLeft: number; remaining: number };
+export type WaBalance = {
+  limit: number;
+  used: number;
+  planLeft: number;
+  packLeft: number;
+  remaining: number;
+  /** Parte de `limit` que veio de pacotes */
+  packLimit: number;
+  /** Pacotes com saldo no começo do mês */
+  packCount: number;
+  /** Vencimento (exclusivo) do primeiro pacote com saldo no começo do mês */
+  packUntil: Date | null;
+};
+export type WaLevel = "ok" | "warn" | "stop";
+
+/** `stop` = acabou; `warn` = 80% do limite usados. */
+export function waLevel(b: Pick<WaBalance, "limit" | "used" | "remaining">): WaLevel {
+  if (b.remaining <= 0) return "stop";
+  return b.used >= b.limit * 0.8 ? "warn" : "ok";
+}
 
 /** Mês civil de Brasília. */
 export function waMonth(at: Date): string {
@@ -42,10 +61,22 @@ export function computeBalance(i: {
 
   [...i.past].sort((a, b) => a.month.localeCompare(b.month)).forEach(spendExcess);
   const { used, franchise } = i.current;
-  const limit = franchise + validLeft();
+  const withBalance = queue.filter((p) => p.validUntil > i.now && p.left > 0);
+  const packLimit = validLeft();
+  const packCount = withBalance.length;
+  const packUntil = withBalance[0]?.validUntil ?? null;
   spendExcess(i.current);
 
   const planLeft = Math.max(0, franchise - used);
   const packLeft = validLeft();
-  return { limit, used, planLeft, packLeft, remaining: planLeft + packLeft };
+  return {
+    limit: franchise + packLimit,
+    used,
+    planLeft,
+    packLeft,
+    remaining: planLeft + packLeft,
+    packLimit,
+    packCount,
+    packUntil,
+  };
 }

@@ -150,3 +150,48 @@ d("tabelas de cobrança do assinante (Postgres real)", () => {
     await admin`delete from billing_events`;
   });
 });
+
+d("pacote pelo Mercado Pago e marca de aviso (Postgres real)", () => {
+  let admin: ReturnType<typeof postgres>;
+  let T: string;
+
+  beforeAll(async () => {
+    admin = postgres(url!, { max: 1 });
+    [{ id: T }] = await admin`insert into tenants (name) values ('Estúdio C') returning id`;
+  });
+  afterAll(async () => {
+    await admin`delete from tenants where id = ${T}`;
+    await admin.end();
+  });
+
+  const pack = (method: string | null) =>
+    admin`insert into billing_message_packs (tenant_id, pack_id, messages, amount_cents, status, method, checkout_url)
+      values (${T}, 'msgs_500', 500, 4490, 'pending', ${method}, 'https://mp.test/pagar')`;
+
+  it("aceita pix, card ou nada em method e recusa o resto", async () => {
+    await pack("pix");
+    await pack("card");
+    await pack(null);
+    await expect(pack("boleto")).rejects.toThrow(/check constraint/);
+  });
+
+  it("um aviso por mês, nível e limite", async () => {
+    const mark = (level: string, limit: number) =>
+      admin`insert into wa_usage_alerts (tenant_id, month, level, usage_limit) values (${T}, '2026-12', ${level}, ${limit})`;
+    await mark("warn", 1200);
+    await mark("stop", 1200);
+    await mark("warn", 1700);
+    await expect(mark("warn", 1200)).rejects.toThrow(/duplicate key/);
+    await expect(mark("ok", 1200)).rejects.toThrow(/check constraint/);
+  });
+
+  it("app_user não lê wa_usage_alerts", async () => {
+    await expect(
+      admin.begin(async (tx) => {
+        await tx`set local role app_user`;
+        await tx`select set_config('app.tenant_id', ${T}, true)`;
+        return tx`select * from wa_usage_alerts`;
+      }),
+    ).rejects.toThrow(/permission denied/);
+  });
+});

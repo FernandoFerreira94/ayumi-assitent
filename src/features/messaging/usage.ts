@@ -54,7 +54,9 @@ async function readBalance(q: Db | Tx, tenantId: string, now: Date, allowance: W
   const months = await monthlyUsage(q, tenantId, toInstant(`${firstMonth}-01`, "00:00"));
   const used = months.find((m) => m.month === month)?.used ?? 0;
   // Sem direito não há saldo, nem de pacote
-  if (!allowance.ok) return { limit: 0, used, planLeft: 0, packLeft: 0, remaining: 0 };
+  if (!allowance.ok) {
+    return { limit: 0, used, planLeft: 0, packLeft: 0, remaining: 0, packLimit: 0, packCount: 0, packUntil: null };
+  }
   return computeBalance({
     current: { month, used, franchise: allowance.franchise },
     past: months.filter((m) => m.month < month),

@@ -210,7 +210,7 @@ export const CATALOG: readonly SearchItem[] = [
     path: "Ajustes › WhatsApp",
     icon: "chat",
     tint: "green",
-    keywords: ["zap", "wpp", "whats", "numero", "conectar", "qr code"],
+    keywords: ["zap", "wpp", "whats", "numero", "conectar", "qr code", "mensagens", "saldo"],
     target: { href: "/ajustes/whatsapp" },
   },
   {

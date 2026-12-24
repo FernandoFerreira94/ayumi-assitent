@@ -8,6 +8,7 @@ import { applyAuthorizedPayment, applyPreapproval, settlePendingChange, type App
 import { checkoutOpen } from "./flags";
 import { notifyBillingPastDue } from "./notify";
 import { MpApiError, type BillingGateway } from "./gateway";
+import { applyPackPayment, type PackApplied } from "./pack-purchase";
 import { billingCollectorId } from "./receiver";
 
 type Env = Record<string, string | undefined>;
@@ -22,8 +23,8 @@ export type BillingWebhookHooks = {
 };
 
 /**
- * Aviso do Mercado Pago sobre assinaturas. Confere a assinatura, trata cada aviso uma vez e nunca confia
- * no corpo: o preapproval/cobrança é lido na API com o token da plataforma e só então aplicado.
+ * Aviso do Mercado Pago sobre assinaturas e pacotes de mensagens. Confere a assinatura, trata cada aviso uma vez e nunca confia
+ * no corpo: o recurso é lido na API com o token da plataforma e só então aplicado.
  * Devolve o status HTTP (erro inesperado propaga: a rota responde 500 e o MP repete).
  */
 export async function handleBillingWebhook(
@@ -48,7 +49,7 @@ export async function handleBillingWebhook(
   if (!checkoutOpen(env)) return { status: 200, result: "disabled" };
 
   const topic = String(body.type ?? body.topic ?? q.get("type") ?? q.get("topic") ?? "");
-  if (topic !== "subscription_preapproval" && topic !== "subscription_authorized_payment") {
+  if (topic !== "subscription_preapproval" && topic !== "subscription_authorized_payment" && topic !== "payment") {
     return { status: 200, result: "ignored" };
   }
   // O id na URL pode vir em minúsculas (é o que entra na assinatura); a API quer o id original do corpo
@@ -69,7 +70,7 @@ export async function handleBillingWebhook(
   const collector = await billingCollectorId(env);
   const wrongCollector = (got: string | undefined) => collector !== null && got !== collector;
 
-  let applied: Applied;
+  let applied: Applied | PackApplied;
   let tenantId: string | undefined;
   let cancelOldMpId: string | undefined;
 
@@ -81,6 +82,9 @@ export async function handleBillingWebhook(
     } else {
       ({ applied, tenantId, cancelOldMpId } = await applyPreapproval(db, mp, now));
     }
+  } else if (topic === "payment") {
+    // Pacote de mensagens; os pagamentos das assinaturas também chegam aqui e saem como `ignored`
+    ({ applied } = await applyPackPayment(db, await gw.getPayment(mpId), collector));
   } else {
     const ap = await gw.getAuthorizedPayment(mpId);
     // A cobrança não traz o recebedor: com ele configurado, confere no preapproval a que pertence

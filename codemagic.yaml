@@ -72,11 +72,17 @@ workflows:
     integrations:
       app_store_connect: Bubbly App Store Connect
     environment:
+      vars:
+        # ID numérico do app na App Store Connect (não é segredo).
+        APP_STORE_APPLE_ID: 6851317208
       node: 24
       xcode: latest
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: br.app.bubbly
+        # Pelo nome, porque o Codemagic guarda uma cópia do perfil: ao gerar outro na Apple, buscar de novo lá e trocar aqui.
+        provisioning_profiles:
+          - bubbly_appstore_2
+        certificates:
+          - bubbly_distribution
     scripts:
       - name: Dependências da casca
         working_directory: mobile
@@ -99,4 +105,5 @@ workflows:
     publishing:
       app_store_connect:
         auth: integration
-        submit_to_testflight: true
+        # Teste interno não passa por revisão; true enviaria para a revisão beta da Apple (teste externo).
+        submit_to_testflight: false

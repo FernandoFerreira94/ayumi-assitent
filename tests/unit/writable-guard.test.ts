@@ -13,6 +13,8 @@ const ALLOWED: Record<string, string> = {
   "payments/actions.ts:pixKeyStatusAction": "só lê se quem recebe tem chave Pix (linha sob Receber o resto)",
   // Reativar o plano é feito por estas ações: não podem ser bloqueadas no "só consulta"
   "billing/actions.ts:*": "assinatura e plano: é por elas que a conta volta a funcionar",
+  // Cobrança: a compra é recusada pelo direito do plano; a volta do MP precisa confirmar o que já foi pago
+  "billing/pack-actions.ts:*": "pacote de mensagens: quem não tem plano ativo é recusado pela própria ação",
   // Exportar e apagar os próprios dados continuam liberados durante os 90 dias
   "salon/actions.ts:exportMyData": "exportar dados: liberado no só consulta",
   "salon/actions.ts:deleteAccount": "apagar dados agora: liberado no só consulta",

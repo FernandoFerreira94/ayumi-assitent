@@ -32,6 +32,15 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
       async createPreapproval() {
         throw new Error("não deve criar");
       },
+      async createPackCheckout() {
+        throw new Error("não deve criar pacote");
+      },
+      async getPayment() {
+        throw new Error("não deve ler pagamento");
+      },
+      async findPayments() {
+        throw new Error("não deve procurar pagamento");
+      },
       async getPreapproval(id) {
         reads.push(id);
         if (broken.includes(id)) throw new MpApiError(500);
@@ -292,6 +301,37 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
     expect(await statusOf(nova)).toBe("active");
     expect(await statusOf(old)).toBe("canceled");
     expect(canceled).toEqual(["pre-old"]);
+  });
+
+  // Salão novo a cada caso: as compras de um não entram na conta do outro
+  const lostPack = async () => {
+    await admin`update billing_message_packs set status = 'cancelled' where status = 'pending'`;
+    const [{ id: tenant }] = await admin`insert into tenants (name) values ('Estúdio do pacote') returning id`;
+    const [{ id }] = await admin`insert into billing_message_packs (tenant_id, pack_id, messages, amount_cents, status, created_at)
+      values (${tenant}, 'msgs_500', 500, 4490, 'pending', ${minutesAgo(10)}) returning id`;
+    return id as string;
+  };
+  const packStatus = async (id: string) => (await admin`select status from billing_message_packs where id = ${id}`)[0].status;
+
+  it("aprova a compra de pacote cujo aviso se perdeu", async () => {
+    const id = await lostPack();
+    const { gw } = fake({});
+    gw.findPayments = async (ref) => [
+      { id: "77", status: "approved", externalReference: ref, amountCents: 4490, currency: "BRL", collectorId: null, approvedAt: NOW },
+    ];
+    const r = await sync.runBillingSync(gw, NOW);
+    expect(r).toEqual({ checked: 0, changed: 0, expired: 0, failed: 0 });
+    expect(await packStatus(id)).toBe("approved");
+  });
+
+  it("falha na conferência dos pacotes não derruba as assinaturas", async () => {
+    const id = await lostPack();
+    const s = await sub(B, "pending", { mp: "pre-ok" });
+    const { gw } = fake({ "pre-ok": { status: "authorized", externalReference: s } });
+    const r = await sync.runBillingSync(gw, NOW);
+    expect(r).toEqual({ checked: 1, changed: 1, expired: 0, failed: 0 });
+    expect(await statusOf(s)).toBe("active");
+    expect(await packStatus(id)).toBe("pending");
   });
 
   it("assinaturas canceled, expired e de cortesia (sem preapproval) não entram na conferência", async () => {

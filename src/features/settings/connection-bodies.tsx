@@ -1,9 +1,11 @@
 import "server-only";
 import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import { getDb, withTenant } from "@/db/client";
 import { professionals, tenants } from "@/db/schema";
 import { getFeatures } from "@/features/salon/features";
 import { SalonCalendarChoice } from "@/features/salon/SalonCalendarChoice";
+import { isNativeShell } from "@/features/install/platform";
 import { IphoneCalendarCard } from "@/features/calendar-feed/IphoneCalendarCard";
 import { listIcloudCalendars } from "@/features/calendar-feed/icloud-server";
 import { GoogleCard } from "@/features/google/GoogleCard";
@@ -17,6 +19,8 @@ import { groupsBrief } from "@/features/reminders/center";
 import { getMessageSettings } from "@/features/reminders/core";
 import { OfficialCard } from "@/features/whatsapp/OfficialCard";
 import { loadOfficialView, usesOfficialWhatsApp } from "@/features/whatsapp/official";
+import { UsageSection } from "@/features/whatsapp/UsageSection";
+import { loadUsageView } from "@/features/whatsapp/usage-view";
 import { WhatsAppCard } from "@/features/whatsapp/WhatsAppCard";
 import { maskPhone } from "@/lib/phone";
 import { getSession } from "@/lib/session";
@@ -26,14 +30,30 @@ import { getSession } from "@/lib/session";
  * acordeão de Conexões na lista: um lugar só, sem duas versões do fluxo de conectar.
  */
 
-export async function WhatsAppBody({ tenantId, professionalId }: { tenantId: string; professionalId: string | null }) {
+/** `paysPlan`: só a dona compra mensagens e abre o plano. */
+export async function WhatsAppBody({
+  tenantId,
+  professionalId,
+  paysPlan,
+}: {
+  tenantId: string;
+  professionalId: string | null;
+  paysPlan: boolean;
+}) {
   // Plano Empresa: API oficial da Meta no lugar do QR code
-  if (await usesOfficialWhatsApp(tenantId))
+  if (await usesOfficialWhatsApp(tenantId)) {
+    const view = await loadOfficialView(tenantId);
+    // Saldo só existe quando a Bubbly paga o envio: os outros salões não ganham consulta nova
+    const usage = view.paidByBubbly
+      ? await loadUsageView(tenantId, { paysPlan, native: isNativeShell((await headers()).get("user-agent") ?? "") })
+      : null;
     return (
-      <section id="whatsapp" aria-label="WhatsApp" className="scroll-mt-6">
-        <OfficialCard view={await loadOfficialView(tenantId)} />
+      <section id="whatsapp" aria-label="WhatsApp" className="grid scroll-mt-6 gap-4">
+        {usage ? <UsageSection view={usage} paysPlan={paysPlan} /> : null}
+        <OfficialCard view={view} stopped={!!usage && !usage.paused && usage.level === "stop"} />
       </section>
     );
+  }
   const [{ whatsapp }, [t], messages] = await Promise.all([
     shellStatus(tenantId, professionalId),
     getDb().select({ phone: tenants.businessPhone }).from(tenants).where(eq(tenants.id, tenantId)),

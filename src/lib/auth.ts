@@ -7,6 +7,7 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { Pool } from "pg";
 import { cookies } from "next/headers";
 import { isPlatformAdmin } from "@/features/admin/access";
+import { APPLE_ORIGIN, appleClientSecret, appleConfig } from "@/features/auth/apple";
 import {
   existingAccountEmail,
   resetPasswordEmail,
@@ -96,6 +97,9 @@ async function sendWelcome(userId: string): Promise<void> {
   void sendWelcomeEmail(userId).catch(() => undefined);
 }
 
+// null sem as variáveis da Apple: o provedor fica desligado e nada muda
+const apple = appleConfig();
+
 export const auth = betterAuth({
   database: pool,
   baseURL: process.env.BETTER_AUTH_URL,
@@ -164,7 +168,11 @@ export const auth = betterAuth({
       accessType: "offline",
       prompt: "consent",
     },
+    // O segredo vale 180 dias e nasce a cada partida do servidor: não há renovação manual
+    ...(apple && { apple: { clientId: apple.clientId, clientSecret: appleClientSecret(apple) } }),
   },
+  // A volta da Apple é um POST vindo do domínio dela
+  trustedOrigins: apple ? [APPLE_ORIGIN] : [],
   // A agenda do estúdio pode estar num Gmail diferente do e-mail de login (Conectar em Ajustes).
   // Ligar exige sessão aberta, então isso não abre entrada nova na conta.
   // Tokens do Google cifrados no banco (quem lê direto por SQL usa features/google/token-crypto)

@@ -12,6 +12,7 @@ import { loginHref, parseSiteChoice, siteChoiceQuery } from "@/features/billing/
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { isNativeShell } from "@/features/install/platform";
 import { useNativeShell } from "@/features/install/useNativeShell";
+import type { LoginProvider } from "@/features/native/handoff-core";
 import { authClient } from "@/lib/auth-client";
 import { ERROR_MESSAGES } from "@/lib/errors";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
@@ -27,6 +28,7 @@ export const LOGIN_NOT_ALLOWED =
 export function authErrorText(code: string | null | undefined): string | null {
   if (!code) return null;
   const c = code.toUpperCase();
+  if (c === "USER_CANCELLED_AUTHORIZE") return "Você cancelou a entrada com a Apple. Tente de novo quando quiser.";
   if (c.includes("INVITE_EXPIRED")) return ERROR_MESSAGES.INVITE_EXPIRED;
   if (c.includes("INVITE_USED")) return ERROR_MESSAGES.INVITE_USED;
   if (c.includes("INVITE_INVALID")) return ERROR_MESSAGES.INVITE_INVALID;
@@ -47,7 +49,7 @@ export function authErrorText(code: string | null | undefined): string | null {
   return "Não foi possível entrar. Tente de novo.";
 }
 
-// Conta nova pelo Google (e-mail já verificado por ele) ou por e-mail e senha ("signup"), que só abre depois de
+// Conta nova pelo Google ou pela Apple (e-mail já verificado por eles) ou por e-mail e senha ("signup"), que só abre depois de
 // confirmar o e-mail pelo link ("check").
 // "code": conta com 2FA (só o dono do produto) pede o código do app autenticador depois da senha.
 // "forgot"/"sent": esqueci a senha (link por e-mail, que leva para /redefinir-senha).
@@ -99,6 +101,15 @@ export function GoogleG() {
   );
 }
 
+/** A maçã oficial, na cor do texto do botão. */
+function AppleLogo() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+      <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
+    </svg>
+  );
+}
+
 /** Desktop: a Bolha grande do painel pula; no celular ela flutua acima do título. */
 const STARS = [
   { d: "M80 60Q84 84 108 88Q84 92 80 116Q76 92 52 88Q76 84 80 60Z", c: "login-star" },
@@ -118,12 +129,15 @@ export function LoginForm({
   children,
   mascot = "bolha",
   inApp = false,
+  apple = false,
 }: {
   children?: React.ReactNode;
   /** Topete no aparelho de barbearia; Bolha no resto. */
   mascot?: "bolha" | "topete";
   /** Palpite do servidor: aberto pelo app da loja. */
   inApp?: boolean;
+  /** As chaves da Apple existem no servidor. */
+  apple?: boolean;
 }) {
   const native = useNativeShell(inApp);
   const router = useRouter();
@@ -138,10 +152,10 @@ export function LoginForm({
   // "Lembrar meu e-mail": o e-mail salvo neste aparelho já vem preenchido (e a caixa marcada)
   const [remember, setRemember] = useState(true);
   const [rememberedEmail, setRememberedEmail] = useState("");
-  const [pendingGoogle, setPendingGoogle] = useState(false);
+  const [pendingSocial, setPendingSocial] = useState<LoginProvider | null>(null);
   const [pendingEmail, setPendingEmail] = useState(false);
   const [error, setError] = useState<string | null>(authErrorText(params.get("error")));
-  // Chegou com erro do Google: a Bolha já abre preocupada.
+  // Chegou com erro do login social: a Bolha já abre preocupada.
   const [worriedAt, setWorriedAt] = useState(() => (params.get("error") ? Date.now() : 0));
   const [success, setSuccess] = useState(false);
   // O que a Bolha acompanha: o campo em foco, o tamanho do texto digitado e se a senha está à mostra
@@ -154,7 +168,7 @@ export function LoginForm({
   // Login com 2FA: guarda e-mail e senha até o código passar, para oferecer salvar no gerenciador de senhas
   const pendingCredential = useRef<{ email: string; password: string } | null>(null);
 
-  // Voltou do Google com erro (?error=...): toast com a Bolha preocupada e limpa o endereço.
+  // Voltou do Google ou da Apple com erro (?error=...): toast com a Bolha preocupada e limpa o endereço.
   useEffect(() => {
     const text = authErrorText(params.get("error"));
     if (!text) return;
@@ -181,7 +195,7 @@ export function LoginForm({
     return () => clearTimeout(id);
   }, [worriedAt]);
 
-  const busy = pendingGoogle || pendingEmail;
+  const busy = pendingSocial !== null || pendingEmail;
 
   /** "Continuar com e-mail": traz o e-mail lembrado neste aparelho (lido no toque, não no carregamento, para não divergir do servidor). */
   function openEmail() {
@@ -209,30 +223,30 @@ export function LoginForm({
     setReaction({ n: taps.current, k });
   }
 
-  async function google() {
-    setPendingGoogle(true);
+  async function social(provider: LoginProvider) {
+    setPendingSocial(provider);
     setError(null);
     // App da loja: o Google não deixa entrar na WebView; abre o navegador do sistema e volta pelo link do app
     if (isNativeShell(navigator.userAgent)) {
       try {
         const { startNativeGoogleLogin } = await import("@/features/native/google-login");
-        await startNativeGoogleLogin(() => setPendingGoogle(false));
+        await startNativeGoogleLogin(() => setPendingSocial(null), provider);
       } catch {
         fail(ERROR_MESSAGES.NETWORK);
-        setPendingGoogle(false);
+        setPendingSocial(null);
       }
       return;
     }
     const res = await authClient.signIn.social({
-      provider: "google",
+      provider,
       callbackURL: "/entrar",
       errorCallbackURL: "/login",
     });
     if (res?.error) {
       fail(authErrorText(res.error.message) ?? ERROR_MESSAGES.NETWORK);
-      setPendingGoogle(false);
+      setPendingSocial(null);
     }
-    // Sem erro: o navegador segue para o Google; o botão continua em carregamento.
+    // Sem erro: o navegador segue para o provedor; o botão continua em carregamento.
   }
 
   async function submitEmail(e: React.FormEvent<HTMLFormElement>) {
@@ -546,8 +560,8 @@ export function LoginForm({
             <div key="start" className="login-view grid gap-3">
               <SubmitButton
                 type="button"
-                onClick={google}
-                pending={pendingGoogle}
+                onClick={() => social("google")}
+                pending={pendingSocial === "google"}
                 disabled={busy}
                 pendingLabel="Abrindo o Google…"
               >
@@ -559,6 +573,24 @@ export function LoginForm({
                   Entrar com Google
                 </span>
               </SubmitButton>
+              {apple ? (
+                // Mesmo tamanho do botão do Google (exigência da Apple). O "!" vence o vidro lavanda do SubmitButton.
+                <SubmitButton
+                  type="button"
+                  onClick={() => social("apple")}
+                  pending={pendingSocial === "apple"}
+                  disabled={busy}
+                  pendingLabel="Abrindo a Apple…"
+                  className="bg-black! text-white! shadow-none!"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className="grid size-7 place-items-center">
+                      <AppleLogo />
+                    </span>
+                    Entrar com a Apple
+                  </span>
+                </SubmitButton>
+              ) : null}
               <button
                 type="button"
                 onClick={openEmail}

@@ -17,7 +17,7 @@ export default async function PlanoPage() {
 
   return (
     <PageShell back title="Meu plano">
-      <div className="md:mx-auto md:max-w-[520px]">
+      <div className="min-w-0">
         <MyPlan
           view={view}
           iosStore={await iosStoreRequest()}

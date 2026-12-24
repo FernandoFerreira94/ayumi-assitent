@@ -15,6 +15,7 @@ import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
 import { disconnectTenantWa } from "@/features/messaging/provider";
+import { revokeAppleOfUser } from "@/features/auth/apple";
 import { revokeGoogleOfUser } from "@/features/google/server";
 import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
@@ -139,7 +140,11 @@ export async function deleteAccount(confirm: string): Promise<ActionResult> {
   const { userId } = me;
   if (String(confirm ?? "").trim().toUpperCase() !== DELETE_CONFIRM) return fail("VALIDATION", "confirm");
   try {
-    await deleteAccountData(userId, { revokeGoogle: revokeGoogleOfUser, disconnect: disconnectTenantWa });
+    await deleteAccountData(userId, {
+      revokeGoogle: revokeGoogleOfUser,
+      revokeApple: revokeAppleOfUser,
+      disconnect: disconnectTenantWa,
+    });
     return ok();
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "delete_account_failed", err: e instanceof Error ? e.name : "unknown" }));

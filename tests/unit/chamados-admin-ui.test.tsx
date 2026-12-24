@@ -5,12 +5,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const answer = vi.hoisted(() => vi.fn());
-vi.mock("@/features/chamados/admin-actions", () => ({ answerTicket: answer, retryTicketMessage: retry }));
 const retry = vi.hoisted(() => vi.fn());
+const approve = vi.hoisted(() => vi.fn());
+const reject = vi.hoisted(() => vi.fn());
+vi.mock("@/features/chamados/admin-actions", () => ({
+  answerTicket: answer,
+  retryTicketMessage: retry,
+  approveSuggestionAction: approve,
+  rejectSuggestionAction: reject,
+}));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), problem: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
 
 import type { AdminTicket, AdminTicketDetail } from "@/features/chamados/admin";
+import type { Suggestion } from "@/features/chamados/agente/runs";
 import { AdminTickets } from "@/features/chamados/ui/AdminTickets";
 import { AdminTicketSheet } from "@/features/chamados/ui/AdminTicketSheet";
 
@@ -34,6 +42,7 @@ const ticket = (o: Partial<AdminTicketDetail> = {}): AdminTicketDetail => ({
   unsent: false,
   tenantId: "t",
   summary: "Lembrete de hoje não saiu.",
+  suggestion: null,
   messages: [{ id: "m1", author: "customer", body: "O lembrete não saiu", createdAt: hoursAgo(3), waStatus: "none" }],
   ...o,
 });
@@ -196,5 +205,297 @@ describe("fila do Admin", () => {
   it("aba vazia diz o que falta", () => {
     show([]);
     expect(screen.getByText("Nenhum chamado esperando você.")).toBeInTheDocument();
+  });
+});
+
+describe("sugestão da Bubbly", () => {
+  const suggestion = (o: Partial<Suggestion> = {}): Suggestion => ({
+    id: "run-1",
+    status: "done",
+    stale: false,
+    runs: 1,
+    result: "resolvido",
+    cause: "O WhatsApp do estabelecimento caiu.",
+    lines: ["WhatsApp do salão: desconectado.", "Google Agenda: não conectada."],
+    failingSalons: 0,
+    fix: null,
+    draft: "Reconecte o WhatsApp em Ajustes.",
+    decision: "waiting",
+    ...o,
+  });
+  const show = (o: Partial<Suggestion> = {}, t: Partial<AdminTicketDetail> = {}) =>
+    open({ ...t, suggestion: suggestion(o) });
+  const sheet = (s: Suggestion | null, t: Partial<AdminTicketDetail> = {}) => (
+    <AdminTicketSheet ticket={ticket({ ...t, suggestion: s })} closeHref="/admin/suporte" />
+  );
+  const draft = () => screen.getByLabelText("Resposta sugerida");
+  const noActions = () => {
+    for (const name of ["Aprovar e enviar", "Enviar com a minha edição", "Descartar"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: "Responder de outro jeito" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Sua mensagem no chamado #1042")).toBeInTheDocument();
+  };
+
+  it("sem investigação não há cartão", () => {
+    open();
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+  });
+
+  it("investigando", () => {
+    show({ status: "running", result: null, decision: null, draft: null });
+    expect(screen.getByText("A Bubbly está investigando…")).toBeInTheDocument();
+    noActions();
+  });
+
+  it("falhou", () => {
+    show({ status: "failed", result: null, decision: null, draft: null });
+    expect(screen.getByText("Não consegui investigar. Responda por aqui.")).toBeInTheDocument();
+    noActions();
+  });
+
+  it("vencida com menos de 3 investigações: pode vir outra", () => {
+    show({ stale: true, runs: 2 });
+    expect(screen.getByText("A pessoa escreveu de novo. Uma nova sugestão pode aparecer aqui.")).toBeInTheDocument();
+    noActions();
+  });
+
+  it.each([
+    ["com 3 investigações", { stale: true, runs: 3 }, {}],
+    ["com o chamado fora de aberto", { stale: true, runs: 1 }, { status: "in_progress" as const }],
+  ])("vencida %s: responda por aqui", (_name, s, t) => {
+    show(s, t);
+    expect(screen.getByText("A pessoa escreveu de novo. Responda por aqui.")).toBeInTheDocument();
+    noActions();
+  });
+
+  it("assunto só da equipe: causa e conferências, sem botões", () => {
+    show({ result: "so_equipe", draft: null });
+    expect(screen.getByText("O WhatsApp do estabelecimento caiu.")).toBeInTheDocument();
+    expect(screen.getByText("WhatsApp do salão: desconectado.")).toBeVisible();
+    expect(screen.getByText("Este assunto é com você.")).toBeInTheDocument();
+    noActions();
+  });
+
+  it("pronta: causa, conferências, campo e os dois botões; o envio manual fica recolhido", async () => {
+    show();
+    expect(screen.getByText("Sugestão da Bubbly")).toBeInTheDocument();
+    expect(screen.getByText("O WhatsApp do estabelecimento caiu.")).toBeInTheDocument();
+    expect(screen.getByText("WhatsApp do salão: desconectado.")).toBeInTheDocument();
+    expect(draft()).toHaveValue("Reconecte o WhatsApp em Ajustes.");
+    expect(button("Aprovar e enviar")).toBeEnabled();
+    expect(button("Descartar")).toBeEnabled();
+    expect(screen.getByText('O envio termina com "Deu certo por aí?".')).toBeInTheDocument();
+    expect(screen.queryByLabelText("Sua mensagem no chamado #1042")).not.toBeInTheDocument();
+    await userEvent.click(button("Responder de outro jeito"));
+    expect(field()).toBeInTheDocument();
+  });
+
+  it("decidida não aparece", () => {
+    show({ decision: "approved" });
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+    expect(field()).toBeInTheDocument();
+  });
+
+  it("chamado resolvido não oferece a sugestão", () => {
+    show({}, { status: "resolved", waitingSince: null });
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["reenviar_confirmacoes", "Vai mandar de novo as confirmações que falharam"],
+    ["link_senha", "Vai mandar à dona o link para criar uma senha nova"],
+  ] as const)("conserto %s", (fix, text) => {
+    show({ fix });
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["defeito", 3, true],
+    ["defeito", 2, false],
+    ["resolvido", 5, false],
+  ] as const)("%s com %i salões com falha", (result, failingSalons, shown) => {
+    show({ result, failingSalons });
+    const line = screen.queryByText(`Outros ${failingSalons} salões também tiveram falhas nas últimas 24 h`);
+    expect(line !== null).toBe(shown);
+  });
+
+  it.each(["defeito", "falta_dado"] as const)("%s não promete o 'Deu certo por aí?'", (result) => {
+    show({ result });
+    expect(screen.queryByText(/Deu certo por aí/)).not.toBeInTheDocument();
+  });
+
+  it("sem resposta sugerida: o campo é dele, vazio, e o botão é só Enviar", async () => {
+    approve.mockResolvedValue({ ok: true });
+    show({ result: "nada_errado", draft: null });
+    expect(screen.queryByLabelText("Resposta sugerida")).not.toBeInTheDocument();
+    const own = screen.getByLabelText("Sua resposta");
+    expect(own).toHaveValue("");
+    expect(button("Enviar")).toBeDisabled();
+    await userEvent.type(own, "Está tudo certo por aqui.");
+    expect(screen.queryByRole("button", { name: "Enviar com a minha edição" })).not.toBeInTheDocument();
+    await userEvent.click(button("Enviar"));
+    expect(approve).toHaveBeenCalledWith({ runId: "run-1", body: "Está tudo certo por aqui." });
+  });
+
+  const EDITED = "Reconecte o WhatsApp em Ajustes. Obrigada!";
+  const next = () => suggestion({ id: "run-2", runs: 2, cause: "O lembrete está desligado.", draft: "Ligue o lembrete." });
+  const kept = () => screen.queryByLabelText("O que você escreveu");
+
+  it("investigação nova: o campo traz a resposta dela e a edição antiga fica à parte", async () => {
+    approve.mockResolvedValue({ ok: true });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    rerender(sheet(next()));
+    expect(draft()).toHaveValue("Ligue o lembrete.");
+    expect(kept()).toHaveValue(EDITED);
+    // Mexer na resposta nova não apaga a antiga
+    await userEvent.type(draft(), "!");
+    expect(kept()).toHaveValue(EDITED);
+    await userEvent.clear(draft());
+    await userEvent.type(draft(), "Ligue o lembrete.");
+    expect(kept()).toHaveValue(EDITED);
+    await userEvent.click(button("Aprovar e enviar"));
+    expect(approve).toHaveBeenCalledWith({ runId: "run-2", body: "Ligue o lembrete." });
+  });
+
+  it("respondido por fora depois de editar: o cartão some", async () => {
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    rerender(sheet(suggestion({ decision: "manual" }), { status: "in_progress" }));
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+  });
+
+  it("conserto recusado e depois resposta por fora: o cartão some", async () => {
+    approve.mockResolvedValue({ ok: false, code: "FIX_UNAVAILABLE" });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    await userEvent.click(button("Enviar com a minha edição"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(sheet(suggestion({ decision: "manual" }), { status: "in_progress" }));
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+  });
+
+  it("decidida em outro lugar, descoberta pela recusa: o texto fica para copiar", async () => {
+    approve.mockResolvedValue({ ok: false, code: "NOT_FOUND" });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    await userEvent.click(button("Enviar com a minha edição"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(sheet(suggestion({ decision: "rejected" })));
+    expect(kept()).toHaveValue(EDITED);
+  });
+
+  it("o campo cresce com o texto mesmo sem field-sizing (iOS antigo)", () => {
+    const { rerender } = show({ draft: "a".repeat(900) });
+    expect(Number(draft().getAttribute("rows"))).toBeGreaterThanOrEqual(30);
+    rerender(sheet(suggestion({ id: "run-2", draft: "a\nb\nc\nd\ne\nf" })));
+    expect(draft()).toHaveAttribute("rows", "6");
+    rerender(sheet(suggestion({ id: "run-3", draft: "Oi" })));
+    expect(draft()).toHaveAttribute("rows", "4");
+  });
+
+  it("aprovar como está envia o texto, atualiza e fecha o cartão", async () => {
+    approve.mockResolvedValue({ ok: true });
+    show();
+    await userEvent.click(button("Aprovar e enviar"));
+    expect(approve).toHaveBeenCalledWith({ runId: "run-1", body: "Reconecte o WhatsApp em Ajustes." });
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(toast.success).toHaveBeenCalledWith("Resposta enviada");
+    // Antes de a tela nova chegar, não dá para enviar de novo
+    expect(screen.queryByRole("button", { name: "Aprovar e enviar" })).not.toBeInTheDocument();
+  });
+
+  it("editado: o botão muda e envia a edição", async () => {
+    approve.mockResolvedValue({ ok: true });
+    show();
+    await userEvent.type(draft(), " Obrigada!");
+    expect(screen.queryByRole("button", { name: "Aprovar e enviar" })).not.toBeInTheDocument();
+    await userEvent.click(button("Enviar com a minha edição"));
+    expect(approve).toHaveBeenCalledWith({ runId: "run-1", body: "Reconecte o WhatsApp em Ajustes. Obrigada!" });
+  });
+
+  it("descartar", async () => {
+    reject.mockResolvedValue({ ok: true });
+    show();
+    await userEvent.click(button("Descartar"));
+    expect(reject).toHaveBeenCalledWith("run-1");
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(toast.success).toHaveBeenCalledWith("Sugestão descartada");
+    expect(screen.queryByText("Sugestão da Bubbly")).not.toBeInTheDocument();
+  });
+
+  it("durante o envio os dois botões ficam desativados e o campo não muda", async () => {
+    let done!: (r: { ok: true }) => void;
+    approve.mockReturnValue(new Promise((r) => (done = r)));
+    show();
+    await userEvent.click(button("Aprovar e enviar"));
+    expect(button("Aprovar e enviar")).toBeDisabled();
+    expect(button("Descartar")).toBeDisabled();
+    expect(draft()).toHaveAttribute("readonly");
+    await userEvent.click(button("Aprovar e enviar"));
+    expect(approve).toHaveBeenCalledTimes(1);
+    done({ ok: true });
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+  });
+
+  it.each(["SUGGESTION_STALE", "FIX_UNAVAILABLE", "NOT_FOUND"])(
+    "recusa %s: mostra o erro, atualiza a tela e mantém o texto editado",
+    async (code) => {
+      approve.mockResolvedValue({ ok: false, code });
+      show();
+      await userEvent.type(draft(), " Obrigada!");
+      await userEvent.click(button("Enviar com a minha edição"));
+      await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+      expect(toast.error).toHaveBeenCalledWith(code);
+      expect(draft()).toHaveValue("Reconecte o WhatsApp em Ajustes. Obrigada!");
+    },
+  );
+
+  it("recusa TICKET_CLOSED usa o aviso do Admin e o texto fica à vista depois de atualizar", async () => {
+    approve.mockResolvedValue({ ok: false, code: "TICKET_CLOSED" });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    await userEvent.click(button("Enviar com a minha edição"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(toast.problem).toHaveBeenCalledWith("Esse chamado já foi resolvido.", "A pessoa pode reabrir pelo app.");
+    rerender(sheet(suggestion(), { status: "resolved", waitingSince: null }));
+    expect(screen.getByLabelText("O que você escreveu")).toHaveValue("Reconecte o WhatsApp em Ajustes. Obrigada!");
+    expect(screen.queryByRole("button", { name: "Enviar com a minha edição" })).not.toBeInTheDocument();
+  });
+
+  it("venceu depois da recusa: o texto editado continua, sem botões", async () => {
+    approve.mockResolvedValue({ ok: false, code: "SUGGESTION_STALE" });
+    const { rerender } = show();
+    await userEvent.type(draft(), " Obrigada!");
+    await userEvent.click(button("Enviar com a minha edição"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(sheet(suggestion({ stale: true })));
+    expect(screen.getByLabelText("O que você escreveu")).toHaveValue("Reconecte o WhatsApp em Ajustes. Obrigada!");
+    expect(screen.queryByRole("button", { name: "Enviar com a minha edição" })).not.toBeInTheDocument();
+  });
+
+  it("falha de rede no descarte avisa e não atualiza", async () => {
+    reject.mockRejectedValue(new Error("offline"));
+    show();
+    await userEvent.click(button("Descartar"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("NETWORK"));
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(button("Descartar")).toBeEnabled();
+  });
+
+  it("o que já foi escrito no envio manual não some quando chega uma sugestão", async () => {
+    const { rerender } = open();
+    await userEvent.type(field(), "Já voltou");
+    rerender(sheet(suggestion()));
+    expect(field()).toHaveValue("Já voltou");
+  });
+
+  it("alvos de toque com pelo menos 44 px", () => {
+    show();
+    for (const name of ["Aprovar e enviar", "Descartar", "Responder de outro jeito"]) {
+      expect(button(name).className).toMatch(/\bmin-h-1[12]\b/);
+    }
+    expect(screen.getByText("O que foi conferido").className).toMatch(/\bmin-h-11\b/);
   });
 });

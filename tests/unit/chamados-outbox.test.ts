@@ -12,7 +12,7 @@ const NOW = new Date("2026-12-23T12:00:00Z");
 type Row = {
   id: string;
   ticket: number;
-  kind: "received" | "reply" | "ask" | "resolve" | "auto_close";
+  kind: "received" | "reply" | "ask" | "resolve" | "auto_close" | "check";
   body: string;
   status: "pending" | "sending" | "sent" | "failed" | "skipped";
   attempts: number;
@@ -109,6 +109,7 @@ describe("fila de avisos do chamado", () => {
     ["reply", "Sobre o chamado #1042:\nJá voltou", "m1"],
     ["ask", "Sobre o chamado #1042:\nJá voltou\n\nMe responde por aqui que eu encaminho.", "m1"],
     ["resolve", "Chamado #1042 resolvido ✅\nJá voltou\n\nDeu certo por aí?", "m1"],
+    ["check", "Sobre o chamado #1042:\nJá voltou\n\nDeu certo por aí?", "m1"],
     ["auto_close", "Encerrei o chamado #1042 porque ficou sem resposta. Se ainda precisar, é só me escrever 🫧", null],
   ] as const)("%s: texto certo, entra no histórico e só o envio do Admin devolve a conversa", async (kind, text, answers) => {
     const { store, records } = memory([row({ kind })]);

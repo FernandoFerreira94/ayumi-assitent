@@ -11,6 +11,7 @@ import type { TicketDetail } from "../core";
 import { canReopen, STATUS_LABEL } from "../rules";
 
 export const WAITING_HINT = "Falta uma resposta sua para a gente seguir.";
+export const CHECK_HINT = "Conta pra gente se deu certo";
 
 /** Conversa de um chamado (folha no celular, painel à direita no desktop). Abre pelo ?chamado=. */
 export function TicketSheet({
@@ -47,9 +48,9 @@ function TicketBody({ ticket, onOpenNew }: { ticket: TicketDetail; onOpenNew: ()
   const seen = useCallback(() => markTicketReadAction(number), [number]);
 
   const resolved = ticket.status === "resolved";
-  /** Resolvido que ainda aceita "deu certo" ou "não deu". */
-  const asking = resolved && !ticket.confirmedAt && canReopen(ticket, new Date());
-  const writable = !resolved || (asking && needsHelp);
+  /** Resolvido que ainda aceita "deu certo" ou "não deu", ou resposta que perguntou se deu certo. */
+  const asking = ticket.checking || (resolved && !ticket.confirmedAt && canReopen(ticket, new Date()));
+  const writable = asking ? needsHelp : !resolved;
 
   function confirm() {
     start(async () => {
@@ -71,7 +72,7 @@ function TicketBody({ ticket, onOpenNew }: { ticket: TicketDetail; onOpenNew: ()
         <Drawer.Description className="text-sm font-semibold text-muted">
           Chamado #{number} · {STATUS_LABEL[ticket.status]}
         </Drawer.Description>
-        {ticket.status === "waiting" ? <p className="pt-1 text-sm font-bold text-wait">{WAITING_HINT}</p> : null}
+        {ticket.status === "waiting" && !ticket.checking ? <p className="pt-1 text-sm font-bold text-wait">{WAITING_HINT}</p> : null}
       </div>
       <SupportThread
         me="customer"
