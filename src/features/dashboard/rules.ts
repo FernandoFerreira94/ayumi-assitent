@@ -36,7 +36,7 @@ export function groupUpcoming<T extends Row & { id: string; professionalId: stri
   rows: T[],
   now: Date,
   pros: ProChoice[],
-  max = 3,
+  max = 20,
 ): { professionalId: string; label: string; color: string | null; count: number; next: { row: T; current: boolean } | null; later: T[] }[] {
   return pros.map((p) => {
     const own = rows.filter((r) => r.professionalId === p.id);
@@ -68,11 +68,6 @@ export function sameTimeNext(groups: { next: { row: { startsAt: Date }; current:
   if (!ties.length) return null;
   const [minute, count] = ties[0];
   return { time: new Date(minute * 60_000), count };
-}
-
-/** Amanhã na gaveta: os atendimentos abertos do dia, na ordem, até `max`. */
-export function openOfDay<T extends Row>(rows: T[], max = 8): T[] {
-  return rows.filter((r) => OPEN.includes(r.status)).slice(0, max);
 }
 
 /** "em 20 min", "em 2h05", "agora"; null quando já começou. */
