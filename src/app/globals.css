@@ -3901,3 +3901,30 @@ html[data-select] .tabbar {
   position: relative;
   z-index: 1;
 }
+
+/* Liquid Glass: avisos (só com a chave da conta) */
+.avisos-app {
+  color: var(--fg);
+  font-family: var(--font-sans);
+}
+.avisos-app [data-glass-toast] {
+  font-size: 13px;
+  line-height: 1.45;
+}
+.avisos-app [data-glass-pick] {
+  position: relative;
+  height: 36px;
+  padding-inline: 11px;
+  color: var(--primary-text);
+  font-weight: 700;
+}
+/* Área de toque de 44 px */
+.avisos-app [data-glass-pick]::after {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+/* Sem x de canto: desliza para fechar ou some sozinho */
+.avisos-app [data-glass-toast] > [aria-label="Fechar"] {
+  display: none;
+}
