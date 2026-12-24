@@ -3896,7 +3896,9 @@ html[data-select] .tabbar {
 }
 
 /* Liquid Glass: barra de baixo. Conteúdo acima do vidro; o fundo atual fica até o motor desenhar */
-.tab-pill[data-glass-host] > :is(.tab-lens, ul),
+.tab-pill[data-glass-host] > :is(.tab-lens, ul) {
+  z-index: 1;
+}
 .tab-act[data-glass-host] > svg {
   position: relative;
   z-index: 1;

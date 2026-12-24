@@ -28,6 +28,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | fichas | — | appointments, clients | client_fichas, clients, tenants |
 | finance | appointments, management, salon, services, team, wallet | appointments, dashboard, management, products, salon, team, worker | appointments, client_ledger, clients, expense_categories, expenses, professionals, recurring_expenses, services, tenants |
 | fixed-slots | appointments, blocks, clients, google, hours, messaging, owner-notices, push, team, wallet | appointments, clients, wallet, worker | appointment_services, appointments, client_ledger, client_packages, clients, fixed_slot_misses, fixed_slots, professionals, services, tenants |
+| glass | admin | shell | — |
 | google | appointments, calendar-feed, contacts, install, native, salon, team | appointments, billing, blocks, chamados, consumption, contacts, dashboard, deposit-proofs, fixed-slots, messaging, payments, public-booking, reschedule-offers, salon, settings, shell, team, waitlist, whatsapp | appointments, blocks, clients, google_event_links, professionals, services, tenants |
 | hours | appointments, blocks, services, team | appointments, calendar, dashboard, fixed-slots, management, messaging, onboarding, owner-notices, payments, public-booking, returns, settings, team, waitlist, wallet | professionals, slot_lists, working_hours |
 | install | — | calendar-feed, contacts, google, native, onboarding, push, team, whatsapp | — |
