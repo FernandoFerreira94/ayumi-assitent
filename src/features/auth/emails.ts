@@ -130,11 +130,7 @@ export function existingAccountEmail(to: string, name: string | null | undefined
 }
 
 /** Aviso de senha trocada ou criada em Meu perfil. Sem link de propósito: quem desconfiar fala com o suporte. */
-export function passwordChangedEmail(
-  to: string,
-  name: string | null | undefined,
-  kind: "changed" | "created",
-): Email {
+export function passwordChangedEmail(to: string, name: string | null | undefined, kind: "changed" | "created"): Email {
   const greet = greetOf(name);
   const subject = kind === "changed" ? "A senha da sua conta Bubbly mudou" : "Sua conta Bubbly agora tem senha";
   const lead =
