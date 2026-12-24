@@ -18,6 +18,7 @@ export const ADMIN_NAV: Item[] = [
   { href: "/admin/uso", label: "Uso", icon: "forecast" },
   { href: "/admin/suporte", label: "Suporte", icon: "chat" },
   { href: "/admin/avisos", label: "Avisos", icon: "bell" },
+  { href: "/admin/frases", label: "Frases do mês", icon: "calendar" },
   { href: "/admin/respostas", label: "Respostas", icon: "message" },
   { href: "/admin/feedback", label: "Feedback", icon: "sparkles" },
   { href: "/admin/seguranca", label: "Segurança", icon: "shield" },

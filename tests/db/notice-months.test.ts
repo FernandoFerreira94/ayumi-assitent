@@ -59,12 +59,18 @@ d("frases do mês (Postgres real)", () => {
     expect(await months.claimMonth(month)).toBe(true);
   });
 
-  it("a que falhou só volta no dia seguinte", async () => {
-    await months.claimMonth(month);
+  it("a que falhou só volta no dia seguinte para o job", async () => {
+    await months.claimMonth(month, { onlyMissing: true });
     await months.failMonth(month, usage);
     expect(await row()).toMatchObject({ status: "failed", cost_micros: 110 });
-    expect(await months.claimMonth(month)).toBe(false);
+    expect(await months.claimMonth(month, { onlyMissing: true })).toBe(false);
     await db`update platform_notice_months set claimed_at = now() - interval '1 day'`;
+    expect(await months.claimMonth(month, { onlyMissing: true })).toBe(true);
+  });
+
+  it("o Admin tenta de novo no mesmo dia em que falhou", async () => {
+    await months.claimMonth(month);
+    await months.failMonth(month, usage);
     expect(await months.claimMonth(month)).toBe(true);
   });
 

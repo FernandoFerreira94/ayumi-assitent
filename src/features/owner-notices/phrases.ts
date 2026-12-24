@@ -29,6 +29,8 @@ export const BANKS: Record<BankKey, { ask: number; min: number }> = {
   weekOpener: { ask: 5, min: 2 },
   weekTip: { ask: 5, min: 2 },
 };
+/** Teto de gerações por mês, somando a do job e as do Admin. */
+export const MAX_GENERATIONS = 3;
 /** O mesmo para a mensagem às clientes, por data. */
 export const GREETING_BANK = { ask: 3, min: 1 };
 
@@ -146,6 +148,37 @@ export function cleanMonth(raw: unknown, dates: string[]): MonthPhrases {
     if (list.length) month.greetings[date] = list;
   }
   return month;
+}
+
+export type PhraseEdit = { phrases: MonthPhrases } | { problem: string } | { conflict: true };
+
+/**
+ * Troca (ou remove, com `text` null) uma frase do mês. `group` é um grupo ou uma data comemorativa; `expected` é o
+ * texto que a pessoa estava vendo: se o gravado já é outro, é conflito e nada muda.
+ */
+export function editPhrase(
+  m: MonthPhrases,
+  group: string,
+  index: number,
+  expected: string,
+  text: string | null,
+): PhraseEdit {
+  const bank = Object.hasOwn(BANKS, group) ? (group as BankKey) : null;
+  const lists: Record<string, string[] | undefined> = bank ? m.banks : m.greetings;
+  const list = Object.hasOwn(lists, group) ? lists[group]! : [];
+  if (list[index] !== expected) return { conflict: true };
+  const next = text?.trim() ?? null;
+  if (next !== null) {
+    const problem = phraseProblem(bank ?? "greeting", next);
+    if (problem) return { problem };
+    if (list.some((t, i) => i !== index && t === next)) return { problem: "Essa frase já está neste grupo." };
+  }
+  const changed = list.flatMap((t, i) => (i !== index ? [t] : next === null ? [] : [next]));
+  return {
+    phrases: bank
+      ? { ...m, banks: { ...m.banks, [group]: changed } }
+      : { ...m, greetings: { ...m.greetings, [group]: changed } },
+  };
 }
 
 /** As frases do mês se o grupo atingir o mínimo; senão as fixas. */

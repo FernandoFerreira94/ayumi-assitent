@@ -4,7 +4,8 @@ import "server-only";
 import type { notifyOwner } from "@/features/admin/notify-owner";
 import { addDays } from "@/lib/dates";
 import { errCode, log } from "@/lib/log";
-import { GenerateError, monthName, type generateMonth } from "./generate";
+import { GenerateError, type generateMonth } from "./generate";
+import { monthName } from "./month-name";
 import { claimMonth, claimReminder, failMonth, greetDates, saveDraft, targetMonth } from "./months";
 
 const REMIND_DAYS_BEFORE = 2;

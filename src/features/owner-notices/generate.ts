@@ -3,6 +3,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { costOf } from "@/features/suporte-ia/agent";
+import { monthName } from "./month-name";
 import { BANKS, cleanMonth, GREETING_BANK, type BankKey, type MonthPhrases } from "./phrases";
 
 const MODEL = "claude-haiku-5-5";
@@ -50,10 +51,6 @@ banks, com a quantidade de frases de cada grupo:
 ${(Object.keys(BANKS) as BankKey[]).map((key) => `- ${key} (${BANKS[key].ask}): ${GROUPS[key]}.`).join("\n")}
 
 greetings: para cada data comemorativa do pedido, ${GREETING_BANK.ask} mensagens de WhatsApp que o estabelecimento manda às clientes: deseje felicidade sobre a data e agradeça a confiança, sem vender e sem falar de agenda; até 320 caracteres, 1 ou 2 emojis, com o marcador {salao} na assinatura ("Com carinho, {salao}."). Cada mensagem fala só da própria data.`;
-
-/** Nome do mês em pt-BR ("janeiro"), a partir de YYYY-MM. */
-export const monthName = (month: string) =>
-  new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
 
 const listsFor = (keys: string[]) => ({
   type: "object",

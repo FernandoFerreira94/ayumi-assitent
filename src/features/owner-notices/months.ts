@@ -6,7 +6,7 @@ import { getDb } from "@/db/client";
 import { addDays } from "@/lib/dates";
 import { NOTICE_PROMPT_VERSION, type GenUsage } from "./generate";
 import { holidaysBetween } from "./holidays";
-import { cleanMonth, type MonthPhrases } from "./phrases";
+import { cleanMonth, editPhrase, MAX_GENERATIONS, type MonthPhrases, type PhraseEdit } from "./phrases";
 
 export type NoticeMonth = {
   /** YYYY-MM */
@@ -15,16 +15,21 @@ export type NoticeMonth = {
   phrases: MonthPhrases;
   generations: number;
   approvedAt: Date | null;
+  /** Geração em andamento há menos de 15 minutos (passou disso, pode ser retomada). */
+  running: boolean;
 };
 
 /** Deste dia em diante, o mês a preparar é o seguinte. */
 const NEXT_MONTH_FROM_DAY = 20;
-const MAX_GENERATIONS = 3;
 
 export function targetMonth(today: string): string {
   const month = today.slice(0, 7);
   return Number(today.slice(8)) >= NEXT_MONTH_FROM_DAY ? addDays(`${month}-28`, 4).slice(0, 7) : month;
 }
+
+/** O Admin só gera um mês do zero quando ele já é o alvo do job e o dia 20 chegou. */
+export const canGenerateFirst = (month: string, today: string): boolean =>
+  month === targetMonth(today) && Number(today.slice(8)) >= NEXT_MONTH_FROM_DAY;
 
 /** Datas do mês que ganham mensagem às clientes. */
 export function greetDates(month: string): { date: string; name: string }[] {
@@ -40,9 +45,11 @@ const stored = (month: string, raw: unknown) =>
     greetDates(month).map((d) => d.date),
   );
 
+const stillRunning = sql`status = 'generating' and claimed_at >= now() - interval '15 minutes'`;
+
 /**
- * Reserva uma geração (atômico). Nega: a quarta do mês, outra em andamento há menos de 15 minutos e a que falhou
- * hoje. `onlyMissing` é o do job, que nunca gera por cima de frases; sem ele é o "gerar de novo" do Admin.
+ * Reserva uma geração (atômico). Nega a quarta do mês e outra em andamento há menos de 15 minutos. `onlyMissing` é o
+ * do job, que nunca gera por cima de frases e, se falhou hoje, só tenta amanhã; sem ele é o "gerar de novo" do Admin.
  */
 export async function claimMonth(month: string, { onlyMissing = false } = {}): Promise<boolean> {
   const rows = await getDb().execute(sql`
@@ -52,9 +59,12 @@ export async function claimMonth(month: string, { onlyMissing = false } = {}): P
       set status = 'generating', generations = n.generations + 1, claimed_at = now(), updated_at = now()
       where n.generations < ${MAX_GENERATIONS}
         and (n.status <> 'generating' or n.claimed_at < now() - interval '15 minutes')
-        and (n.status <> 'failed'
-          or (n.claimed_at at time zone 'America/Sao_Paulo')::date < (now() at time zone 'America/Sao_Paulo')::date)
-        ${onlyMissing ? sql`and n.phrases = '{}'::jsonb` : sql``}
+        ${
+          onlyMissing
+            ? sql`and n.phrases = '{}'::jsonb and (n.status <> 'failed'
+                or (n.claimed_at at time zone 'America/Sao_Paulo')::date < (now() at time zone 'America/Sao_Paulo')::date)`
+            : sql``
+        }
     returning 1`);
   return rows.length > 0;
 }
@@ -96,8 +106,10 @@ export async function getMonth(month: string): Promise<NoticeMonth | null> {
     phrases: unknown;
     generations: number;
     approved_at: string | Date | null;
+    running: boolean;
   }>(sql`
-    select status, phrases, generations, approved_at from platform_notice_months where month = ${firstDay(month)}`);
+    select status, phrases, generations, approved_at, coalesce(${stillRunning}, false) as running
+    from platform_notice_months where month = ${firstDay(month)}`);
   if (!row) return null;
   return {
     month,
@@ -105,7 +117,42 @@ export async function getMonth(month: string): Promise<NoticeMonth | null> {
     phrases: stored(month, row.phrases),
     generations: row.generations,
     approvedAt: row.approved_at ? new Date(row.approved_at) : null,
+    running: row.running,
   };
+}
+
+/** `false`: não há o que aprovar (sem frases, gerando agora ou mês sem linha). Aprovar de novo não muda quem aprovou. */
+export async function approveMonth(month: string, userId: string): Promise<boolean> {
+  const rows = await getDb().execute(sql`
+    update platform_notice_months
+    set status = 'approved', approved_at = coalesce(approved_at, now()), approved_by = coalesce(approved_by, ${userId}),
+      updated_at = now()
+    where month = ${firstDay(month)} and phrases <> '{}'::jsonb and not coalesce(${stillRunning}, false)
+    returning 1`);
+  return rows.length > 0;
+}
+
+/** Edita uma frase com a linha travada: duas telas abertas não se atropelam. A aprovação continua. */
+export async function editMonthPhrase(
+  month: string,
+  group: string,
+  index: number,
+  expected: string,
+  text: string | null,
+): Promise<PhraseEdit> {
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.execute<{ phrases: unknown }>(
+      sql`select phrases from platform_notice_months where month = ${firstDay(month)} for update`,
+    );
+    if (!row) return { conflict: true };
+    const result = editPhrase(stored(month, row.phrases), group, index, expected, text);
+    if ("phrases" in result) {
+      await tx.execute(sql`
+        update platform_notice_months set phrases = ${JSON.stringify(result.phrases)}::text::jsonb, updated_at = now()
+        where month = ${firstDay(month)}`);
+    }
+    return result;
+  });
 }
 
 /** Só os meses aprovados entre os pedidos, por YYYY-MM. */
