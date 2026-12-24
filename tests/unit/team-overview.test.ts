@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   delta,
+  hasTrend,
+  hoursLine,
   monthsEndingAt,
   nowLabel,
   nowStatus,
   positions,
   rowMoney,
   shortMonth,
+  showMonth,
   teamAverage,
+  teamLine,
 } from "@/features/team/overview";
 
 /** Regras do resumo da equipe: o "agora" de cada linha, a posição no mês e a média do gráfico. */
@@ -120,5 +124,34 @@ describe("textos curtos da linha da lista", () => {
     expect(nowLabel({ kind: "busy", client: "Ana", until: "15h" }, true)).toBe("Atendendo até 15h");
     expect(nowLabel({ kind: "free", today: 7, freeAt: "17h" }, true)).toBe("7 hoje · livre 17h");
     expect(nowLabel({ kind: "invite" }, true)).toBe("Sem acesso ao app");
+  });
+});
+
+describe("ficha: o que aparece", () => {
+  it("sem nada hoje, diz por extenso", () => {
+    expect(nowLabel({ kind: "free", today: 0, freeAt: null })).toBe("Sem horários hoje");
+    expect(nowLabel({ kind: "free", today: 0, freeAt: null }, true)).toBe("Sem horários hoje");
+  });
+  it("barras só com 2 meses de movimento", () => {
+    expect(hasTrend([0, 0, 0, 0, 0, 1])).toBe(false);
+    expect(hasTrend([0, 0, 0, 0, 3, 0])).toBe(false);
+    expect(hasTrend([0, 0, 0, 0, 3, 1])).toBe(true);
+  });
+  it("cartão do mês some sem atendimento e sem valor", () => {
+    expect(showMonth(0, null)).toBe(false);
+    expect(showMonth(0, { kind: "received", cents: 0 })).toBe(false);
+    expect(showMonth(0, { kind: "receive", cents: 80000 })).toBe(true);
+    expect(showMonth(1, null)).toBe(true);
+  });
+  it("colocação e média só com 2 ou mais pessoas ativas", () => {
+    expect(teamLine({ position: 2, average: 33, activeCount: 3 })).toBe("2º da equipe · média de 33 atendimentos");
+    expect(teamLine({ position: null, average: 1, activeCount: 2 })).toBe("Média da equipe: 1 atendimento");
+    expect(teamLine({ position: null, average: 5, activeCount: 1 })).toBeNull();
+  });
+  it("horários: dias e faixa quando é igual todo dia", () => {
+    const d = { opens: "09:00", closes: "18:00" };
+    expect(hoursLine([null, d, d, d, d, d, null])).toBe("Seg a Sex · 09:00 às 18:00");
+    expect(hoursLine([null, d, d, d, d, { ...d, closes: "20:00" }, null])).toBe("Seg a Sex");
+    expect(hoursLine(Array(7).fill(null))).toBe("Fechado a semana toda");
   });
 });
