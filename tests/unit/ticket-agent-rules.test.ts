@@ -79,11 +79,43 @@ describe("settle", () => {
     expect(settle({ ...raw, conserto: "link_senha" }, app, ok, true).fix).toBe("link_senha");
   });
 
-  it.each<[string, Findings | null]>([
-    ["sem salão", null],
-    ["reenvio não conferido", { ...ok, resendable: { ok: false } }],
-  ])("%s: nem o link de senha passa", (_, f) => {
-    expect(settle({ ...raw, conserto: "link_senha" }, app, f, true)).toMatchObject(nada);
+  it("o link de senha não depende do reenvio; sem salão, não passa", () => {
+    const link: ModelDiagnosis = { ...raw, conserto: "link_senha" };
+    expect(settle(link, app, { ...ok, resendable: { ok: false } }, true).fix).toBe("link_senha");
+    expect(settle(link, app, null, true)).toMatchObject(nada);
+  });
+
+  it("conserto sem mensagem não é aprovável", () => {
+    const out = settle({ ...raw, resultado: "nada_errado", resposta: " " }, app, ok, false);
+    expect(out).toMatchObject({ result: "nada_errado", draft: null, fix: null });
+  });
+
+  it.each([
+    "O plano custa R$ 39,90.",
+    "São r$39 por mês.",
+    "Foram 40 reais.",
+    "Quarenta reais voltam.",
+    "Faltam 50 centavos.",
+    "Cobramos BRL 39.",
+    "Deu 1 real de diferença.",
+  ])("resposta com valor (%s) vira só da equipe", (resposta) => {
+    expect(settle({ ...raw, resposta }, app, ok, true)).toEqual({ result: "so_equipe", cause: raw.causa, draft: null, fix: null });
+  });
+
+  it("horário e quantidade não são valor", () => {
+    const resposta = "São 2 confirmações, a partir das 14h. O problema é real.";
+    expect(settle({ ...raw, resposta }, app, ok, false).draft).toBe(resposta);
+  });
+
+  it("travessão vira vírgula na causa e na resposta; intervalo vira hífen", () => {
+    const out = settle(
+      { ...raw, causa: "Falhou — sem conexão–ontem.", resposta: "— Abra Ajustes, — depois WhatsApp, das 9–18h." },
+      app,
+      ok,
+      false,
+    );
+    expect(out.cause).toBe("Falhou, sem conexão, ontem.");
+    expect(out.draft).toBe("- Abra Ajustes, depois WhatsApp, das 9-18h.");
   });
 
   it("nada_errado com conferência que falhou avisa na causa", () => {

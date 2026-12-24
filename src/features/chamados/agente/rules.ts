@@ -44,40 +44,56 @@ export const modelDiagnosis = z.object({
 export type ModelDiagnosis = z.infer<typeof modelDiagnosis>;
 
 const CAUSE_MAX = 300;
-const DRAFT_MAX = 900;
+export const DRAFT_MAX = 900;
 const UNCHECKED = "Não consegui conferir tudo. ";
 
+/** Valor em dinheiro numa resposta. "reais" como adjetivo também cai aqui: na dúvida, é com a equipe. */
+const MONEY = /R\$|\bBRL\b|\breais\b|\bcentavos?\b|\d\s*(?:real|contos?|pilas?)(?!\p{L})/iu;
+
+/** Sem travessão: entre números é intervalo, no começo da linha é item de lista, no resto é vírgula. */
+export function plainDashes(text: string): string {
+  return text
+    .replace(/(?<=\d)[—–](?=\d)/g, "-")
+    .replace(/^[ \t]*[—–]/gm, "-")
+    .replace(/,?[ \t]*[—–][ \t]*/g, ", ");
+}
+
 /** Corta no último espaço, para não partir palavra nem endereço; texto sem espaço é cortado no limite. */
-function cut(text: string, max: number): string {
+export function cut(text: string, max: number): string {
   if (text.length <= max) return text;
   const space = text.slice(0, max + 1).search(/\s\S*$/);
   return text.slice(0, space > max / 2 ? space : max).trimEnd();
 }
 
 function fixAllowed(fix: Fix, f: Findings | null, provenOwner: boolean): boolean {
-  // Sem salão ou sem saber o que dá para reenviar, nenhum conserto
-  if (!f || !f.resendable.ok) return false;
+  // Sem salão, nenhum conserto
+  if (!f) return false;
   if (fix === "link_senha") return provenOwner;
-  return f.resendable.count > 0 && f.whatsapp.ok && f.whatsapp.state === "conectado";
+  return f.resendable.ok && f.resendable.count > 0 && f.whatsapp.ok && f.whatsapp.state === "conectado";
 }
 
 /** A última palavra é do código: o que o modelo pediu passa só se as conferências sustentam. */
 export function settle(raw: ModelDiagnosis, t: TicketFacts, f: Findings | null, provenOwner: boolean): Diagnosis {
   const teamOnly =
-    (t.reason !== null && TEAM_ONLY.has(t.reason)) || raw.assunto !== "outro" || raw.resultado === "so_equipe";
-  if (teamOnly) return { result: "so_equipe", cause: cut(raw.causa, CAUSE_MAX), draft: null, fix: null };
+    (t.reason !== null && TEAM_ONLY.has(t.reason)) ||
+    raw.assunto !== "outro" ||
+    raw.resultado === "so_equipe" ||
+    MONEY.test(raw.resposta);
+  const causa = plainDashes(raw.causa);
+  if (teamOnly) return { result: "so_equipe", cause: cut(causa, CAUSE_MAX), draft: null, fix: null };
 
   // Conserto negado leva junto a resposta, que falaria de algo que não vai acontecer
   const denied = raw.conserto !== null && !fixAllowed(raw.conserto, f, provenOwner);
   const result = denied ? "nada_errado" : raw.resultado;
-  const draft = denied ? "" : cut(raw.resposta.trim(), DRAFT_MAX);
+  const draft = denied ? "" : cut(plainDashes(raw.resposta).trim(), DRAFT_MAX);
   if (!draft && result !== "nada_errado") throw new Error("diagnosis_without_reply");
 
   const unchecked = result === "nada_errado" && !!f && Object.values(f).some((c) => !c.ok);
   return {
     result,
-    cause: cut(unchecked ? UNCHECKED + raw.causa : raw.causa, CAUSE_MAX),
+    cause: cut(unchecked ? UNCHECKED + causa : causa, CAUSE_MAX),
     draft: draft || null,
-    fix: denied ? null : raw.conserto,
+    // Conserto só é aprovado junto de uma mensagem
+    fix: draft ? raw.conserto : null,
   };
 }
