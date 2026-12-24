@@ -11,6 +11,7 @@ describe("mensagens de erro do login", () => {
     ["EMAIL_NOT_VERIFIED", "Confirme seu e-mail para entrar. Mandamos um link novo agora."],
     ["TOKEN_EXPIRED", "Este link de confirmação venceu ou já foi usado. Entre com e-mail e senha para receber outro."],
     ["INVALID_TOKEN", "Este link de confirmação venceu ou já foi usado. Entre com e-mail e senha para receber outro."],
+    ["user_cancelled_authorize", "Você cancelou a entrada com a Apple. Tente de novo quando quiser."],
     ["algo_estranho", "Não foi possível entrar. Tente de novo."],
   ])("%s", (code, text) => expect(authErrorText(code)).toBe(text));
   it("sem código não mostra nada", () => expect(authErrorText(null)).toBeNull());

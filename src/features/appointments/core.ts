@@ -163,6 +163,9 @@ async function inSavepoint<T>(tx: Tx, fn: (sp: Tx) => Promise<ActionResult<T>>):
   }
 }
 
+/** O que o atendimento ocupa hoje, para o bloqueio que já o cobria não impedir a edição (ver `overlapsBlock`). */
+const heldSpan = (a: { startsAt: Date; blockedUntil: Date }) => ({ startsAt: a.startsAt, endsAt: a.blockedUntil });
+
 /** Atendimentos vivos que esbarram no intervalo (o mesmo que a trava `appointments_no_overlap` enxerga). */
 async function overlapping(tx: Tx, startsAt: Date, blockedUntil: Date, ignoreId?: string, professionalId?: string | null) {
   return tx
@@ -811,6 +814,7 @@ async function moveAppointmentIn(
   const [before] = await tx
     .select({
       startsAt: appointments.startsAt,
+      blockedUntil: appointments.blockedUntil,
       professionalId: appointments.professionalId,
       status: appointments.status,
       bufferMin: appointments.bufferMin,
@@ -824,7 +828,9 @@ async function moveAppointmentIn(
   // O intervalo depois do atendimento (bufferMin) também não pode encostar num bloqueio
   const blockedUntil = new Date(endsAt.getTime() + before.bufferMin * 60_000);
   const who = professionalId ?? before.professionalId;
-  if (await overlapsBlock(tx, who, startsAt, blockedUntil)) return fail("SLOT_TAKEN", "time");
+  const moved = before.startsAt.getTime() !== startsAt.getTime();
+  const held = !moved && who === before.professionalId ? heldSpan(before) : undefined;
+  if (await overlapsBlock(tx, who, startsAt, blockedUntil, held)) return fail("SLOT_TAKEN", "time");
   const claim = await claimReservedSlot(tx, {
     startsAt,
     blockedUntil,
@@ -834,7 +840,6 @@ async function moveAppointmentIn(
     professionalId: who,
   });
   if (!claim.ok) return claim;
-  const moved = before.startsAt.getTime() !== startsAt.getTime();
   try {
     const rows = await tx.transaction((sp) =>
       sp
@@ -906,6 +911,7 @@ async function editAppointmentIn(
     .select({
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
+      blockedUntil: appointments.blockedUntil,
       bufferMin: appointments.bufferMin,
       serviceId: appointments.serviceId,
       priceCents: appointments.priceCents,
@@ -934,7 +940,8 @@ async function editAppointmentIn(
   const moved = startsAt.getTime() !== a.startsAt.getTime();
   const link = linkAfterMove(a.linkAt, startsAt);
   await lockTenant(tx, tenantId);
-  if (await overlapsBlock(tx, a.professionalId, startsAt, endsAt)) return fail("SLOT_TAKEN", "time");
+  if (await overlapsBlock(tx, a.professionalId, startsAt, endsAt, moved ? undefined : heldSpan(a)))
+    return fail("SLOT_TAKEN", "time");
   const claim = await claimReservedSlot(tx, {
     startsAt,
     blockedUntil: new Date(endsAt.getTime() + (newService ?? a).bufferMin * 60_000),
@@ -1115,6 +1122,7 @@ async function editDetailsIn(
       status: appointments.status,
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
+      blockedUntil: appointments.blockedUntil,
       bufferMin: appointments.bufferMin,
       clientId: appointments.clientId,
       serviceId: appointments.serviceId,
@@ -1194,7 +1202,8 @@ async function editDetailsIn(
   if (moved || endsMoved || bufferMin !== a.bufferMin) {
     await lockTenant(tx, tenantId);
     const blockedUntil = new Date(endsAt.getTime() + bufferMin * 60_000);
-    if (await overlapsBlock(tx, a.professionalId, startsAt, blockedUntil)) return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
+    if (await overlapsBlock(tx, a.professionalId, startsAt, blockedUntil, moved ? undefined : heldSpan(a)))
+      return fail("SLOT_TAKEN", moved ? "time" : "durationMin");
     const claim = await claimReservedSlot(tx, {
       startsAt,
       blockedUntil,

@@ -12,6 +12,8 @@ import type { SignupResult } from "./embedded-signup";
 import { connectOfficial, disconnectOfficial } from "./meta-actions";
 import type { OfficialView } from "./official";
 
+const STOPPED =
+  "O Bubbly não envia nada até ter saldo. As mensagens das clientes continuam chegando, e você pode responder pelo app do WhatsApp no celular.";
 const NOT_FINISHED = "A janela da Meta foi fechada antes do fim. Nada mudou no seu WhatsApp.";
 const BOX = "glass grid gap-3 rounded-[1.75rem] px-5 py-4";
 const PRIMARY = "btn-tint flex min-h-13 items-center justify-center rounded-full px-5 font-bold disabled:opacity-60";
@@ -22,7 +24,16 @@ const DANGER = "min-h-11 rounded-full px-4 font-bold text-fail";
 const CONNECT_URL = "/ajustes/whatsapp?conectar=1";
 
 /** WhatsApp oficial (Meta) em Ajustes: conectar, acompanhar os avisos e desconectar (telas 1 a 7). */
-export function OfficialCard({ view, autoOpen }: { view: OfficialView; autoOpen?: boolean }) {
+export function OfficialCard({
+  view,
+  autoOpen,
+  stopped,
+}: {
+  view: OfficialView;
+  autoOpen?: boolean;
+  /** Saldo de mensagens zerado: nada sai até ela ter saldo */
+  stopped?: boolean;
+}) {
   const router = useRouter();
   const native = useNativeShell();
   const [sheet, setSheet] = useState<"connect" | "notices" | "disconnect" | null>(autoOpen ? "connect" : null);
@@ -136,7 +147,8 @@ export function OfficialCard({ view, autoOpen }: { view: OfficialView; autoOpen?
     card = (
       <>
         {who("Conectado", "bg-ok-bg text-ok")}
-        {view.pending ? (
+        {stopped ? <p className="text-muted">{STOPPED}</p> : null}
+        {view.pending && !stopped ? (
           <div>
             <p className="font-bold">A Meta está analisando seus avisos</p>
             <p className="text-muted">
@@ -146,12 +158,14 @@ export function OfficialCard({ view, autoOpen }: { view: OfficialView; autoOpen?
           </div>
         ) : (
           <dl className="grid gap-1">
-            <div className="flex justify-between">
-              <dt className="text-muted">Avisos aprovados</dt>
-              <dd className="font-bold tabular-nums">
-                {view.approved} de {view.total}
-              </dd>
-            </div>
+            {stopped ? null : (
+              <div className="flex justify-between">
+                <dt className="text-muted">Avisos aprovados</dt>
+                <dd className="font-bold tabular-nums">
+                  {view.approved} de {view.total}
+                </dd>
+              </div>
+            )}
             {view.quality ? (
               <div className="flex justify-between">
                 <dt className="text-muted">Saúde do número</dt>

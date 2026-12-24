@@ -20,6 +20,8 @@ import type { ServiceColor } from "@/features/services/catalog";
 import { useIsWide } from "@/lib/use-media";
 import { Icon } from "@/components/ui/Icon";
 import { BlockCard } from "@/features/blocks/BlockCard";
+import { DayBlockBanner } from "@/features/blocks/DayBlockBanner";
+import type { DayRange } from "@/features/blocks/days";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
@@ -46,6 +48,7 @@ import {
   SNAP_MIN,
   type DragMode,
   type Occupant,
+  withoutHeld,
 } from "./agenda-grid";
 import { NewAppointmentSheet } from "./NewAppointmentSheet";
 import { TeamDayList } from "./TeamDayList";
@@ -123,6 +126,10 @@ export type AgendaBlock = Span & {
   external?: ExternalSource;
   /** Bloqueio de uma profissional; null/ausente = do salão todo (vale para todas). */
   professionalId?: string | null;
+  /** Dia inteiro: vai para a faixa no topo, não para a grade. */
+  range?: DayRange | null;
+  /** Clientes ainda marcados no período (só com `range`). */
+  clashes?: number;
   /** O título bate com uma cliente (e serviços) cadastrada: sugere virar atendimento. */
   guess?: { clientId: string; clientName: string; serviceIds: string[]; serviceNames: string[] } | null;
 };
@@ -358,7 +365,14 @@ export function AgendaDay({
   );
   /** Para mover um atendimento: a pausa não impede (só avisa) e a reserva também não; o resto continua ocupando. */
   const movable = occupants.filter((o) => o.id !== PAUSE_ID && !held.has(o.id));
-  const spans = [...occupants, ...(temp ? [{ id: "temp", ...temp, professionalId: tapPro ?? professionalId }] : [])];
+  // Dias inteiros ficam na faixa do topo: fora da grade e da lista, mas seguem ocupando (toque no vazio e arraste)
+  const periods = blocks.filter((b) => b.range);
+  const slots = blocks.filter((b) => !b.range);
+  const periodIds = new Set(periods.map((b) => b.id));
+  const spans = [
+    ...occupants.filter((o) => !periodIds.has(o.id)),
+    ...(temp ? [{ id: "temp", ...temp, professionalId: tapPro ?? professionalId }] : []),
+  ];
   const byPro =
     team && wide
       ? professionalColumns(
@@ -526,7 +540,11 @@ export function AgendaDay({
       g.bad =
         target?.inactive && target.id !== g.from0
           ? `${target.label} está desativada`
-          : conflictReason({ id: g.id, ...g.span, professionalId: who }, movable);
+          : conflictReason(
+              { id: g.id, ...g.span, professionalId: who },
+              // Esticar num dia já bloqueado pode; mover e a bolinha de cima mudam o início e seguem recusados
+              g.mode === "bottom" ? withoutHeld(movable, g.from) : movable,
+            );
       setDrag({
         id: g.id,
         span: g.span,
@@ -761,11 +779,27 @@ export function AgendaDay({
         data-in={enter}
         data-agenda-cols={byPro ? (byPro.cols.length > 2 ? "3+" : "2") : undefined}
       >
+        {periods.length ? (
+          <ul aria-label="Dias bloqueados" className="mb-2 grid gap-2">
+            {periods.map((b) => (
+              <li key={b.id}>
+                <DayBlockBanner
+                  block={b}
+                  who={b.professionalId ? column(b.professionalId)?.label : undefined}
+                  onOpen={() => {
+                    setSelId(null);
+                    setDetailId(b.id);
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {team && !wide ? (
           <TeamDayList
             date={date}
             appointments={appts}
-            blocks={blocks}
+            blocks={slots}
             columns={team.columns}
             onOpen={(id) => {
               setSelId(id);
@@ -853,7 +887,7 @@ export function AgendaDay({
             </div>
           ) : null}
 
-          {blocks.map((b) => (
+          {slots.map((b) => (
             <button
               key={b.id}
               type="button"
@@ -1163,13 +1197,15 @@ export function AgendaDay({
                 ? detailAppt.clientName
                 : detailBlock?.external
                   ? (detailBlock.reason ?? "Evento")
-                  : "Horário bloqueado"}
+                  : detailBlock?.range
+                    ? "Agenda bloqueada"
+                    : "Horário bloqueado"}
             </Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)}
               {detailAppt
                 ? ` · ${range(detailAppt)} · ${duration(detailAppt)}`
-                : detailBlock
+                : detailBlock && !detailBlock.range
                   ? ` · ${range(detailBlock)}`
                   : ""}
             </Drawer.Description>
@@ -1218,6 +1254,9 @@ export function AgendaDay({
                   start={hhmm(detailBlock.start)}
                   end={hhmm(detailBlock.end)}
                   reason={detailBlock.reason}
+                  professionalId={detailBlock.professionalId}
+                  range={detailBlock.range}
+                  clashes={detailBlock.clashes}
                 />
               ) : null}
             </ul>

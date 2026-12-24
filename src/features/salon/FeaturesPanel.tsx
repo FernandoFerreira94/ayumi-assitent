@@ -5,6 +5,7 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
+import { useIosStoreApp } from "@/features/install/useNativeShell";
 import { saveFeatures } from "./actions";
 import { PayrollPeriodRow } from "./PayrollPeriodRow";
 import type { Features } from "./features";
@@ -57,7 +58,16 @@ const row = "flex min-h-16 items-center gap-3 border-t border-line px-4 py-3 fir
  * Ajustes > Recursos (prancha tela 5, só a dona): o plano no topo, os interruptores dos recursos do salão (toast a
  * cada troca; erro volta o interruptor), a IA no WhatsApp levando a Ajustes > IA e o que vem "em breve".
  */
-export function FeaturesPanel({ plan, features }: { plan: "individual" | "empresa"; features: Features }) {
+export function FeaturesPanel({
+  plan,
+  features,
+  iosStore,
+}: {
+  plan: "individual" | "empresa";
+  features: Features;
+  iosStore?: boolean;
+}) {
+  const ios = useIosStoreApp(iosStore);
   const [state, setState] = useState(features);
   const [busy, setBusy] = useState<FlagKey | null>(null);
 
@@ -86,11 +96,12 @@ export function FeaturesPanel({ plan, features }: { plan: "individual" | "empres
             href="/ajustes/plano"
             className="flex min-h-11 items-center rounded-full bg-white/20 px-4 text-sm font-bold active:opacity-70"
           >
-            Ver planos
+            {ios ? "Ver meu plano" : "Ver planos"}
           </Link>
         </span>
         <span className="text-sm font-semibold opacity-90">
-          {plan === "empresa" ? "Até 10 profissionais · liberado para teste" : "Uma profissional · liberado para teste"}
+          {plan === "empresa" ? "Até 10 profissionais" : "Uma profissional"}
+          {ios ? null : " · liberado para teste"}
         </span>
       </section>
 

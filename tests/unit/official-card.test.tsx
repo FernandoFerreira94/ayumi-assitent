@@ -15,6 +15,7 @@ vi.mock("@/features/whatsapp/embedded-signup", () => ({
 afterEach(cleanup);
 
 const view = (extra: Partial<OfficialView> = {}): OfficialView => ({
+  paidByBubbly: false,
   status: "connected",
   phone: "+55 11 93333-4444",
   name: "Studio Ana",

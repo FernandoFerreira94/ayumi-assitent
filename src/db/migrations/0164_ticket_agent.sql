@@ -1,4 +1,4 @@
--- 0162 · Agente que trata os chamados: registro das falhas de envio e das investigações.
+-- 0164 · Agente que trata os chamados: registro das falhas de envio e das investigações.
 -- Só aditiva (tabelas e colunas novas, CHECK mais largo).
 -- Rollback (só depois de reverter o código):
 --   UPDATE support_ticket_messages SET wa_kind = 'reply' WHERE wa_kind = 'check';

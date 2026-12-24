@@ -37,7 +37,7 @@
 
 | Arquivo | Responsabilidade |
 | --- | --- |
-| `src/db/migrations/0162_ticket_agent.sql` | tabelas, `wa_kind = 'check'`, chave do agente |
+| `src/db/migrations/0164_ticket_agent.sql` | tabelas, `wa_kind = 'check'`, chave do agente |
 | `src/features/messaging/send-failures.ts` | gravar a falha de um envio |
 | `src/features/chamados/agente/rules.ts` | regras puras e tipos comuns |
 | `src/features/chamados/agente/findings.ts` | conferências, sem IA |
@@ -51,7 +51,7 @@
 ### Task 1: Migration e registro das falhas de envio
 
 **Files:**
-- Create: `src/db/migrations/0162_ticket_agent.sql`, `src/features/messaging/send-failures.ts`
+- Create: `src/db/migrations/0164_ticket_agent.sql`, `src/features/messaging/send-failures.ts`
 - Modify: `src/features/messaging/booking-send.ts` (ramo `!res.ok`), `src/features/reminders/core.ts` (`sendReminders`), `src/features/reminders/nudge.ts` (`sendNudges`), `src/features/retention/run.ts`
 - Test: `tests/unit/send-failures.test.ts`, `tests/db/ticket-agent-schema.test.ts`, `tests/db/send-failures.test.ts`
 

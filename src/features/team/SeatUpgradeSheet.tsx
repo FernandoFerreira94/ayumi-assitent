@@ -8,6 +8,7 @@ import { setFreePlanAction } from "@/features/billing/free-plan-action";
 import { PLANS, priceCents, type PlanId } from "@/features/billing/plans";
 import { planSheetHref } from "@/features/billing/site-choice";
 import { PlanSheetShell, Spinner } from "@/features/billing/ui/PlanSheetShell";
+import { useIosStoreApp } from "@/features/install/useNativeShell";
 
 const TEAM = PLANS.filter((p) => p.kind === "empresa");
 const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6", empresa_7_10: "7 a 10" };
@@ -25,6 +26,7 @@ const ghost = "btn-glass flex min-h-12 items-center justify-center rounded-2xl p
  * `limit` é o número de vagas do plano atual. Sem cobrança (desligada ou cortesia), o Empresa vem de graça na hora e
  * `onUpgraded` repete o cadastro, sem perder o nome digitado. Com cobrança, leva à folha de assinar da faixa.
  * Quem não paga a conta (gerente) só vê o recado para a dona.
+ * No app do iPhone não há preço nem caminho para assinar: só a troca grátis, ou o aviso de que não há vaga.
  */
 export function SeatUpgradeSheet({
   open,
@@ -43,6 +45,7 @@ export function SeatUpgradeSheet({
 }) {
   const [size, setSize] = useState<PlanId>(TEAM[0]!.id);
   const [busy, setBusy] = useState(false);
+  const ios = useIosStoreApp();
 
   async function upgrade() {
     if (busy) return;
@@ -81,7 +84,15 @@ export function SeatUpgradeSheet({
 
   let title: string;
   let body: React.ReactNode;
-  if (limit <= 1) {
+  if (ios && (billingOn || limit > 1)) {
+    title = "Plano sem vaga";
+    body = (
+      <>
+        <p className="text-sm font-semibold text-muted">O plano desta conta não tem vaga para mais uma pessoa.</p>
+        {close("Entendi")}
+      </>
+    );
+  } else if (limit <= 1) {
     title = "Para ter equipe, mude para o Empresa";
     body = !canManage ? (
       <>
@@ -91,26 +102,32 @@ export function SeatUpgradeSheet({
       </>
     ) : (
       <>
-        <div className="grid gap-2">
-          <span className="text-sm font-bold text-muted">Quantas pessoas atendem, contando você?</span>
-          <div role="radiogroup" aria-label="Tamanho da equipe" className="grid grid-cols-3 gap-1 rounded-full bg-soft p-1">
-            {TEAM.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={size === p.id}
-                onClick={() => setSize(p.id)}
-                className={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
-              >
-                {SIZE[p.id] ?? p.name}
-              </button>
-            ))}
+        {ios ? null : (
+          <div className="grid gap-2">
+            <span className="text-sm font-bold text-muted">Quantas pessoas atendem, contando você?</span>
+            <div role="radiogroup" aria-label="Tamanho da equipe" className="grid grid-cols-3 gap-1 rounded-full bg-soft p-1">
+              {TEAM.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={size === p.id}
+                  onClick={() => setSize(p.id)}
+                  className={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                >
+                  {SIZE[p.id] ?? p.name}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-        {band(size)}
+        )}
+        {ios ? null : band(size)}
         <p className="text-sm font-semibold text-muted">
-          {billingOn ? "Sem período de teste. O que você já pagou vira dias no Empresa." : "Grátis até 31/12, sem cartão."}
+          {ios
+            ? "Muda na hora."
+            : billingOn
+              ? "Sem período de teste. O que você já pagou vira dias no Empresa."
+              : "Grátis até 31/12, sem cartão."}
         </p>
         {billingOn ? (
           <Link href={payHref(size)} className={primary}>

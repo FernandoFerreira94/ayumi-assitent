@@ -134,6 +134,7 @@ export const loadDashboard = cache(async (tenantId: string, date: string, profes
       slots: service ? { serviceId: service.id, serviceName: service.name, days: slots } : null,
       year,
       closedDays: hours.map((h) => !h),
+      hours,
       viewWeek: viewWeek.map((d) => ({
         date: d,
         closed: !hours[weekdayOf(d)],

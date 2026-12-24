@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { NewBlockSheet } from "@/features/blocks/NewBlockSheet";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
+import type { Day } from "@/features/hours/slots";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
 import { NewExpenseSheet } from "@/features/finance/NewExpenseSheet";
 import { SlotButton } from "@/features/hours/SlotButton";
@@ -103,8 +104,8 @@ export function ShortcutsCard({
   block,
 }: {
   today: string;
-  /** Empresa: as escolhas da folha Bloquear. */
-  block?: { choices: ProfessionalOption[]; defaultId?: string };
+  /** Folha Bloquear: o expediente (data da volta) e, no Empresa, as escolhas. */
+  block?: { choices?: ProfessionalOption[]; defaultId?: string; week?: Day[] };
 }) {
   return (
     <section aria-label="Atalhos" className={BOX}>

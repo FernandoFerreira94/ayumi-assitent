@@ -42,7 +42,7 @@ Atualizado em 24/12/2026 (agente dos chamados).
 - `support_tickets` (número a partir de 1001; `tenant_id` nulo = sem conta, só o servidor vê) e `support_ticket_messages` (autor `customer|team|system`, `external_id` único, fila `wa_status`). `app_user`: SELECT do próprio salão; abre só `source='app'` em `open`; escreve como `customer` ou o `system` de recebido; UPDATE só da situação e de `read_at`; sem DELETE. O recorte por papel é da consulta, não da RLS.
 - A migration copia cada conversa de `support_messages` para um chamado "Conversa anterior" e não altera a tabela antiga. Exige superusuário ou BYPASSRLS. Desenho: `docs/superpowers/specs/2026-12-23-suporte-chamados-design.md`.
 
-### Agente dos chamados (`features/chamados/agente/`, migration `0162_ticket_agent.sql`)
+### Agente dos chamados (`features/chamados/agente/`, migration `0164_ticket_agent.sql`)
 Cada chamado novo é investigado sozinho: conferências do salão sem IA, uma conversa curta com o modelo e uma causa provável com resposta pronta, que só sai com o toque de um admin.
 
 **Ligar:** Admin > Suporte > chave "Agente dos chamados" (nasce desligada; independe da IA de suporte). O serviço do **worker** precisa de `ANTHROPIC_API_KEY`. Rodar antes a prova (abaixo).

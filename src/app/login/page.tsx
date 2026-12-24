@@ -9,7 +9,8 @@ import { PlayBadge } from "@/features/install/PlayBadge";
 import { AndroidGate } from "@/features/install/AndroidGate";
 import { shouldOfferStore, showLoginBadge } from "@/features/install/android-gate";
 import { BrowserOnly } from "@/features/install/BrowserOnly";
-import { isNativeShell } from "@/features/install/platform";
+import { isIosStoreApp, isNativeShell } from "@/features/install/platform";
+import { appleConfig } from "@/features/auth/apple";
 import { INVITE_COOKIE } from "@/features/team/invite";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { LoginForm } from "./LoginForm";
@@ -52,8 +53,8 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
       <main data-mascot={mascot}>
         <MascotSync value={mascot} persist={false} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
-        <LoginForm mascot={mascot} inApp={inApp}>
-          <LaunchNotice className="mt-6" />
+        <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null}>
+          <LaunchNotice className="mt-6" iosStore={isIosStoreApp(userAgent)} />
           <p className="pt-6 text-center text-xs text-muted">
             Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
           </p>

@@ -53,15 +53,15 @@ d("multitenancy e agenda (Postgres real)", () => {
         and exists (select 1 from information_schema.columns k
                     where k.table_schema = 'public' and k.table_name = c.relname and k.column_name = 'tenant_id')`;
     expect(rows.length).toBeGreaterThan(20);
-    // billing_* e wa_usage: só o dono do banco grava (webhook e worker); app_user no máximo lê, então a RLS não é forçada
-    const isBilling = (t: string) => t.startsWith("billing_") || t === "wa_usage";
+    // billing_*, wa_usage e wa_usage_alerts: só o dono do banco grava (webhook e worker); app_user no máximo lê, então a RLS não é forçada
+    const isBilling = (t: string) => t.startsWith("billing_") || t === "wa_usage" || t === "wa_usage_alerts";
     expect(rows.filter((r) => !isBilling(r.table) && (!r.rls || !r.forced || r.policies === 0)).map((r) => r.table)).toEqual([]);
     const billing = rows.filter((r) => isBilling(r.table));
     expect(billing.length).toBeGreaterThan(0);
     expect(billing.filter((r) => !r.rls).map((r) => r.table)).toEqual([]);
     const writers = await admin<{ table_name: string }[]>`
       select distinct table_name from information_schema.role_table_grants
-      where grantee = 'app_user' and (table_name like 'billing\_%' or table_name = 'wa_usage') and privilege_type <> 'SELECT'`;
+      where grantee = 'app_user' and (table_name like 'billing\_%' or table_name in ('wa_usage', 'wa_usage_alerts')) and privilege_type <> 'SELECT'`;
     expect(writers).toEqual([]);
     const [{ can }] = await admin`select has_table_privilege('app_user', 'memberships', 'select') as can`;
     expect(can).toBe(false);

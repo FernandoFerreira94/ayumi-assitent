@@ -29,7 +29,7 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - Link de volta registrado em `AndroidManifest.xml` (intent-filter `br.app.bubbly://auth`) e `Info.plist` (`CFBundleURLTypes`).
 - Testes: `tests/unit/native-handoff.test.ts`, `tests/db/native-auth.test.ts` (Better Auth real no Postgres de teste).
 - **Ligar o Google Agenda dentro do app (26/11, #244):** `linkSocial` também não abre na WebView, então Ajustes > Calendários (`GoogleCard`) e o primeiro acesso usam o mesmo desvio: a WebView pede um token de uso único (`native-auth/link-start`), o navegador do sistema o troca por uma sessão curta (`link`), faz o `linkSocial` e volta ao app por `br.app.bubbly://google` (`linked`); a sessão do navegador é apagada no fim. Código em `native/handoff.ts` e `google-login.ts`.
-- Ainda não: Sign in with Apple (depende da conta Apple; planejado, não está no código).
+- **Entrar com a Apple** (regra 4.8 da loja): botão no `/login`, desligado até existirem `APPLE_CLIENT_ID` (Services ID), `APPLE_SIGNIN_KEY` (.p8, texto ou base64), `APPLE_SIGNIN_KEY_ID` e `APPLE_TEAM_ID` (web). No app usa o mesmo desvio do Google (`native-auth/start?...&provider=apple`; sem `provider` é o Google). Provedor em `lib/auth.ts`; segredo (JWT de 180 dias, novo a cada partida) e revogação ao excluir a conta em `features/auth/apple.ts`. E-mail oculto da Apple vira conta com endereço `@privaterelay.appleid.com`. Não há botão no convite nem ligação pela tela de Ajustes.
 
 ## Contatos do celular
 - Clientes > Importar mostra um passo a passo ilustrado de como importar contatos do celular (29/11). Plugin `@capacitor-community/contacts` (8.0.0). Web: `features/native/device-contacts.ts` (`useDeviceContacts` = nativo **e** plugin disponível; APK antigo não mostra o botão), núcleo puro em `device-contacts-core.ts`.
@@ -78,7 +78,7 @@ O disparo real do workflow só acontece na próxima mudança em `mobile/` que en
 
 ## Cuidados
 - Android pede só `ACCESS_COARSE_LOCATION` (30/11): o app só usa cidade/estado (clima e feriados, `enableHighAccuracy: false`). Não volte com `ACCESS_FINE_LOCATION`: o Play exige declaração de por que a exata é necessária.
-- Regra de loja: o app **não vende nada** (sem preço, botão de assinar ou link de pagamento) quando `isNativeShell`; assinatura só no site (Apple 3.1.3(f)). **Atenção:** a cobrança do Bubbly não existe no código (ver [plataforma.md](plataforma.md)); a decisão de 16/11 de cobrança híbrida (compra dentro do app pela Apple/Google, mais cara, + site com Mercado Pago) muda esta regra quando o billing chegar; até lá ela vale como está.
+- Regra de loja: no app do **iPhone e iPad** nenhuma tela mostra preço do Bubbly nem convida a assinar (Apple 3.1.1 e 3.1.3); a assinatura fica no site. Quem decide é `isIosStoreApp` / `useIosStoreApp` (`features/install`), com o palpite do servidor de `iosStoreRequest()` nas telas de primeira pintura. "Meu plano" vira `billing/ui/StorePlan.tsx`; avisos no celular de teste e cobrança são neutros para todos. Tela nova que fale de preço ou assinatura do Bubbly precisa desse corte. Navegador, PWA e Android seguem com preço.
 - Web Push não funciona na WebView do iPhone: no app o push é sempre nativo.
 - Teclado: a WebView não é o Safari; conferir as regras de teclado do iPhone (`KeyboardWatcher`) no TestFlight antes de mexer.
 - Segredos de assinatura (.p8, keystore) só no Codemagic; `.gitignore` de `mobile/` barra `*.jks`, `*.p8`, `*.p12`.

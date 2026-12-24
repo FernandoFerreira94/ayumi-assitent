@@ -1,4 +1,7 @@
 import type { IconName } from "@/components/ui/Icon";
+import { changeText, type NetChange } from "@/features/appointment-history/changes";
+import type { ChangeGroup } from "@/features/appointment-history/store";
+import { keepSlotTogether } from "@/features/appointment-history/text";
 import { firstName } from "@/lib/names";
 import type { ShareStatus } from "@/features/contacts/share-rules";
 import { OPEN_STAGES, type OfferStage } from "@/features/waitlist/answer-rules";
@@ -26,6 +29,7 @@ export type Aviso = {
     | `waitlist-${string}`
     | `public-${string}`
     | `joined-${string}`
+    | `agenda-${string}`
     | "share-request";
   title: string;
   hint: string;
@@ -374,6 +378,40 @@ export function publicBookingAvisos(
     tone: r.awaitingOwner || holding ? "warning" : "success",
     client: { id: r.clientId, name: r.clientName },
     ...(r.awaitingOwner ? { approval: { appointmentId: r.id } } : {}),
+    };
+  });
+}
+
+const CHANGE_ICON = { added: "calendar", moved: "reschedule", removed: "userX" } as const satisfies Record<
+  NetChange["effect"],
+  IconName
+>;
+
+/** Para onde o aviso de mudança leva: o dia novo ou, para quem perdeu o horário, o dia em que ele estava. */
+export const agendaChangeUrl = (net: NetChange) => publicBookingUrl(net.to ?? net.from ?? net.last.toStartsAt);
+
+/** Teto de linhas de mudança de agenda no sino. */
+const MAX_AGENDA_CHANGES = 10;
+
+/**
+ * Mudanças na agenda de quem atende, uma linha por horário. `items` já vem filtrado para quem olha
+ * (o teto conta só o que a pessoa vê) e com a mais nova primeiro.
+ */
+export function agendaChangeAvisos(
+  items: { group: ChangeGroup; net: NetChange }[],
+  names: ReadonlyMap<string, string>,
+): Aviso[] {
+  return items.slice(0, MAX_AGENDA_CHANGES).map(({ group, net }) => {
+    const { title, body } = changeText(net, firstName(group.client.name), names);
+    return {
+      // Com o id da mudança: o "já visto" do sino não esconde a mudança seguinte, que pode ter o mesmo título
+      id: `agenda-${group.appointmentId}-${net.last.id}` as const,
+      title,
+      hint: keepSlotTogether(body),
+      href: agendaChangeUrl(net),
+      icon: CHANGE_ICON[net.effect],
+      tone: "info",
+      client: group.client,
     };
   });
 }

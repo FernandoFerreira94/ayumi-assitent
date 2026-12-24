@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageShell } from "@/components/ui/PageShell";
 import { InstallGuide } from "@/features/install/InstallGuide";
+import { iosStoreRequest } from "@/features/install/server";
 import { CalendarsBody, NotificationsBody, WhatsAppBody } from "@/features/settings/connection-bodies";
 import { ConnectionsAccordion } from "@/features/settings/ConnectionsAccordion";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
@@ -8,6 +9,7 @@ import { LegacyHashRedirect } from "@/features/settings/LegacyHashRedirect";
 import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsList";
 import { loadSettingsSummary } from "@/features/settings/summary";
 import { canEditSalon } from "@/features/team/access";
+import { can } from "@/features/team/permissions";
 import { ReplayTourButton } from "@/features/tour/ReplayTourButton";
 import { UpdateButton } from "@/features/update/UpdateButton";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
@@ -23,14 +25,15 @@ export const metadata: Metadata = { title: "Ajustes" };
  */
 export default async function AjustesPage() {
   const { tenantId, professionalId, role, userId } = await requireTenant();
-  const groups = await loadSettingsSummary(tenantId, professionalId, role, userId);
+  const iosStore = await iosStoreRequest();
+  const groups = await loadSettingsSummary(tenantId, professionalId, role, userId, iosStore);
 
   return (
     <PageShell back title="Ajustes" wide>
       <LegacyHashRedirect />
       <div className="md:mx-auto md:max-w-[720px] lg:mx-0 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-8">
         <div>
-          <LaunchNotice className="mb-5" />
+          <LaunchNotice className="mb-5" iosStore={iosStore} />
           {groups.map((g) =>
             g.title === "Conexões" ? (
               <ConnectionsAccordion
@@ -38,7 +41,7 @@ export default async function AjustesPage() {
                 title={g.title}
                 lines={g.lines}
                 bodies={{
-                  whatsapp: <WhatsAppBody tenantId={tenantId} professionalId={professionalId} />,
+                  whatsapp: <WhatsAppBody tenantId={tenantId} professionalId={professionalId} paysPlan={can(role, "billing.manage")} />,
                   calendarios: (
                     <CalendarsBody
                       tenantId={tenantId}

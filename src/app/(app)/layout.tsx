@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { MascotSync } from "@/components/brand/MascotSync";
@@ -12,6 +13,7 @@ import { NavHistory } from "@/components/nav/BackButton";
 import { Shortcuts } from "@/components/nav/Shortcuts";
 import { SideNavSlot } from "@/components/nav/SideNavSlot";
 import { TabBarSlot } from "@/components/nav/TabBarSlot";
+import { iosStoreRequest } from "@/features/install/server";
 import { entryPending } from "@/features/onboarding/server";
 import { needsSetup } from "@/features/team/core";
 import { QuickBook } from "@/features/appointments/QuickBook";
@@ -27,15 +29,32 @@ import { requireSession } from "@/lib/session";
 import { billingEnabled } from "@/features/billing/flags";
 import { ReadOnlyBanner } from "@/features/shell/ReadOnlyBanner";
 import { TrialBanner } from "@/features/shell/TrialBanner";
+import { UsageBanner } from "@/features/shell/UsageBanner";
+import { isNativeShell } from "@/features/install/platform";
+import { paidByBubbly, type WaTenant } from "@/features/messaging/provider";
+import { loadUsageView } from "@/features/whatsapp/usage-view";
+import { errCode, log } from "@/lib/log";
 import { trialInfo } from "@/features/billing/trial";
 import { can, type Role } from "@/features/team/permissions";
 import { tenantInCourtesy } from "@/features/billing/view";
+
+// Saldo que não dá para ler vai para o log: a faixa some, a tela continua
+async function usageFor(tenantId: string, paysPlan: boolean) {
+  try {
+    const native = isNativeShell((await headers()).get("user-agent") ?? "");
+    return await loadUsageView(tenantId, { paysPlan, native });
+  } catch (e) {
+    log("error", "wa_usage_banner_failed", { tenantId, ...errCode(e) });
+    return null;
+  }
+}
 
 // Valida a sessão no servidor sem bloquear o shell (dock e faixa offline ficam estáticos).
 // Aproveita para alinhar o mascote/cores do aparelho com o escolhido em Meu perfil, e lembrar se o salão é barbearia.
 // Quem ainda não fez a entrada (dados do salão, horários, avisos, agenda, localização) ou está com o perfil incompleto vai para ela.
 async function AuthGate({ children }: { children: React.ReactNode }) {
   const session = await requireSession();
+  const iosStore = await iosStoreRequest();
   const [rows, pending] = await Promise.all([
     getDb().execute<{
       mascot: string;
@@ -50,8 +69,9 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       has_canceled_sub: boolean;
       billing_test: boolean;
       professional_id: string | null;
+      whatsapp_provider: WaTenant["provider"];
     }>(
-      sql`select m.mascot, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test,
+      sql`select m.mascot, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test, t.whatsapp_provider,
         exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and (
           s.status in ('active', 'past_due')
           or (s.status = 'pending' and s.created_at > now() - interval '24 hours')
@@ -80,15 +100,19 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   // Faixa dos últimos 3 dias do teste: só com a cobrança ligada, conta normal, sem assinatura vigente e sem cortesia
   const trial = rows[0] && paysPlan && billing && !closed && !readOnly && !rows[0].has_live_sub ? trialInfo(new Date(rows[0].trial_ends_at), new Date()) : null;
   const showTrial = !!trial?.lastDays && (!!rows[0].billing_test || !(await tenantInCourtesy(rows[0].tenant_id)));
+  // Só quem tem o envio pago pela Bubbly ganha a consulta do saldo; conta só para consulta mostra só o aviso dela
+  const usage = me && !readOnly && paidByBubbly(me.whatsapp_provider) ? await usageFor(me.tenant_id, paysPlan) : null;
   return (
     <>
       {readOnly ? (
         <ReadOnlyBanner
           until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null}
           cta={!paysPlan ? null : rows[0]?.has_canceled_sub ? "Reativar" : "Assinar"}
+          iosStore={iosStore}
         />
       ) : null}
-      {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} /> : null}
+      {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} iosStore={iosStore} /> : null}
+      {usage ? <UsageBanner view={usage} paysPlan={paysPlan} /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}

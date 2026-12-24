@@ -6,6 +6,7 @@ import { cookies, headers } from "next/headers";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, withTenant, type Tx } from "@/db/client";
+import { staffAuthor } from "@/db/author";
 import { professionals, teamInvites, tenants } from "@/db/schema";
 import { notifyInviteJoined } from "./invite-joined";
 import { getHours, saveHours } from "@/features/hours/core";
@@ -148,7 +149,7 @@ export async function removeProfessional(
   const me = await manager();
   if (!me) return fail("FORBIDDEN");
   try {
-    const res = await withTenant(me.tenantId, (tx) => deactivateProfessional(tx, id, pl.data, new Date()));
+    const res = await withTenant(me.tenantId, (tx) => deactivateProfessional(tx, id, pl.data, new Date()), staffAuthor(me));
     if (!res.ok) return res;
     // Google: cada atendimento mexido atualiza (ou sai) na agenda da profissional dona dele; falha não desfaz
     for (const apptId of res.data.touched) await syncAppointmentSafe(me.tenantId, apptId);

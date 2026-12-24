@@ -12,7 +12,7 @@ import { pageMainClass } from "./page-main";
  * Tablet e desktop: o menu lateral já mostra onde a pessoa está, então avatar e seta somem,
  * e o título vira 24 px alinhado à esquerda, com o subtítulo embaixo, como nas pranchas.
  * `backDesktop` mantém a seta também no tablet/desktop (seções de Ajustes: a lista não fica ao lado, então a seta é o caminho de volta).
- * `wide` libera a largura toda para telas em duas colunas.
+ * `wide` é a moldura de 1280 px das telas em colunas; `wide="screen"` preenche o monitor comum (Painel).
  */
 export function PageShell({
   title,
@@ -30,7 +30,7 @@ export function PageShell({
   backHref?: string;
   /** Seta visível também no tablet/desktop. */
   backDesktop?: boolean;
-  wide?: boolean;
+  wide?: boolean | "screen";
   children: React.ReactNode;
 }) {
   return (

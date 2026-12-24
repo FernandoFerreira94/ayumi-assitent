@@ -27,8 +27,8 @@ export async function GET() {
   const choice = decodeSiteChoice(jar.get(SITE_PLAN_COOKIE)?.value);
   // Conta nova (e-mail recém-confirmado ou Google): vai direto ao primeiro acesso, sem depender do redirecionamento
   // do layout do app (que acontece depois de a página já ter começado a abrir)
-  const entering = !invite && landing === "/agenda" && session ? await shouldOpenEntry(session.user.id) : false;
-  const to = invite ? `/convite/${invite}` : entering ? "/primeiro-acesso" : afterLoginTarget(landing, choice, billingEnabled());
+  const first = !invite && landing === "/agenda" && session ? await stopBeforeApp(session.user.id) : null;
+  const to = invite ? `/convite/${invite}` : (first ?? afterLoginTarget(landing, choice, billingEnabled()));
   const headers = new Headers({ Location: to, "Cache-Control": "no-store" });
   if (!invite && jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
     headers.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
@@ -36,15 +36,19 @@ export async function GET() {
   return new Response(null, { status: 307, headers });
 }
 
-/** Entrada pendente e conta não encerrada (conta encerrada segue para /agenda, que leva à tela própria). */
-async function shouldOpenEntry(userId: string): Promise<boolean> {
+/**
+ * Parada antes do app: /sem-acesso para login sem estabelecimento, /primeiro-acesso com a entrada pendente. Null segue
+ * (conta encerrada vai para /agenda, que leva à tela própria).
+ */
+async function stopBeforeApp(userId: string): Promise<string | null> {
   try {
     const rows = await getDb().execute<{ closed: boolean }>(
       sql`select (t.closed_at is not null) as closed from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${userId} limit 1`,
     );
-    if (rows[0]?.closed) return false;
-    return await entryPending(userId);
+    if (!rows[0]) return "/sem-acesso";
+    if (rows[0].closed) return null;
+    return (await entryPending(userId)) ? "/primeiro-acesso" : null;
   } catch {
-    return false;
+    return null;
   }
 }

@@ -13,6 +13,8 @@ const ALLOWED: Record<string, string> = {
   "payments/actions.ts:pixKeyStatusAction": "só lê se quem recebe tem chave Pix (linha sob Receber o resto)",
   // Reativar o plano é feito por estas ações: não podem ser bloqueadas no "só consulta"
   "billing/actions.ts:*": "assinatura e plano: é por elas que a conta volta a funcionar",
+  // Cobrança: a compra é recusada pelo direito do plano; a volta do MP precisa confirmar o que já foi pago
+  "billing/pack-actions.ts:*": "pacote de mensagens: quem não tem plano ativo é recusado pela própria ação",
   // Exportar e apagar os próprios dados continuam liberados durante os 90 dias
   "salon/actions.ts:exportMyData": "exportar dados: liberado no só consulta",
   "salon/actions.ts:deleteAccount": "apagar dados agora: liberado no só consulta",
@@ -33,6 +35,7 @@ const ALLOWED: Record<string, string> = {
   "notifications/actions.ts:markClientAvisoRead": "só marca aviso como lido",
   "notifications/actions.ts:markAllAvisosRead": "só marca aviso como lido",
   // Leitura (sem escrita de dados do estabelecimento)
+  "appointment-history/actions.ts:loadAppointmentHistory": "leitura",
   "appointments/actions.ts:loadBookingOptions": "leitura",
   "appointments/actions.ts:bookingSlots": "leitura",
   "appointments/actions.ts:loadRescheduleOptions": "leitura",
@@ -132,7 +135,7 @@ describe("guarda de escrita (só consulta)", () => {
 
   it("o catálogo de erros tem ACCOUNT_READ_ONLY com o texto do plano", () => {
     expect(ERROR_MESSAGES.ACCOUNT_READ_ONLY).toBe(
-      "Sua conta está só para consulta. Reative o plano para voltar a agendar.",
+      "Sua conta está só para consulta. Veja os detalhes em Meu plano.",
     );
   });
 });

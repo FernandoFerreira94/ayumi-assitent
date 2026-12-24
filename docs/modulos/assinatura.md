@@ -14,7 +14,7 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 | Site com planos (`scripts/site-planos.mjs`, páginas do site) | feito |
 | Ações do estabelecimento (assinar, cancelar, trocar para anual, trocar de plano) e tela `/ajustes/plano` | feito (atrás de `BILLING_ENABLED`) |
 | Admin lendo `billing_*` (Assinantes e Pagamentos) | feito no código; `BILLING_LIVE` segue a chave |
-| Pacote de mensagens avulso (`0123_billing_message_packs.sql`, `packs.ts`) | feito, sem tela de compra ligada |
+| Pacote de mensagens avulso (`0123_billing_message_packs.sql`, `packs.ts`) | compra em Ajustes > WhatsApp (`features/whatsapp/BuyPackSheet.tsx`) |
 | Cancelar em 3 etapas, oferta de 14 dias, cortesia por período (`0124_billing_courtesy_closure.sql`, `courtesy.ts`) | feito |
 | Só consulta de 90 dias, guarda de escrita, aviso de 7 dias, limpeza e tela "Conta encerrada" com "Começar de novo" | feito |
 | Cortesia concedida pelo admin (`features/admin/courtesy-*.ts`) | feito |
@@ -38,6 +38,8 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - `apply.ts`: `applyPreapproval` e `applyAuthorizedPayment`, em transação com a linha travada; decidem só pelo que a API do MP devolveu, nunca pelo corpo do aviso nem pela ordem dos avisos.
 - `webhook.ts` + `app/api/billing/mercadopago/route.ts`: rota **independente** da do sinal. Confere `x-signature` (`verifyMpSignature` com `MP_BILLING_WEBHOOK_SECRET`), grava `billing_events` (aviso repetido só responde 200), relê o recurso na API e aplica. Chave desligada: 200 sem processar. Erro inesperado: 500 (o MP repete; aplicar de novo é idempotente).
 - `sync-run.ts` + `src/worker/index.ts` (fila `billing-sync`, a cada 15 min, só com a chave ligada): relê assinaturas `pending` com mais de 2 min e `active`/`past_due` com preapproval (pega aviso perdido e cancelamento feito direto no painel do MP); `pending` com mais de 24 h vira `expired` e a preapproval é cancelada no MP.
+- **Compra de pacote** (`pack-purchase.ts`, `pack-actions.ts`, `0163`): pagamento único; [regras](assinatura/regras-e-transicoes.md#compra-de-pacote). No app da loja não há preço nem botão ([apps-loja.md](apps-loja.md)).
+- **Avisos do saldo** (`wa-alerts.ts`, fila `wa-alerts`): [envio](whatsapp/envio.md#saldo-único-whatsapp-pago-pela-bubbly).
 - `entitlements.ts`: `entitlementsFor(planId, withAutoAgenda)` e `usageState(used, franchise)` (`ok`, `warn80`, `capped`). Franquia de 400 mensagens e 70 conversas de IA por vaga, agrupadas pela faixa (2–3 = 3 vagas, 4–6 = 6, 7–10 = 10); Individual sem franquia de mensagens e com 150 conversas de IA; 5 mensagens por conversa. O único limite ligado é o do WhatsApp pago pela Bubbly (`wa-allowance.ts`, `wa-balance.ts`): [saldo único](whatsapp/envio.md#saldo-único-whatsapp-pago-pela-bubbly).
 - `seats.ts` e `seat-limit.ts`: limite de pessoas pelo plano, o único bloqueio por plano que existe (vale também com a cobrança desligada). Regra em [equipe.md](equipe.md).
 - `free-plan-action.ts` (`setFreePlanAction`): a dona troca entre Individual e Empresa sem pagar, só com a cobrança desligada ou em cortesia; com ela ligada devolve `BILLING_UNAVAILABLE`. Voltar ao Individual com 2 ou mais ativas devolve `BILLING_SEATS_EXCEED`.
@@ -51,7 +53,7 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - Escolha do site (`site-choice.ts`): o `proxy` guarda `?plano=&ia=&periodo=` do `/login` no cookie `bubbly_plano` (1 dia); o `/entrar` leva quem ia para o Painel a `/ajustes/plano?plano=…`, que abre a folha já marcada (só sem assinatura ativa), e apaga o cookie. Teste: `tests/unit/site-plan-choice.test.ts`.
 - Site: `scripts/site-planos.mjs` reescreve os preços do `site/public/index.html` e `barbearia.html` e o botão Contratar de cada cartão a partir do `plans.json` (`--check` só compara). A seção `#planos` é uma escolha guiada (período, sozinho/equipe, tamanho, Agenda automática) com tabela comparativa; lógica em `site/public/js/planos.js` (detalhes em `site/README.md`). Teste: `tests/unit/site-planos.test.ts`.
 - `view.ts`: `PlanView` (inclui `courtesyUntil` e `retentionOfferUsed`) e seção `/ajustes/plano` em `features/settings/sections.ts`; `features/admin/queries.ts` (corpo das funções de cobrança).
-- Meu plano (17/12): `/ajustes/plano` abre também com a cobrança desligada e usa `ui/MyPlan.tsx` (variação A da prancha), com `PlanDetailSheet` para cada plano e a troca grátis por `setFreePlanAction`. `PlanView.accountPlan` traz o plano da conta em todo estado. Menu: "Meu plano" na Conta e "Pacotes" (`/planos`) em Gestão; `ProfilePlanCard` no topo de Meu perfil, só para a dona. Agenda automática em "Em breve" (`plans.json` `autoAgendaAvailable: false`): assinar com ela devolve `BILLING_PLAN_UNAVAILABLE`.
+- Meu plano (17/12): `/ajustes/plano` abre também com a cobrança desligada e usa `ui/MyPlan.tsx` (variação A da prancha), com `PlanDetailSheet` para cada plano e a troca grátis por `setFreePlanAction`. `PlanView.accountPlan` traz o plano da conta em todo estado. Menu: "Meu plano" na Conta e "Pacotes" (`/planos`) em Gestão; `ProfilePlanCard` no topo de Meu perfil, só para a dona. Agenda automática em "Em breve" (`plans.json` `autoAgendaAvailable: false`): assinar com ela devolve `BILLING_PLAN_UNAVAILABLE`. No app do iPhone a tela é `ui/StorePlan.tsx`, sem preço nem assinatura (ver a regra de loja em [apps-loja.md](apps-loja.md)).
 
 ## Tabelas (migration `0122_billing.sql`)
 
@@ -59,6 +61,8 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - `billing_payments`: um pagamento do MP por linha (`mp_payment_id` único), `status` (`approved`, `pending`, `rejected`, `refunded`, `charged_back`, `cancelled`), `status_detail` só código. Trigger impede mudar `amount_cents`: o status avança, o valor não.
 - `billing_events`: ids dos avisos já tratados (idempotência). Sem policy e sem GRANT.
 - RLS ligada sem `FORCE`: `app_user` só **lê** a própria assinatura e pagamentos (`tenant_isolation`, SELECT). A escrita é do dono do banco (webhook, worker, actions via `getDb()`). Rollback no cabeçalho da migration. Pacote de mensagens avulso na `0123_billing_message_packs.sql` e cortesia/só consulta na `0124` (abaixo).
+
+- `wa_usage_alerts` (`0163`): aviso do saldo já enviado, por estabelecimento, mês, nível e limite. Sem policy e sem GRANT.
 
 ## Tabelas da parte 2 (migrations `0123` e `0124`)
 
@@ -76,7 +80,7 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 | `MP_BILLING_WEBHOOK_SECRET` | web | confere `x-signature` do webhook |
 | `MP_BILLING_COLLECTOR_ID` | web e worker (opcional) | quando definido, ignora avisos de outra conta recebedora |
 
-Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê valor. Webhook da aplicação: `https://app.bubbly.app.br/api/billing/mercadopago` (tópicos `subscription_preapproval` e `subscription_authorized_payment`).
+Segredos só no Railway, colados pelo Fernando; a thread nunca digita nem lê valor. Webhook da aplicação: `https://app.bubbly.app.br/api/billing/mercadopago` (tópicos `subscription_preapproval` e `subscription_authorized_payment`; o pacote usa `payment`).
 
 ## Fluxo
 
