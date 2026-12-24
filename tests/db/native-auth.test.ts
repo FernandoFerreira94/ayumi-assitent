@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { generateKeyPairSync } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { assertTestDatabase } from "../db-guard";
@@ -33,6 +34,13 @@ d("login do Google no app da loja: troca de sessão (Postgres real)", () => {
     process.env.ALLOWED_EMAILS = EMAIL;
     process.env.GOOGLE_CLIENT_ID ||= "teste.apps.googleusercontent.com";
     process.env.GOOGLE_CLIENT_SECRET ||= "segredo-teste";
+    // Apple ligada com uma chave de mentira: tem de estar no ambiente antes de importar o auth
+    process.env.APPLE_CLIENT_ID = "br.app.bubbly.web";
+    process.env.APPLE_TEAM_ID = "TEAM123";
+    process.env.APPLE_SIGNIN_KEY_ID = "KEY123";
+    process.env.APPLE_SIGNIN_KEY = generateKeyPairSync("ec", { namedCurve: "P-256" })
+      .privateKey.export({ type: "pkcs8", format: "pem" })
+      .toString();
     db = postgres(url!, { max: 1, onnotice: () => {} });
     ({ auth } = await import("@/lib/auth"));
     handoff = await import("@/features/native/handoff");
@@ -118,6 +126,44 @@ d("login do Google no app da loja: troca de sessão (Postgres real)", () => {
     expect(ok.headers.getSetCookie().join("\n")).toContain(`${core.CHALLENGE_COOKIE}=${core.challengeOf(VERIFIER)}`);
     const bad = await handoff.startNativeGoogle(new Request("http://localhost:3000/api/native-auth/start?challenge=x"));
     expect(await bad.text()).toContain("br.app.bubbly://auth?error=INVALID_REQUEST");
+  });
+
+  it("início com provider=apple: manda para a Apple com form_post e o mesmo cookie", async () => {
+    const challenge = core.challengeOf(VERIFIER);
+    const res = await handoff.startNativeGoogle(
+      new Request(`http://localhost:3000/api/native-auth/start?challenge=${challenge}&provider=apple`),
+    );
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.get("Location")!);
+    expect(location.origin + location.pathname).toBe("https://appleid.apple.com/auth/authorize");
+    expect(location.searchParams.get("client_id")).toBe("br.app.bubbly.web");
+    expect(location.searchParams.get("response_mode")).toBe("form_post");
+    expect(res.headers.getSetCookie().join("\n")).toContain(`${core.CHALLENGE_COOKIE}=${challenge}`);
+  });
+
+  it("provider desconhecido volta ao app com erro", async () => {
+    const res = await handoff.startNativeGoogle(
+      new Request(
+        `http://localhost:3000/api/native-auth/start?challenge=${core.challengeOf(VERIFIER)}&provider=facebook`,
+      ),
+    );
+    expect(await res.text()).toContain("br.app.bubbly://auth?error=INVALID_REQUEST");
+  });
+
+  it("a volta da Apple (POST do domínio dela) é aceita e vira GET", async () => {
+    const res = await auth.handler(
+      new Request("http://localhost:3000/api/auth/callback/apple", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          origin: "https://appleid.apple.com",
+          cookie: "qualquer=1",
+        },
+        body: "code=x&state=y",
+      }),
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toMatch(/\/api\/auth\/callback\/apple\?.*code=x/);
   });
 
   it("no endereço antigo do Railway, manda o início para o domínio oficial (o Google volta para lá)", async () => {

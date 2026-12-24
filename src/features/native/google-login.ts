@@ -1,5 +1,7 @@
 "use client";
 
+import type { LoginProvider } from "./handoff-core";
+
 /**
  * Lado do app (WebView) do login do Google na casca nativa. Ver o fluxo em handoff-core.ts.
  * Os plugins do Capacitor só são carregados aqui, sob demanda: no navegador comum nada disso entra no bundle inicial.
@@ -12,8 +14,11 @@ function base64url(bytes: Uint8Array): string {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Abre o Google no navegador do sistema. `onClosed` roda se a pessoa fechar o navegador sem terminar. */
-export async function startNativeGoogleLogin(onClosed: () => void): Promise<void> {
+/** Abre o Google (ou a Apple) no navegador do sistema. `onClosed` roda se a pessoa fechar o navegador sem terminar. */
+export async function startNativeGoogleLogin(
+  onClosed: () => void,
+  provider: LoginProvider = "google",
+): Promise<void> {
   const { Browser } = await import("@capacitor/browser");
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = base64url(
@@ -25,7 +30,8 @@ export async function startNativeGoogleLogin(onClosed: () => void): Promise<void
     void closed.remove();
     onClosed();
   });
-  await Browser.open({ url: `${location.origin}/api/native-auth/start?challenge=${challenge}` });
+  const extra = provider === "apple" ? "&provider=apple" : "";
+  await Browser.open({ url: `${location.origin}/api/native-auth/start?challenge=${challenge}${extra}` });
 }
 
 /** Link br.app.bubbly://auth?... recebido pelo app: fecha o navegador e troca o código pela sessão. */

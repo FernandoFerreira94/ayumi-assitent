@@ -19,6 +19,11 @@ O código já está pronto e testado com simulações. Falta configurar o que s�
 | `BETTER_AUTH_SECRET`                        | `openssl rand -base64 32`                       |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | do passo 1                                      |
 | `ALLOWED_EMAILS`                            | e-mails que podem entrar, separados por vírgula |
+| `APPLE_CLIENT_ID`                           | Services ID do Entrar com a Apple               |
+| `APPLE_SIGNIN_KEY` / `APPLE_SIGNIN_KEY_ID`  | chave `.p8` do Entrar com a Apple e o id dela   |
+| `APPLE_TEAM_ID`                             | Team ID da Apple (a mesma dos avisos do iPhone) |
+
+Sem as quatro variáveis da Apple, o botão "Entrar com a Apple" não aparece.
 
 Comando de release/deploy: `pnpm db:migrate` antes de `pnpm start`.
 
