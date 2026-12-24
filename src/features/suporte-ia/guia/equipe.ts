@@ -148,10 +148,11 @@ export const equipe: readonly Ficha[] = [
       "Abra o menu e toque em “Recursos” (grupo Gestão).",
       "Ligue ou desligue: “Comissão automática”, “Profissional vê todos os clientes” e “Calendário do estabelecimento”.",
       "Com a comissão ligada, aparece a linha “Fechamento da equipe” para escolher o período.",
+      "As linhas com seta (IA no WhatsApp, Link de agendamento, Sinal online, Lista de espera e Aniversário) levam à tela de cada recurso.",
     ],
     duvidas: [
       { p: "O que faz “Calendário do estabelecimento”?", r: "Ligado, o seu Google e o seu iPhone recebem os atendimentos de todos. Desligado, só os seus. Vale para os próximos atendimentos e os que forem alterados." },
-      { p: "Vi “Em breve” na lista.", r: "São recursos ainda não liberados nessa tela. Os que têm interruptor já funcionam." },
+      { p: "Vi “Em breve” na lista.", r: "Avaliação, Anamnese e Agenda automática ainda não existem. O resto da tela já funciona: tem interruptor ou leva à tela certa." },
     ],
     fonte: "equipe/recursos-e-telas.md",
   },

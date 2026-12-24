@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const { FeaturesPanel } = await import("@/features/salon/FeaturesPanel");
 
-/** Ajustes > Recursos (prancha tela 5): plano no topo, três interruptores, IA leva a Ajustes > IA, "em breve" sem interruptor. */
+/** Ajustes > Recursos (prancha tela 5): plano no topo, três interruptores, atalhos do que já funciona, "em breve" sem interruptor. */
 describe("FeaturesPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -70,18 +70,22 @@ describe("FeaturesPanel", () => {
     expect(screen.getByRole("link", { name: /IA no WhatsApp/ })).toHaveAttribute("href", "/ajustes/mensagens#ia");
   });
 
-  it("em breve: a lista não tem interruptor", () => {
+  it.each([
+    [/Link de agendamento/, "/ajustes/agendamento"],
+    [/Sinal online/, "/pagamentos?aba=configurar"],
+    [/Lista de espera/, "/vagas"],
+    [/Aniversário/, "/ajustes/mensagens#aniversario"],
+  ])("o que já funciona leva à própria tela: %s", (name, href) => {
+    render(<FeaturesPanel plan="empresa" features={DEFAULT_FEATURES} />);
+    expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+    expect(within(screen.getByRole("list", { name: "Em breve" })).queryByText(name)).toBeNull();
+  });
+
+  it("em breve: só o que não existe, e a lista não tem interruptor", () => {
     render(<FeaturesPanel plan="empresa" features={DEFAULT_FEATURES} />);
     const soon = screen.getByRole("list", { name: "Em breve" });
-    for (const t of [
-      "Link de agendamento",
-      "Sinal online",
-      "Lista de espera",
-      "Avaliação",
-      "Aniversário",
-      "Anamnese",
-      "Agenda automática",
-    ])
+    expect(within(soon).getAllByRole("listitem")).toHaveLength(3);
+    for (const t of ["Avaliação", "Anamnese", "Agenda automática"])
       expect(within(soon).getByText(t)).toBeInTheDocument();
     expect(within(soon).queryAllByRole("switch")).toHaveLength(0);
     expect(screen.getAllByRole("switch")).toHaveLength(3);

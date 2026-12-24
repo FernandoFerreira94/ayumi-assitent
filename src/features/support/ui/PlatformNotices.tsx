@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { withTenant } from "@/db/client";
 import { unreadTickets } from "@/features/chamados/core";
-import { FeedbackCard } from "@/features/launch/FeedbackCard";
-import { needsFeedback } from "@/features/launch/feedback-core";
 import { errCode, log } from "@/lib/log";
 import type { Role } from "@/features/team/permissions";
 import { liveNoticesFor } from "../core";
@@ -10,23 +8,21 @@ import type { PlatformNotice } from "../rules";
 import { NoticeCard } from "./NoticeCard";
 
 /**
- * Topo do Painel: avisos do dono (manutenção, novidade), "novidade no chamado" e o cartão de feedback do lançamento. Falha aqui nunca derruba o
+ * Topo do Painel: avisos do dono (manutenção, novidade) e "novidade no chamado". Falha aqui nunca derruba o
  * Painel: sem dados, não mostra nada.
  */
 export async function PlatformNotices({ tenantId, userId, role }: { tenantId: string; userId: string; role: Role }) {
   let notices: PlatformNotice[] = [];
   let news: number | null = null;
-  let askFeedback = false;
   try {
-    ({ notices, news, askFeedback } = await withTenant(tenantId, async (tx) => ({
+    ({ notices, news } = await withTenant(tenantId, async (tx) => ({
       notices: await liveNoticesFor(tx, userId),
       news: (await unreadTickets(tx, { userId, role })).latest,
-      askFeedback: await needsFeedback(tx, tenantId, userId),
     })));
   } catch (e) {
     log("warn", "platform_notices_failed", errCode(e));
   }
-  if (!notices.length && !news && !askFeedback) return null;
+  if (!notices.length && !news) return null;
   return (
     <div className="mb-4 grid gap-2">
       {news ? (
@@ -41,7 +37,6 @@ export async function PlatformNotices({ tenantId, userId, role }: { tenantId: st
       {notices.map((n) => (
         <NoticeCard key={n.id} id={n.id} title={n.title} body={n.body} tone={n.tone} />
       ))}
-      {askFeedback ? <FeedbackCard /> : null}
     </div>
   );
 }
