@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* O kit de vidro usa dark:; o app é sempre claro, então não segue o sistema */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Marca Lavanda Digital — tema sempre claro */
 :root {
   --bg: #f8f7fc;
