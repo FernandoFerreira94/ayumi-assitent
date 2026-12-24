@@ -4061,5 +4061,6 @@ html[data-select] .tabbar {
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
