@@ -1,6 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { TabLabel, TabMark, TabsLens } from "@/components/ui/TabsLens";
+import { useGlass } from "@/features/glass/useGlass";
 
 const KEY = "bubbly:painel-visao";
 const EVENT = "bubbly:painel-visao";
@@ -34,23 +36,35 @@ function subscribe(cb: () => void) {
  */
 export function AgendaTabs({ day, week }: { day: React.ReactNode; week: React.ReactNode }) {
   const view = useSyncExternalStore(subscribe, read, () => "day" as View);
+  const glass = useGlass();
   const tab = (v: View, label: string) => (
     <button
       type="button"
       role="tab"
       aria-selected={view === v}
       onClick={() => choose(v)}
-      className={`min-h-9 rounded-[10px] px-4 text-sm font-bold transition-colors ${
-        view === v ? "bg-primary text-on-primary shadow-sm" : "text-muted"
-      }`}
+      className={
+        glass
+          ? "text-sm"
+          : `min-h-9 rounded-[10px] px-4 text-sm font-bold transition-colors ${
+              view === v ? "bg-primary text-on-primary shadow-sm" : "text-muted"
+            }`
+      }
     >
-      {label}
+      <TabMark on={view === v} />
+      <TabLabel>{label}</TabLabel>
     </button>
   );
   return (
     <>
       <div className="mb-3 hidden items-center md:flex">
-        <div role="tablist" aria-label="Ver a agenda por" className="ml-auto inline-flex rounded-xl bg-[var(--page)] p-1">
+        <div
+          role="tablist"
+          aria-label="Ver a agenda por"
+          data-glass-host={glass || undefined}
+          className={glass ? "abas-vidro abas-curtas relative isolate ml-auto" : "ml-auto inline-flex rounded-xl bg-[var(--page)] p-1"}
+        >
+          <TabsLens value={view} />
           {tab("day", "Dia")}
           {tab("week", "Semana")}
         </div>

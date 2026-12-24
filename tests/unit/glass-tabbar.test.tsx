@@ -1,0 +1,38 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TabBar } from "@/components/nav/TabBar";
+import { setGlass } from "@/features/glass/useGlass";
+
+vi.mock("@/components/liquid-glass/glass-layer", () => ({ GlassLayer: () => <i data-testid="vidro" /> }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/agenda" }));
+const media = (match: RegExp | null) =>
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: !!match?.test(q), media: q, addEventListener() {}, removeEventListener() {} }));
+afterEach(() => {
+  cleanup();
+  setGlass(false);
+  vi.unstubAllGlobals();
+});
+
+describe("barra de baixo com vidro", () => {
+  it("sem a chave não há vidro nem marca de host", () => {
+    media(null);
+    const { container } = render(<TabBar />);
+    expect(container.querySelector("[data-glass-host]")).toBeNull();
+    expect(screen.queryByTestId("vidro")).toBeNull();
+  });
+  it("com a chave, barra e + têm vidro e os links continuam", async () => {
+    media(null);
+    setGlass(true);
+    render(<TabBar />);
+    expect(await screen.findAllByTestId("vidro", {}, { timeout: 5000 })).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Painel" })).toHaveAttribute("href", "/agenda");
+    expect(screen.getByRole("button", { name: "Novo agendamento" })).toBeInTheDocument();
+  });
+  it("com transparência reduzida ou mais contraste, não liga o vidro", () => {
+    media(/transparency|contrast/);
+    setGlass(true);
+    const { container } = render(<TabBar />);
+    expect(screen.queryByTestId("vidro")).toBeNull();
+    expect(container.querySelector("[data-glass-host]")).toBeNull();
+  });
+});
