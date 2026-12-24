@@ -8,6 +8,7 @@ import { billingSubscriptions, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
+import { nativeShellRequest } from "@/features/install/server";
 import { canAs } from "@/features/team/permissions";
 import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
@@ -20,9 +21,8 @@ import { billingCollectorId } from "./receiver";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
 import {
   AUTO_AGENDA_AVAILABLE,
-  autoAgendaPriceCents,
   getPlan,
-  priceCents,
+  totalCents,
   type BillingInterval,
   type Plan,
 } from "./plans";
@@ -52,19 +52,19 @@ const done = () => {
   revalidatePath("/ajustes");
 };
 
-/** Volta do Mercado Pago para a tela de Plano; montada da configuração, nunca do request. */
+/** Volta do Mercado Pago para a página de pagamento; montada da configuração, nunca do request. */
 function backUrl(): string | null {
   const base = process.env.BETTER_AUTH_URL?.replace(/\/$/, "");
-  return base ? `${base}/ajustes/plano?voltou=1` : null;
-}
-
-/** Valor da assinatura: plano base mais Agenda automática, sempre do plans.json. */
-function amountFor(plan: Plan, interval: BillingInterval, autoAgenda: boolean): number {
-  return priceCents(plan, interval) + (autoAgenda ? autoAgendaPriceCents(plan.id, interval) : 0);
+  return base ? `${base}/assinar?voltou=1` : null;
 }
 
 function reasonFor(plan: Plan, interval: BillingInterval, autoAgenda: boolean): string {
   return `Bubbly ${plan.name}${autoAgenda ? " + Agenda automática" : ""}${interval === "year" ? " (anual)" : ""}`;
+}
+
+/** Pode abrir ou mudar cobrança por este pedido? Nunca de dentro do app da loja (regra das lojas). */
+async function canOpenCheckout(tenantId: string): Promise<boolean> {
+  return !(await nativeShellRequest()) && (await canCheckout(tenantId));
 }
 
 /** Mais de 5 linhas criadas na última hora: limite de inícios e de trocas por estabelecimento. */
@@ -261,7 +261,7 @@ export async function startSubscriptionAction(input: {
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId } = me;
-  if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
+  if (!(await canOpenCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     if (await tenantInCourtesy(tenantId)) return fail("BILLING_COURTESY");
     // "Só consulta" assina normalmente (a ativação zera as datas); conta encerrada precisa "Começar de novo" antes
@@ -288,7 +288,7 @@ export async function startSubscriptionAction(input: {
         planId: plan.id,
         interval,
         autoAgenda,
-        amountCents: amountFor(plan, interval, autoAgenda),
+        amountCents: totalCents(plan, interval, autoAgenda),
         payerEmail,
         reason: reasonFor(plan, interval, autoAgenda),
         // Quem assina no teste só é cobrado quando ele termina
@@ -416,7 +416,7 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId, userEmail } = me;
-  if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
+  if (!(await canOpenCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const db = getDb();
     const [s] = await db
@@ -445,7 +445,7 @@ export async function switchToYearlyAction(): Promise<ActionResult<{ url: string
         planId: plan.id,
         interval: "year",
         autoAgenda,
-        amountCents: amountFor(plan, "year", autoAgenda),
+        amountCents: totalCents(plan, "year", autoAgenda),
         payerEmail: userEmail,
         reason: reasonFor(plan, "year", autoAgenda),
         replacesId: s.id,
@@ -504,7 +504,7 @@ export async function changePlanAction(input: {
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId } = me;
-  if (!(await canCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
+  if (!(await canOpenCheckout(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
     const p = changeInput.safeParse(input);
     if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
@@ -532,7 +532,7 @@ export async function changePlanAction(input: {
     const team = (await teamEmails(tenantId)).length;
     if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
 
-    const amountCents = amountFor(plan, interval, autoAgenda);
+    const amountCents = totalCents(plan, interval, autoAgenda);
     if (plan.id === s.planId && autoAgenda === s.autoAgenda) {
       // Voltou ao que já tem: só desfaz uma descida agendada
       await db

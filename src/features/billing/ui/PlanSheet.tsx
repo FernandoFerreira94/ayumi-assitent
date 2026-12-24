@@ -10,17 +10,12 @@ import {
   autoAgendaPriceCents,
   monthlyEquivalentCents,
   PLANS,
-  priceCents,
+  totalCents,
   type BillingInterval,
   type Plan,
 } from "../plans";
 import type { SiteChoice } from "../site-choice";
 import { PlanSheetShell, Spinner } from "./PlanSheetShell";
-
-/** Total da assinatura como o servidor vai cobrar: faixa mais Agenda automática (sempre do plans.json). */
-export function totalCents(plan: Plan, interval: BillingInterval, autoAgenda: boolean): number {
-  return priceCents(plan, interval) + (autoAgenda ? autoAgendaPriceCents(plan.id, interval) : 0);
-}
 
 const SELLABLE = PLANS.filter((p) => p.sellable);
 

@@ -10,6 +10,8 @@ vi.mock("@/lib/tenant", () => {
   return { requireTenant: t, requireWritableTenant: t };
 });
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+let userAgent = "";
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": userAgent }) }));
 // A Agenda automática está "Em breve" no plans.json; estes testes cobrem o caminho dela ligada.
 vi.mock("@/features/billing/plans.json", async (orig) => {
   const mod = await orig<{ default: object }>();
@@ -69,6 +71,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     session.tenantId = T;
     await member("u-owner", session.userEmail);
     Object.values(gw).forEach((f) => f.mockReset());
+    userAgent = "";
     gw.createPreapproval.mockResolvedValue({ id: "pre-new", initPoint: "https://mp.test/checkout/pre-new" });
     vi.stubEnv("BILLING_ENABLED", "true");
     vi.stubEnv("BILLING_CHECKOUT_ENABLED", "");
@@ -87,6 +90,20 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
     expect(await rows()).toHaveLength(0);
     expect(gw.createPreapproval).not.toHaveBeenCalled();
+  });
+
+  it("de dentro do aplicativo da loja: BILLING_UNAVAILABLE e nada gravado", async () => {
+    userAgent = "Mozilla/5.0 (iPhone) BubblyApp/1.0";
+    expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
+    expect(await rows()).toHaveLength(0);
+    expect(gw.createPreapproval).not.toHaveBeenCalled();
+  });
+
+  it("o Mercado Pago devolve a pessoa à página de pagamento", async () => {
+    await act.startSubscriptionAction(input());
+    expect(gw.createPreapproval).toHaveBeenCalledWith(
+      expect.objectContaining({ backUrl: "https://app.bubbly.app.br/assinar?voltou=1" }),
+    );
   });
 
   describe("só a chave do cadastro ligada", () => {

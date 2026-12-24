@@ -84,3 +84,8 @@ export function monthlyEquivalentCents(
   const cents = priceCents(plan, interval, method);
   return interval === "year" ? Math.round(cents / 12) : cents;
 }
+
+/** Total da assinatura como o servidor vai cobrar: faixa mais Agenda automática (sempre do plans.json). */
+export function totalCents(plan: Plan, interval: BillingInterval, autoAgenda: boolean): number {
+  return priceCents(plan, interval) + (autoAgenda ? autoAgendaPriceCents(plan.id, interval) : 0);
+}

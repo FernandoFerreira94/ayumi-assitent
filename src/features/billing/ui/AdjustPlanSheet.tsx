@@ -6,9 +6,8 @@ import { notify } from "@/components/feedback/toast";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { changePlanAction } from "../actions";
-import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, monthlyEquivalentCents, PLANS, type BillingInterval, type Plan } from "../plans";
+import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, monthlyEquivalentCents, PLANS, totalCents, type BillingInterval, type Plan } from "../plans";
 import { PlanSheetShell, Spinner } from "./PlanSheetShell";
-import { totalCents } from "./PlanSheet";
 
 const SELLABLE = PLANS.filter((p) => p.sellable);
 

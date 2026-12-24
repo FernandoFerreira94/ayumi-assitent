@@ -8,9 +8,9 @@ import { formatBRL } from "@/lib/dates";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
 import { startSubscriptionAction } from "../actions";
-import { getPlan, PLANS } from "../plans";
+import { getPlan, PLANS, totalCents } from "../plans";
 import type { PlanView } from "../view";
-import { PlanSheet, totalCents } from "./PlanSheet";
+import { PlanSheet } from "./PlanSheet";
 import { Spinner } from "./PlanSheetShell";
 import { fmtPlanDay } from "./status-line";
 
