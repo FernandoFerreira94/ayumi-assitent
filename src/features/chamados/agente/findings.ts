@@ -30,7 +30,13 @@ export type Findings = {
     items: { kind: SendKind; reason: FailReason; count: number; lastAt: string }[];
   }>;
   resendable: Check<{ count: number }>;
-  google: Check<{ connected: boolean; lastSyncAt: string | null; error: "reconnect" | "failed" | null }>;
+  /** `of` = de quem é a agenda; `lastSyncAt` e `error` são do salão inteiro. */
+  google: Check<{
+    of: "quem_abriu" | "principal";
+    connected: boolean;
+    lastSyncAt: string | null;
+    error: "reconnect" | "failed" | null;
+  }>;
   account: Check<AccountCheck> | NotOwner;
   otherSalons: Check<{ failing24h: number }>;
 };
@@ -123,8 +129,9 @@ async function reminderCheck(tenantId: string) {
 }
 
 async function messageCheck(tenantId: string, now: Date) {
+  // `sent` = o que saiu: a falha e o que o WhatsApp ainda não confirmou (`pending`) não contam
   const [r] = await getDb().execute<{ sent: number; delivered: number; failed: number }>(sql`
-    select count(*)::int as sent,
+    select count(*) filter (where delivery is null or delivery not in ('failed', 'pending'))::int as sent,
       count(*) filter (where delivery in ('delivered', 'read'))::int as delivered,
       count(*) filter (where delivery = 'failed')::int as failed
     from messages
@@ -179,6 +186,7 @@ export async function resendableBookings(tx: Pick<Tx, "execute">, tenantId: stri
  * em `google/server.ts`. A última leitura e o erro são uma linha só por salão (`tenants.google_*`).
  */
 async function googleCheck(tenantId: string, openedBy: string | null) {
+  const of: "quem_abriu" | "principal" = openedBy ? "quem_abriu" : "principal";
   const professional = openedBy
     ? sql`(select coalesce(professional_id, case when role = 'owner' then first_professional_of(tenant_id) end)
            from memberships where user_id = ${openedBy} and tenant_id = ${tenantId})`
@@ -193,10 +201,10 @@ async function googleCheck(tenantId: string, openedBy: string | null) {
     order by (m.professional_id is not null) desc
     limit 1`);
   if (!account?.has_token || !hasCalendarScope(account.scope))
-    return { connected: false, lastSyncAt: null, error: null };
+    return { of, connected: false, lastSyncAt: null, error: null };
   const [t] = await getDb().execute<{ synced: Date | string | null; error: "reconnect" | "failed" | null }>(sql`
     select google_synced_at as synced, google_sync_error as error from tenants where id = ${tenantId}`);
-  return { connected: true, lastSyncAt: t?.synced ? iso(t.synced) : null, error: t?.error ?? null };
+  return { of, connected: true, lastSyncAt: t?.synced ? iso(t.synced) : null, error: t?.error ?? null };
 }
 
 async function accountCheck(tenantId: string, deps: FindingsDeps): Promise<AccountCheck> {
@@ -226,11 +234,14 @@ export async function collectFindings(
   if (!tenantId) return null;
 
   // Na dúvida (a conferência da dona falhou), a conta não é lida
+  // Um teto de tempo só para os dois passos
   const account = async (): Promise<{ provenOwner: boolean; check: Findings["account"] }> => {
-    const owner = await guard(number, async () => ({ proven: await isProvenOwner(tenantId, t) }));
-    if (!owner.ok) return { provenOwner: false, check: { ok: false } };
-    if (!owner.proven) return { provenOwner: false, check: { ok: true, skipped: "nao_e_a_dona" } };
-    return { provenOwner: true, check: await guard(number, () => accountCheck(tenantId, deps)) };
+    let provenOwner = false;
+    const check = await guard<AccountCheck | { skipped: "nao_e_a_dona" }>(number, async () => {
+      provenOwner = await isProvenOwner(tenantId, t);
+      return provenOwner ? accountCheck(tenantId, deps) : { skipped: "nao_e_a_dona" };
+    });
+    return { provenOwner, check };
   };
 
   const [whatsapp, reminders, messages48h, failures, resendable, google, owner, otherSalons] = await Promise.all([
@@ -260,7 +271,8 @@ const WA_LINE = {
   conectado: "conectado",
   conectando: "conectando, ainda sem enviar",
   desconectado: "desconectado",
-  nunca_conectado: "nunca foi conectado",
+  // Vale também para quem desconectou a conta oficial da Meta, que apaga o registro
+  nunca_conectado: "sem número conectado",
 } as const;
 const KIND_LINE: Record<SendKind, string> = {
   booking: "confirmação de agendamento",
@@ -269,7 +281,8 @@ const KIND_LINE: Record<SendKind, string> = {
 };
 const REASON_LINE: Record<FailReason, string> = {
   offline: "WhatsApp desconectado",
-  rejected: "número recusado",
+  // Número sem WhatsApp, mas também janela fechada ou modelo não aprovado (send-failures.ts)
+  rejected: "envio recusado pelo WhatsApp",
   transient: "instabilidade no envio",
   quota: "sem saldo de mensagens",
 };
@@ -317,17 +330,18 @@ export function findingLines(f: Findings): string[] {
     lines.push(`Lembretes: 1º aviso ${first}; 2º aviso ${second}. Mensagem de agendamento ${booking}.`);
   }
 
-  lines.push(
-    m.ok
-      ? `Mensagens nas últimas 48 h: ${m.sent} enviadas, ${m.delivered} entregues no celular, ${m.failed} com falha na entrega.`
-      : "Não consegui conferir as mensagens das últimas 48 h.",
-  );
+  if (!m.ok) lines.push("Não consegui conferir as mensagens das últimas 48 h.");
+  else {
+    // Sem recibo (conta que não manda, por exemplo) não quer dizer que não chegou
+    const sent = m.delivered
+      ? `${m.sent} enviadas, ${m.delivered} com entrega confirmada no celular`
+      : `${m.sent} enviadas (sem confirmação de entrega registrada)`;
+    lines.push(`Mensagens nas últimas 48 h: ${sent}, ${m.failed} com falha na entrega.`);
+  }
 
   if (!failures.ok) lines.push("Não consegui conferir os envios que falharam.");
   else if (!failures.items.length)
-    lines.push(
-      `Nenhuma falha registrada desde ${day(failures.recordingSince)} (contando as últimas 48 h ainda sem envio).`,
-    );
+    lines.push(`Nenhuma falha pendente nas últimas 48 h (falhas registradas desde ${day(failures.recordingSince)}).`);
   else
     lines.push(
       ...failures.items.map(
@@ -336,23 +350,26 @@ export function findingLines(f: Findings): string[] {
       ),
     );
 
-  lines.push(
-    resendable.ok
-      ? `Confirmações que podem ser enviadas de novo: ${resendable.count}.`
-      : "Não consegui conferir se há confirmações para enviar de novo.",
-  );
+  if (!resendable.ok) lines.push("Não consegui conferir se há confirmações para enviar de novo.");
+  else {
+    const cap = resendable.count >= RESEND_MAX ? ` (até ${RESEND_MAX} por vez, pode haver mais)` : "";
+    lines.push(`Confirmações que podem ser enviadas de novo: ${resendable.count}${cap}.`);
+  }
 
   if (!google.ok) lines.push("Não consegui conferir o Google Agenda.");
-  else if (!google.connected) lines.push("Google Agenda: não conectada.");
   else {
-    const read = google.lastSyncAt ? `última leitura do salão em ${dayTime(google.lastSyncAt)}` : "ainda sem leitura";
-    const error =
-      google.error === "reconnect"
-        ? "; pede para entrar de novo no Google"
-        : google.error === "failed"
-          ? "; a última tentativa falhou"
-          : "";
-    lines.push(`Google Agenda: conectada, ${read}${error}.`);
+    const agenda = `Google Agenda ${google.of === "quem_abriu" ? "de quem abriu" : "da profissional principal"}`;
+    if (!google.connected) lines.push(`${agenda}: não conectada.`);
+    else {
+      const read = google.lastSyncAt ? `última leitura em ${dayTime(google.lastSyncAt)}` : "ainda sem leitura";
+      const error =
+        google.error === "reconnect"
+          ? "; a última tentativa pediu para entrar de novo no Google"
+          : google.error === "failed"
+            ? "; a última tentativa falhou"
+            : "";
+      lines.push(`${agenda}: conectada. No salão, que pode ter outras agendas: ${read}${error}.`);
+    }
   }
 
   lines.push(accountLine(f.account));

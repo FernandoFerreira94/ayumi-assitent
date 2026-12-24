@@ -8,7 +8,7 @@ const base: Findings = {
   messages48h: { ok: true, sent: 5, delivered: 4, failed: 1 },
   failures: { ok: true, recordingSince: "2026-11-03T15:00:00.000Z", items: [] },
   resendable: { ok: true, count: 0 },
-  google: { ok: true, connected: false, lastSyncAt: null, error: null },
+  google: { ok: true, of: "quem_abriu", connected: false, lastSyncAt: null, error: null },
   account: { ok: true, skipped: "nao_e_a_dona" },
   otherSalons: { ok: true, failing24h: 0 },
 };
@@ -19,7 +19,7 @@ describe("findingLines", () => {
     ["conectado", "WhatsApp do salão: conectado."],
     ["conectando", "WhatsApp do salão: conectando, ainda sem enviar."],
     ["desconectado", "WhatsApp do salão: desconectado."],
-    ["nunca_conectado", "WhatsApp do salão: nunca foi conectado."],
+    ["nunca_conectado", "WhatsApp do salão: sem número conectado."],
   ] as const)("WhatsApp %s", (state, line) => {
     expect(text({ whatsapp: { ok: true, state } })).toContain(line);
   });
@@ -32,9 +32,9 @@ describe("findingLines", () => {
     expect(changed[0]).toMatch(/^Não consegui conferir/);
   });
 
-  it("sem falhas, diz desde quando há registro, no dia de São Paulo", () => {
+  it("sem falhas pendentes, diz a janela e desde quando há registro, no dia de São Paulo", () => {
     expect(text({ failures: { ok: true, recordingSince: "2026-11-04T02:00:00.000Z", items: [] } })).toContain(
-      "Nenhuma falha registrada desde 03/11",
+      "Nenhuma falha pendente nas últimas 48 h (falhas registradas desde 03/11).",
     );
   });
 
@@ -50,8 +50,39 @@ describe("findingLines", () => {
       },
     });
     expect(out).toContain("confirmação de agendamento, WhatsApp desconectado, 3 horários (última em 09/11 às 15:30)");
-    expect(out).toContain("2º aviso, número recusado, 1 horário (última em 09/11 às 09:00)");
+    expect(out).toContain("2º aviso, envio recusado pelo WhatsApp, 1 horário (última em 09/11 às 09:00)");
     expect(out).not.toContain("Nenhuma falha");
+  });
+
+  it("mensagens com entrega confirmada e com falha", () => {
+    expect(text()).toContain(
+      "Mensagens nas últimas 48 h: 5 enviadas, 4 com entrega confirmada no celular, 1 com falha na entrega.",
+    );
+  });
+
+  it("sem nenhum recibo, não dá a entender que não chegou", () => {
+    expect(text({ messages48h: { ok: true, sent: 5, delivered: 0, failed: 0 } })).toContain(
+      "Mensagens nas últimas 48 h: 5 enviadas (sem confirmação de entrega registrada), 0 com falha na entrega.",
+    );
+  });
+
+  it("no teto do reenvio, avisa que o número é o limite por vez", () => {
+    expect(text({ resendable: { ok: true, count: 9 } })).not.toContain("por vez");
+    expect(text({ resendable: { ok: true, count: 10 } })).toContain("10 (até 10 por vez, pode haver mais).");
+  });
+
+  it.each([
+    ["quem_abriu", "Google Agenda de quem abriu: não conectada."],
+    ["principal", "Google Agenda da profissional principal: não conectada."],
+  ] as const)("Google diz de quem é a agenda (%s)", (of, line) => {
+    expect(text({ google: { ok: true, of, connected: false, lastSyncAt: null, error: null } })).toContain(line);
+  });
+
+  it("Google: a leitura e o erro são do salão, não da pessoa", () => {
+    const at = "2026-11-09T18:30:00.000Z";
+    expect(text({ google: { ok: true, of: "quem_abriu", connected: true, lastSyncAt: at, error: "reconnect" } })).toContain(
+      "Google Agenda de quem abriu: conectada. No salão, que pode ter outras agendas: última leitura em 09/11 às 15:30; a última tentativa pediu para entrar de novo no Google.",
+    );
   });
 
   it("conta conferida mostra situação, próxima cobrança e modo só consulta", () => {
@@ -91,7 +122,7 @@ describe("findingLines", () => {
           items: [{ kind: "reminder", reason: "quota", count: 2, lastAt: "2026-11-09T18:30:00.000Z" }],
         },
         resendable: { ok: true, count: 4 },
-        google: { ok: true, connected: true, lastSyncAt: "2026-11-09T18:30:00.000Z", error: "reconnect" },
+        google: { ok: true, of: "principal", connected: true, lastSyncAt: "2026-11-09T18:30:00.000Z", error: "reconnect" },
         account: {
           ok: true,
           plan: "teste",
