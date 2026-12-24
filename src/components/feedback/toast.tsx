@@ -1,10 +1,16 @@
 "use client";
 
+import { lazy, Suspense } from "react";
 import { toast, Toaster, type ExternalToast } from "sonner";
 import { Mascot } from "@/components/brand/Mascot";
 import { FEEDBACK_MOOD, type FeedbackKind } from "@/components/brand/moods";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { haptic } from "@/features/native/haptics";
+import { useGlass } from "@/features/glass/useGlass";
+import { getToastSink, type ToastPayload } from "./toast-sink";
+
+// Pilha em vidro só com a chave da conta; até ela carregar, o aviso sai pelo Sonner
+const GlassToasts = lazy(() => import("./GlassToasts").then((m) => ({ default: m.GlassToasts })));
 
 /** Os cinco tipos de toast do app; a expressão de cada um vem de FEEDBACK_MOOD (brand/moods.ts). */
 export type ToastKind = FeedbackKind;
@@ -13,7 +19,14 @@ const icon = (kind: ToastKind) => <Mascot mood={FEEDBACK_MOOD[kind]} size={34} /
 
 /** Toast no topo, abaixo da Dynamic Island, em vidro. */
 export function AppToaster() {
+  const glass = useGlass();
   return (
+    <>
+    {glass ? (
+      <Suspense fallback={null}>
+        <GlassToasts />
+      </Suspense>
+    ) : null}
     <Toaster
       position="top-center"
       offset={{ top: "max(calc(env(safe-area-inset-top) + 8px), 20px)", left: 14, right: 14 }}
@@ -28,14 +41,23 @@ export function AppToaster() {
       }}
       toastOptions={{ unstyled: false, classNames: { toast: "app-toast" } }}
     />
+    </>
   );
 }
 
-function show(kind: ToastKind, title: string, opts: ExternalToast = {}) {
+type ShowOptions = Omit<ToastPayload, "kind" | "title">;
+
+function show(kind: ToastKind, title: string, opts: ShowOptions = {}) {
   // No app da loja, o resultado também vibra (sucesso, aviso, erro)
   if (kind === "success" || kind === "warning" || kind === "error") haptic(kind);
+  const sink = getToastSink();
+  const { id, mood, ...rest } = opts;
+  // Aviso que nasceu no Sonner (id dele) termina no Sonner
+  if (sink && (id === undefined || sink.owns(id))) return sink.show({ kind, title, ...opts });
   const fn = kind === "loading" ? toast.loading : toast[kind];
-  return fn(title, { icon: icon(kind), ...opts });
+  const sonner: ExternalToast = { icon: icon(mood ?? kind), ...rest };
+  if (id !== undefined) sonner.id = id;
+  return fn(title, sonner);
 }
 
 /**
@@ -49,13 +71,17 @@ export const notify = {
   warning: (title: string, description?: string) => show("warning", title, { description }),
   /** Em andamento. Devolve o id: passe-o como 3º argumento de success para virar o resultado. */
   loading: (title: string, description?: string) => show("loading", title, { description }),
-  dismiss: (id?: string | number) => toast.dismiss(id),
+  dismiss: (id?: string | number) => {
+    const sink = getToastSink();
+    if (id === undefined || sink?.owns(id)) sink?.dismiss(id);
+    if (id === undefined || !sink?.owns(id)) toast.dismiss(id);
+  },
   /** Convite com um botão de ação (ex.: instalar o app). */
   invite: (title: string, description: string, onAction: () => void) =>
     show("info", title, {
       description,
       duration: 9000,
-      icon: icon("success"),
+      mood: "success",
       action: { label: "Como instalar", onClick: onAction },
     }),
   /** Pergunta curta com botão de ação e um "Agora não" (ex.: salvar a ficha do atendimento). Some em 10 s. */
