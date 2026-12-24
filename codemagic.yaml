@@ -78,8 +78,11 @@ workflows:
       node: 24
       xcode: latest
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: br.app.bubbly
+        # Pelo nome, porque o Codemagic guarda uma cópia do perfil: ao gerar outro na Apple, buscar de novo lá e trocar aqui.
+        provisioning_profiles:
+          - bubbly_appstore_2
+        certificates:
+          - bubbly_distribution
     scripts:
       - name: Dependências da casca
         working_directory: mobile
