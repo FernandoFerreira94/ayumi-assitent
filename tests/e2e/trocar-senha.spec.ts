@@ -27,7 +27,11 @@ test("trocar a senha em Meu perfil derruba o outro aparelho e mantém este", asy
   await giveCredential(email);
 
   // Outro aparelho: entra com a senha, em um contexto próprio
-  const other = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { origin: baseURL! } });
+  const other = await playwright.request.newContext({
+    baseURL,
+    // IP próprio: o limite de login por IP é dividido com os outros specs que entram por senha
+    extraHTTPHeaders: { origin: baseURL!, "x-forwarded-for": `10.${Math.floor(Math.random() * 250)}.0.1` },
+  });
   expect((await other.post("/api/auth/sign-in/email", { data: { email, password: OLD } })).ok()).toBe(true);
 
   await page.reload();
