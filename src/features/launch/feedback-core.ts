@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { shouldAskFeedback, type FeedbackInput } from "./feedback";
 
-/** O alerta de opinião deve aparecer para esta pessoa? */
+/** O cartão de feedback deve aparecer para esta pessoa? */
 export async function needsFeedback(tx: Tx, tenantId: string, userId: string): Promise<boolean> {
   const [r] = await tx.execute<{ created_at: string | Date; answered: boolean }>(sql`
     select t.created_at,
@@ -13,7 +13,7 @@ export async function needsFeedback(tx: Tx, tenantId: string, userId: string): P
   return shouldAskFeedback(new Date(r.created_at), new Date(), r.answered);
 }
 
-/** Grava a resposta (ou o "Agora não"). Repetir não troca a primeira: o alerta some depois de uma vez. */
+/** Grava a resposta (ou o "Agora não"). Repetir não troca a primeira: o cartão some depois de uma vez. */
 export async function saveFeedback(
   tx: Tx,
   tenantId: string,
