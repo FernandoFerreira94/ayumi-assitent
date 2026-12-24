@@ -50,7 +50,8 @@ export default defineConfig({
     // DATABASE_URL do processo vence o .env.local: o servidor de teste usa o mesmo banco _test dos testes
     env: {
       ALLOWED_EMAILS: "novo@e2e.test,sem-acesso@e2e.test",
-      ADMIN_USER_IDS: "e2e-admin",
+      // e2e-vidro: conta que vê o Liquid Glass (glassEnabled), separada para não disputar o e2e-admin
+      ADMIN_USER_IDS: "e2e-admin,e2e-vidro",
       DATABASE_URL: process.env.DATABASE_URL ?? "",
       // WhatsApp falso do link público: o código de confirmação cai neste arquivo (só vale com o banco local _test)
       E2E: "1",
