@@ -38,7 +38,8 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - `apply.ts`: `applyPreapproval` e `applyAuthorizedPayment`, em transação com a linha travada; decidem só pelo que a API do MP devolveu, nunca pelo corpo do aviso nem pela ordem dos avisos.
 - `webhook.ts` + `app/api/billing/mercadopago/route.ts`: rota **independente** da do sinal. Confere `x-signature` (`verifyMpSignature` com `MP_BILLING_WEBHOOK_SECRET`), grava `billing_events` (aviso repetido só responde 200), relê o recurso na API e aplica. Chave desligada: 200 sem processar. Erro inesperado: 500 (o MP repete; aplicar de novo é idempotente).
 - `sync-run.ts` + `src/worker/index.ts` (fila `billing-sync`, a cada 15 min, só com a chave ligada): relê assinaturas `pending` com mais de 2 min e `active`/`past_due` com preapproval (pega aviso perdido e cancelamento feito direto no painel do MP); `pending` com mais de 24 h vira `expired` e a preapproval é cancelada no MP.
-- **Compra de pacote** (`pack-purchase.ts`, `pack-actions.ts`, `0163`): pagamento único; [regras](assinatura/regras-e-transicoes.md#compra-de-pacote).
+- **Compra de pacote** (`pack-purchase.ts`, `pack-actions.ts`, `0163`): pagamento único; [regras](assinatura/regras-e-transicoes.md#compra-de-pacote). No app da loja não há preço nem botão ([apps-loja.md](apps-loja.md)).
+- **Avisos do saldo** (`wa-alerts.ts`, fila `wa-alerts`): [envio](whatsapp/envio.md#saldo-único-whatsapp-pago-pela-bubbly).
 - `entitlements.ts`: `entitlementsFor(planId, withAutoAgenda)` e `usageState(used, franchise)` (`ok`, `warn80`, `capped`). Franquia de 400 mensagens e 70 conversas de IA por vaga, agrupadas pela faixa (2–3 = 3 vagas, 4–6 = 6, 7–10 = 10); Individual sem franquia de mensagens e com 150 conversas de IA; 5 mensagens por conversa. O único limite ligado é o do WhatsApp pago pela Bubbly (`wa-allowance.ts`, `wa-balance.ts`): [saldo único](whatsapp/envio.md#saldo-único-whatsapp-pago-pela-bubbly).
 - `seats.ts` e `seat-limit.ts`: limite de pessoas pelo plano, o único bloqueio por plano que existe (vale também com a cobrança desligada). Regra em [equipe.md](equipe.md).
 - `free-plan-action.ts` (`setFreePlanAction`): a dona troca entre Individual e Empresa sem pagar, só com a cobrança desligada ou em cortesia; com ela ligada devolve `BILLING_UNAVAILABLE`. Voltar ao Individual com 2 ou mais ativas devolve `BILLING_SEATS_EXCEED`.
@@ -60,6 +61,8 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - `billing_payments`: um pagamento do MP por linha (`mp_payment_id` único), `status` (`approved`, `pending`, `rejected`, `refunded`, `charged_back`, `cancelled`), `status_detail` só código. Trigger impede mudar `amount_cents`: o status avança, o valor não.
 - `billing_events`: ids dos avisos já tratados (idempotência). Sem policy e sem GRANT.
 - RLS ligada sem `FORCE`: `app_user` só **lê** a própria assinatura e pagamentos (`tenant_isolation`, SELECT). A escrita é do dono do banco (webhook, worker, actions via `getDb()`). Rollback no cabeçalho da migration. Pacote de mensagens avulso na `0123_billing_message_packs.sql` e cortesia/só consulta na `0124` (abaixo).
+
+- `wa_usage_alerts` (`0163`): aviso do saldo já enviado, por estabelecimento, mês, nível e limite. Sem policy e sem GRANT.
 
 ## Tabelas da parte 2 (migrations `0123` e `0124`)
 

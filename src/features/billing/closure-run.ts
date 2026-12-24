@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { getDb, withTenant } from "@/db/client";
+import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { sendEmail } from "@/lib/email";
 import { errCode, log } from "@/lib/log";
@@ -10,8 +10,7 @@ import { revokeGoogleOfUser } from "@/features/google/server";
 import { closureWarningEmail } from "./closure-email";
 import { isCourtesyEmail } from "./flags";
 import { purgeTenantData } from "./purge";
-import { sendToAll } from "@/features/push/core";
-import { pushFromEnv } from "@/features/push/webpush";
+import { pushOwners } from "@/features/push/owners";
 import { isTrialEveNoticeTime, spDate, trialInfo, TRIAL_WARN_DAYS } from "./trial";
 import { trialEmail, trialPush, type TrialNoticeKind } from "./trial-notice";
 import { sendSupportNotice, type NoticeResult } from "@/features/suporte-ia/notice";
@@ -303,17 +302,8 @@ export function realClosureDeps(): ClosureDeps {
           return r;
         }
       : undefined,
-    pushTenant: async (tenantId, msg) => {
-      const push = pushFromEnv();
-      if (!push) return 0;
-      // "Assine em Ajustes > Plano" é de quem paga: aparelhos de gerente e profissional não recebem
-      const owners = await getDb().execute<{ user_id: string }>(
-        sql`select user_id from memberships where tenant_id = ${tenantId} and role = 'owner'`,
-      );
-      const only = new Set(Array.from(owners, (o) => o.user_id));
-      const run = await withTenant(tenantId, (tx) => sendToAll(tx, push, msg, only));
-      return run.sent;
-    },
+    // "Assine em Ajustes > Plano" é de quem paga: só os aparelhos da dona
+    pushTenant: async (tenantId, msg) => (await pushOwners(tenantId, msg)).sent,
     purge: (tenantId) =>
       purgeTenantData(
         tenantId,

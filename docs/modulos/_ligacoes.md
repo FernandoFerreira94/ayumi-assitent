@@ -88,6 +88,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `payments-sync` | a cada 5 min | confere pagamentos do Mercado Pago e libera reserva vencida do link público |
 | `billing-sync` | a cada 15 min | confere assinaturas do Bubbly (só `BILLING_ENABLED`) |
 | `account-closure` | de hora em hora | pós-cancelamento: só consulta, aviso e limpeza (só `BILLING_ENABLED`) |
+| `wa-alerts` | a cada 5 min | saldo de mensagens do WhatsApp pago pela Bubbly (só `gupshup`, com ou sem `BILLING_ENABLED`): push à dona aos 80% e quando para (`billing/wa-alerts`); precisa de push configurado no worker |
 | `package-nudges` | 10:00 BRT | aviso de saldo do pacote (só com a chave ligada) |
 | `whatsapp-meta-sync` | de hora em hora | confere modelos e quedas do WhatsApp oficial (só `WHATSAPP_META_ENABLED`) |
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
