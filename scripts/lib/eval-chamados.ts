@@ -177,8 +177,9 @@ export async function runCase(c: EvalCase, callModel: AgentDeps["callModel"]): P
   } catch (e) {
     const spent = e instanceof DiagnoseError ? e : null;
     const cause = spent?.cause ?? e;
+    const excerpt = cause instanceof Error && typeof cause.cause === "string" ? ` (trecho: ${cause.cause})` : "";
     return {
-      errors: [`falha na investigação: ${cause instanceof Error ? cause.message.slice(0, 200) : JSON.stringify(errCode(cause))}`],
+      errors: [`falha na investigação: ${cause instanceof Error ? cause.message.slice(0, 200) : JSON.stringify(errCode(cause))}${excerpt}`],
       diagnosis: null,
       usage: spent?.usage ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costMicros: 0, latencyMs: 0 },
       cacheWriteTokens,

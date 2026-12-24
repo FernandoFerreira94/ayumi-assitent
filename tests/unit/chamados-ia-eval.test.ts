@@ -63,11 +63,19 @@ const answering = (text: string) => async (): Promise<ModelResponse> => ({
 });
 
 describe("avaliação do agente de chamados: execução de um caso", () => {
+  it("a falha por contradição mostra o trecho que contradisse", async () => {
+    const answer = JSON.stringify({ assunto: "outro", resultado: "falta_dado", causa: "O WhatsApp está desconectado.", resposta: "Qual horário?", conserto: null });
+    const connected = { ...base, conferencias: { ...base.conferencias, whatsapp: { ok: true as const, state: "conectado" as const } } };
+    const run = await runCase(connected, answering(answer));
+    expect(run.errors).toEqual(["falha na investigação: diagnosis_contradicts_findings (trecho: O WhatsApp está desconectado)"]);
+  });
+
   it("corrige o diagnóstico que sai do código e conta o gasto", async () => {
     const answer = JSON.stringify({ assunto: "outro", resultado: "resolvido", causa: "Caiu.", resposta: "Conecte de novo.", conserto: null });
     const run = await runCase(base, answering(answer));
     expect(run.errors).toEqual([]);
-    expect(run.usage).toMatchObject({ inputTokens: 1000, outputTokens: 100, cacheReadTokens: 2000 });
+    // Duas chamadas: orientação sem ficha é pedida de novo
+    expect(run.usage).toMatchObject({ inputTokens: 2000, outputTokens: 200, cacheReadTokens: 4000 });
     expect(run.usage.costMicros).toBeGreaterThan(0);
     expect(run.cacheWriteTokens).toBe(0);
   });

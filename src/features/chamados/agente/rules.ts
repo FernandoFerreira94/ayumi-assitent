@@ -96,17 +96,24 @@ const SAYS_OFF = /(?<!\bnao )(?<!\b(?:se|quando|caso)\b[^,]{0,40})\b(?:esta|segu
 /** Sem verbo ("WhatsApp do salão desconectado"). Depois de preposição é o motivo de uma falha que já passou. */
 const BARE_OFF = /(?<!\b(?:por|com|de|do|pelo)(?: o)? )(?<!\b(?:se|quando|caso)\b[^,]{0,40})\bwhatsapp(?: do(?: seu)? (?:salao|estudio))?(?: agora| ainda)?:? desconectad/;
 
-/** O texto diz que o WhatsApp está desconectado e a conferência diz que está conectado. */
-export function contradicts(texts: string[], f: Findings | null): boolean {
-  if (!f?.whatsapp.ok || f.whatsapp.state !== "conectado") return false;
-  return texts
-    .flatMap((t) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[.;!?\n]+/))
-    .some(
-      (s) =>
-        (/\b(?:whatsapp|numero)\b/.test(s) && SAYS_OFF.test(s)) ||
-        // Numa frase sobre falha ("falhou, WhatsApp desconectado") é história, não o estado de agora
-        (!/\bfalh/.test(s) && BARE_OFF.test(s)),
-    );
+/** A afirmação é do chamado, e a frase só a repete ("o chamado diz que…", "segundo a cliente"). */
+const ATTRIBUTED =
+  /\b(?:segundo|conforme|de acordo com) (?:o |a )?(?:chamado|mensagem|cliente|texto)\b|\b(?:chamado|mensagem|cliente|texto|quem abriu)\b.{0,60}?\b(?:diz|dizia|dizendo|disse|afirma|afirmando|alega|alegando|escreveu|menciona|informa|relata)\b[^,]{0,10}?(?:\bque\b|:)/;
+
+function saysOff(sentence: string): boolean {
+  const s = sentence.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const claim =
+    (/\b(?:whatsapp|numero)\b/.test(s) && SAYS_OFF.exec(s)) ||
+    // Numa frase sobre falha ("falhou, WhatsApp desconectado") é história, não o estado de agora
+    (!/\bfalh/.test(s) && BARE_OFF.exec(s));
+  // Depois de um "mas" a frase volta a ser de quem escreve
+  return !!claim && !ATTRIBUTED.test(s.slice(0, claim.index).split(/\bmas\b/).at(-1)!);
+}
+
+/** A frase que diz que o WhatsApp está desconectado com a conferência dizendo conectado; `null` = nenhuma. */
+export function contradiction(texts: string[], f: Findings | null): string | null {
+  if (!f?.whatsapp.ok || f.whatsapp.state !== "conectado") return null;
+  return texts.flatMap((t) => t.split(/[.;!?\n]+(?=\s|$)/)).find(saysOff)?.trim() ?? null;
 }
 
 function fixAllowed(fix: Fix, f: Findings | null, provenOwner: boolean): boolean {

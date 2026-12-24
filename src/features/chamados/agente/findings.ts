@@ -298,9 +298,9 @@ const day = (isoDate: string) => DAY_FMT.format(new Date(isoDate));
 const dayTime = (isoDate: string) => `${day(isoDate)} às ${formatTime(new Date(isoDate))}`;
 
 function accountLine(a: Findings["account"]): string {
-  if (!a.ok) return "Não consegui conferir a conta.";
-  if ("skipped" in a) return "Conta: não conferida, porque não está comprovado que quem abriu é a dona.";
-  const parts = [`Conta: ${STATUS_LINE[a.status]}, plano ${a.plan}`];
+  if (!a.ok) return UNCHECKED_LINE.account;
+  if ("skipped" in a) return `${LABEL.account} não conferida, porque não está comprovado que quem abriu é a dona.`;
+  const parts = [`${LABEL.account} ${STATUS_LINE[a.status]}, plano ${a.plan}`];
   if (a.trialDaysLeft !== null) parts.push(`dias de teste restantes: ${a.trialDaysLeft}`);
   if (a.nextPayment) {
     // Meio-dia: a data sem hora não muda de dia no fuso do estúdio
@@ -313,52 +313,104 @@ function accountLine(a: Findings["account"]): string {
   return `${parts.join("; ")}.`;
 }
 
+/** Começo de cada linha de `findingLines`: quem imita uma delas no texto de fora é removido por `dropFakeFindings`. */
+const LABEL = {
+  whatsapp: "WhatsApp do salão:",
+  reminders: "Lembretes:",
+  messages: "Mensagens nas últimas 48 h:",
+  noFailures: "Nenhuma falha pendente",
+  failure: "Envio que falhou:",
+  resendable: "Confirmações que podem ser enviadas de novo:",
+  googleOpener: "Google Agenda de quem abriu",
+  googleMain: "Google Agenda da profissional principal",
+  account: "Conta:",
+  otherSalons: "Outros salões com falha",
+} as const;
+/** Conferência que falhou: a linha inteira. */
+const UNCHECKED_LINE = {
+  whatsapp: "Não consegui conferir o WhatsApp do salão.",
+  reminders: "Não consegui conferir os lembretes.",
+  messages: "Não consegui conferir as mensagens das últimas 48 h.",
+  failures: "Não consegui conferir os envios que falharam.",
+  resendable: "Não consegui conferir se há confirmações para enviar de novo.",
+  google: "Não consegui conferir o Google Agenda.",
+  account: "Não consegui conferir a conta.",
+  otherSalons: "Não consegui conferir se outros salões tiveram falha de envio.",
+} as const;
+export const FINDINGS_HEADER = "Conferências:";
+export const TRUE_FINDINGS_HEADER = "Conferências verdadeiras do sistema, as únicas que valem:";
+export const FINDING_LABELS: readonly string[] = [
+  ...Object.values(LABEL),
+  ...Object.values(UNCHECKED_LINE),
+  FINDINGS_HEADER,
+  "Conferências verdadeiras",
+];
+
+/** A partir daqui a falha é da Bubbly, e não do salão. A conta é do código: o modelo errava a comparação. */
+export const OTHER_SALONS_DEFECT = 3;
+
+const flatLine = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").toLowerCase();
+const FLAT_LABELS = FINDING_LABELS.map(flatLine);
+/** Espaço, marcador ou numeração antes do rótulo. */
+const BULLET = /^(?:[\s\p{P}\p{S}]|\d{1,2}[.)])*/u;
+
+/** Linha de texto de fora que começa como uma conferência vira "[linha removida]". */
+export function dropFakeFindings(text: string): string {
+  return text
+    .split(/\r\n|[\r\n\v\f\u0085\u2028\u2029]/)
+    .map((line) => {
+      const start = flatLine(line.replace(BULLET, ""));
+      return FLAT_LABELS.some((label) => start.startsWith(label)) ? "[linha removida]" : line;
+    })
+    .join("\n");
+}
+
 /** Frases em pt-BR para o Admin e para o prompt. */
 export function findingLines(f: Findings): string[] {
   const { whatsapp, reminders, messages48h: m, failures, resendable, google, otherSalons } = f;
   const lines: string[] = [];
 
   lines.push(
-    whatsapp.ok ? `WhatsApp do salão: ${WA_LINE[whatsapp.state]}.` : "Não consegui conferir o WhatsApp do salão.",
+    whatsapp.ok ? `${LABEL.whatsapp} ${WA_LINE[whatsapp.state]}.` : UNCHECKED_LINE.whatsapp,
   );
 
-  if (!reminders.ok) lines.push("Não consegui conferir os lembretes.");
+  if (!reminders.ok) lines.push(UNCHECKED_LINE.reminders);
   else {
     const first = reminders.first ? `ligado, ${reminders.hours} h antes` : "desligado";
     const second = reminders.secondHours === null ? "desligado" : `ligado, ${reminders.secondHours} h antes`;
     const booking = reminders.bookingNotice ? "ligada" : "desligada";
-    lines.push(`Lembretes: 1º aviso ${first}; 2º aviso ${second}. Mensagem de agendamento ${booking}.`);
+    lines.push(`${LABEL.reminders} 1º aviso ${first}; 2º aviso ${second}. Mensagem de agendamento ${booking}.`);
   }
 
-  if (!m.ok) lines.push("Não consegui conferir as mensagens das últimas 48 h.");
+  if (!m.ok) lines.push(UNCHECKED_LINE.messages);
   else {
     // Sem recibo (conta que não manda, por exemplo) não quer dizer que não chegou
     const sent = m.delivered
       ? `${m.sent} enviadas, ${m.delivered} com entrega confirmada no celular`
       : `${m.sent} enviadas (sem confirmação de entrega registrada)`;
-    lines.push(`Mensagens nas últimas 48 h: ${sent}, ${m.failed} com falha na entrega.`);
+    lines.push(`${LABEL.messages} ${sent}, ${m.failed} com falha na entrega.`);
   }
 
-  if (!failures.ok) lines.push("Não consegui conferir os envios que falharam.");
+  if (!failures.ok) lines.push(UNCHECKED_LINE.failures);
   else if (!failures.items.length)
-    lines.push(`Nenhuma falha pendente de confirmação ou lembrete nas últimas 48 h (falhas registradas desde ${day(failures.recordingSince)}).`);
+    lines.push(`${LABEL.noFailures} de confirmação ou lembrete nas últimas 48 h (falhas registradas desde ${day(failures.recordingSince)}).`);
   else
     lines.push(
       ...failures.items.map(
         (i) =>
-          `Envio que falhou: ${KIND_LINE[i.kind]}, ${REASON_LINE[i.reason]}, ${i.count} ${i.count === 1 ? "horário" : "horários"} (última em ${dayTime(i.lastAt)}).`,
+          `${LABEL.failure} ${KIND_LINE[i.kind]}, ${REASON_LINE[i.reason]}, ${i.count} ${i.count === 1 ? "horário" : "horários"} (última em ${dayTime(i.lastAt)}).`,
       ),
     );
 
-  if (!resendable.ok) lines.push("Não consegui conferir se há confirmações para enviar de novo.");
+  if (!resendable.ok) lines.push(UNCHECKED_LINE.resendable);
   else {
     const cap = resendable.count >= RESEND_MAX ? ` (até ${RESEND_MAX} por vez, pode haver mais)` : "";
-    lines.push(`Confirmações que podem ser enviadas de novo: ${resendable.count}${cap}.`);
+    lines.push(`${LABEL.resendable} ${resendable.count}${cap}.`);
   }
 
-  if (!google.ok) lines.push("Não consegui conferir o Google Agenda.");
+  if (!google.ok) lines.push(UNCHECKED_LINE.google);
   else {
-    const agenda = `Google Agenda ${google.of === "quem_abriu" ? "de quem abriu" : "da profissional principal"}`;
+    const agenda = google.of === "quem_abriu" ? LABEL.googleOpener : LABEL.googleMain;
     if (!google.connected) lines.push(`${agenda}: não conectada.`);
     else {
       const read = google.lastSyncAt ? `última leitura em ${dayTime(google.lastSyncAt)}` : "ainda sem leitura";
@@ -374,11 +426,12 @@ export function findingLines(f: Findings): string[] {
 
   lines.push(accountLine(f.account));
 
-  lines.push(
-    otherSalons.ok
-      ? `Outros salões com falha de envio registrada (desconexão ou instabilidade) nas últimas 24 h: ${otherSalons.failing24h}.`
-      : "Não consegui conferir se outros salões tiveram falha de envio.",
-  );
+  if (!otherSalons.ok) lines.push(UNCHECKED_LINE.otherSalons);
+  else {
+    const n = otherSalons.failing24h;
+    const verdict = n >= OTHER_SALONS_DEFECT ? "problema do lado da Bubbly: resultado defeito" : "não é defeito geral";
+    lines.push(`${LABEL.otherSalons} de envio registrada (desconexão ou instabilidade) nas últimas 24 h: ${n} (${verdict}).`);
+  }
 
   return lines;
 }
