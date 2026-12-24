@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { AdminBlock } from "@/features/admin/ui/AdminBlock";
 import { maskPhone, phoneLabel } from "@/lib/phone";
 import { saveSupportPhone } from "../admin-actions";
 import { parseSupportPhone } from "../contact-rules";
@@ -31,15 +32,16 @@ export function SupportPhoneForm({ current }: { current: string }) {
   }
 
   return (
+    <AdminBlock id="numero-suporte" title="Número mostrado no app" icon="eye" tint="blue">
     <form
       onSubmit={(e) => {
         e.preventDefault();
         save();
       }}
-      className="grid gap-2"
+      className="grid gap-2 p-4"
     >
       <label htmlFor="support-phone" className="text-sm font-bold">
-        WhatsApp do suporte
+        Número do suporte
       </label>
       <div className="flex gap-2">
         <input
@@ -73,5 +75,6 @@ export function SupportPhoneForm({ current }: { current: string }) {
         É o número que os estabelecimentos veem em Ajuda e suporte. No site, a troca é feita à parte.
       </p>
     </form>
+    </AdminBlock>
   );
 }

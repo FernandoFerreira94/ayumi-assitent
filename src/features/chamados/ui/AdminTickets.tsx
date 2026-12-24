@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HUMAN_ALERT_REASON } from "@/features/admin/alerts-text";
+import { AdminBlock, adminRows } from "@/features/admin/ui/AdminBlock";
 import { fmtShort } from "@/features/admin/ui/format";
 import { agoText } from "@/features/notifications/core";
 import { phoneLabel } from "@/lib/phone";
@@ -38,26 +39,26 @@ export function AdminTickets({
   now: Date;
 }) {
   return (
-    <section aria-label="Chamados">
-      <nav aria-label="Situação dos chamados" className="mb-3 flex flex-wrap gap-2">
+    <AdminBlock id="chamados" title="Chamados" icon="chat" tint="green">
+      <nav aria-label="Situação dos chamados" className="flex gap-1 border-b border-line p-2">
         {TABS.map((t) => (
           <Link
             key={t.tab}
             href={ticketsHref(t.tab)}
             scroll={false}
             aria-current={t.tab === tab ? "page" : undefined}
-            className="flex min-h-11 items-center rounded-full bg-surface px-4 text-sm font-bold text-muted aria-[current=page]:bg-primary aria-[current=page]:text-white"
+            className="flex min-h-11 flex-auto items-center justify-center rounded-xl px-2 text-center text-[13px] font-bold leading-tight text-muted aria-[current=page]:bg-primary aria-[current=page]:text-white"
           >
             {t.tab === "voce" && needsTeam ? `${t.label} ${needsTeam}` : t.label}
           </Link>
         ))}
       </nav>
       {tickets.length === 0 ? (
-        <p className="rounded-2xl bg-surface p-6 text-center font-semibold text-muted">
+        <p className="p-6 text-center font-semibold text-muted">
           {TABS.find((t) => t.tab === tab)!.empty}
         </p>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-surface">
+        <ul className={adminRows}>
           {tickets.map((t) => (
             <li key={t.number}>
               <Link href={ticketsHref(tab, t.number)} scroll={false} className="grid min-h-16 gap-1 px-4 py-3 active:bg-soft">
@@ -79,6 +80,6 @@ export function AdminTickets({
           ))}
         </ul>
       )}
-    </section>
+    </AdminBlock>
   );
 }
