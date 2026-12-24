@@ -1,10 +1,12 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
+import { CLIENT_WHATSAPP } from "@/db/author";
 import { appointments, clients, messages, tenants, professionals } from "@/db/schema";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { appointmentRecipients } from "@/features/push/recipients";
+import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { membersOf } from "@/features/team/membership";
 import {
   ANSWER_WINDOW_HOURS,
@@ -608,17 +610,23 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             inArray(appointments.status, ["pending_confirmation", "confirmed"]),
           ),
         )
-        .returning({ id: appointments.id });
+        .returning({ id: appointments.id, professionalId: appointments.professionalId });
     });
     if (!changed.length) return { handled: true, intent: null, appointmentId: null };
     if (deps.push) {
       const push = deps.push;
+      const only = await appointmentRecipientsOf(tenantId, changed[0].professionalId);
       await withTenant(tenantId, (tx) =>
-        sendToAll(tx, push, {
-          title: pushTitle(cli.name, asked, null, false, false) ?? `${firstName(cli.name)} quer remarcar`,
-          body: msg.text.slice(0, 140),
-          url: `/agenda?conversa=${cli.id}`,
-        }),
+        sendToAll(
+          tx,
+          push,
+          {
+            title: pushTitle(cli.name, asked, null, false, false) ?? `${firstName(cli.name)} quer remarcar`,
+            body: msg.text.slice(0, 140),
+            url: `/agenda?conversa=${cli.id}`,
+          },
+          only,
+        ),
       ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "reply_push_failed", ...errCode(e) })));
     }
     return { handled: true, intent: asked, appointmentId };
@@ -783,7 +791,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
             inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]),
           ),
         );
-    });
+    }, CLIENT_WHATSAPP);
   } else if (target && handedOff) {
     const apptId = target.id;
     await withTenant(tenantId, (tx) =>

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { staffAuthor } from "@/db/author";
 import { getDb, withTenant } from "@/db/client";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -48,7 +49,7 @@ export async function acceptProofAction(id: string): Promise<ActionResult> {
   const p = idInput.safeParse(id);
   if (!p.success) return fail("VALIDATION");
   try {
-    const r = await acceptProof(tenantId, p.data, await portOf(tenantId), new Date(), scope);
+    const r = await acceptProof(tenantId, p.data, await portOf(tenantId), new Date(), scope, staffAuthor(me));
     if (r.ok) refresh();
     return r;
   } catch {

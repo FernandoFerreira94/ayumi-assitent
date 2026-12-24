@@ -41,6 +41,10 @@ export async function runReminders(
     const port = await portFor(t);
     if (!port) continue;
     try {
+      // Equipe (só quando há push), lida fora de `withTenant`. Salão sem logins (não deveria existir) ou leitura que
+      // falha mantém o aviso para todos os aparelhos
+      const found = push ? await membersOf(t.id).catch(() => []) : [];
+      const members = found.length ? found : undefined;
       // Avisos de remarcação que a tela não mandou (app fechado no Desfazer, nova tentativa): antes do lembrete,
       // porque o aviso dentro da janela já vale como 1º aviso
       const rs = await withTenant(t.id, (tx) => sendDueRescheduleNotices(tx, t.id, port, now)).catch((e) => {
@@ -51,7 +55,7 @@ export async function runReminders(
       await withTenant(t.id, (tx) => sendQueuedRescheduleOffers(tx, t.id, port, now)).catch((e) => {
         console.error(JSON.stringify({ level: "warn", msg: "reoffer_queue_failed", tenant: t.id, ...errCode(e) }));
       });
-      await withTenant(t.id, (tx) => expireRescheduleOffers(tx, now, push)).catch((e) => {
+      await withTenant(t.id, (tx) => expireRescheduleOffers(tx, now, push, members)).catch((e) => {
         console.error(JSON.stringify({ level: "warn", msg: "reoffer_expire_failed", tenant: t.id, ...errCode(e) }));
       });
       // Avisos de cancelamento (a dona deixou "Avisar a cliente" ligado), depois do Desfazer
@@ -128,9 +132,6 @@ export async function runReminders(
       n.failed += p.failed;
       n.offline ||= p.offline;
       if (push) {
-        // Salão sem logins (não deveria existir) mantém o aviso para todos os aparelhos
-        const found = await membersOf(t.id).catch(() => []);
-        const members = found.length ? found : undefined;
         await withTenant(t.id, async (tx) =>
           notifyNoReplies(tx, push, now, (await getReminderSettings(tx)).secondHours, members),
         ).catch((e) =>
