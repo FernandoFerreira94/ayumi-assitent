@@ -88,7 +88,7 @@ export function TeamProfile({
       : null;
   const month = o && showMonth(o.done, money);
   return (
-    <section aria-label={`Perfil de ${t.name}`} className="grid content-start gap-3">
+    <section aria-label={`Perfil de ${t.name}`} className="grid min-w-0 grid-cols-1 content-start gap-3">
       <header className="flex items-center gap-3">
         <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} size="lg" />
         <div className="min-w-0 flex-1">

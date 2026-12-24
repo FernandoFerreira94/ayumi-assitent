@@ -129,7 +129,7 @@ export function teamLine({
   average: number;
   activeCount: number;
 }): string | null {
-  if (activeCount < 2) return null;
+  if (activeCount < 2 || (!position && average === 0)) return null;
   const count = `${average} ${average === 1 ? "atendimento" : "atendimentos"}`;
   return position ? `${position}º da equipe · média de ${count}` : `Média da equipe: ${count}`;
 }

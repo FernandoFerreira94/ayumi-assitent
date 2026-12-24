@@ -128,6 +128,10 @@ describe("textos curtos da linha da lista", () => {
 });
 
 describe("ficha: o que aparece", () => {
+  it("sem colocação e sem atendimento na equipe, não há o que comparar", () => {
+    expect(teamLine({ position: null, average: 0, activeCount: 2 })).toBeNull();
+  });
+
   it("sem nada hoje, diz por extenso", () => {
     expect(nowLabel({ kind: "free", today: 0, freeAt: null })).toBe("Sem horários hoje");
     expect(nowLabel({ kind: "free", today: 0, freeAt: null }, true)).toBe("Sem horários hoje");
