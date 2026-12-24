@@ -22,7 +22,7 @@ import {
   type NoticeText,
   type WeekDay,
 } from "./texts";
-import { bankOf, fillHello, greetingFor, pickAny, recentLimit } from "./phrases";
+import { bankOf, fillHello, greetingFor, pickAny, recentLimit, type MonthPhrases } from "./phrases";
 import { forecastToday, weatherEmoji, weatherLine, type Forecast } from "./weather";
 import { mascotTitle } from "@/components/brand/mascots";
 
@@ -35,13 +35,9 @@ export type Salon = {
   longitude: number | null;
 };
 
-export type NoticeAi = {
-  weekPlan(input: { name: string; days: string; lastWeek: string | null }): Promise<string | null>;
-  holidayGreeting(input: { holiday: string; salon: string; last: string | null }): Promise<string | null>;
-};
-
 export type NoticeDeps = {
-  ai: NoticeAi | null;
+  /** Frases aprovadas do mês da data (YYYY-MM-DD), iguais para todos; sem elas valem as fixas */
+  phrases?: (date: string) => MonthPhrases | null;
   forecast?: (salon: Salon) => Promise<Forecast | null>;
   /** Mascote de cada pessoa (Meu perfil), para o emoji do título do aviso no celular dela */
   mascots?: Record<string, string>;
@@ -163,16 +159,6 @@ async function recentVariants(tx: Tx, kind: NoticeKind, limit: number): Promise<
   return r.map((x) => x.v);
 }
 
-async function lastDetail(tx: Tx, kind: NoticeKind, before: string): Promise<string | null> {
-  const [r] = await tx
-    .select({ d: ownerNotices.detail })
-    .from(ownerNotices)
-    .where(and(eq(ownerNotices.kind, kind), lt(ownerNotices.day, before)))
-    .orderBy(desc(ownerNotices.day))
-    .limit(1);
-  return r?.d ?? null;
-}
-
 const shortDay = (date: string) => {
   const d = new Date(`${date}T12:00:00-03:00`);
   const wd = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short" })
@@ -210,7 +196,8 @@ async function pickPhrase(tx: Tx, kind: NoticeKind, bank: readonly string[]) {
 }
 
 /** "Bom dia, Yumi!": sempre bom dia, mesmo que o envio caia antes do sol nascer. */
-const morningHello = (name: string | null) => fillHello(pickAny(bankOf("hello.manha", null)), name);
+const morningHello = (name: string | null, month: MonthPhrases | null) =>
+  fillHello(pickAny(bankOf("hello.manha", month)), name);
 
 /** Monta o texto de um aviso; null = nada a dizer. */
 async function build(
@@ -226,13 +213,14 @@ async function build(
 ): Promise<Built | null> {
   // O nome da dona não serve para a saudação da profissional
   const name = prof ? null : firstName(salon.ownerName);
+  const month = deps.phrases?.(today) ?? null;
   switch (kind) {
     case "morning": {
       const summary = await daySummary(tx, rows, today);
-      const { variant, line } = await pickPhrase(tx, kind, bankOf(isEmptyDay(summary) ? "empty" : "opener", null));
+      const { variant, line } = await pickPhrase(tx, kind, bankOf(isEmptyDay(summary) ? "empty" : "opener", month));
       const f = await (deps.forecast ?? defaultForecast)(salon);
       const sky = f ? weatherEmoji(f.code, false) : undefined;
-      return { ...withWeather(morningText(line, morningHello(name), summary, sky), f), variant, detail: null, tag: kind };
+      return { ...withWeather(morningText(line, morningHello(name, month), summary, sky), f), variant, detail: null, tag: kind };
     }
     case "day_end": {
       const week = await getHours(tx, prof ?? undefined);
@@ -264,10 +252,10 @@ async function build(
         appts: next,
         fullDayBlock: next.length === 0 && (await blockedAllDay(tx, tomorrow, th, prof)),
       });
-      const { variant, line } = await pickPhrase(tx, kind, bankOf(late ? "dayEndLate" : "dayEnd", null));
+      const { variant, line } = await pickPhrase(tx, kind, bankOf(late ? "dayEndLate" : "dayEnd", month));
       const t = dayEndText(
         line,
-        dayEndTitle(localMin(now), pickAny(bankOf("hello.noite", null)), name),
+        dayEndTitle(localMin(now), pickAny(bankOf("hello.noite", month)), name),
         {
           served: live.filter((r) => r.endsAt <= now).length,
           noShow: gone.filter((r) => r.status === "no_show").length,
@@ -283,19 +271,9 @@ async function build(
     case "week": {
       const monday = addDays(today, 1);
       const days = await weekDays(tx, monday, salon, prof);
-      const lines = days
-        .map(
-          (d) =>
-            `${d.label}: ${d.off ? "folga" : `${d.count} cliente(s)`}${d.holiday ? ` · feriado/data: ${d.holiday}` : ""}`,
-        )
-        .join("\n");
-      // O roteiro de uma profissional não passa pela IA nem abre o diálogo do salão (texto compartilhado)
-      const last = prof ? null : await lastDetail(tx, "week", monday);
-      const { variant, line } = await pickPhrase(tx, kind, bankOf("weekOpener", null));
-      const text = prof
-        ? null
-        : ((await deps.ai?.weekPlan({ name: salon.ownerName ?? salon.name, days: lines, lastWeek: last })) ??
-          weekFallback(days, line, pickAny(bankOf("weekTip", null))));
+      const { variant, line } = await pickPhrase(tx, kind, bankOf("weekOpener", month));
+      // O roteiro de uma profissional não abre o diálogo do salão (texto compartilhado)
+      const text = prof ? null : weekFallback(days, line, pickAny(bankOf("weekTip", month)));
       const total = days.reduce((s, d) => s + d.count, 0);
       const hol = days.filter((d) => d.holiday).map((d) => d.holiday);
       const body = [
@@ -313,10 +291,8 @@ async function build(
       const tomorrow = addDays(today, 1);
       const h = holidayOn(tomorrow, salon.state, salon.city);
       if (!h?.greet) return null;
-      const last = await lastDetail(tx, "holiday", tomorrow);
-      const msg =
-        (await deps.ai?.holidayGreeting({ holiday: h.name, salon: salon.name, last })) ??
-        greetingFor(tomorrow, h.name, salon.name, null);
+      // O mês é o da data comemorativa: o aviso de 31/12 usa as frases de janeiro
+      const msg = greetingFor(tomorrow, h.name, salon.name, deps.phrases?.(tomorrow) ?? null);
       const { variant, line } = await pickPhrase(tx, kind, HOLIDAY_ASK);
       return { title: `Amanhã é ${h.name} 💜`, body: line, variant, detail: msg, tag: kind };
     }
@@ -475,7 +451,7 @@ export async function testNotice(tx: Tx, now: Date, salon: Salon, deps: Pick<Not
   const summary = await daySummary(tx, rows, today);
   const line = pickAny(bankOf(isEmptyDay(summary) ? "empty" : "opener", null));
   const sky = f ? weatherEmoji(f.code, false) : undefined;
-  return withWeather(morningText(line, morningHello(firstName(salon.ownerName)), summary, sky), f);
+  return withWeather(morningText(line, morningHello(firstName(salon.ownerName), null), summary, sky), f);
 }
 
 export async function loadNotice(tx: Tx, id: string) {
