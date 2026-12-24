@@ -89,6 +89,15 @@ const FIXED_GREETINGS: Record<string, string> = {
 };
 
 const HELLO_PREFIX: Partial<Record<BankKey, string>> = { "hello.manha": "Bom dia", "hello.noite": "Boa noite" };
+/** Cumprimento que não cabe no horário em que o grupo sai. "Boa tarde" não existe em grupo nenhum. */
+const WRONG_HELLO: Partial<Record<BankKey, "Bom dia" | "Boa noite">> = {
+  "hello.manha": "Boa noite",
+  opener: "Boa noite",
+  empty: "Boa noite",
+  "hello.noite": "Bom dia",
+  dayEndLate: "Bom dia",
+};
+const says = (text: string, hello: string) => text.toLowerCase().includes(hello.toLowerCase());
 
 /** Por que a frase não serve para o grupo (em pt-BR, para quem está editando); null = pode usar. */
 export function phraseProblem(group: BankKey | "greeting", text: string): string | null {
@@ -102,12 +111,15 @@ export function phraseProblem(group: BankKey | "greeting", text: string): string
   if (/https?:|www\.|\b[\w-]+\.(com|br|net|org|app|io|me)\b/i.test(text)) return "Não pode ter link.";
   if (/[—–]/.test(text)) return "Não pode ter travessão.";
   if (/\bbolha\b/i.test(text)) return "Não pode citar a Bolha.";
+  if (says(text, "Boa tarde")) return 'Não pode dizer "Boa tarde".';
   const allowed = isGreeting ? "{salao}" : group.startsWith("hello.") ? "{nome}" : null;
   const rest = allowed ? text.split(allowed).join("") : text;
   if (/[{}]/.test(rest)) return "Tem um marcador que este grupo não aceita.";
   if (isGreeting) return text.includes("{salao}") ? null : "Falta o marcador {salao}.";
   const prefix = HELLO_PREFIX[group];
   if (prefix && !text.startsWith(prefix)) return `Precisa começar com "${prefix}".`;
+  const wrong = WRONG_HELLO[group];
+  if (wrong && says(text, wrong)) return `Este grupo não pode dizer "${wrong}".`;
   return null;
 }
 

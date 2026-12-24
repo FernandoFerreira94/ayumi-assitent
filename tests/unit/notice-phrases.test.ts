@@ -28,6 +28,16 @@ describe("regras de cada frase", () => {
     expect(phraseProblem("greeting", "Feliz Natal!")).toMatch(/\{salao\}/);
     expect(phraseProblem("opener", "   ")).toMatch(/vazia/);
   });
+  it("só existem Bom dia e Boa noite, cada um no seu horário", () => {
+    for (const key of [...keys, "greeting"] as const)
+      expect(phraseProblem(key, "Boa tarde! {salao}"), key).toMatch(/Boa tarde/);
+    for (const key of ["hello.manha", "opener", "empty"] as const)
+      expect(phraseProblem(key, "Bom dia e boa noite"), key).toMatch(/Boa noite/);
+    expect(phraseProblem("hello.noite", "Boa noite! Ou bom dia")).toMatch(/Bom dia/);
+    expect(phraseProblem("dayEndLate", "Bom dia para quem descansa")).toMatch(/Bom dia/);
+    expect(phraseProblem("dayEnd", "Boa noite e bom descanso.")).toBeNull();
+    expect(phraseProblem("empty", "Agenda livre hoje! Bom dia para postar seus trabalhos.")).toBeNull();
+  });
   it("limita o tamanho: 110, ou 320 na mensagem à cliente", () => {
     expect(phraseProblem("opener", "a".repeat(111))).toMatch(/110/);
     expect(phraseProblem("greeting", `{salao}${"a".repeat(314)}`)).toMatch(/320/);
