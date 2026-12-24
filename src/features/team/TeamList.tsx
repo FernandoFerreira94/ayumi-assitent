@@ -13,6 +13,7 @@ import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
 import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
 import { addProfessional, cancelInvite } from "./actions";
 import { NewProfessionalForm } from "./NewProfessionalForm";
+import { ProClientsBlock } from "./ProClientsBlock";
 import {
   Dot,
   InvitePanel,
@@ -20,6 +21,7 @@ import {
   RoleBadge,
   day,
   primary,
+  quiet,
   Radio,
   type EditSection,
   type TeamMember,
@@ -44,6 +46,7 @@ type Sheet =
   | { kind: "new" }
   | { kind: "admin" }
   | { kind: "profile"; id: string }
+  | { kind: "clients"; id: string }
   | { kind: "pro"; id: string; focus: EditSection };
 
 /** Lista e perfil lado a lado: só a partir de `lg` (em 768 px, com o menu lateral, o perfil não caberia). */
@@ -105,27 +108,31 @@ export function TeamList({
   };
   /** Salvar, cancelar ou desativar na edição volta ao perfil (ao lado no desktop, na folha no celular). */
   const done = () => {
-    if (sheet?.kind === "pro" && !wide) show({ kind: "profile", id: sheet.id });
+    if ((sheet?.kind === "pro" || sheet?.kind === "clients") && !wide) show({ kind: "profile", id: sheet.id });
     else setOpen(false);
     router.refresh();
   };
 
   const actives = team.filter((t) => t.active);
   const selected = team.find((t) => t.id === selectedId) ?? actives[0] ?? team[0];
-  const current = sheet?.kind === "pro" || sheet?.kind === "profile" ? team.find((t) => t.id === sheet.id) : undefined;
+  const current = sheet?.kind === "pro" || sheet?.kind === "profile" || sheet?.kind === "clients" ? team.find((t) => t.id === sheet.id) : undefined;
 
   const profile = (t: TeamMember) => (
     <TeamProfile
       t={t}
       viewer={viewer}
       commissionEnabled={commissionEnabled}
+      activeCount={actives.length}
       teamMonths={teamMonths}
       chartLabels={chartLabels}
       monthLabel={monthLabel}
       onEdit={(focus) => show({ kind: "pro", id: t.id, focus })}
       onDeactivate={() => show({ kind: "pro", id: t.id, focus: "active" })}
-      onChanged={() => router.refresh()}
-      onBook={wide ? () => openNewAppointment({ professionalId: t.id }) : undefined}
+      onClients={() => show({ kind: "clients", id: t.id })}
+      onBook={() => {
+        setOpen(false);
+        openNewAppointment({ professionalId: t.id });
+      }}
     />
   );
 
@@ -213,6 +220,10 @@ export function TeamList({
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
           <Drawer.Content
+            // O vaul ouve o Esc no documento: com o "Mais" aberto, o Esc fecha só o menu
+            onEscapeKeyDown={(e) => {
+              if (document.querySelector("[data-pro-menu]")) e.preventDefault();
+            }}
             className={sheetClass(
               side,
               "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl px-5 pt-4 outline-none",
@@ -229,7 +240,7 @@ export function TeamList({
             <div data-testid="team-sheet-scroll" className={`${SHEET_SCROLL} !px-0`}>
               {sheet?.kind === "profile" && current ? (
                 <Drawer.Title className="sr-only">{current.name}</Drawer.Title>
-              ) : sheet?.kind === "pro" && current ? (
+              ) : (sheet?.kind === "pro" || sheet?.kind === "clients") && current ? (
                 <Drawer.Title className="flex items-center gap-3 pb-3 text-xl font-bold">
                   <Dot name={current.name} color={current.color} photoUrl={current.photoUrl} />
                   <span className="min-w-0 flex-1 truncate">{current.name}</span>
@@ -268,6 +279,18 @@ export function TeamList({
                 </div>
               ) : null}
               {sheet?.kind === "profile" && current ? profile(current) : null}
+              {sheet?.kind === "clients" && current?.clients ? (
+                <div className="grid gap-3 pb-2">
+                  <ProClientsBlock
+                    professionalId={current.id}
+                    clients={current.clients}
+                    onChanged={() => router.refresh()}
+                  />
+                  <button type="button" onClick={done} className={quiet}>
+                    Voltar
+                  </button>
+                </div>
+              ) : null}
               {sheet?.kind === "pro" && current ? (
                 <ProfessionalSheet
                   key={key}
@@ -370,7 +393,6 @@ function NewForm({
         limit={seatLimit ?? 1}
         billingOn={seats.billingOn}
         canManage={seats.canManage}
-        onUpgraded={onChanged}
       />
       <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
         Nome

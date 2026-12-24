@@ -955,7 +955,6 @@ function ActiveSection({
           limit={seatLimit ?? 1}
           billingOn={seats.billingOn}
           canManage={seats.canManage}
-          onUpgraded={() => void reactivate()}
         />
       </>
     );

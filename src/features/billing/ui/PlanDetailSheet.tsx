@@ -1,14 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
-import { setFreePlanAction } from "../free-plan-action";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
-import { PlanSheetShell, Spinner } from "./PlanSheetShell";
+import { PlanSheetShell } from "./PlanSheetShell";
 
 export type PlanKey = "individual" | "empresa" | "agenda";
 
@@ -33,87 +30,23 @@ export function Includes({ items }: { items: string[] }) {
   );
 }
 
-/** Voltar ao Individual com equipe: diz o que fazer, sem desativar ninguém. */
-export function TeamTooBig({ team }: { team: number }) {
-  return (
-    <div className="grid gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold">
-      <p>
-        Sua equipe tem {team} pessoas, e o Individual é para uma só. Desative as outras na Equipe e volte aqui. O
-        histórico delas fica guardado.
-      </p>
-      <Link href="/equipe" className="font-bold text-primary-text underline">
-        Ver minha equipe
-      </Link>
-    </div>
-  );
-}
-
-/**
- * Detalhe de um plano de Meu plano, numa folha. `canSwitch` (sem cobrança: desligada ou cortesia) troca o plano da
- * conta de graça pelo servidor (`setFreePlanAction`); com a cobrança ligada a folha só informa, e assinar fica no
- * cartão do topo. Voltar ao Individual com equipe mostra o que fazer, sem desativar ninguém.
- */
+/** Detalhe de um plano de Meu plano, numa folha. Só informa: quem muda o plano da conta é o admin. */
 export function PlanDetailSheet({
   which,
   onOpenChange,
   interval,
   accountPlan,
-  canSwitch,
 }: {
   which: PlanKey | null;
   onOpenChange: (open: boolean) => void;
   interval: BillingInterval;
   accountPlan: "individual" | "empresa";
-  canSwitch: boolean;
 }) {
-  const router = useRouter();
   const [size, setSize] = useState<PlanId>(TEAM[0]!.id);
-  const [busy, setBusy] = useState(false);
-  const [team, setTeam] = useState<number | null>(null);
   const per = interval === "year" ? "ano" : "mês";
   const price = (id: PlanId, agenda = false) =>
     formatBRL(agenda ? autoAgendaPriceCents(id, interval) : priceCents(PLANS.find((p) => p.id === id)!, interval));
 
-  async function switchTo(kind: "individual" | "empresa") {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const r = await setFreePlanAction({ kind });
-      if (!r.ok) {
-        if (r.code === "BILLING_SEATS_EXCEED") setTeam(Number(r.field) || 2);
-        else notify.error(r.code, () => void switchTo(kind));
-        return;
-      }
-      notify.success(kind === "empresa" ? "Agora você está no Empresa" : "Agora você está no Individual");
-      onOpenChange(false);
-      router.refresh();
-    } catch {
-      notify.error("NETWORK", () => void switchTo(kind));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const close = (v: boolean) => {
-    if (!v) setTeam(null);
-    onOpenChange(v);
-  };
-  const button = (label: string, kind: "individual" | "empresa") => (
-    <button
-      type="button"
-      onClick={() => void switchTo(kind)}
-      disabled={busy}
-      className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70"
-    >
-      {busy ? (
-        <>
-          <Spinner /> Mudando…
-        </>
-      ) : (
-        label
-      )}
-    </button>
-  );
   const head = (icon: "user" | "users" | "sparkles", tint: "lavender" | "blue" | "pink", name: string, value: string) => (
     <div className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-2.5">
@@ -135,15 +68,11 @@ export function PlanDetailSheet({
       <>
         {head("user", "lavender", "Individual", price("individual"))}
         <Includes items={INCLUDES.individual} />
-        {team ? <TeamTooBig team={team} /> : null}
         {accountPlan === "individual" ? (
           <p className="rounded-2xl bg-soft px-4 py-3 text-center text-sm font-bold">É o seu plano</p>
-        ) : canSwitch && !team ? (
-          <>
-            <p className="text-sm font-semibold text-muted">O Individual é para uma profissional só.</p>
-            {button("Mudar para Individual", "individual")}
-          </>
-        ) : null}
+        ) : (
+          <p className="text-sm font-semibold text-muted">O Individual é para uma profissional só.</p>
+        )}
       </>
     );
   } else if (which === "empresa") {
@@ -173,11 +102,6 @@ export function PlanDetailSheet({
           <Link href="/equipe" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
             Ver minha equipe
           </Link>
-        ) : canSwitch ? (
-          <>
-            <p className="text-sm font-semibold text-muted">Muda na hora, sem cobrança até 31/12.</p>
-            {button("Mudar para Empresa", "empresa")}
-          </>
         ) : null}
       </>
     );
@@ -199,8 +123,7 @@ export function PlanDetailSheet({
   return (
     <PlanSheetShell
       open={which !== null}
-      onOpenChange={close}
-      busy={busy}
+      onOpenChange={onOpenChange}
       title={title}
       description={which === "agenda" ? "Adicional do plano" : "Detalhes do plano"}
     >

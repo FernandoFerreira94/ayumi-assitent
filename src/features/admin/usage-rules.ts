@@ -3,7 +3,7 @@ export type UsageRow = {
   tenantId: string;
   salonName: string;
   ownerName: string | null;
-  /** Plano do salão (0079), só leitura: sem trava até a cobrança. */
+  /** Plano da conta (0079). Só o admin muda (`account-plan-actions.ts`). */
   plan: "individual" | "empresa";
   createdAt: Date;
   lastSeenAt: Date | null;
