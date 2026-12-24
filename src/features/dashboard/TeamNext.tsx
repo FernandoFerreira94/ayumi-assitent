@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { use } from "react";
+import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import type { Status } from "@/features/appointments/schema";
 import { formatTime, todayStr } from "@/lib/dates";
 import { LineText } from "./DayTrail";
 import type { TeamGroup } from "./drawer";
+import { DrawerGlass } from "./drawer-glass";
 import { appointmentHref, sameTimeNext, untilLabel } from "./rules";
 import { useNow } from "./use-now";
 
@@ -29,15 +32,33 @@ export function TeamChips({
   selected: string;
   onSelect: (id: string) => void;
 }) {
+  const glass = use(DrawerGlass);
   const total = groups.reduce((n, g) => n + g.count, 0);
-  const chip = (id: string, label: string, color?: string | null) => (
-    <button key={id} type="button" role="tab" aria-selected={selected === id} onClick={() => onSelect(id)}>
-      {color !== undefined ? <i aria-hidden="true" style={{ background: color ? `var(--svc-${color})` : "var(--primary)" }} /> : null}
-      {label}
-    </button>
-  );
+  const chip = (id: string, label: string, color?: string | null) => {
+    const on = selected === id;
+    // Com vidro: os não marcados são vidro claro; o marcado fica cheio, com o visto no lugar da bolinha
+    const clear = glass && !on;
+    return (
+      <button
+        key={id}
+        type="button"
+        role="tab"
+        aria-selected={on}
+        data-glass-host={clear || undefined}
+        onClick={() => onSelect(id)}
+      >
+        {clear ? <GlassFill kind="clear" /> : null}
+        {glass && on ? (
+          <Icon name="check" size={15} />
+        ) : color !== undefined ? (
+          <i aria-hidden="true" style={{ background: color ? `var(--svc-${color})` : "var(--primary)" }} />
+        ) : null}
+        {label}
+      </button>
+    );
+  };
   return (
-    <div role="tablist" aria-label="Profissional" className="next-chips">
+    <div role="tablist" aria-label="Profissional" className={glass ? "next-chips is-vidro" : "next-chips"}>
       {chip("all", `Todas · ${total}`)}
       {groups.map((g) => chip(g.professionalId, `${g.label} · ${g.count}`, g.color))}
     </div>

@@ -1,11 +1,14 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useSurfaceGlass, GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
+import { TabLabel, TabMark, TabsLens } from "@/components/ui/TabsLens";
 import { formatDayTitle } from "@/lib/dates";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { DayBar } from "./DayBar";
 import { shortDay } from "./day-line";
+import { DrawerGlass } from "./drawer-glass";
 import { DayTrail } from "./DayTrail";
 import type { DrawerData, DrawerDay } from "./drawer";
 import { EmptyDay } from "./EmptyDay";
@@ -17,6 +20,8 @@ export type { LaterItem };
 /** Arrastar a lingueta para a esquerda mais que isso abre; a gaveta para a direita mais que isso fecha. */
 const OPEN_DRAG_PX = 40;
 const CLOSE_DRAG_PX = 60;
+/** Fim do deslize de saída (.next-drawer, 0,45 s): só então o vidro é desmontado. */
+const LEAVE_MS = 500;
 
 /** "Quinta, 24 de dezembro". */
 const headDate = (date: string) => {
@@ -66,6 +71,12 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
   const [tab, setTab] = useState(0);
   const [selected, setSelected] = useState(data.initial ?? "all");
   const day = data.days[tab];
+  // Vidro só com a gaveta na tela: entra ao abrir e sai quando ela termina de deslizar para fora
+  const [shown, setShown] = useState(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  const surface = useSurfaceGlass();
+  const glass = surface && shown;
   const { count } = data;
 
   const names = [isToday ? "Hoje" : shortDay(data.days[0].date), isToday ? "Amanhã" : shortDay(data.days[1].date)];
@@ -82,6 +93,8 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
   const open = () => {
     if (ref.current?.open) return;
     show(0);
+    clearTimeout(leaving.current);
+    setShown(true);
     ref.current?.showModal();
   };
   const close = () => ref.current?.close();
@@ -141,70 +154,92 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
         }}
         onPointerUp={(e) => endDrag(e.clientX)}
         onPointerCancel={() => endDrag(dragFrom.current ?? 0)}
+        // X, Esc, toque fora, arrasto ou ação: todo fechamento passa por aqui
+        onClose={() => {
+          leaving.current = setTimeout(() => setShown(false), LEAVE_MS);
+        }}
         className="next-drawer"
       >
-        <header className="next-head">
-          <div>
-            <h2>Próximos</h2>
-            <p>{headDate(day.date)}</p>
-          </div>
-          <button type="button" aria-label="Fechar" onClick={close} className="btn-glass next-x">
-            <Icon name="close" size={18} />
-          </button>
-        </header>
-        <div ref={body} className="next-drawer-body">
-          <div
-            role="tablist"
-            aria-label="Dia"
-            className="next-tabs"
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-              e.preventDefault();
-              const other = tab === 0 ? 1 : 0;
-              show(other);
-              e.currentTarget.querySelectorAll("button")[other].focus();
-            }}
-          >
-            {names.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                role="tab"
-                id={`${id}-tab-${i}`}
-                aria-controls={`${id}-panel`}
-                aria-selected={tab === i}
-                tabIndex={tab === i ? 0 : -1}
-                onClick={() => show(i)}
-              >
-                {tabLabel(i)}
-              </button>
-            ))}
-          </div>
+        <DrawerGlass value={glass}>
+          <header className="next-head">
+            <div>
+              <h2>Próximos</h2>
+              <p>{headDate(day.date)}</p>
+            </div>
+            <button
+              type="button"
+              aria-label="Fechar"
+              onClick={close}
+              data-glass-host={glass || undefined}
+              className={glass ? "next-x is-vidro" : "btn-glass next-x"}
+            >
+              {glass ? <GlassFill kind="clear" /> : null}
+              <Icon name="close" size={18} />
+            </button>
+          </header>
+          <div ref={body} className="next-drawer-body">
+            <div
+              role="tablist"
+              aria-label="Dia"
+              data-glass-host={glass || undefined}
+              className={glass ? "abas-vidro next-tabs-vidro" : "next-tabs"}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                e.preventDefault();
+                const other = tab === 0 ? 1 : 0;
+                show(other);
+                e.currentTarget.querySelectorAll("button")[other].focus();
+              }}
+            >
+              {glass ? <TabsLens value={String(tab)} /> : null}
+              {names.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  role="tab"
+                  id={`${id}-tab-${i}`}
+                  aria-controls={`${id}-panel`}
+                  aria-selected={tab === i}
+                  tabIndex={tab === i ? 0 : -1}
+                  onClick={() => show(i)}
+                >
+                  {glass ? (
+                    <>
+                      <TabMark on={tab === i} />
+                      <TabLabel>{tabLabel(i)}</TabLabel>
+                    </>
+                  ) : (
+                    tabLabel(i)
+                  )}
+                </button>
+              ))}
+            </div>
 
-          {day.groups ? <TeamChips groups={day.groups} selected={selected} onSelect={setSelected} /> : null}
+            {day.groups ? <TeamChips groups={day.groups} selected={selected} onSelect={setSelected} /> : null}
 
-          {/* Toda ação (Conversa, Remarcar, Ficha, Concluir, Agendar) e todo atendimento da lista fecham a gaveta
-              antes, como no menu: as folhas vão para o body e, com a gaveta modal aberta, ficariam por baixo e
-              sem responder ao toque */}
-          <div
-            role="tabpanel"
-            id={`${id}-panel`}
-            aria-labelledby={`${id}-tab-${tab}`}
-            className="next-day"
-            onClick={(e) => {
-              const target = e.target as Element;
-              if (target.closest("button, a") && !target.closest("[data-keep-open]")) close();
-            }}
-          >
-            <DayPanel
-              key={tab}
-              day={day}
-              isToday={isToday && tab === 0}
-              selected={selected}
-              onPick={setSelected}
-            />
+            {/* Toda ação (Conversa, Remarcar, Ficha, Concluir, Agendar) e todo atendimento da lista fecham a gaveta
+                antes, como no menu: as folhas vão para o body e, com a gaveta modal aberta, ficariam por baixo e
+                sem responder ao toque */}
+            <div
+              role="tabpanel"
+              id={`${id}-panel`}
+              aria-labelledby={`${id}-tab-${tab}`}
+              className="next-day"
+              onClick={(e) => {
+                const target = e.target as Element;
+                if (target.closest("button, a") && !target.closest("[data-keep-open]")) close();
+              }}
+            >
+              <DayPanel
+                key={tab}
+                day={day}
+                isToday={isToday && tab === 0}
+                selected={selected}
+                onPick={setSelected}
+              />
+            </div>
           </div>
-        </div>
+        </DrawerGlass>
       </dialog>
     </>
   );
