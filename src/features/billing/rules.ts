@@ -1,6 +1,6 @@
 import { linkStartStillRight } from "./first-charge";
 import type { MpPreapproval } from "./gateway";
-import { autoAgendaPriceCents, getPlan, priceCents, type BillingInterval } from "./plans";
+import type { BillingInterval } from "./plans";
 
 export type SubStatus = "pending" | "active" | "past_due" | "canceled" | "expired";
 
@@ -24,23 +24,37 @@ export function mapPreapprovalStatus(mp: MpPreapproval["status"], current: SubSt
   }
 }
 
+/** O que se compara entre a linha e a preapproval lida no MP. */
+type PlanRow = { id: string; interval: BillingInterval; amountCents: number };
+type PlanRead = { externalReference: string | null; amountCents: number; currency: string; interval: BillingInterval };
+
 /**
- * O que o MP devolveu é exatamente o que nós criamos? Valor vem do plans.json
- * (preço de tabela no cartão, que é o que vai para o `/preapproval`), nunca do aviso.
+ * O que o MP devolveu é exatamente o que nós criamos? O valor é o gravado na linha (calculado pelo servidor ao
+ * criá-la), nunca o do aviso nem o do plans.json de hoje: mudar o preço não invalida um link já aberto.
  */
-export function matchesPlan(
-  sub: { id: string; planId: string; interval: BillingInterval; autoAgenda?: boolean },
-  mp: { externalReference: string | null; amountCents: number; currency: string; interval: BillingInterval },
-): boolean {
-  const plan = getPlan(sub.planId);
-  if (!plan) return false;
+export function matchesPlan(sub: PlanRow, mp: PlanRead): boolean {
   return (
     mp.externalReference === sub.id &&
     mp.currency === "BRL" &&
     mp.interval === sub.interval &&
-    mp.amountCents ===
-      priceCents(plan, sub.interval) + (sub.autoAgenda ? autoAgendaPriceCents(plan.id, sub.interval) : 0)
+    mp.amountCents === sub.amountCents
   );
+}
+
+/**
+ * Linha `pending` cuja preapproval o MP diz autorizada ou pausada: se ela nunca vai ativar, o MP cobra sem dar
+ * acesso. null = segue o caminho normal (o apply ativa, ou o MP não está cobrando). `not_ours` = a referência não é
+ * a da linha, então não dá para cancelar. `collector` = conta que deve receber (null = não confere).
+ */
+export function ignoredAuthorization(
+  row: PlanRow,
+  mp: PlanRead & { status: MpPreapproval["status"]; collectorId?: string },
+  collector: string | null,
+): "cancel" | "not_ours" | null {
+  if (mp.status !== "authorized" && mp.status !== "paused") return null;
+  if (mp.externalReference !== row.id) return "not_ours";
+  const receiverOk = collector === null || mp.collectorId === collector;
+  return mp.status === "authorized" && receiverOk && matchesPlan(row, mp) ? null : "cancel";
 }
 
 /**

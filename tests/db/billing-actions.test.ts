@@ -673,6 +673,13 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       });
     });
 
+    it("o MP não conhece a mensal (404): vale como já cancelada", async () => {
+      await live();
+      gw.cancelPreapproval.mockRejectedValueOnce(new MpApiError(404));
+      expect(await cancel()).toMatchObject({ ok: true });
+      expect((await rows())[0].cancel_at_period_end).toBe(true);
+    });
+
     it("cancelar de novo não chama o MP outra vez nem troca o motivo", async () => {
       await live();
       await cancel({ reason: "caro" });

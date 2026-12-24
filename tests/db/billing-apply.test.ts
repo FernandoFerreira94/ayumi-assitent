@@ -73,6 +73,12 @@ d("transições da assinatura (Postgres real)", () => {
     await admin.end();
   });
 
+  it("valor da linha diferente do preço de hoje: ativa pelo que foi gravado", async () => {
+    const id = await sub(A, "pending", { amount: 2990 });
+    expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("ignored");
+    expect((await apply.applyPreapproval(db, pre("pre-1", id, { amountCents: 2990 }), NOW)).applied).toBe("activated");
+  });
+
   it("authorized ativa a pending e grava next_payment_at e current_period_end", async () => {
     const id = await sub(A, "pending");
     const r = await apply.applyPreapproval(db, pre("pre-1", id), NOW);

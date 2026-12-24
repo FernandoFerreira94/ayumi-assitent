@@ -3,12 +3,15 @@ import { and, asc, eq, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { billingSubscriptions } from "@/db/schema";
 import { errCode } from "@/lib/log";
+import { reportBillingProblem } from "./alert";
 import { applyPreapproval } from "./apply";
 import { resumeEndedCourtesies } from "./courtesy";
 import { notifyBillingPastDue } from "./notify";
 import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
+import { yearlyLinkTooLate } from "./first-charge";
 import { cancelOrThrow, expireRow, readLink } from "./preapproval";
 import { billingCollectorId } from "./receiver";
+import { ignoredAuthorization } from "./rules";
 
 const PENDING_MIN_AGE_MS = 2 * 60_000; // dá tempo ao aviso normal chegar antes
 const PENDING_EXPIRES_MS = 24 * 3_600_000;
@@ -16,7 +19,8 @@ const BATCH = 200;
 
 /**
  * De 15 em 15 min: relê no MP as assinaturas que podem ter mudado sem o aviso chegar (aviso perdido,
- * cancelamento direto no painel do MP) e vence as pendentes que passaram de 24 h sem pagar.
+ * cancelamento direto no painel do MP) e vence as pendentes que passaram de 24 h sem pagar, o link anual que
+ * chegou perto da renovação da mensal e a autorização que nunca vai ativar.
  * Decide só pelo que a API devolve (mesmo `applyPreapproval` do webhook); falha numa linha não para as outras.
  * Linha com id do MP só vence depois do cancelamento confirmado; sem ele, fica como está até a próxima rodada.
  */
@@ -37,6 +41,8 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
       status: billingSubscriptions.status,
       mpPreapprovalId: billingSubscriptions.mpPreapprovalId,
       createdAt: billingSubscriptions.createdAt,
+      tenantId: billingSubscriptions.tenantId,
+      replacesId: billingSubscriptions.replacesId,
     })
     .from(billingSubscriptions)
     .where(
@@ -72,29 +78,52 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
       const mp = r.mpPreapprovalId ? await readLink(gw, r.mpPreapprovalId) : null;
       if (mp) stillPending = (await apply(mp)) && stillPending;
       else if (r.mpPreapprovalId) console.error(JSON.stringify({ level: "warn", msg: "billing_sync_unknown_preapproval", subscription: r.id }));
-      const old = r.createdAt.getTime() <= now.getTime() - PENDING_EXPIRES_MS;
-      if (stillPending && old) {
-        const res = await expireOldPending(db, gw, r.id, now);
+      const due =
+        stillPending &&
+        (r.createdAt.getTime() <= now.getTime() - PENDING_EXPIRES_MS ||
+          // Autorizada ou pausada lá e aqui continua pendente: não ativou
+          mp?.status === "authorized" ||
+          mp?.status === "paused" ||
+          (!!r.replacesId && yearlyLinkTooLate(await replacedPeriodEnd(db, r.tenantId, r.replacesId), mp?.startAt, now)));
+      if (due) {
+        const res = await expirePending(db, gw, r.id, collector, now);
         if (res.expired) expired++;
         // Autorizada entre a leitura e a trava: aplica, já com a linha solta
         else if (res.authorized) await apply(res.authorized);
       }
     } catch (e) {
       failed++;
-      console.error(JSON.stringify({ level: "warn", msg: "billing_sync_failed", ...errCode(e) }));
+      console.error(JSON.stringify({ level: "warn", msg: "billing_sync_failed", subscription: r.id, ...errCode(e) }));
+      // Fora da transação desfeita: vai para o fim da fila, para não segurar as outras no lote
+      await db
+        .update(billingSubscriptions)
+        .set({ updatedAt: now })
+        .where(eq(billingSubscriptions.id, r.id))
+        .catch((err) => console.error(JSON.stringify({ level: "warn", msg: "billing_sync_requeue_failed", ...errCode(err) })));
     }
   }
   return { checked: rows.length, changed, expired, failed };
 }
 
+/** Fim do período já pago pela assinatura que a anual substitui. */
+async function replacedPeriodEnd(db: ReturnType<typeof getDb>, tenantId: string, id: string): Promise<Date | null> {
+  const [old] = await db
+    .select({ end: billingSubscriptions.currentPeriodEnd, next: billingSubscriptions.nextPaymentAt })
+    .from(billingSubscriptions)
+    .where(and(eq(billingSubscriptions.id, id), eq(billingSubscriptions.tenantId, tenantId)));
+  return old?.end ?? old?.next ?? null;
+}
+
 /**
- * Vence a pendente de 24 h numa transação só, com a linha travada: lê no MP, cancela e então vence. Falha do
- * cancelamento sobe e desfaz tudo. Autorizada ou pausada lá: não cancela, devolve para quem chamou aplicar.
+ * Vence uma pendente numa transação só, com a linha travada: lê no MP, cancela e então vence. Falha do
+ * cancelamento sobe e desfaz tudo. Autorizada lá e dentro do padrão: não cancela, devolve para quem chamou aplicar.
+ * Autorizada ou pausada que nunca vai ativar: avisa o admin e cancela (`ignoredAuthorization`).
  */
-async function expireOldPending(
+async function expirePending(
   db: ReturnType<typeof getDb>,
   gateway: BillingGateway,
   id: string,
+  collector: string | null,
   now: Date,
 ): Promise<{ expired: boolean; authorized?: MpPreapproval }> {
   const gw = await forTransaction(gateway);
@@ -107,8 +136,18 @@ async function expireOldPending(
     if (!row) return { expired: false };
     if (row.mpPreapprovalId) {
       const link = await readLink(gw, row.mpPreapprovalId);
-      if (link?.status === "authorized" || link?.status === "paused") return { expired: false, authorized: link };
-      if (link?.status === "pending") await cancelOrThrow(gw, row.mpPreapprovalId);
+      if (link?.status === "authorized" || link?.status === "paused") {
+        const ignored = ignoredAuthorization(row, link, collector);
+        if (!ignored) return { expired: false, authorized: link };
+        // Sem aguardar: o aviso usa outra conexão enquanto esta transação segura a dela
+        if (ignored === "not_ours") {
+          void reportBillingProblem("billing_authorization_not_ours", row.id);
+          return { expired: false };
+        }
+        void reportBillingProblem("billing_authorization_not_applied", row.id);
+      }
+      // Cancela pelo id gravado na linha, que nós criamos
+      if (link && link.status !== "cancelled") await cancelOrThrow(gw, row.mpPreapprovalId);
     }
     await expireRow(tx, row.id, now);
     return { expired: true };

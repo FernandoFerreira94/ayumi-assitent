@@ -1,6 +1,7 @@
 import { and, eq, gt, isNotNull } from "drizzle-orm";
 import type { getDb } from "@/db/client";
 import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
+import { reportBillingProblem } from "./alert";
 import { chargeStartAt } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { log } from "@/lib/log";
@@ -22,7 +23,7 @@ const laterOf = (a: Date | null, b: Date | null): Date | null => (a && b ? (a > 
  * dos avisos), em uma transação com a linha da assinatura travada. Não chama o MP:
  * se `cancelOldMpId` vier, quem chamou cancela essa preapproval no MP depois do commit. É a antiga de uma troca
  * (vem de novo nos reenvios enquanto a nova estiver ativa: o cancelamento precisa ser confirmado) ou a de uma
- * linha já vencida que o MP ainda pode cobrar.
+ * linha já vencida que o MP ainda pode cobrar (essa última também avisa o admin: cobrança na hora pede estorno).
  */
 export async function applyPreapproval(
   db: Db,
@@ -32,7 +33,8 @@ export async function applyPreapproval(
   const ref = mp.externalReference;
   if (!ref || !UUID.test(ref)) return { applied: "ignored" };
 
-  return db.transaction(async (tx) => {
+  let stray: string | undefined;
+  const result = await db.transaction(async (tx): Promise<{ applied: Applied; tenantId?: string; cancelOldMpId?: string }> => {
     const [sub] = await tx
       .select()
       .from(billingSubscriptions)
@@ -41,6 +43,7 @@ export async function applyPreapproval(
     if (!sub) return { applied: "ignored" as const };
     // Antes das outras conferências: a sobra de uma linha vencida é cancelada mesmo com outro id ou valor
     if (isStrayPreapproval(sub.status, mp.status)) {
+      stray = sub.id;
       return { applied: "ignored" as const, tenantId: sub.tenantId, cancelOldMpId: mp.id };
     }
     if (sub.mpPreapprovalId && sub.mpPreapprovalId !== mp.id) return { applied: "ignored" as const };
@@ -149,6 +152,9 @@ export async function applyPreapproval(
       .where(eq(tenants.id, sub.tenantId));
     return { applied: "activated" as const, tenantId: sub.tenantId, cancelOldMpId };
   });
+  // Depois do commit e sem aguardar: o aviso não atrasa a resposta ao MP
+  if (stray) void reportBillingProblem("billing_authorization_on_expired", stray);
+  return result;
 }
 
 /**

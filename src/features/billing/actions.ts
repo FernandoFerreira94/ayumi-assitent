@@ -378,7 +378,7 @@ export async function cancelSubscriptionAction(input: {
           const link = await readLink(gw, pending.mpPreapprovalId);
           if (link && link.status !== "cancelled") await cancelOrThrow(gw, pending.mpPreapprovalId);
         }
-        if (live.mpPreapprovalId) await gw.cancelPreapproval(live.mpPreapprovalId);
+        if (live.mpPreapprovalId) await cancelOrThrow(gw, live.mpPreapprovalId);
       } catch (e) {
         log("warn", "billing_cancel_failed", errCode(e));
         return "mp_failed" as const;

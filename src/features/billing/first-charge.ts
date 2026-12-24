@@ -17,6 +17,14 @@ export function canSwitchYearly(periodEnd: Date, now: Date): boolean {
   return periodEnd.getTime() - now.getTime() > YEARLY_SWITCH_MIN_MS;
 }
 
+/**
+ * Link anual pendente que já pode cobrar junto da mensal: o fim do período da substituída ou a data de início do
+ * próprio link (que não muda se a mensal renovar antes da conferência) está a 30 min ou menos, ou já passou.
+ */
+export function yearlyLinkTooLate(periodEnd: Date | null, linkStart: Date | null | undefined, now: Date): boolean {
+  return [periodEnd, linkStart].some((at) => !!at && !canSwitchYearly(at, now));
+}
+
 /** Data da primeira cobrança de quem assina durante o teste grátis; null = teste encerrado, cobra na hora. */
 export function firstChargeAt(trialEndsAt: Date, now: Date): Date | null {
   if (!trialInfo(trialEndsAt, now).active) return null;

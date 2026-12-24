@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chargeStartAt, firstChargeAt, linkStartStillRight, notTooSoon, canSwitchYearly, paidPeriodEnd } from "@/features/billing/first-charge";
+import { chargeStartAt, firstChargeAt, linkStartStillRight, notTooSoon, canSwitchYearly, paidPeriodEnd, yearlyLinkTooLate } from "@/features/billing/first-charge";
 import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
 import type { BillingPayStatus } from "@/db/schema";
 
@@ -150,5 +150,22 @@ describe("canSwitchYearly: a anual não pode nascer em cima da renovação da me
     expect(at("2027-01-07T11:30:00Z")).toBe(false);
     expect(at("2027-01-07T11:59:59Z")).toBe(false);
     expect(at("2027-01-07T13:00:00Z")).toBe(false);
+  });
+});
+
+describe("yearlyLinkTooLate: link anual que já pode cobrar junto da mensal", () => {
+  const now = new Date("2027-01-07T12:00:00Z");
+  const at = (min: number) => new Date(now.getTime() + min * 60_000);
+
+  it("período da mensal ou data do link a 30 min ou menos, ou já passados", () => {
+    expect(yearlyLinkTooLate(at(30), null, now)).toBe(true);
+    expect(yearlyLinkTooLate(at(-1), at(60), now)).toBe(true);
+    // A mensal já renovou (período empurrado), mas o link ainda leva a data antiga
+    expect(yearlyLinkTooLate(at(31 * 24 * 60), at(-5), now)).toBe(true);
+  });
+
+  it("com folga, ou sem data para conferir: o link segue", () => {
+    expect(yearlyLinkTooLate(at(31), at(31), now)).toBe(false);
+    expect(yearlyLinkTooLate(null, undefined, now)).toBe(false);
   });
 });
