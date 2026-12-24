@@ -115,6 +115,40 @@ test.describe("link público de agendamento", () => {
     await shot(page, "inicio-anonimo");
   });
 
+  test("equipe: escolhe com quem, vê o preço dele e o horário entra na agenda dele", async ({ page }) => {
+    const { id, slug } = await seed();
+    const [ana] = await sql`insert into professionals (tenant_id, display_name, position) values (${id}, 'Ana', 0) returning id`;
+    const [bia] = await sql`insert into professionals (tenant_id, display_name, position) values (${id}, 'Bia', 1) returning id`;
+    const [svc] = await sql`select id from services where tenant_id = ${id} and name = 'Limpeza de pele'`;
+    await sql`insert into service_professionals (tenant_id, service_id, professional_id, price_cents) values (${id}, ${svc.id}, ${bia.id}, 15000)`;
+    for (const p of [ana, bia])
+      for (let wd = 0; wd < 7; wd++)
+        await sql`insert into working_hours (tenant_id, professional_id, weekday, opens, closes) values (${id}, ${p.id}, ${wd}, '09:00', '18:00') on conflict do nothing`;
+
+    const phone = await identify(page);
+    await page.goto(`/s/${slug}`);
+    await expect(page.getByRole("button", { name: /Limpeza de pele.*a partir de/ })).toBeVisible();
+    await page.getByRole("button", { name: /Limpeza de pele/ }).click();
+    const who = page.getByRole("group", { name: "Com quem" });
+    await expect(who.getByRole("button", { name: "Sem preferência" })).toHaveAttribute("aria-pressed", "true");
+    await pickDay(page, 1);
+    await page.getByRole("button", { name: "09:00", exact: true }).click();
+    // Trocar de profissional mantém o dia e o horário que ele também tem livre
+    await who.getByRole("button", { name: /Bia/ }).click();
+    await expect(page.getByRole("button", { name: "09:00", exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (process.env.E2E_SHOTS_DIR) await page.screenshot({ path: `${process.env.E2E_SHOTS_DIR}/com-quem-${page.viewportSize()?.width}.png` });
+    await page.getByRole("button", { name: "Continuar" }).click();
+    await verifyPhone(page, phone);
+    await expect(page.getByText(/60 min · com Bia/)).toBeVisible();
+    await page.getByLabel("Seu nome").fill("Carla Dias");
+    await page.getByRole("button", { name: "Agendar" }).click();
+    await expect(page.getByText(/com Bia · Studio Ana/)).toBeVisible();
+    const [row] = await sql`select professional_id, price_cents from appointments where tenant_id = ${id}`;
+    expect(row).toEqual({ professional_id: bia.id, price_cents: 15000 });
+    await page.goto(`/s/${slug}`);
+    await expect(page.getByText(/Limpeza de pele com Bia/)).toBeVisible();
+  });
+
   test("lembra o celular: Olá, próximo horário, agenda sem código, 'Não é você?' volta a pedir telefone", async ({ page }) => {
     const { id, slug } = await seed();
     const phone = await bookFirstTime(page, slug);

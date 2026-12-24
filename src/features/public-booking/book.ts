@@ -25,6 +25,7 @@ import { deviceIdentity } from "./identity";
 import { hashTicket } from "./otp-rules";
 import { HOLD_MINUTES, payAmount, payOptions, type PublicPay } from "./pay-rules";
 import { tenantBySlug } from "./public";
+import { canChargeOnline, loadAnySlots, loadPublicTeam, prosFor } from "./offers";
 import { payOnlineFor } from "./settings";
 
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
@@ -140,13 +141,48 @@ async function clientFor(
 /** Serviço que o link pode oferecer (a regra do sinal fica em quem chama: agendar usa `payOptions`, a lista de espera não aceita). */
 async function linkService(tx: Tx, serviceId: string) {
   const [svc] = await tx
-    .select({ durationMin: services.durationMin, bufferMin: services.bufferMin, deposit: services.depositRequired })
+    .select({
+      id: services.id,
+      priceCents: services.priceCents,
+      durationMin: services.durationMin,
+      bufferMin: services.bufferMin,
+      deposit: services.depositRequired,
+      assignAll: services.assignAll,
+      ownerProfessionalId: services.ownerProfessionalId,
+    })
     .from(services)
     .where(
       and(eq(services.id, serviceId), eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)),
     );
   if (!svc) return abort("NOT_FOUND", "serviceId");
   return svc;
+}
+
+/**
+ * Quem atende este pedido do link, com o horário conferido na agenda dele. O escolhido que saiu ou deixou de fazer o
+ * serviço é recusado: nunca cai na agenda de outro. Sem escolha numa equipe, vale a regra do "sem preferência".
+ * `undefined` = estabelecimento de uma pessoa só.
+ */
+async function proFor(
+  tx: Tx,
+  svc: Awaited<ReturnType<typeof linkService>>,
+  want: { professionalId?: string; date: string; time: string },
+  team: Awaited<ReturnType<typeof loadPublicTeam>>,
+  now: Date,
+): Promise<string | undefined> {
+  const { professionalId, date, time } = want;
+  const pros = team ? prosFor(svc, team) : [];
+  const pro = pros.find((p) => p.id === professionalId);
+  if (team && !pros.length) return abort("NOT_FOUND", "serviceId");
+  if (professionalId && !pro) return abort("NOT_FOUND", "serviceId");
+  if (team && !pro) {
+    const [day] = await loadAnySlots(tx, { from: date, days: 1, bufferMin: svc.bufferMin, now, pros });
+    return day?.who[time] ?? abort("SLOT_TAKEN", "time");
+  }
+  const durationMin = (pro ?? svc).durationMin + svc.bufferMin;
+  const free = await loadFreeSlots(tx, { from: date, days: 1, durationMin, now, professionalId: pro?.id });
+  if (!free.some((d) => d.date === date && d.times.includes(time))) return abort("SLOT_TAKEN", "time");
+  return pro?.id;
 }
 
 /** Link ligado e WhatsApp aberto (sem ele o código não chega e a confirmação não sai). */
@@ -172,7 +208,7 @@ async function guarded<T>(msg: string, run: () => Promise<ActionResult<T>>): Pro
 
 /**
  * Confirma o agendamento do link. Numa transação só: trava o estabelecimento, gasta o ticket, acha/cria a cliente,
- * reconfere o horário em `loadFreeSlots` e grava por `insertAppointment`. A exclusão `appointments_no_overlap` é a última
+ * reconfere o horário na agenda de quem atende (`proFor`) e grava por `insertAppointment`. A exclusão `appointments_no_overlap` é a última
  * trava: quem perde a corrida recebe SLOT_TAKEN e a transação inteira volta (ticket intacto para escolher outro horário).
  * Com `public_needs_ok` o agendamento fica `pending_confirmation` + `awaiting_owner` (sem mensagem à cliente até a dona
  * aprovar no sino); senão, `confirmed`.
@@ -185,6 +221,7 @@ export async function bookPublic(
     ticket?: string;
     device?: string;
     serviceId: string;
+    professionalId?: string;
     date: string;
     time: string;
     name?: string;
@@ -209,22 +246,25 @@ export async function bookPublic(
         .where(eq(tenants.id, t.id));
       // Como pagar: fora das opções do serviço, sem nenhuma opção = sinal sem pagamento online (WhatsApp); senão pedido inválido
       const pay = input.pay ?? "local";
+      const team = await loadPublicTeam(tx);
+      const salonOnline = await payOnlineFor(tx, t.id);
       const options = payOptions(
         { depositRequired: svc.deposit },
-        { needsOk: !!cfg?.needsOk, payFull: t.payFull, payOnline: await payOnlineFor(tx, t.id) },
+        { needsOk: !!cfg?.needsOk, payFull: t.payFull, payOnline: team ? await canChargeOnline(tx, svc, salonOnline) : salonOnline },
       );
       if (!options.length) return abort("NEEDS_WHATSAPP");
       if (!options.includes(pay)) return abort("VALIDATION", "pay");
       const today = todayStr(now);
       if (input.date < today || input.date > addDays(today, t.windowDays - 1)) return abort("SLOT_TAKEN", "time");
-      const free = await loadFreeSlots(tx, { from: input.date, days: 1, durationMin: svc.durationMin + svc.bufferMin, now });
-      if (!free.some((d) => d.date === input.date && d.times.includes(input.time))) return abort("SLOT_TAKEN", "time");
+      const professionalId = await proFor(tx, svc, input, team, now);
       await deps.afterSlotCheck?.();
       const client = await clientFor(tx, t.id, phone, input.name, input.birthday);
       await enforceClientLimit(tx, client.id, pay !== "local", now);
       const ins = await insertAppointment(tx, t.id, {
         clientId: client.id,
         serviceId: input.serviceId,
+        professionalId,
+        teamPricing: true,
         date: input.date,
         time: input.time,
         createdBy: null,

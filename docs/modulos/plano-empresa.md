@@ -100,9 +100,9 @@ Interruptores que funcionam:
 - **Profissional vê todos os clientes**: desligado, cada uma vê só os que atendeu ou cadastrou.
 - **Calendário do estabelecimento**: o Google e o iPhone da dona recebem os atendimentos de todas (ou só os dela). Vale para os próximos atendimentos, não refaz o que já está no Google.
 - **Fechamento da equipe**: escolher o período (ver seção 5), só com a comissão ligada.
-- **IA no WhatsApp**: atalho para Ajustes > Mensagens.
+- **Atalhos** (linha com seta, sem interruptor): IA no WhatsApp (Ajustes > Mensagens), Link de agendamento (Ajustes > Agendamento online), Sinal online (Pagamentos > Configurar), Lista de espera (Vagas) e Aniversário (Ajustes > Mensagens).
 
-Aparecem apagados como "em breve" (sem interruptor): Link de agendamento, Sinal online, Lista de espera, Avaliação, Aniversário, Anamnese e Agenda automática. (planejado, não está no código nesta tela)
+Aparecem apagados como "em breve" (sem interruptor): Avaliação, Anamnese e Agenda automática. (planejado, não está no código)
 
 ## 4. Agenda por profissional
 
