@@ -69,7 +69,11 @@ export function dbSenderLookup(): SenderLookup {
 /** Estúdio escolhido para a conversa (quando o número tem mais de um); null limpa. */
 export async function setContactTenant(phone: string, tenantId: string | null): Promise<void> {
   await getDb().transaction(async (tx) => {
-    await tx.execute(sql`update bolha_contacts set tenant_id = ${tenantId} where phone = ${phone}`);
+    // O código do e-mail valeu para um salão só: trocar de salão derruba a verificação
+    await tx.execute(sql`
+      update bolha_contacts set tenant_id = ${tenantId},
+        verified_email_at = case when tenant_id is not distinct from ${tenantId}::uuid then verified_email_at end
+      where phone = ${phone}`);
     if (tenantId) await linkPhoneTickets(tx, phone, tenantId);
   });
 }

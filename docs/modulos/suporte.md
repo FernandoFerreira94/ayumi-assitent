@@ -42,6 +42,8 @@ Atualizado em 23/12/2026 (chamados com número).
 - `support_tickets` (número a partir de 1001; `tenant_id` nulo = sem conta, só o servidor vê) e `support_ticket_messages` (autor `customer|team|system`, `external_id` único, fila `wa_status`). `app_user`: SELECT do próprio salão; abre só `source='app'` em `open`; escreve como `customer` ou o `system` de recebido; UPDATE só da situação e de `read_at`; sem DELETE. O recorte por papel é da consulta, não da RLS.
 - A migration copia cada conversa de `support_messages` para um chamado "Conversa anterior" e não altera a tabela antiga. Exige superusuário ou BYPASSRLS. Desenho: `docs/superpowers/specs/2026-12-23-suporte-chamados-design.md`.
 
+- Agente dos chamados, conferências sem IA (`agente/findings.ts`, ainda sem chamador): como dono do banco e com `tenant_id` explícito; cada uma falha sozinha (5 s). A conta só é lida com a dona comprovada: `opened_by` owner ou, sem ele, telefone do login owner ou contato com o e-mail da dona confirmado para este salão (`business_phone` nunca vale). `setContactTenant` apaga `verified_email_at` quando o salão muda.
+
 ## Cuidados
 - Push nunca leva nome de salão nem trecho da conversa (passa pela Apple/Google).
 - Chamados somem junto com o salão (cascade); os resolvidos saem pela retenção. `support_messages` (antiga) ainda sem retenção própria.
