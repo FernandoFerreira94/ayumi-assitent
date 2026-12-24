@@ -198,7 +198,7 @@ export const CATALOG: readonly SearchItem[] = [
     path: "Perfil",
     icon: "user",
     tint: "lavender",
-    keywords: ["meu nome", "estabelecimento", "mascote", "bolha", "foto", "endereco", "logo"],
+    keywords: ["meu nome", "email", "estabelecimento", "mascote", "bolha", "foto", "endereco", "logo"],
     target: { href: "/perfil" },
   },
 
