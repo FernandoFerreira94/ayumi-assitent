@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import postgres from "postgres";
 import { expect, test } from "./fixtures";
 
 test("Ajustes é uma lista: cada linha abre a sua seção e a seta volta para a lista", async ({ page }) => {
@@ -84,6 +85,21 @@ for (const href of [
     expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
   });
 }
+
+test("Meu perfil mostra o e-mail da conta para a dona e para a gerente", async ({ page }) => {
+  await page.goto("/perfil");
+  const email = page.getByRole("region", { name: "Você" }).getByText(/@e2e\.test$/);
+  await expect(email).toBeVisible();
+  const address = await email.innerText();
+
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`update memberships set role = 'admin' where user_id = (select id from "user" where email = ${address})`;
+  await sql.end();
+  await page.reload();
+  // Gerente não edita o estabelecimento, mas vê com que e-mail entra
+  await expect(page.getByRole("region", { name: "Seu estabelecimento" })).toHaveCount(0);
+  await expect(email).toHaveText(address);
+});
 
 test("Ajustes tem os links de Política de privacidade e Termos do site público", async ({ page }) => {
   await page.goto("/ajustes");
