@@ -1,7 +1,7 @@
 import { and, eq, gt, isNotNull } from "drizzle-orm";
 import type { getDb } from "@/db/client";
 import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
-import { firstChargeAt } from "./first-charge";
+import { chargeStartAt, paidPeriodEnd } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
 import { log } from "@/lib/log";
 import { mapPreapprovalStatus, matchesPlan } from "./rules";
@@ -56,15 +56,20 @@ export async function applyPreapproval(
       .limit(1);
     if (courtesy && target === "past_due") next = sub.status;
 
-    // Assinou no teste: vale grátis até o fim dele, mesmo que o MP não devolva a data ou devolva uma anterior
+    // Assinou no teste ou com período já pago: vale até o fim dele sem cobrar, mesmo que o MP não devolva a data
+    // ou devolva uma anterior
     const [tenant] = await tx
       .select({ trialEndsAt: tenants.trialEndsAt })
       .from(tenants)
       .where(eq(tenants.id, sub.tenantId));
-    const trialCharge = courtesy ? null : firstChargeAt(tenant.trialEndsAt, now);
-    const activeNextPayment = laterOf(mp.nextPaymentAt, trialCharge);
+    const canceled = await tx
+      .select({ status: billingSubscriptions.status, currentPeriodEnd: billingSubscriptions.currentPeriodEnd })
+      .from(billingSubscriptions)
+      .where(and(eq(billingSubscriptions.tenantId, sub.tenantId), eq(billingSubscriptions.status, "canceled")));
+    const firstCharge = courtesy ? null : chargeStartAt(tenant.trialEndsAt, paidPeriodEnd(canceled, now), now);
+    const activeNextPayment = laterOf(mp.nextPaymentAt, firstCharge);
     // O MP pode estar para cobrar antes do fim do teste: a tela mostra o fim dele, então fica o registro
-    if (next === "active" && trialCharge && mp.nextPaymentAt && mp.nextPaymentAt < tenant.trialEndsAt) {
+    if (next === "active" && firstCharge && mp.nextPaymentAt && mp.nextPaymentAt < tenant.trialEndsAt) {
       log("warn", "billing_next_payment_before_trial_end", { subscription: sub.id });
     }
 

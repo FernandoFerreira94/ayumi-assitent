@@ -10,14 +10,13 @@ import { loginHref, payHref, type SiteChoice } from "../site-choice";
 import type { PlanView } from "../view";
 import { ManageSubscription } from "./ManageSubscription";
 import { PayForm } from "./PayForm";
+import { primary } from "./pay-shared";
 import { PlanConfirming } from "./PlanConfirming";
 import { fmtPlanDate } from "./status-line";
 
 const noSubscription = () => () => {};
 
 const DEFAULT_CHOICE: SiteChoice = { planId: "individual", interval: "month", autoAgenda: false };
-
-const primary = "btn-tint flex min-h-13 w-full items-center justify-center rounded-2xl px-5 font-bold";
 
 /** Tela de um recado só, no meio: título, uma frase e no máximo um botão. */
 function Notice({ title, children, home = true }: { title: string; children: React.ReactNode; home?: boolean }) {
@@ -43,10 +42,16 @@ export type PayPageProps = {
   accountClosed: boolean;
   open: boolean;
   returned: boolean;
+  /** Voltou do Mercado Pago da troca para anual (`?voltou=anual`). */
+  yearlyReturn?: boolean;
+  /** Entrou, mas não está em nenhum estabelecimento. */
+  noStudio?: boolean;
   view: PlanView | null;
   choice: SiteChoice | null;
-  /** Dia da primeira cobrança; null = cobra hoje. */
-  chargeDay: string | null;
+  /** Fim do teste grátis (do visitante: o de quem se cadastrar agora). */
+  trialEndsAt: string | null;
+  /** Fim do período já pago de uma assinatura cancelada. */
+  paidUntil: string | null;
 };
 
 /** Página /assinar: um estado por vez. O que mostrar sai de `payState`. */
@@ -63,7 +68,7 @@ export function PayPage(p: PayPageProps) {
           <Mascot size={32} />
           <Wordmark />
         </span>
-        {settled && state === "visitor" ? (
+        {settled && state === "visitor" && !p.noStudio ? (
           <Link href={loginHref(p.choice ?? DEFAULT_CHOICE)} className="flex min-h-11 items-center font-bold text-primary-text">
             Entrar
           </Link>
@@ -74,13 +79,16 @@ export function PayPage(p: PayPageProps) {
   );
 }
 
-function Body({ state, view, choice, chargeDay, returned }: PayPageProps & { state: ReturnType<typeof payState> }) {
+function Body({ state, view, choice, returned, yearlyReturn, noStudio, trialEndsAt, paidUntil }: PayPageProps & { state: ReturnType<typeof payState> }) {
   switch (state) {
     case "app":
-      // Regra das lojas: sem preço, link nem botão
+      // Regra das lojas: sem preço nem caminho para pagar; só a volta para o app
       return (
         <Notice title="Esta página não abre no aplicativo" home={false}>
           <p>Seus dados do plano ficam em Ajustes.</p>
+          <Link href="/agenda" className="btn-glass mt-5 flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
+            Voltar para a agenda
+          </Link>
         </Notice>
       );
     case "not_owner":
@@ -120,26 +128,40 @@ function Body({ state, view, choice, chargeDay, returned }: PayPageProps & { sta
       );
     case "visitor":
     case "choose":
+      if (state === "visitor" && noStudio)
+        return (
+          <Notice title="Falta um estabelecimento" home={false}>
+            <p>Sua conta não está em nenhum estabelecimento.</p>
+            <Link href="/sem-acesso" className={`${primary} mt-5`}>
+              Continuar
+            </Link>
+          </Notice>
+        );
       return (
         <PayForm
           initial={choice ?? DEFAULT_CHOICE}
-          chargeDay={chargeDay}
+          trialEndsAt={trialEndsAt}
+          paidUntil={paidUntil}
           payerEmail={state === "choose" ? (view?.defaultPayerEmail ?? "") : null}
         />
       );
     case "active":
     case "past_due":
+      if (!view) return null;
       // Na volta do Mercado Pago, a confirmação termina aqui
-      if (returned && state === "active" && view && !view.cancelAtPeriodEnd)
-        return (
-          <Notice title="Tudo certo">
-            <p>
-              Seu cartão está cadastrado.
-              {chargeDateLine(view)}
-            </p>
-          </Notice>
-        );
-      return view ? <ManageSubscription view={view} /> : null;
+      if (state === "active" && !view.cancelAtPeriodEnd) {
+        const yearlyDone = yearlyReturn && view.interval === "year";
+        if (returned || yearlyDone)
+          return (
+            <Notice title="Tudo certo">
+              <p>
+                {yearlyDone ? "Seu plano agora é anual." : "Seu cartão está cadastrado."}
+                {chargeDateLine(view)}
+              </p>
+            </Notice>
+          );
+      }
+      return <ManageSubscription view={view} yearlyUnconfirmed={yearlyReturn && view.interval === "month"} />;
   }
 }
 

@@ -25,3 +25,22 @@ export function linkStartStillRight(linkStart: Date | null, wanted: Date | null,
   if (!wanted) return !linkStart || linkStart.getTime() <= createdAt.getTime() + SAME_DATE_MS;
   return !!linkStart && Math.abs(linkStart.getTime() - wanted.getTime()) <= SAME_DATE_MS;
 }
+
+/** Até quando a conta já pagou numa assinatura cancelada: o maior fim de período ainda por vir, ou null. */
+export function paidPeriodEnd(subs: { status: string; currentPeriodEnd: Date | null }[], now: Date): Date | null {
+  const ends = subs.flatMap((s) =>
+    s.status === "canceled" && s.currentPeriodEnd && s.currentPeriodEnd > now ? [s.currentPeriodEnd.getTime()] : [],
+  );
+  return ends.length ? new Date(Math.max(...ends)) : null;
+}
+
+/**
+ * Data de início de uma assinatura nova: nunca cobra antes do fim do teste nem de dias já pagos; null = cobra na hora.
+ * A ação, a ativação e a tela usam esta mesma conta.
+ */
+export function chargeStartAt(trialEndsAt: Date | null, paidUntil: Date | null, now: Date): Date | null {
+  const trial = trialEndsAt ? firstChargeAt(trialEndsAt, now) : null;
+  const paid = paidUntil && paidUntil > now ? notTooSoon(paidUntil, now) : null;
+  if (!trial || !paid) return trial ?? paid;
+  return trial > paid ? trial : paid;
+}

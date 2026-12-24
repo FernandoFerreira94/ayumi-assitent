@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstChargeAt, linkStartStillRight, notTooSoon } from "@/features/billing/first-charge";
+import { chargeStartAt, firstChargeAt, linkStartStillRight, notTooSoon, paidPeriodEnd } from "@/features/billing/first-charge";
 import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
 
 const at = (iso: string) => firstChargeAt(LAUNCH_TRIAL_END, new Date(iso))?.toISOString() ?? null;
@@ -67,5 +67,44 @@ describe("notTooSoon: a data de início nunca chega no passado ao Mercado Pago",
 
   it("período já vencido: agora mais a folga", () => {
     expect(notTooSoon(END, new Date("2027-01-07T13:00:00Z"))).toEqual(new Date("2027-01-07T13:10:00.000Z"));
+  });
+});
+
+describe("chargeStartAt: quando a assinatura nova começa a cobrar", () => {
+  const NOW = new Date("2026-12-26T12:00:00Z");
+  const start = (trial: Date | null, paid: string | null, now = NOW) =>
+    chargeStartAt(trial, paid ? new Date(paid) : null, now)?.toISOString() ?? null;
+
+  it("fica a mais distante entre o fim do teste e o fim do período pago", () => {
+    expect(start(LAUNCH_TRIAL_END, "2027-02-10T12:00:00Z")).toBe("2027-02-10T12:00:00.000Z");
+    expect(start(LAUNCH_TRIAL_END, "2027-01-01T12:00:00Z")).toBe("2027-01-08T03:00:00.000Z");
+  });
+
+  it("sem teste, começa no fim do período pago", () => {
+    expect(start(null, "2027-02-10T12:00:00Z")).toBe("2027-02-10T12:00:00.000Z");
+  });
+
+  it("período pago acabando agora: mesma folga de 10 min", () => {
+    expect(start(null, "2026-12-26T12:01:00Z")).toBe("2026-12-26T12:10:00.000Z");
+  });
+
+  it("nada pela frente: cobra na hora", () => {
+    expect(start(new Date("2026-12-01T00:00:00Z"), "2026-12-20T00:00:00Z")).toBeNull();
+    expect(start(null, null)).toBeNull();
+  });
+});
+
+describe("paidPeriodEnd: até quando uma cancelada ainda está paga", () => {
+  const NOW = new Date("2026-12-26T12:00:00Z");
+  const sub = (status: string, end: string | null) => ({ status, currentPeriodEnd: end ? new Date(end) : null });
+
+  it("a maior data futura entre as canceladas", () => {
+    const subs = [sub("canceled", "2027-01-10T00:00:00Z"), sub("canceled", "2027-02-10T00:00:00Z")];
+    expect(paidPeriodEnd(subs, NOW)?.toISOString()).toBe("2027-02-10T00:00:00.000Z");
+  });
+
+  it("vencida, sem data ou de outro estado não conta", () => {
+    const subs = [sub("canceled", "2026-12-01T00:00:00Z"), sub("canceled", null), sub("expired", "2027-02-10T00:00:00Z")];
+    expect(paidPeriodEnd(subs, NOW)).toBeNull();
   });
 });

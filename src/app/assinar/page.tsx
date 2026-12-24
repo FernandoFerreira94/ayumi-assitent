@@ -4,12 +4,11 @@ import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { checkoutOpen } from "@/features/billing/flags";
-import { chargeDay } from "@/features/billing/pay-state";
 import { parseSiteChoice } from "@/features/billing/site-choice";
 import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { trialEndFor } from "@/features/billing/trial";
 import { PayPage } from "@/features/billing/ui/PayPage";
-import { loadPlanView } from "@/features/billing/view";
+import { loadPaidUntil, loadPlanView } from "@/features/billing/view";
 import { nativeShellRequest } from "@/features/install/server";
 import { canAs } from "@/features/team/permissions";
 import { getSession } from "@/lib/session";
@@ -43,11 +42,13 @@ async function Assinar({ searchParams }: Pick<PageProps<"/assinar">, "searchPara
   let accountClosed = false;
   let open = checkoutOpen();
   let view = null;
+  let paidUntil: Date | null = null;
   if (session && me && owner) {
     const [t] = await getDb().select({ closedAt: tenants.closedAt }).from(tenants).where(eq(tenants.id, me.tenantId));
     accountClosed = !!t?.closedAt;
     open = await checkoutOpenFor(me.tenantId);
     view = await loadPlanView(me.tenantId, session.user.email);
+    paidUntil = await loadPaidUntil(me.tenantId, new Date());
   }
 
   const now = new Date();
@@ -63,9 +64,12 @@ async function Assinar({ searchParams }: Pick<PageProps<"/assinar">, "searchPara
       accountClosed={accountClosed}
       open={open}
       returned={query.get("voltou") === "1"}
+      yearlyReturn={query.get("voltou") === "anual"}
+      noStudio={!!session && !me}
       view={view}
       choice={parseSiteChoice(query)}
-      chargeDay={chargeDay(trialEndsAt, now)}
+      trialEndsAt={trialEndsAt}
+      paidUntil={paidUntil?.toISOString() ?? null}
     />
   );
 }

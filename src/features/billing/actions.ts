@@ -14,7 +14,7 @@ import { applyPreapproval } from "./apply";
 import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
-import { firstChargeAt, notTooSoon } from "./first-charge";
+import { chargeStartAt, notTooSoon } from "./first-charge";
 import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "./tenant-flag";
 import { MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
 import { billingCollectorId } from "./receiver";
@@ -28,7 +28,7 @@ import {
   type Plan,
 } from "./plans";
 import { CANCEL_REASON_IDS } from "./ui/cancel-reasons";
-import { loadPlanView, teamEmails, tenantInCourtesy, type PlanView } from "./view";
+import { loadPaidUntil, loadPlanView, teamEmails, tenantInCourtesy, type PlanView } from "./view";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -53,10 +53,13 @@ const done = () => {
   revalidatePath("/ajustes");
 };
 
-/** Volta do Mercado Pago para a página de pagamento; montada da configuração, nunca do request. */
-function backUrl(): string | null {
+/**
+ * Volta do Mercado Pago para a página de pagamento; montada da configuração, nunca do request.
+ * `voltou=anual` é a volta da troca para anual, que a tela trata à parte.
+ */
+function backUrl(voltou: "1" | "anual"): string | null {
   const base = process.env.BETTER_AUTH_URL?.replace(/\/$/, "");
-  return base ? `${base}/assinar?voltou=1` : null;
+  return base ? `${base}/assinar?voltou=${voltou}` : null;
 }
 
 function reasonFor(plan: Plan, interval: BillingInterval, autoAgenda: boolean): string {
@@ -140,7 +143,8 @@ type CheckoutResult = { url: string } | { code: ErrorCode };
  * lá é aplicado aqui e nenhum outro é criado.
  */
 async function openCheckout(db: Db, gw: BillingGateway, c: Checkout, now: Date): Promise<CheckoutResult> {
-  const back = backUrl();
+  // Só a troca para anual substitui outra
+  const back = backUrl(c.replacesId ? "anual" : "1");
   if (!back) return { code: "BILLING_UNAVAILABLE" };
 
   // Autorizada no MP sem o aviso ter chegado: aplica depois do commit, com a linha já solta
@@ -316,8 +320,8 @@ export async function startSubscriptionAction(input: {
         amountCents: totalCents(plan, interval, autoAgenda),
         payerEmail,
         reason: reasonFor(plan, interval, autoAgenda),
-        // Quem assina no teste só é cobrado quando ele termina
-        startAt: firstChargeAt(account.trialEndsAt, now) ?? undefined,
+        // Só é cobrado depois do teste e do que já pagou
+        startAt: chargeStartAt(account.trialEndsAt, await loadPaidUntil(tenantId, now), now) ?? undefined,
       },
       now,
     );

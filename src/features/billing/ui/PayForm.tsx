@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
-import { notify } from "@/components/feedback/toast";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { startSubscriptionAction } from "../actions";
@@ -16,20 +15,29 @@ import {
   type BillingInterval,
   type Plan,
 } from "../plans";
+import { chargeDay } from "../pay-state";
 import { loginHref, type SiteChoice } from "../site-choice";
+import { primary, Row, useCheckoutRedirect } from "./pay-shared";
 import { Spinner } from "./PlanSheetShell";
+import { fmtPlanDate } from "./status-line";
 
 const SELLABLE = PLANS.filter((p) => p.sellable);
 
-const primary = "btn-tint flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70";
+const CLOCK_MS = 30_000;
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-line py-3 last:border-0">
-      <dt className="font-semibold text-muted">{label}</dt>
-      <dd className="whitespace-nowrap font-bold tabular-nums">{children}</dd>
-    </div>
-  );
+/** A hora de agora, relida de tempos em tempos e quando a aba volta: o teste pode acabar com a tela aberta. */
+function useNow() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const timer = window.setInterval(tick, CLOCK_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  return [now, setNow] as const;
 }
 
 /**
@@ -38,42 +46,38 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  */
 export function PayForm({
   initial,
-  chargeDay,
+  trialEndsAt,
+  paidUntil,
   payerEmail,
 }: {
   initial: SiteChoice;
-  /** Dia da primeira cobrança; null = cobra hoje. */
-  chargeDay: string | null;
+  trialEndsAt: string | null;
+  /** Fim do período já pago de uma assinatura cancelada. */
+  paidUntil: string | null;
   payerEmail: string | null;
 }) {
   const [planId, setPlanId] = useState<Plan["id"]>(initial.planId);
   const [interval, setInterval] = useState<BillingInterval>(initial.interval);
   const [autoAgenda, setAutoAgenda] = useState(initial.autoAgenda);
   const [email, setEmail] = useState(payerEmail ?? "");
-  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useNow();
+  const day = chargeDay(trialEndsAt, paidUntil, now);
+  const paid = paidUntil && Date.parse(paidUntil) > now.getTime() ? fmtPlanDate(paidUntil) : null;
+  const { busy, go: subscribe } = useCheckoutRedirect(
+    () => startSubscriptionAction({ planId, interval, autoAgenda, payerEmail: email }),
+    // O que a tela promete pode ter vencido: se mudou, mostra a nova data e não envia neste toque
+    () => {
+      const fresh = new Date();
+      if (chargeDay(trialEndsAt, paidUntil, fresh) === day) return true;
+      setNow(fresh);
+      return false;
+    },
+  );
 
   const plan = SELLABLE.find((p) => p.id === planId) ?? SELLABLE[0];
   if (!plan) return null;
   const total = totalCents(plan, interval, autoAgenda);
   const perMonth = interval === "year" ? Math.round(total / 12) : total;
-
-  async function subscribe() {
-    if (busy || !plan) return;
-    setBusy(true);
-    try {
-      const r = await startSubscriptionAction({ planId: plan.id, interval, autoAgenda, payerEmail: email });
-      if (!r.ok) {
-        notify.error(r.code, () => void subscribe());
-        setBusy(false);
-        return;
-      }
-      // Segue ocupado: a página troca para a do Mercado Pago
-      window.location.assign(r.data.url);
-    } catch {
-      notify.error("NETWORK", () => void subscribe());
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="my-auto grid gap-4 md:grid-cols-[1fr_420px] md:items-center md:gap-16">
@@ -82,7 +86,7 @@ export function PayForm({
         <h1 className="text-balance text-3xl font-bold md:text-5xl">Plano {plan.name}</h1>
         <p className="mt-3 hidden max-w-[38ch] text-lg font-semibold text-muted md:block">
           {plan.description}
-          {chargeDay ? " Deixe o cartão cadastrado e continue usando sem parar quando o período grátis acabar." : ""}
+          {day && !paid ? " Deixe o cartão cadastrado e continue usando sem parar quando o período grátis acabar." : ""}
         </p>
       </div>
 
@@ -142,13 +146,15 @@ export function PayForm({
           <p className="min-h-5 text-sm font-semibold text-muted">{interval === "year" ? `${formatBRL(total)} por ano` : ""}</p>
         </div>
 
+        {paid ? <p className="text-center text-sm font-bold">Seu plano atual está pago até {paid}.</p> : null}
+
         <dl className="rounded-3xl bg-surface px-5 py-1 shadow-(--card-shadow)">
-          {chargeDay ? (
+          {day ? (
             <Row label="Hoje">
               <span className="text-ok">{formatBRL(0)}</span>
             </Row>
           ) : null}
-          <Row label={chargeDay ? `Primeira cobrança em ${chargeDay}` : "Primeira cobrança hoje"}>{formatBRL(total)}</Row>
+          <Row label={day ? `Primeira cobrança em ${day}` : "Primeira cobrança hoje"}>{formatBRL(total)}</Row>
         </dl>
 
         {payerEmail === null ? (
@@ -174,7 +180,7 @@ export function PayForm({
                 <>
                   <Spinner /> Abrindo o Mercado Pago…
                 </>
-              ) : chargeDay ? (
+              ) : day ? (
                 "Cadastrar cartão"
               ) : (
                 "Pagar com cartão"
@@ -183,7 +189,7 @@ export function PayForm({
           </>
         )}
         <p className="text-center text-xs font-semibold text-muted">
-          {chargeDay ? "Hoje você não paga nada." : "Você paga na página do Mercado Pago."} Cancele quando quiser.
+          {day ? "Hoje você não paga nada." : "Você paga na página do Mercado Pago."} Cancele quando quiser.
         </p>
       </div>
     </div>

@@ -289,7 +289,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   it("back_url vem de BETTER_AUTH_URL e a linha adota o id da preapproval", async () => {
     await act.startSubscriptionAction(input());
     const call = gw.createPreapproval.mock.calls[0][0];
-    expect(call.backUrl).toBe("https://app.bubbly.app.br/ajustes/plano?voltou=1");
+    expect(call.backUrl).toBe("https://app.bubbly.app.br/assinar?voltou=1");
     expect((await rows())[0].mp_preapproval_id).toBe("pre-new");
   });
 
@@ -673,6 +673,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     expect(r).toEqual({ ok: true, data: { url: "https://mp.test/checkout/pre-y" } });
     const y = (await rows()).find((s) => s.status === "pending")!;
     expect(y).toMatchObject({ interval: "year", amount_cents: 39900, replaces_id: id });
+    expect(gw.createPreapproval.mock.calls[0][0].backUrl).toBe("https://app.bubbly.app.br/assinar?voltou=anual");
     expect(gw.createPreapproval).toHaveBeenCalledWith(
       expect.objectContaining({ subscriptionId: y.id, interval: "year", startAt: new Date("2027-01-07T12:00:00Z") }),
     );
@@ -760,6 +761,15 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
         amountCents: 3990,
         readOnlyUntil: PURGE.toISOString(),
       });
+    });
+
+    it("cancelada com período pago: a assinatura nova só começa quando ele acaba", async () => {
+      const paidUntil = new Date(Date.now() + 20 * 24 * 3_600_000);
+      await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, current_period_end, canceled_at, cancel_at_period_end)
+        values (${T}, 'individual', 'month', 'canceled', 3990, ${paidUntil}, now(), true)`;
+      await admin`update tenants set trial_ends_at = '2026-01-01T00:00:00Z' where id = ${T}`;
+      expect(await act.startSubscriptionAction(input())).toMatchObject({ ok: true });
+      expect(gw.createPreapproval).toHaveBeenCalledWith(expect.objectContaining({ startAt: paidUntil }));
     });
 
     it("reativar em só consulta cria a linha pending normal e abre o checkout", async () => {

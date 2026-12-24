@@ -3,6 +3,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schema";
 import { activeCourtesy } from "./courtesy";
+import { paidPeriodEnd } from "./first-charge";
 import { checkoutOpen, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
 import { isTestAccount } from "./tenant-flag";
@@ -66,6 +67,11 @@ export const loadSubscriptions = (tx: Tx, tenantId: string) =>
 /** A assinatura que está valendo (em dia ou com pagamento atrasado). */
 export const liveSubscription = <T extends { status: string }>(subs: T[]): T | undefined =>
   subs.find((x) => x.status === "active" || x.status === "past_due");
+
+/** Até quando o estabelecimento já pagou numa assinatura cancelada (null = nada pela frente). */
+export async function loadPaidUntil(tenantId: string, now: Date): Promise<Date | null> {
+  return paidPeriodEnd(await withTenant(tenantId, (tx) => loadSubscriptions(tx, tenantId)), now);
+}
 
 /** O que a tela de Plano precisa saber agora. Lê pela RLS do estabelecimento. */
 export async function loadPlanView(tenantId: string, userEmail: string, env: Env = process.env): Promise<PlanView> {

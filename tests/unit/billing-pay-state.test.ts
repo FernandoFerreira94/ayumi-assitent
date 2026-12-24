@@ -50,17 +50,21 @@ describe("chargeDay", () => {
   const end = LAUNCH_TRIAL_END.toISOString();
 
   it("no teste: o dia em que ele acaba, no fuso do estabelecimento", () => {
-    expect(chargeDay(end, new Date("2026-12-26T12:00:00Z"))).toBe("08/01/2027");
+    expect(chargeDay(end, null, new Date("2026-12-26T12:00:00Z"))).toBe("08/01/2027");
   });
 
   it.each([
     ["sem teste", null],
     ["teste vencido", "2026-12-20T00:00:00Z"],
   ])("%s: cobra hoje", (_, trialEndsAt) => {
-    expect(chargeDay(trialEndsAt, new Date("2026-12-26T12:00:00Z"))).toBeNull();
+    expect(chargeDay(trialEndsAt, null, new Date("2026-12-26T12:00:00Z"))).toBeNull();
+  });
+
+  it("período já pago além do teste: cobra quando ele acaba", () => {
+    expect(chargeDay(end, "2027-02-10T12:00:00Z", new Date("2026-12-26T12:00:00Z"))).toBe("10/02/2027");
   });
 
   it("teste que acaba ainda hoje: cobra hoje", () => {
-    expect(chargeDay("2026-12-26T18:00:00Z", new Date("2026-12-26T12:00:00Z"))).toBeNull();
+    expect(chargeDay("2026-12-26T18:00:00Z", null, new Date("2026-12-26T12:00:00Z"))).toBeNull();
   });
 });

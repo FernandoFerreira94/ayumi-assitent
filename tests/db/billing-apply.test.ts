@@ -84,6 +84,15 @@ d("transições da assinatura (Postgres real)", () => {
     expect(s.current_period_end).toEqual(NEXT);
   });
 
+  it("assinou de novo com período já pago: o período vai até o fim dele, mesmo sem data do MP", async () => {
+    const paidUntil = new Date("2027-02-10T12:00:00Z");
+    const old = await sub(A, "canceled");
+    await admin`update billing_subscriptions set current_period_end = ${paidUntil} where id = ${old}`;
+    const id = await sub(A, "pending");
+    expect((await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt: null }), NOW)).applied).toBe("activated");
+    expect(await row(id)).toMatchObject({ next_payment_at: paidUntil, current_period_end: paidUntil });
+  });
+
   describe("autorizada durante o teste grátis", () => {
     const FIRST = new Date("2027-01-08T03:00:00.000Z");
     beforeEach(async () => {

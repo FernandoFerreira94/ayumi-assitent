@@ -1,5 +1,5 @@
 import { todayStr } from "@/lib/dates";
-import { firstChargeAt } from "./first-charge";
+import { chargeStartAt } from "./first-charge";
 import { fmtPlanDate } from "./ui/status-line";
 import type { PlanView } from "./view";
 
@@ -47,7 +47,8 @@ export function payState(i: {
 }
 
 /** Dia da primeira cobrança ("08/01/2027") no fuso do estabelecimento; null = cobra hoje. */
-export function chargeDay(trialEndsAt: string | null, now: Date): string | null {
-  const at = trialEndsAt ? firstChargeAt(new Date(trialEndsAt), now) : null;
+export function chargeDay(trialEndsAt: string | null, paidUntil: string | null, now: Date): string | null {
+  const date = (iso: string | null) => (iso ? new Date(iso) : null);
+  const at = chargeStartAt(date(trialEndsAt), date(paidUntil), now);
   return at && todayStr(at) !== todayStr(now) ? fmtPlanDate(at.toISOString()) : null;
 }

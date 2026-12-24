@@ -2,32 +2,28 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import { switchToYearlyAction } from "../actions";
 import { getPlan, totalCents } from "../plans";
 import type { PlanView } from "../view";
 import { AdjustPlanSheet } from "./AdjustPlanSheet";
+import { primary, Row, useCheckoutRedirect } from "./pay-shared";
 import { Spinner } from "./PlanSheetShell";
 import { fmtPlanDate } from "./status-line";
 
 const MP_SUBSCRIPTIONS = "https://www.mercadopago.com.br/subscriptions";
 
-const primary = "btn-tint flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70";
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-line py-3 last:border-0">
-      <dt className="font-semibold text-muted">{label}</dt>
-      <dd className="whitespace-nowrap font-bold tabular-nums">{children}</dd>
-    </div>
-  );
-}
-
 /** Quem já assina: trocar o período ou o plano acontece só aqui. */
-export function ManageSubscription({ view }: { view: PlanView }) {
-  const [switching, setSwitching] = useState(false);
+export function ManageSubscription({
+  view,
+  yearlyUnconfirmed = false,
+}: {
+  view: PlanView;
+  /** Voltou da troca para anual e a assinatura segue mensal. */
+  yearlyUnconfirmed?: boolean;
+}) {
+  const { busy: switching, go: toYearly } = useCheckoutRedirect(switchToYearlyAction);
   const [adjust, setAdjust] = useState(false);
   const plan = view.planId ? getPlan(view.planId) : null;
   const pastDue = view.state === "past_due";
@@ -36,26 +32,15 @@ export function ManageSubscription({ view }: { view: PlanView }) {
   const yearly = changeable && view.interval === "month";
   const per = view.interval === "year" ? "ano" : "mês";
 
-  async function toYearly() {
-    if (switching) return;
-    setSwitching(true);
-    try {
-      const r = await switchToYearlyAction();
-      if (!r.ok) {
-        notify.error(r.code, () => void toYearly());
-        setSwitching(false);
-        return;
-      }
-      window.location.assign(r.data.url);
-    } catch {
-      notify.error("NETWORK", () => void toYearly());
-      setSwitching(false);
-    }
-  }
-
   return (
     <div className="m-auto grid w-full max-w-sm gap-4">
       <h1 className="text-3xl font-bold">Seu plano</h1>
+      {yearlyUnconfirmed ? (
+        <p role="status" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
+          A troca para o anual ainda não foi confirmada. Se você concluiu o cadastro, ela aparece em instantes; se
+          desistiu, nada muda.
+        </p>
+      ) : null}
       <div className="glass rounded-3xl px-5 py-1">
         <div className="flex items-center justify-between gap-3 border-b border-line py-3">
           <p className="font-bold">

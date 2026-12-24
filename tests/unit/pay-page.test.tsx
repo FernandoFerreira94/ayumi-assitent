@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
@@ -49,7 +49,8 @@ const props = (o: Partial<Props> = {}): Props => ({
   returned: false,
   view: view(),
   choice: null,
-  chargeDay: "08/01/2027",
+  trialEndsAt: "2027-01-08T02:59:59.999Z",
+  paidUntil: null,
   ...o,
 });
 const show = (o: Partial<Props> = {}) => render(<PayPage {...props(o)} />);
@@ -58,10 +59,14 @@ const APP_UA = "Mozilla/5.0 (Linux; Android 15) BubblyApp/1.0";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: new Date("2026-12-26T12:00:00Z") });
   // A folha de ajuste escolhe o lado pela largura
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("PayPage", () => {
   it("visitante: vê o preço e vai ao login com o plano na URL", async () => {
@@ -91,7 +96,7 @@ describe("PayPage", () => {
   });
 
   it("escolher sem teste: cobra hoje", () => {
-    show({ view: view({ state: "none", trialEndsAt: null }), chargeDay: null });
+    show({ view: view({ state: "none", trialEndsAt: null }), trialEndsAt: null });
     expect(text()).toContain("Primeira cobrança hoje");
     expect(text()).not.toContain("Hoje você não paga nada.");
     expect(screen.getByRole("button", { name: "Pagar com cartão" })).toBeEnabled();
@@ -103,13 +108,14 @@ describe("PayPage", () => {
   });
 
   const noSale = () => {
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByRole("link", { name: "Voltar para a agenda" })).toHaveAttribute("href", "/agenda");
+    expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(screen.queryByRole("button")).toBeNull();
     expect(text()).not.toContain("R$");
     expect(screen.getByText("Esta página não abre no aplicativo")).toBeInTheDocument();
   };
 
-  it("no aplicativo da loja: sem preço, link nem botão", () => {
+  it("no aplicativo da loja: sem preço, link de pagamento nem botão", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(APP_UA);
     show({ native: true });
     noSale();
@@ -169,6 +175,76 @@ describe("PayPage", () => {
     show({ view: active({ cancelAtPeriodEnd: true, nextPaymentAt: null, currentPeriodEnd: "2027-02-10T12:00:00Z" }) });
     expect(text()).toContain("10/02/2027");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  const AFTER_TRIAL = new Date("2027-01-08T12:00:00Z");
+
+  it("o teste acaba com a tela aberta: o texto muda sozinho", () => {
+    show();
+    expect(text()).toContain("Hoje você não paga nada.");
+    act(() => {
+      vi.setSystemTime(AFTER_TRIAL);
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(text()).not.toContain("Hoje você não paga nada.");
+    expect(screen.getByRole("button", { name: "Pagar com cartão" })).toBeInTheDocument();
+  });
+
+  it("o teste acaba antes do toque: atualiza a tela e não envia nesse toque", async () => {
+    vi.mocked(actions.startSubscriptionAction).mockResolvedValue({ ok: false, code: "BILLING_UNAVAILABLE" });
+    show();
+    vi.setSystemTime(AFTER_TRIAL);
+    fireEvent.click(screen.getByRole("button", { name: "Cadastrar cartão" }));
+    expect(actions.startSubscriptionAction).not.toHaveBeenCalled();
+    expect(text()).toContain("Primeira cobrança hoje");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pagar com cartão" })));
+    expect(actions.startSubscriptionAction).toHaveBeenCalledOnce();
+  });
+
+  it("cancelada com período pago: diz até quando e só cobra depois", () => {
+    show({ view: view({ state: "canceled", trialEndsAt: null }), trialEndsAt: null, paidUntil: "2027-02-10T12:00:00Z" });
+    expect(text()).toContain("Seu plano atual está pago até 10/02/2027.");
+    expect(text()).toContain("Primeira cobrança em 10/02/2027");
+    expect(text()).not.toContain("período grátis");
+    expect(screen.getByRole("button", { name: "Cadastrar cartão" })).toBeInTheDocument();
+  });
+
+  const restore = (persisted: boolean) =>
+    act(() => {
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted }));
+    });
+
+  it.each([
+    ["cadastro", {}, "Cadastrar cartão", "startSubscriptionAction"],
+    ["anual", { view: active() }, "Mudar para anual", "switchToYearlyAction"],
+  ] as const)("%s: voltar do Mercado Pago pelo navegador destrava o botão", async (_, over, label, action) => {
+    vi.mocked(actions[action]).mockReturnValue(new Promise(() => {}));
+    show(over);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: label })));
+    expect(screen.getByRole("button", { name: /Abrindo o Mercado Pago/ })).toBeDisabled();
+    restore(false);
+    expect(screen.queryByRole("button", { name: label })).toBeNull();
+    restore(true);
+    expect(screen.getByRole("button", { name: label })).toBeEnabled();
+  });
+
+  it("volta da troca para anual sem confirmar: não diz que deu certo", () => {
+    show({ yearlyReturn: true, view: active() });
+    expect(screen.queryByRole("heading", { name: "Tudo certo" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("A troca para o anual ainda não foi confirmada.");
+  });
+
+  it("volta da troca para anual já confirmada", () => {
+    show({ yearlyReturn: true, view: active({ interval: "year", amountCents: 39900, trialEndsAt: null }) });
+    expect(screen.getByRole("heading", { name: "Tudo certo" })).toBeInTheDocument();
+    expect(text()).toContain("Seu plano agora é anual.");
+  });
+
+  it("entrou mas não está em nenhum estabelecimento", () => {
+    show({ logged: false, owner: false, noStudio: true, view: null });
+    expect(screen.queryByRole("link", { name: "Criar conta ou entrar" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Entrar" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Continuar" })).toHaveAttribute("href", "/sem-acesso");
   });
 
   it("cobrança recusada: leva ao Mercado Pago", () => {

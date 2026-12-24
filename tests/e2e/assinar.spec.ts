@@ -14,11 +14,12 @@ anonymous("visitante vê o plano e vai ao login com a escolha na URL", async ({ 
 anonymous.describe("no aplicativo da loja", () => {
   anonymous.use({ userAgent: "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 BubblyApp/1.0" });
 
-  anonymous("sem preço e sem link para pagar", async ({ page }) => {
+  anonymous("sem preço e sem link para pagar, com a volta para a agenda", async ({ page }) => {
     await page.goto("/assinar");
     await expect(page.getByRole("heading", { name: "Esta página não abre no aplicativo" })).toBeVisible();
     await expect(page.getByText("R$")).toHaveCount(0);
-    await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("link")).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Voltar para a agenda" })).toHaveAttribute("href", "/agenda");
   });
 });
 
