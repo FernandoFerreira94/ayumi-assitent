@@ -61,7 +61,7 @@ export function AdminTickets({
         <ul className={adminRows}>
           {tickets.map((t) => (
             <li key={t.number}>
-              <Link href={ticketsHref(tab, t.number)} scroll={false} className="grid min-h-16 gap-1 px-4 py-3 active:bg-soft">
+              <Link href={ticketsHref(tab, t.number)} scroll={false} className="grid min-h-16 grid-cols-1 gap-1 px-4 py-3 active:bg-soft">
                 <span className="flex items-baseline gap-2">
                   <span className="min-w-0 flex-1 truncate font-bold">{t.title}</span>
                   {/* Sem ninguém esperando, a data de abertura: "há" seria lido como espera */}

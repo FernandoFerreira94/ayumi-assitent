@@ -124,7 +124,8 @@ test("suporte: o dono responde e resolve um chamado, troca o número e publica a
   const token = randomUUID().replace(/-/g, "");
   await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'Ana', ${uid + "@e2e.test"}, true)`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${token}, ${uid})`;
-  const salonName = `Salão Suporte ${uid.slice(0, 6)}`;
+  // nome comprido de propósito: a linha do chamado corta com reticências, sem alargar o bloco
+  const salonName = `Salão Suporte ${uid.slice(0, 6)} com um nome bem comprido para o celular`;
   const p = perfilCompleto("Ana");
   const [{ id: tid }] = await sql`insert into tenants (name, owner_name, business_phone, segments)
     values (${salonName}, ${p.ownerName}, ${p.businessPhone}, ${p.segments}) returning id`;
@@ -153,7 +154,9 @@ test("suporte: o dono responde e resolve um chamado, troca o número e publica a
   await page.goto("/admin/suporte");
   await expect(page.getByRole("heading", { name: "Suporte", level: 1 })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole("link", { name: new RegExp(`#${number}`) }).click();
+  const row = page.getByRole("link", { name: new RegExp(`#${number}`) });
+  expect(await row.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await row.click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByText("Os lembretes não saíram hoje", { exact: false }).first()).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Responder" })).toBeDisabled();

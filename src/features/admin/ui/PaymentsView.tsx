@@ -68,7 +68,7 @@ export function PaymentsView({ payments, exportHref }: { payments: PaymentRow[];
         <>
           <ul className={`border-t border-line lg:hidden ${adminRows}`}>
             {list.map((p) => (
-              <li key={p.paymentId} className={`grid gap-1 ${adminRow}`}>
+              <li key={p.paymentId} className={`grid grid-cols-1 gap-1 ${adminRow}`}>
                 <span className="flex items-center justify-between gap-2">
                   <span className="truncate font-bold">{p.salonName}</span>
                   <PaymentBadge status={p.status} />

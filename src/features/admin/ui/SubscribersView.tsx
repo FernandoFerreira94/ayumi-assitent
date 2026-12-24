@@ -119,7 +119,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
                 <Link
                   href={href(r.tenantId)}
                   scroll={false}
-                  className={`grid gap-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${adminRow}`}
+                  className={`grid grid-cols-1 gap-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${adminRow}`}
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate font-bold">{r.salonName}</span>

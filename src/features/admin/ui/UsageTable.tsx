@@ -44,7 +44,7 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
         {rows.map((r) => {
           const s = seen(r.lastSeenAt, now);
           return (
-            <li key={r.tenantId} className={`grid gap-1 ${adminRow}`}>
+            <li key={r.tenantId} className={`grid grid-cols-1 gap-1 ${adminRow}`}>
               <span className="flex items-center justify-between gap-2">
                 <span className="truncate font-bold">{r.salonName}</span>
                 <span className="shrink-0 text-xs">
