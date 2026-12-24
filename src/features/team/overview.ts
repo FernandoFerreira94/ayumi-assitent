@@ -1,5 +1,7 @@
 // Regras puras do resumo da Equipe: o "agora" de cada linha, a posição no mês, o gráfico e o valor exibido.
 import { shiftMonth } from "@/features/finance/period";
+import type { Day } from "@/features/hours/slots";
+import { hoursSummary } from "@/features/settings/sections";
 import { formatTime } from "@/lib/dates";
 import type { CommissionRow } from "./commission";
 import type { Role } from "./permissions";
@@ -54,7 +56,8 @@ export function nowLabel(s: NowStatus, short = false): string {
     case "busy":
       return short ? `Atendendo até ${s.until}` : `Atendendo · ${s.client} até ${s.until}`;
     case "free":
-      return s.freeAt ? `${s.today} hoje · livre ${short ? "" : "às "}${s.freeAt}` : `${s.today} hoje`;
+      if (s.freeAt) return `${s.today} hoje · livre ${short ? "" : "às "}${s.freeAt}`;
+      return s.today === 0 ? "Sem horários hoje" : `${s.today} hoje`;
     case "off":
       return "Folga hoje";
     case "invite":
@@ -108,4 +111,34 @@ export function rowMoney(
     return m.receivedCents == null ? null : { kind: "received", cents: m.receivedCents };
   }
   return { kind: m.direction === "pay_professional" ? "pay" : "receive", cents: Math.abs(m.balanceCents) };
+}
+
+/** Barras da ficha: só quando há movimento em 2 meses ou mais. */
+export const hasTrend = (months: number[]) => months.filter((n) => n > 0).length >= 2;
+
+/** Cartão do mês: some quando não houve atendimento nem há valor a mostrar ou acertar. */
+export const showMonth = (done: number, money: RowMoney | null) => done > 0 || (money != null && money.cents !== 0);
+
+/** Colocação e média do mês, só quando há com quem comparar. */
+export function teamLine({
+  position,
+  average,
+  activeCount,
+}: {
+  position: number | null;
+  average: number;
+  activeCount: number;
+}): string | null {
+  if (activeCount < 2 || (!position && average === 0)) return null;
+  const count = `${average} ${average === 1 ? "atendimento" : "atendimentos"}`;
+  return position ? `${position}º da equipe · média de ${count}` : `Média da equipe: ${count}`;
+}
+
+/** Expediente na ficha: os dias e, quando é igual em todos, a faixa de horário. */
+export function hoursLine(week: Day[]): string {
+  const days = hoursSummary(week);
+  const open = week.filter((d) => d != null);
+  const first = open[0];
+  if (!first || !open.every((d) => d.opens === first.opens && d.closes === first.closes)) return days;
+  return `${days} · ${first.opens} às ${first.closes}`;
 }

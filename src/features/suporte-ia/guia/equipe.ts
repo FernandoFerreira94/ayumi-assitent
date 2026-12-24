@@ -48,7 +48,7 @@ export const equipe: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "A profissional não vê todos os clientes.", r: "Em Recursos, a opção “Profissional vê todos os clientes” controla isso. Desligada, cada uma vê só os que atendeu ou cadastrou." },
-      { p: "Ela saiu da equipe.", r: "Abra a pessoa em “Equipe” e use “Desativar profissional”. O histórico continua na agenda. Se há atendimentos futuros, escolha “Passar e desativar” para passar a outra pessoa, ou cancele os atendimentos." },
+      { p: "Ela saiu da equipe.", r: "Abra a pessoa em “Equipe”, toque em “Mais” e depois em “Desativar”. O histórico continua na agenda. Se há atendimentos futuros, escolha “Passar e desativar” para passar a outra pessoa, ou cancele os atendimentos." },
     ],
     fonte: "equipe/permissoes.md",
   },
