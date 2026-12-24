@@ -29,8 +29,11 @@ type Service = {
   needsDeposit: boolean;
   payOptions: PublicPay[];
   depositCents: number;
+  /** Quem faz, com o preço e o tempo de cada um; vazio = estabelecimento de uma pessoa só. */
+  pros: { id: string; name: string; priceCents: number; durationMin: number; depositCents: number }[];
 };
-type Day = { date: string; times: string[] };
+/** `who`: sem preferência, quem fica com cada horário. */
+type Day = { date: string; times: string[]; who?: Record<string, string> };
 type Step = "service" | "slot" | "none" | "verify" | "confirm" | "done" | "wait-prefs" | "wait-done" | "closed";
 type Fail = Extract<ActionResult, { ok: false }>;
 type Preselect = { serviceId: string; date: string; time: string } | null;
@@ -39,6 +42,15 @@ const RESEND_SECONDS = 30;
 const SHIFTS: Shift[] = ["manha", "tarde", "noite"];
 const linkButton = "grid min-h-11 place-items-center text-sm font-bold text-primary-text underline disabled:opacity-60 disabled:no-underline";
 const card = "glass grid gap-3 rounded-[1.75rem] p-4";
+/** "R$ 90,00" ou "a partir de R$ 90,00" quando muda de um profissional para outro. */
+const from = (values: number[], show: (n: number) => string) => {
+  const min = Math.min(...values);
+  return values.some((v) => v !== min) ? `a partir de ${show(min)}` : show(min);
+};
+const priceOf = (s: Service) => from(s.pros.length ? s.pros.map((p) => p.priceCents) : [s.priceCents], formatBRL);
+const minutesOf = (s: Service) => from(s.pros.length ? s.pros.map((p) => p.durationMin) : [s.durationMin], (n) => `${n} min`);
+/** Serviço com sinal sem como cobrar online só se agenda pelo WhatsApp. */
+const bookable = (s: Service) => !s.needsDeposit || s.payOptions.length > 0;
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 /** "05/12" → { day, month }; vazio → undefined; formato errado → null. A validade do dia fica com o servidor. */
@@ -88,6 +100,8 @@ export function BookingFlow({
   const [step, setStep] = useState<Step>("service");
   const [mode, setMode] = useState<"book" | "waitlist">("book");
   const [service, setService] = useState<Service | null>(null);
+  /** Profissional escolhido; null = sem preferência. */
+  const [proId, setProId] = useState<string | null>(null);
   const [days, setDays] = useState<Day[] | null>(null);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
@@ -156,24 +170,18 @@ export function BookingFlow({
     return () => clearTimeout(id);
   }, [cooldown]);
 
-  // Convite do WhatsApp (?servico=&dia=&hora=): já abre no serviço, com o horário marcado se ainda estiver livre
-  const preselected = useRef(false);
-  useEffect(() => {
-    if (preselected.current || !preselect) return;
-    preselected.current = true;
-    const s = services.find((x) => x.id === preselect.serviceId);
-    if (s && bookable(s)) pickService(s, preselect);
-    // Roda só na abertura da página
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const go = (next: Step) => {
     setError(null);
     setStep(next);
   };
   const needsName = knownName === null;
   const identified = home !== null || ticket !== null;
-  const summary = service ? (mode === "book" && date ? `${when(date, time)} · ${service.name}` : service.name) : "";
+  // Quem atende o horário marcado: o escolhido ou, sem preferência, o que o servidor indicou. Preço, tempo e sinal são os dele
+  const whoId = proId ?? days?.find((d) => d.date === date)?.who?.[time];
+  const pro = service?.pros.find((p) => p.id === whoId) ?? null;
+  const offer = pro ?? service;
+  const withPro = pro ? ` com ${pro.name}` : "";
+  const summary = service ? (mode === "book" && date ? `${when(date, time)} · ${service.name}${withPro}` : service.name) : "";
   function openChange(kind: ChangeKind) {
     openerRef.current = document.activeElement as HTMLElement | null;
     setNotice(null);
@@ -185,9 +193,6 @@ export function BookingFlow({
     // Na transição o cartão segue travado até chegar o horário novo: um 2º toque no antigo só daria erro
     start(() => router.refresh());
   }
-  /** Serviço com sinal sem como cobrar online só se agenda pelo WhatsApp. */
-  const bookable = (s: Service) => !s.needsDeposit || s.payOptions.length > 0;
-
   /** Roda a ação do servidor; falha de rede vira a mensagem de sem conexão. */
   async function call<T>(run: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
     try {
@@ -197,8 +202,8 @@ export function BookingFlow({
     }
   }
 
-  async function loadDays(s: Service): Promise<Day[] | null> {
-    const r = await call(() => loadSlotsAction(slug, s.id));
+  async function loadDays(s: Service, pid: string | null): Promise<Day[] | null> {
+    const r = await call(() => loadSlotsAction(slug, s.id, pid ?? undefined));
     if (!r.ok) {
       onFail(r);
       return null;
@@ -252,7 +257,10 @@ export function BookingFlow({
   }
 
   function pickService(s: Service, pre?: Preselect) {
+    // Só um faz o serviço: não há o que perguntar
+    const only = s.pros.length === 1 ? s.pros[0].id : null;
     setService(s);
+    setProId(only);
     setMode("book");
     setDate("");
     setTime("");
@@ -263,7 +271,7 @@ export function BookingFlow({
     setDays(null);
     setStep("slot");
     start(async () => {
-      const list = await loadDays(s);
+      const list = await loadDays(s, only);
       // Falha ao buscar: volta para a lista de serviços (a mensagem de erro fica visível), sem ficar carregando
       if (!list) return setStep((cur) => (cur === "slot" ? "service" : cur));
       if (list.length === 0) return setStep("none");
@@ -278,6 +286,35 @@ export function BookingFlow({
         if (day) return setDate(day.date);
       }
       setDate(list[0].date);
+    });
+  }
+
+  // Convite do WhatsApp (?servico=&dia=&hora=): já abre no serviço, com o horário marcado se ainda estiver livre
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (preselected.current || !preselect) return;
+    preselected.current = true;
+    const s = services.find((x) => x.id === preselect.serviceId);
+    // Depois do efeito, para não encadear renderizações na abertura
+    if (s && bookable(s)) queueMicrotask(() => pickService(s, preselect));
+    // Roda só na abertura da página
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Troca de profissional: mantém o dia e o horário marcados se ele também estiver livre. */
+  function pickPro(id: string | null) {
+    if (!service || id === proId) return;
+    const s = service;
+    setProId(id);
+    setError(null);
+    setDays(null);
+    start(async () => {
+      const list = await loadDays(s, id);
+      if (!list) return setStep((cur) => (cur === "slot" ? "service" : cur));
+      if (id === null && list.length === 0) return setStep("none");
+      const day = list.find((d) => d.date === date);
+      if (!day?.times.includes(time)) setTime("");
+      setDate(day?.date ?? list[0]?.date ?? "");
     });
   }
 
@@ -358,6 +395,7 @@ export function BookingFlow({
           slug,
           ticket: ticket ?? undefined,
           serviceId: service.id,
+          professionalId: pro?.id,
           date,
           time,
           name: needsName ? name : undefined,
@@ -378,10 +416,11 @@ export function BookingFlow({
         // A identificação segue valendo (ticket vivo ou aparelho lembrado): volta para a lista atualizada
         setTime("");
         setStep("slot");
-        const list = await loadDays(service);
+        const list = await loadDays(service, proId);
         if (!list) return;
-        if (list.length === 0) return setStep("none");
-        setDate(list.some((d) => d.date === date) ? date : list[0].date);
+        // Com outros para escolher, a tela do horário mostra que este não tem mais vaga
+        if (list.length === 0 && !(proId && service.pros.length > 1)) return setStep("none");
+        setDate(list.some((d) => d.date === date) ? date : (list[0]?.date ?? ""));
         return setError({ message: messageFor("SLOT_TAKEN") });
       }
       onFail(r);
@@ -494,7 +533,7 @@ export function BookingFlow({
                         <div className="grid gap-1 rounded-2xl border border-line bg-surface px-4 py-3">
                           <span className="font-bold">{s.name}</span>
                           <span className="text-sm font-semibold text-muted">
-                            {s.durationMin} min · pede sinal · {formatBRL(s.priceCents)}
+                            {minutesOf(s)} · pede sinal · {priceOf(s)}
                           </span>
                           {wa ? (
                             <a href={wa} target="_blank" rel="noopener noreferrer" className="btn-glass mt-1 grid min-h-11 place-items-center rounded-2xl px-4 text-sm font-bold">
@@ -512,7 +551,7 @@ export function BookingFlow({
                         >
                           <span className="font-bold">{s.name}</span>
                           <span className="text-sm font-semibold text-muted">
-                            {s.durationMin} min · {formatBRL(s.priceCents)}
+                            {minutesOf(s)} · {priceOf(s)}
                             {s.needsDeposit ? " · pede sinal" : ""}
                           </span>
                         </button>
@@ -529,11 +568,32 @@ export function BookingFlow({
 
       {step === "slot" && service ? (
         <>
-          {stepHeader(`${service.name} · ${service.durationMin} min`, "service")}
+          {stepHeader(`${service.name} · ${pro ? `${pro.durationMin} min` : minutesOf(service)}`, "service")}
           {alert}
+          {service.pros.length > 1 ? (
+            <section className={card}>
+              <TileTitle icon="users" tint="lavender">
+                Com quem?
+              </TileTitle>
+              <div role="group" aria-label="Com quem" className="flex flex-wrap gap-2">
+                {[null, ...service.pros].map((p) => (
+                  <button key={p?.id ?? "any"} type="button" aria-pressed={proId === (p?.id ?? null)} disabled={pending} onClick={() => pickPro(p?.id ?? null)} className={chip}>
+                    {p?.name ?? "Sem preferência"}
+                    {p && service.pros.some((x) => x.priceCents !== p.priceCents) ? (
+                      <span className="ml-1.5 text-xs font-semibold">{formatBRL(p.priceCents)}</span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
           {days === null ? (
             <p role="status" aria-live="polite" className="glass flex items-center gap-2 rounded-[1.75rem] p-4 font-semibold text-muted">
               <span className="spin" aria-hidden="true" /> Buscando horários…
+            </p>
+          ) : days.length === 0 ? (
+            <p role="status" className="glass rounded-[1.75rem] p-4 font-semibold text-muted">
+              Sem horário nos próximos {windowDays} dias com esse profissional. Escolha outro ou “Sem preferência”.
             </p>
           ) : (
             <>
@@ -710,7 +770,8 @@ export function BookingFlow({
                 {service.name}
               </TileTitle>
               <p className="text-sm font-semibold text-muted">
-                {when(date, time)} · {service.durationMin} min
+                {when(date, time)} · {(offer ?? service).durationMin} min
+                {pro ? ` ·${withPro}` : ""}
               </p>
               {alert}
               {needsName ? (
@@ -767,7 +828,7 @@ export function BookingFlow({
                     A forma de pagamento mudou para este horário. Escolha de novo.
                   </p>
                 ) : null}
-                <PayStep choices={choices} value={chosen} onChange={choosePay} priceCents={service.priceCents} depositCents={service.depositCents} />
+                <PayStep choices={choices} value={chosen} onChange={choosePay} priceCents={(offer ?? service).priceCents} depositCents={(offer ?? service).depositCents} />
               </>
             ) : null}
           </form>
@@ -848,7 +909,8 @@ export function BookingFlow({
             <h2 className="text-xl font-bold">{status === "confirmed" ? "Agendamento confirmado" : "Aguardando o ok do estabelecimento"}</h2>
             <p className="font-bold">{when(date, time)}</p>
             <p className="font-semibold text-muted">
-              {service.name} · {salon}
+              {service.name}
+              {withPro} · {salon}
             </p>
             <p className="font-semibold text-muted">
               {status === "confirmed"

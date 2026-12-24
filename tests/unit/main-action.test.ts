@@ -12,9 +12,11 @@ describe("mainAction", () => {
   it("confirmado que já começou: Concluir", () => {
     expect(mainAction({ status: "confirmed", past: false, startsAt, now: after })).toBe("conclude");
   });
-  it("aguardando ou quer remarcar, fora de Pendências: Confirmar", () => {
+  it("aguardando, fora de Pendências: Confirmar", () => {
     expect(mainAction({ status: "pending_confirmation", past: false, startsAt, now: before })).toBe("confirm");
-    expect(mainAction({ status: "reschedule_requested", past: false, startsAt, now: before })).toBe("confirm");
+  });
+  it("quer remarcar: a ação principal é a do pedido, não confirmar o dia antigo", () => {
+    expect(mainAction({ status: "reschedule_requested", past: false, startsAt, now: before })).toBe("reschedule");
   });
   it("em Pendências (past): Concluir mesmo sem confirmação", () => {
     expect(mainAction({ status: "pending_confirmation", past: true, startsAt, now: after })).toBe("conclude");

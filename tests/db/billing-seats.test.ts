@@ -13,12 +13,11 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-/** Limite de pessoas pelo plano e troca grátis enquanto a cobrança está desligada. */
+/** Limite de pessoas pelo plano. */
 d("vagas pelo plano (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
   let db: typeof import("@/db/client");
   let team: typeof import("@/features/team/core");
-  let setFreePlanAction: typeof import("@/features/billing/free-plan-action").setFreePlanAction;
   let T: string;
 
   const add = (name: string) => db.withTenant(T, (tx) => team.createProfessional(tx, T, { name }));
@@ -38,7 +37,6 @@ d("vagas pelo plano (Postgres real)", () => {
     assertTestDatabase();
     db = await import("@/db/client");
     team = await import("@/features/team/core");
-    ({ setFreePlanAction } = await import("@/features/billing/free-plan-action"));
     admin = postgres(url!, { max: 1, onnotice: () => {} });
   });
   beforeEach(async () => {
@@ -89,32 +87,5 @@ d("vagas pelo plano (Postgres real)", () => {
     await pros(4);
     expect(await add("Quinta")).toMatchObject({ ok: false, code: "BILLING_SEATS_FULL", field: "3" });
     expect(await activeCount()).toBe(4);
-  });
-
-  it("troca grátis: com a cobrança desligada, vira Empresa e volta", async () => {
-    await pros(1);
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: true });
-    expect(await planOf()).toBe("empresa");
-    expect(await setFreePlanAction({ kind: "individual" })).toMatchObject({ ok: true });
-    expect(await planOf()).toBe("individual");
-  });
-
-  it("cobrança ligada: não troca de graça; em cortesia, troca", async () => {
-    vi.stubEnv("BILLING_ENABLED", "true");
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
-    expect(await planOf()).toBe("individual");
-    vi.stubEnv("BILLING_COURTESY_EMAILS", "vagas@teste.local");
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: true });
-    expect(await planOf()).toBe("empresa");
-  });
-
-  it("voltar ao Individual com 2 ativas é recusado; gerente e plano inválido também", async () => {
-    await setPlan("empresa");
-    await pros(2);
-    expect(await setFreePlanAction({ kind: "individual" })).toEqual({ ok: false, code: "BILLING_SEATS_EXCEED", field: "2" });
-    expect(await setFreePlanAction({ kind: "ouro" })).toMatchObject({ ok: false, code: "VALIDATION" });
-    session.role = "admin";
-    expect(await setFreePlanAction({ kind: "individual" })).toMatchObject({ ok: false, code: "FORBIDDEN" });
-    expect(await planOf()).toBe("empresa");
   });
 });

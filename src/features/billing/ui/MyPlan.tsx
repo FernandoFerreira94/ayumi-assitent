@@ -11,9 +11,6 @@ import { PlanCard } from "./PlanCard";
 import { PlanDetailSheet, type PlanKey } from "./PlanDetailSheet";
 import { StorePlan } from "./StorePlan";
 
-/** Sem cobrança (desligada ou cortesia), a dona troca de plano de graça, direto na folha. */
-const freeSwitch = (v: PlanView) => v.state === "off" || v.state === "courtesy";
-
 /** Preço que a lista mostra: Individual e Agenda pelo plano da conta; Empresa pela menor faixa ("a partir de"). */
 function rowPrice(id: PlanId, interval: BillingInterval, autoAgenda = false) {
   const plan = getPlan(id);
@@ -87,8 +84,8 @@ export function MyPlan({ iosStore, ...props }: MyPlanProps) {
 
 /**
  * Meu plano (prancha meu plano e pacotes, variação A): o plano de agora no topo e uma lista curta dos planos, com o
- * detalhe numa folha. Sem cobrança, o topo diz o plano da conta e a folha troca de graça; com a cobrança ligada, o topo
- * é o cartão de sempre (`PlanCard`, assinar, ajustar e cancelar) e a lista só informa.
+ * detalhe numa folha. A lista e a folha só informam (quem muda o plano da conta é o admin). Sem cobrança, o topo
+ * diz o plano da conta; com ela ligada, é o cartão de sempre (`PlanCard`, assinar, ajustar e cancelar).
  */
 function PlanList({ view, returned = false, choice = null }: Omit<MyPlanProps, "iosStore">) {
   const [interval, setInterval] = useState<BillingInterval>("month");
@@ -169,7 +166,6 @@ function PlanList({ view, returned = false, choice = null }: Omit<MyPlanProps, "
         onOpenChange={(v) => !v && setOpen(null)}
         interval={interval}
         accountPlan={view.accountPlan}
-        canSwitch={freeSwitch(view)}
       />
     </div>
   );

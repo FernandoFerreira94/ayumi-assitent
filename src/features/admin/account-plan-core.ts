@@ -1,0 +1,31 @@
+import "server-only";
+import { and, count, eq } from "drizzle-orm";
+import { getDb } from "@/db/client";
+import { professionals, tenants } from "@/db/schema";
+
+type Db = ReturnType<typeof getDb>;
+
+/**
+ * Único lugar do código que muda `tenants.plan` (travado por tests/unit/account-plan-writers.test.ts): a conta nunca
+ * troca o próprio plano. Voltar ao Individual com 2 ou mais ativas é recusado, sem desativar ninguém.
+ */
+export async function setAccountPlan(
+  db: Db,
+  tenantId: string,
+  plan: "individual" | "empresa",
+): Promise<"ok" | "not_found" | "team"> {
+  return db.transaction(async (tx) => {
+    // Mesma trava de quem cria profissional: a equipe não cresce entre a contagem e a troca
+    const [t] = await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).for("update");
+    if (!t) return "not_found";
+    if (plan === "individual") {
+      const [row] = await tx
+        .select({ n: count() })
+        .from(professionals)
+        .where(and(eq(professionals.tenantId, tenantId), eq(professionals.active, true)));
+      if ((row?.n ?? 0) > 1) return "team";
+    }
+    await tx.update(tenants).set({ plan }).where(eq(tenants.id, tenantId));
+    return "ok";
+  });
+}
