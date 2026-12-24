@@ -14,8 +14,8 @@ export function PlanConfirming({ poll }: { poll: boolean }) {
         <span className="font-bold">Confirmando o pagamento…</span>
         <span className="text-sm font-semibold text-muted">
           {gaveUp
-            ? "Pode fechar: avisamos quando confirmar."
-            : "Leva alguns segundos. Pode fechar: avisamos quando confirmar."}
+            ? "Pode fechar: o plano é liberado assim que o Mercado Pago confirmar."
+            : "Leva alguns segundos. Pode fechar: o plano é liberado assim que o Mercado Pago confirmar."}
         </span>
       </span>
     </div>

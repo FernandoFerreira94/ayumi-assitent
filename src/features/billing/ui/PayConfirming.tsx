@@ -15,7 +15,11 @@ export function PayConfirming({ retryHref }: { retryHref: string }) {
       <MascotProgress
         heading="h1"
         title={gaveUp ? "Ainda não confirmou" : "Confirmando…"}
-        text={gaveUp ? "Pode fechar: avisamos quando confirmar." : "O Bubbly está cuidando de tudo."}
+        text={
+          gaveUp
+            ? "Pode fechar: o plano é liberado assim que o Mercado Pago confirmar."
+            : "O Bubbly está cuidando de tudo."
+        }
         steps={[
           { label: "Voltando do Mercado Pago", state: "done" },
           { label: "Conferindo o cadastro do cartão", state: confirmed ? "done" : gaveUp ? "wait" : "run" },

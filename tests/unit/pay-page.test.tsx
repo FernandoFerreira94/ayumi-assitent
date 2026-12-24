@@ -193,7 +193,7 @@ describe("PayPage", () => {
     vi.mocked(actions.syncMySubscriptionAction).mockResolvedValue({ ok: true, data: view({ state: "pending" }) });
     show(returnedPending);
     await wait(64_000);
-    expect(screen.getByRole("status")).toHaveTextContent("Ainda não confirmouPode fechar: avisamos quando confirmar.");
+    expect(screen.getByRole("status")).toHaveTextContent("Ainda não confirmouPode fechar: o plano é liberado assim que o Mercado Pago confirmar.");
     expect(screen.getAllByRole("listitem").map((li) => li.dataset.s)).toEqual(["done", "wait", "wait"]);
     expect(screen.getByRole("link", { name: "Não terminou o cadastro? Continuar" })).toBeInTheDocument();
   });
