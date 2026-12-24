@@ -3,6 +3,7 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { whatsappGupshupAccounts } from "@/db/schema";
 import { readToken, writeToken } from "@/features/google/token-crypto";
+import { errCode, log } from "@/lib/log";
 import { gupshupCall, GupshupError } from "./gupshup-api";
 import { MessagingTransientError } from "./port";
 
@@ -70,6 +71,8 @@ export async function appToken(
     });
   } catch (e) {
     if (e instanceof MessagingTransientError) throw e;
+    // Falha que não é da Gupshup (banco, cifra) não aparece em lugar nenhum se não for registrada aqui
+    if (!(e instanceof GupshupError)) log("warn", "gupshup_token_failed", errCode(e));
     // Sem token nada saiu: o envio volta para a fila. Erro do banco não é repassado (leva os parâmetros da consulta)
     throw new MessagingTransientError(e instanceof GupshupError ? e.message : "gupshup_token", true);
   }

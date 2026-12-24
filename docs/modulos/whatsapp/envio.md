@@ -38,7 +38,7 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 
 ## Saldo único (WhatsApp pago pela Bubbly)
 
-- Só o provedor `gupshup` gasta saldo (`provider.paidByBubbly`); `evolution` e `meta` não têm limite. O `gupshup` ainda não tem adaptador: o salão fica sem porta.
+- Só o provedor `gupshup` gasta saldo (`provider.paidByBubbly`); `evolution` e `meta` não têm limite. No `gupshup`, só há porta com `WHATSAPP_GUPSHUP_ENABLED=1` e o salão conectado (`connected_at` preenchido e `disconnected_at` nulo; mesma regra em `isWhatsAppConnected` e `waConnectedSql`); o envio é `messaging/gupshup.ts`, com a janela e os modelos do oficial (`official-port.ts`). Carteira da Bubbly vazia = falha temporária, o saldo do salão volta.
 - `messagingForTenant` envolve a porta em `metered.meteredPort`: reserva antes, acerta depois. **Todo envio de salão passa por ela**; abrir `messagingForInstance` direto fura o limite (só o convite da equipe e o número da Bubbly fazem isso).
 - Aviso pesa 1 e marketing 10 (`billing/wa-balance.ts`). Gasta primeiro a franquia do mês civil de Brasília (`billing/wa-allowance.ts`), depois os pacotes, o que vence antes primeiro.
 - Registro em `wa_usage` (migration `0160`): `reserved`, `sent` ou `released`. Devolve quando há certeza de que não saiu, ou no aviso de falha do webhook antes de "entregue" (`delivery.ts`). Na dúvida (timeout, 5xx) continua contando.

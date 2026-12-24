@@ -12,6 +12,8 @@ export class GupshupError extends Error {
     message: string,
     readonly status: number,
     readonly code?: number,
+    /** A resposta falava em saldo da carteira. Só o sim ou não: o texto nunca é guardado. */
+    readonly walletLow = false,
   ) {
     super(message);
     this.name = "GupshupError";
@@ -32,9 +34,8 @@ type Call = {
 
 /** Uma chamada à Partner API. `fetch` injetável. */
 export async function gupshupCall<T>(c: Call, fetchImpl: typeof fetch = fetch): Promise<T> {
-  const path = c.path.split("?")[0];
-  const label = `${c.method} ${path}`;
-  const qs = c.query ? `?${new URLSearchParams(c.query)}` : "";
+  const label = `${c.method} ${c.path.split("?")[0]}`; // a query segue na URL, mas não na mensagem de erro
+  const qs = c.query ? `${c.path.includes("?") ? "&" : "?"}${new URLSearchParams(c.query)}` : "";
   const headers: Record<string, string> = { Authorization: c.token };
   let body: string | FormData | undefined = c.multipart; // no multipart o fetch põe o Content-Type com o boundary
   if (c.form) {
@@ -46,7 +47,7 @@ export async function gupshupCall<T>(c: Call, fetchImpl: typeof fetch = fetch): 
   }
   let res: Response;
   try {
-    res = await fetchImpl(`https://${GUPSHUP_HOST}${path}${qs}`, {
+    res = await fetchImpl(`https://${GUPSHUP_HOST}${c.path}${qs}`, {
       method: c.method,
       headers,
       body,
@@ -59,12 +60,26 @@ export async function gupshupCall<T>(c: Call, fetchImpl: typeof fetch = fetch): 
   try {
     reply = await res.json();
   } catch {}
-  if (!res.ok) {
+  const r = reply as ErrorReply | null;
+  // Eles também recusam com 2xx e `status: "error"` (a carteira vazia só tem o código no corpo)
+  if (!res.ok || r?.status === "error") {
     // Só número entra na mensagem: texto da resposta pode trazer dado pessoal
-    const r = reply as { code?: unknown; error?: { code?: unknown } } | null;
-    const raw = r?.error?.code ?? r?.code;
-    const code = typeof raw === "number" ? raw : undefined;
-    throw new GupshupError(`${label} ${res.status}${code === undefined ? "" : ` code=${code}`}`, res.status, code);
+    const code = toCode(r?.error?.code ?? r?.code);
+    const text = [r?.message, r?.error, r?.error?.message].filter((v) => typeof v === "string").join(" ");
+    throw new GupshupError(
+      `${label} ${res.status}${code === undefined ? "" : ` code=${code}`}`,
+      res.status,
+      code,
+      /wallet balance/i.test(text),
+    );
   }
   return reply as T;
+}
+
+type ErrorReply = { status?: unknown; code?: unknown; message?: unknown; error?: { code?: unknown; message?: unknown } };
+
+/** O código vem como número ou como texto numérico. */
+function toCode(raw: unknown): number | undefined {
+  if (typeof raw === "number") return raw;
+  return typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : undefined;
 }

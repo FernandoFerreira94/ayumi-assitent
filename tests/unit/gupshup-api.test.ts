@@ -76,4 +76,27 @@ describe("gupshupCall", () => {
     const f = fake(new Response("ok", { status: 200 }));
     expect(await gupshupCall({ method: "GET", path: "/x", token: "t" }, as(f))).toBeNull();
   });
+
+  it("query escrita no caminho segue na URL e fica fora da mensagem de erro", async () => {
+    const f = fake(json({}, 400));
+    const e = await failure(gupshupCall({ method: "GET", path: "/x?tel=1", token: "t", query: { q: "2" } }, as(f)));
+    expect(f.mock.calls[0][0]).toBe("https://partner.gupshup.io/x?tel=1&q=2");
+    expect(e.message).toBe("GET /x 400");
+  });
+
+  it('2xx com status "error" é erro, com o código (número ou texto) e sem o texto deles', async () => {
+    for (const code of [1003, "1003"]) {
+      const f = fake(json({ status: "error", code, message: "+5511999990001" }));
+      const e = await failure(gupshupCall({ method: "POST", path: "/x", token: "t" }, as(f)));
+      expect(e).toBeInstanceOf(GupshupError);
+      expect(e).toMatchObject({ status: 200, code: 1003, message: "POST /x 200 code=1003", walletLow: false });
+    }
+  });
+
+  it("saldo da carteira vira só um sim ou não", async () => {
+    const f = fake(json({ status: "error", message: "Wallet Balance Low for +5511999990001" }, 400));
+    const e = await failure(gupshupCall({ method: "POST", path: "/x", token: "t" }, as(f)));
+    expect(e.walletLow).toBe(true);
+    expect(JSON.stringify([e.message, e.stack, e])).not.toMatch(/999990001|Balance/);
+  });
 });

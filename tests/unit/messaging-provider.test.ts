@@ -15,11 +15,12 @@ const usage = vi.hoisted(() => ({
 }));
 vi.mock("@/features/messaging/usage", () => usage);
 
-const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null });
+const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null, gupshup: null });
 const meta = (withAccount: boolean): WaTenant => ({
   id: "t2",
   provider: "meta",
   instance: null,
+  gupshup: null,
   meta: withAccount ? { phoneNumberId: "123", wabaId: null, accessToken: "cifrado", disconnectedAt: null } : null,
 });
 const evoEnv = { EVOLUTION_URL: "http://evo.local", EVOLUTION_API_KEY: "k" } as unknown as NodeJS.ProcessEnv;
@@ -46,14 +47,60 @@ describe("messagingForTenant", () => {
   });
 });
 
-describe("salão gupshup (ainda sem adaptador)", () => {
+describe("salão gupshup", () => {
   // Carrega a instância antiga e a Evolution está configurada: mesmo assim nada pode sair por ela
-  const gupshup: WaTenant = { id: "t3", provider: "gupshup", instance: "velha", meta: null };
+  const account: NonNullable<WaTenant["gupshup"]> = {
+    appId: "app-1",
+    connectedAt: new Date("2026-12-01T00:00:00Z"),
+    disconnectedAt: null,
+  };
+  const gupshup = (over: Partial<typeof account> | null = {}): WaTenant => ({
+    id: "t3",
+    provider: "gupshup",
+    instance: "velha",
+    meta: null,
+    gupshup: over && { ...account, ...over },
+  });
+  const on = { ...evoEnv, WHATSAPP_GUPSHUP_ENABLED: "1" } as unknown as NodeJS.ProcessEnv;
+  const offline = [gupshup(null), gupshup({ connectedAt: null }), gupshup({ disconnectedAt: new Date() })];
 
-  it("não tem porta, administração nem conta como conectado", async () => {
-    expect(await messagingForTenant(gupshup, evoEnv)).toBeNull();
-    expect(isWhatsAppConnected(gupshup)).toBe(false);
-    expect(adminForTenant(gupshup, evoEnv)).toBeNull();
+  it("conectado só com connected_at e sem disconnected_at", () => {
+    expect(isWhatsAppConnected(gupshup())).toBe(true);
+    for (const t of offline) expect(isWhatsAppConnected(t)).toBe(false);
+  });
+
+  it("chave desligada, sem conta, sem conectar ou desconectado: sem porta", async () => {
+    expect(await messagingForTenant(gupshup(), evoEnv)).toBeNull();
+    for (const t of offline) expect(await messagingForTenant(t, on)).toBeNull();
+  });
+
+  it("conectado e com a chave ligada: porta que nunca sai pela instância antiga da Evolution", async () => {
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    try {
+      const port = (await messagingForTenant(gupshup(), on))!;
+      expect(port).not.toBeNull();
+      // Sem banco aqui a consulta da janela falha: nada pode ter saído, nem pela Evolution
+      await expect(port.sendText("+5511999990001", "oi")).rejects.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("administração: sem conta é null; desconectado responde close sem chamar ninguém", async () => {
+    expect(adminForTenant(gupshup(null), on)).toBeNull();
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    try {
+      const off = adminForTenant(gupshup({ disconnectedAt: new Date() }), on)!;
+      expect(await off.state()).toBe("close");
+      expect(await off.number()).toBeNull();
+      expect(await adminForTenant(gupshup({ connectedAt: null }), on)!.state()).toBe("connecting");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(f).not.toHaveBeenCalled();
   });
 });
 

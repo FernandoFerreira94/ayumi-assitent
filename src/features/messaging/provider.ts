@@ -1,13 +1,17 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { readToken } from "@/features/google/token-crypto";
-import { tenants, whatsappMetaAccounts } from "@/db/schema";
+import { tenants, whatsappGupshupAccounts, whatsappMetaAccounts } from "@/db/schema";
 import { adminFromEnv, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
+import { gupshupTransport } from "./gupshup";
+import { gupshupAdmin } from "./gupshup-admin";
+import { appToken, dropAppToken } from "./gupshup-token";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
 import { meteredPort } from "./metered";
 import { officialRules } from "./official-account";
+import { officialPort } from "./official-port";
 import type { MessagingPort } from "./port";
 import { reserveUsage, settleUsage } from "./usage";
 
@@ -20,6 +24,7 @@ export type WaTenant = {
   instance: string | null;
   /** Token cifrado (`writeToken`); só é decifrado na hora de enviar. */
   meta: { phoneNumberId: string; wabaId: string | null; accessToken: string; disconnectedAt: Date | null } | null;
+  gupshup: { appId: string; connectedAt: Date | null; disconnectedAt: Date | null } | null;
 };
 
 const waTenantColumns = {
@@ -30,6 +35,9 @@ const waTenantColumns = {
   wabaId: whatsappMetaAccounts.wabaId,
   accessToken: whatsappMetaAccounts.accessToken,
   disconnectedAt: whatsappMetaAccounts.disconnectedAt,
+  gupshupAppId: whatsappGupshupAccounts.appId,
+  gupshupConnectedAt: whatsappGupshupAccounts.connectedAt,
+  gupshupDisconnectedAt: whatsappGupshupAccounts.disconnectedAt,
 };
 
 /** Provedor desconhecido não cai na Evolution: o salão enviaria pelo caminho errado. */
@@ -46,6 +54,9 @@ function toWaTenant(r: {
   wabaId: string | null;
   accessToken: string | null;
   disconnectedAt: Date | null;
+  gupshupAppId: string | null;
+  gupshupConnectedAt: Date | null;
+  gupshupDisconnectedAt: Date | null;
 }): WaTenant {
   return {
     id: r.id,
@@ -54,6 +65,9 @@ function toWaTenant(r: {
     meta: r.phoneNumberId && r.accessToken
         ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken, disconnectedAt: r.disconnectedAt }
         : null,
+    gupshup: r.gupshupAppId
+      ? { appId: r.gupshupAppId, connectedAt: r.gupshupConnectedAt, disconnectedAt: r.gupshupDisconnectedAt }
+      : null,
   };
 }
 
@@ -62,6 +76,7 @@ export async function loadWaTenant(db: Db | Tx, tenantId: string): Promise<WaTen
     .select(waTenantColumns)
     .from(tenants)
     .leftJoin(whatsappMetaAccounts, eq(whatsappMetaAccounts.tenantId, tenants.id))
+    .leftJoin(whatsappGupshupAccounts, eq(whatsappGupshupAccounts.tenantId, tenants.id))
     .where(eq(tenants.id, tenantId));
   return r ? toWaTenant(r) : null;
 }
@@ -72,12 +87,16 @@ export async function loadWaTenants(db: Db | Tx, where?: SQL): Promise<WaTenant[
     .select(waTenantColumns)
     .from(tenants)
     .leftJoin(whatsappMetaAccounts, eq(whatsappMetaAccounts.tenantId, tenants.id))
+    .leftJoin(whatsappGupshupAccounts, eq(whatsappGupshupAccounts.tenantId, tenants.id))
     .where(where);
   return rows.map(toWaTenant);
 }
 
+/** Gupshup conectado: a ligação terminou e não foi encerrada (a linha fica para reconectar). */
+const gupshupConnected = (account: WaTenant["gupshup"]) => !!account?.connectedAt && !account.disconnectedAt;
+
 export function isWhatsAppConnected(t: WaTenant): boolean {
-  if (t.provider === "gupshup") return false;
+  if (t.provider === "gupshup") return gupshupConnected(t.gupshup);
   return t.provider === "meta" ? t.meta !== null : t.instance !== null;
 }
 
@@ -86,6 +105,11 @@ export const waConnectedSql: SQL = sql`(
   (${tenants.whatsappProvider} = 'evolution' and ${tenants.whatsappInstance} is not null)
   or (${tenants.whatsappProvider} = 'meta' and exists (
     select 1 from ${whatsappMetaAccounts} where ${whatsappMetaAccounts.tenantId} = ${tenants.id}
+  ))
+  or (${tenants.whatsappProvider} = 'gupshup' and exists (
+    select 1 from ${whatsappGupshupAccounts}
+    where ${whatsappGupshupAccounts.tenantId} = ${tenants.id}
+      and ${whatsappGupshupAccounts.connectedAt} is not null and ${whatsappGupshupAccounts.disconnectedAt} is null
   ))
 )`;
 
@@ -107,14 +131,25 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
 /** A porta do provedor do salão, sem a conferência de saldo. */
 async function providerPort(t: WaTenant, env: NodeJS.ProcessEnv): Promise<MessagingPort | null> {
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
-  // Gupshup ainda sem adaptador: sem porta, e a instância antiga da Evolution não vale
-  if (t.provider === "gupshup") return null;
+  // A instância antiga da Evolution não vale para salão gupshup, com ou sem porta
+  if (t.provider === "gupshup") return gupshupPort(t, env);
   // Meta: só com a chave geral ligada e a versão da Graph API configurada (senão o salão fica sem porta)
   const graphVersion = env.META_GRAPH_VERSION;
   if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta || t.meta.disconnectedAt) return null;
   const accessToken = await readToken(t.meta.accessToken).catch(() => null);
   if (!accessToken) return null;
   return metaMessaging({ graphVersion, phoneNumberId: t.meta.phoneNumberId, accessToken, ...officialRules(t.id) });
+}
+
+/** Só com a chave geral ligada e o salão conectado. O token é pedido a cada envio, não ao montar a porta. */
+function gupshupPort(t: WaTenant, env: NodeJS.ProcessEnv): MessagingPort | null {
+  if (env.WHATSAPP_GUPSHUP_ENABLED !== "1" || !t.gupshup || !gupshupConnected(t.gupshup)) return null;
+  const transport = gupshupTransport({
+    appId: t.gupshup.appId,
+    token: () => appToken(t.id, new Date(), { env }),
+    onUnauthorized: () => dropAppToken(t.id, new Date()),
+  });
+  return officialPort(transport, officialRules(t.id));
 }
 
 /**
@@ -179,10 +214,42 @@ function metaAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin 
   };
 }
 
-/** null = sem como administrar (Evolution sem configuração no ambiente; Meta sem versão da Graph API). */
+/** Administração do salão na Gupshup. A flag geral não é exigida (desconectar sempre pode). */
+function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin | null {
+  const account = t.gupshup;
+  if (!account) return null;
+  const evo = adminFromEnv(env);
+  const token = () => appToken(t.id, new Date(), { env });
+  const build = (value: string | null) =>
+    gupshupAdmin({
+      appId: account.appId,
+      token: value,
+      // A linha fica: o app_id é necessário para reconectar
+      markOff: () =>
+        withTenant(t.id, async (tx) => {
+          await tx
+            .update(whatsappGupshupAccounts)
+            .set({ disconnectedAt: new Date(), disconnectReason: "OWNER", appToken: null, appTokenExpiresAt: null })
+            .where(eq(whatsappGupshupAccounts.tenantId, t.id));
+        }),
+      legacyEvolution: evo && t.instance ? { admin: evo, instance: t.instance } : undefined,
+    });
+  return {
+    // Desconectado ou ligação pela metade: nem pede token
+    state: async () => {
+      if (account.disconnectedAt) return "close";
+      return account.connectedAt ? build(await token()).state() : "connecting";
+    },
+    number: async () => (account.disconnectedAt ? null : build(await token()).number()),
+    // Sem token o salão ainda precisa poder ser desconectado
+    disconnect: async () => build(await token().catch(() => null)).disconnect(),
+  };
+}
+
+/** null = sem como administrar (Evolution sem configuração; Meta sem versão da Graph API; Gupshup sem conta). */
 export function adminForTenant(t: WaTenant, env = process.env): TenantWaAdmin | null {
   if (t.provider === "meta") return metaAdminForTenant(t, env);
-  if (t.provider === "gupshup") return null;
+  if (t.provider === "gupshup") return gupshupAdminForTenant(t, env);
   const admin = adminFromEnv(env);
   if (!admin) return null;
   const instance = t.instance;
