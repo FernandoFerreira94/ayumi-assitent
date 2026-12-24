@@ -152,13 +152,57 @@ describe("PayPage", () => {
 
   it("voltou do pagamento: confirma e, ativado, leva ao Bubbly", () => {
     const { rerender } = show({ returned: true, view: view({ state: "pending" }) });
-    expect(screen.getByRole("status")).toHaveTextContent("Confirmando o pagamento…");
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmando…");
     // Desistiu no Mercado Pago e voltou pelo link de lá: não fica preso na espera
     expect(screen.getByRole("link", { name: "Não terminou o cadastro? Continuar" })).toHaveAttribute("href", "/assinar");
     rerender(<PayPage {...props({ returned: true, view: active() })} />);
     expect(screen.getByRole("heading", { name: "Tudo certo" })).toBeInTheDocument();
     expect(text()).toContain("A primeira cobrança é em 08/01/2027.");
     expect(screen.getByRole("link", { name: "Ir para o Bubbly" })).toHaveAttribute("href", "/agenda");
+  });
+
+  const stepStates = () => screen.getAllByRole("listitem").map((li) => `${li.textContent}:${li.dataset.s}`);
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const returnedPending = { returned: true, view: view({ state: "pending" }) };
+
+  it("volta do pagamento: só a primeira etapa fica verde enquanto consulta", async () => {
+    vi.mocked(actions.syncMySubscriptionAction).mockResolvedValue({ ok: true, data: view({ state: "pending" }) });
+    show(returnedPending);
+    expect(screen.getByRole("heading", { level: 1, name: "Confirmando…" })).toBeInTheDocument();
+    expect(screen.getAllByRole("status")).toHaveLength(1);
+    await wait(8000);
+    expect(stepStates()).toEqual([
+      "Voltando do Mercado Pago:done",
+      "Conferindo o cadastro do cartão:run",
+      "Liberando seu plano:wait",
+    ]);
+  });
+
+  it.each([
+    ["ativou: completa as etapas", active(), ["done", "done", "done"]],
+    ["cancelada no Mercado Pago: nada de sucesso", view({ state: "canceled" }), ["done", "run", "wait"]],
+  ])("volta do pagamento, %s", async (_, data, states) => {
+    vi.mocked(actions.syncMySubscriptionAction).mockResolvedValue({ ok: true, data });
+    show(returnedPending);
+    await wait(4000);
+    expect(screen.getAllByRole("listitem").map((li) => li.dataset.s)).toEqual(states);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("volta do pagamento sem confirmar em 60 s: diz com calma e mantém o Continuar", async () => {
+    vi.mocked(actions.syncMySubscriptionAction).mockResolvedValue({ ok: true, data: view({ state: "pending" }) });
+    show(returnedPending);
+    await wait(64_000);
+    expect(screen.getByRole("status")).toHaveTextContent("Ainda não confirmouPode fechar: avisamos quando confirmar.");
+    expect(screen.getAllByRole("listitem").map((li) => li.dataset.s)).toEqual(["done", "wait", "wait"]);
+    expect(screen.getByRole("link", { name: "Não terminou o cadastro? Continuar" })).toBeInTheDocument();
+  });
+
+  it("o campo do e-mail explica qual usar", () => {
+    show();
+    expect(screen.getByRole("textbox", { name: "E-mail da sua conta Mercado Pago" })).toHaveAccessibleDescription(
+      "Use o mesmo e-mail com que você entra no Mercado Pago. Se for diferente, ele pode recusar o cartão.",
+    );
   });
 
   it("assinante mensal: mudar para anual, ajustar e ver o plano", () => {

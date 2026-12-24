@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Mascot } from "@/components/brand/Mascot";
 import { Switch } from "@/components/ui/Switch";
@@ -78,6 +78,7 @@ export function PayForm({
   const [autoAgenda, setAutoAgenda] = useState(initial.autoAgenda);
   const [email, setEmail] = useState(payerEmail ?? "");
   const router = useRouter();
+  const emailHelpId = useId();
   const { now, read, refresh } = useServerNow(serverNow);
   const day = chargeDay(trialEndsAt, paidUntil, now);
   const paid = paidUntil && Date.parse(paidUntil) > now.getTime() ? fmtPlanDate(paidUntil) : null;
@@ -193,18 +194,24 @@ export function PayForm({
           </Link>
         ) : (
           <>
-            <label className="grid gap-1.5 text-sm font-bold">
-              E-mail da sua conta Mercado Pago
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                disabled={busy}
-                className="min-h-13 w-full min-w-0 rounded-full border border-line bg-surface px-5 text-base font-semibold"
-              />
-            </label>
+            <div className="grid gap-1.5">
+              <label className="grid gap-1.5 text-sm font-bold">
+                E-mail da sua conta Mercado Pago
+                <input
+                  type="email"
+                  aria-describedby={emailHelpId}
+                  inputMode="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={busy}
+                  className="min-h-13 w-full min-w-0 rounded-full border border-line bg-surface px-5 text-base font-semibold"
+                />
+              </label>
+              <p id={emailHelpId} className="px-5 text-xs font-semibold text-muted">
+                Use o mesmo e-mail com que você entra no Mercado Pago. Se for diferente, ele pode recusar o cartão.
+              </p>
+            </div>
             <button type="button" onClick={() => void subscribe()} disabled={busy} className={primary}>
               {busy ? (
                 <>

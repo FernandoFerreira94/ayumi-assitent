@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { Wordmark } from "@/components/brand/Wordmark";
+import { ResultBubble } from "@/components/feedback/ResultBubble";
 import { useNativeShell } from "@/features/install/useNativeShell";
 import { payState } from "../pay-state";
 import { loginHref, payHref, type SiteChoice } from "../site-choice";
@@ -11,7 +12,7 @@ import type { PlanView } from "../view";
 import { ManageSubscription } from "./ManageSubscription";
 import { PayForm } from "./PayForm";
 import { primary } from "./pay-shared";
-import { PlanConfirming } from "./PlanConfirming";
+import { PayConfirming } from "./PayConfirming";
 import { fmtPlanDate } from "./status-line";
 
 const noSubscription = () => () => {};
@@ -19,10 +20,20 @@ const noSubscription = () => () => {};
 const DEFAULT_CHOICE: SiteChoice = { planId: "individual", interval: "month", autoAgenda: false };
 
 /** Tela de um recado só, no meio: título, uma frase e no máximo um botão. */
-function Notice({ title, children, home = true }: { title: string; children: React.ReactNode; home?: boolean }) {
+function Notice({
+  title,
+  children,
+  home = true,
+  art = <Mascot size={112} />,
+}: {
+  title: string;
+  children: React.ReactNode;
+  home?: boolean;
+  art?: React.ReactNode;
+}) {
   return (
     <div className="m-auto grid w-full max-w-sm justify-items-center gap-4 text-center">
-      <Mascot size={112} />
+      {art}
       <h1 className="text-balance text-3xl font-bold">{title}</h1>
       <div className="w-full font-semibold text-muted">{children}</div>
       {home ? (
@@ -62,35 +73,61 @@ export type PayPageProps = {
 export function PayPage(p: PayPageProps) {
   const native = useNativeShell(p.native);
   // O preço só aparece depois de o aparelho dizer se é o app da loja (o servidor pode não ter visto o BubblyApp/)
-  const settled = useSyncExternalStore(noSubscription, () => true, () => false);
+  const settled = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const state = payState({ ...p, native, view: p.view?.state ?? null });
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[460px] flex-col px-5 pb-[max(env(safe-area-inset-bottom),24px)] pt-[max(env(safe-area-inset-top),20px)] md:max-w-[1040px] md:px-10">
-      <header className="flex min-h-11 items-center justify-between">
-        <span className="flex items-center gap-2 text-2xl">
-          <Mascot size={32} />
-          <Wordmark />
-        </span>
-        {settled && state === "visitor" && !p.noStudio ? (
-          <Link href={loginHref(p.choice ?? DEFAULT_CHOICE)} className="flex min-h-11 items-center font-bold text-primary-text">
-            Entrar
-          </Link>
-        ) : null}
-      </header>
-      <div className="flex flex-1 flex-col py-6">{settled ? <Body {...p} state={state} /> : <div className="skel my-auto h-13 rounded-2xl" aria-hidden="true" />}</div>
+      {/* A espera da volta do Mercado Pago ocupa a tela toda, como a do agendamento */}
+      {settled && state === "confirming" ? null : (
+        <header className="flex min-h-11 items-center justify-between">
+          <span className="flex items-center gap-2 text-2xl">
+            <Mascot size={32} />
+            <Wordmark />
+          </span>
+          {settled && state === "visitor" && !p.noStudio ? (
+            <Link
+              href={loginHref(p.choice ?? DEFAULT_CHOICE)}
+              className="flex min-h-11 items-center font-bold text-primary-text"
+            >
+              Entrar
+            </Link>
+          ) : null}
+        </header>
+      )}
+      <div className="flex flex-1 flex-col py-6">
+        {settled ? <Body {...p} state={state} /> : <div className="skel my-auto h-13 rounded-2xl" aria-hidden="true" />}
+      </div>
     </main>
   );
 }
 
-function Body({ state, view, choice, returned, yearlyReturn, noStudio, trialEndsAt, paidUntil, paidApproved, serverNow }: PayPageProps & { state: ReturnType<typeof payState> }) {
+function Body({
+  state,
+  view,
+  choice,
+  returned,
+  yearlyReturn,
+  noStudio,
+  trialEndsAt,
+  paidUntil,
+  paidApproved,
+  serverNow,
+}: PayPageProps & { state: ReturnType<typeof payState> }) {
   switch (state) {
     case "app":
       // Regra das lojas: sem preço nem caminho para pagar; só a volta para o app
       return (
         <Notice title="Esta página não abre no aplicativo" home={false}>
           <p>Seus dados do plano ficam em Ajustes.</p>
-          <Link href="/agenda" className="btn-glass mt-5 flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
+          <Link
+            href="/agenda"
+            className="btn-glass mt-5 flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
+          >
             Voltar para a agenda
           </Link>
         </Notice>
@@ -120,16 +157,7 @@ function Body({ state, view, choice, returned, yearlyReturn, noStudio, trialEnds
         </Notice>
       );
     case "confirming":
-      return (
-        <Notice title="Falta só confirmar" home={false}>
-          <div className="glass rounded-3xl p-4 text-left text-fg">
-            <PlanConfirming poll />
-          </div>
-          <Link href={payHref(choice ?? undefined)} className="mt-2 flex min-h-11 items-center justify-center font-bold text-primary-text">
-            Não terminou o cadastro? Continuar
-          </Link>
-        </Notice>
-      );
+      return <PayConfirming retryHref={payHref(choice ?? undefined)} />;
     case "visitor":
     case "choose":
       if (state === "visitor" && noStudio)
@@ -159,7 +187,7 @@ function Body({ state, view, choice, returned, yearlyReturn, noStudio, trialEnds
         const yearlyDone = yearlyReturn && view.interval === "year";
         if (returned || yearlyDone)
           return (
-            <Notice title="Tudo certo">
+            <Notice title="Tudo certo" art={<ResultBubble kind="ok" />}>
               <p>
                 {yearlyDone ? "Seu plano agora é anual." : "Seu cartão está cadastrado."}
                 {chargeDateLine(view)}
