@@ -32,14 +32,36 @@ export const TEAM_ONLY: ReadonlySet<TicketReason> = new Set<TicketReason>([
 const RESULTS = ["resolvido", "falta_dado", "nada_errado", "defeito", "so_equipe"] as const satisfies readonly RunResult[];
 const FIXES = ["reenviar_confirmacoes", "link_senha"] as const satisfies readonly Fix[];
 
+const SUBJECTS = [...TEAM_ONLY, "outro"] as const;
+
+/**
+ * Formato que a API garante na resposta final. O modelo escreve na ordem das propriedades: a causa vem antes do
+ * resultado para a decisão sair dela.
+ */
+export const DIAGNOSIS_SCHEMA = {
+  type: "object",
+  properties: {
+    assunto: { type: "string", enum: SUBJECTS },
+    causa: { type: "string" },
+    resultado: { type: "string", enum: RESULTS },
+    conserto: { anyOf: [{ type: "string", enum: FIXES }, { type: "null" }] },
+    resposta: { type: "string" },
+  },
+  required: ["assunto", "causa", "resultado", "conserto", "resposta"],
+  additionalProperties: false,
+};
+
+/** O formato garantido não garante a caixa das letras. */
+const lower = (v: unknown) => (typeof v === "string" ? v.toLowerCase() : v);
+
 /** Saída do modelo, validada com zod. */
 export const modelDiagnosis = z.object({
   /** O que o modelo leu na conversa; chamado aberto pelo app não tem motivo gravado. */
-  assunto: z.enum(["dinheiro", "cancelamento", "exclusao", "reembolso", "reclamacao", "pediu_pessoa", "outro"]),
-  resultado: z.enum(RESULTS),
+  assunto: z.preprocess(lower, z.enum(SUBJECTS)),
+  resultado: z.preprocess(lower, z.enum(RESULTS)),
   causa: z.string().trim().min(1),
   resposta: z.string().nullish().transform((v) => v?.trim() ?? ""),
-  conserto: z.enum(FIXES).nullish().transform((v) => v ?? null),
+  conserto: z.preprocess(lower, z.enum(FIXES).nullish()).transform((v) => v ?? null),
 });
 export type ModelDiagnosis = z.infer<typeof modelDiagnosis>;
 
@@ -67,6 +89,31 @@ export function cut(text: string, max: number): string {
   if (text.length <= max) return text;
   const space = text.slice(0, max + 1).search(/\s\S*$/);
   return text.slice(0, space > max / 2 ? space : max).trimEnd();
+}
+
+/** "WhatsApp (está) desconectado" no presente; o que veio depois de "não", "se" ou "quando" não afirma nada. */
+const SAYS_OFF = /(?<!\bnao )(?<!\b(?:se|quando|caso)\b[^,]{0,40})\b(?:esta|segue|continua|ficou|aparece como) (?:ainda )?desconectad/;
+/** Sem verbo ("WhatsApp do salão desconectado"). Depois de preposição é o motivo de uma falha que já passou. */
+const BARE_OFF = /(?<!\b(?:por|com|de|do|pelo)(?: o)? )(?<!\b(?:se|quando|caso)\b[^,]{0,40})\bwhatsapp(?: do(?: seu)? (?:salao|estudio))?(?: agora| ainda)?:? desconectad/;
+
+/** A afirmação é do chamado, e a frase só a repete ("o chamado diz que…", "segundo a cliente"). */
+const ATTRIBUTED =
+  /\b(?:segundo|conforme|de acordo com) (?:o |a )?(?:chamado|mensagem|cliente|texto)\b|\b(?:chamado|mensagem|cliente|texto|quem abriu)\b.{0,60}?\b(?:diz|dizia|dizendo|disse|afirma|afirmando|alega|alegando|escreveu|menciona|informa|relata)\b[^,]{0,10}?(?:\bque\b|:)/;
+
+function saysOff(sentence: string): boolean {
+  const s = sentence.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const claim =
+    (/\b(?:whatsapp|numero)\b/.test(s) && SAYS_OFF.exec(s)) ||
+    // Numa frase sobre falha ("falhou, WhatsApp desconectado") é história, não o estado de agora
+    (!/\bfalh/.test(s) && BARE_OFF.exec(s));
+  // Depois de um "mas" a frase volta a ser de quem escreve
+  return !!claim && !ATTRIBUTED.test(s.slice(0, claim.index).split(/\bmas\b/).at(-1)!);
+}
+
+/** A frase que diz que o WhatsApp está desconectado com a conferência dizendo conectado; `null` = nenhuma. */
+export function contradiction(texts: string[], f: Findings | null): string | null {
+  if (!f?.whatsapp.ok || f.whatsapp.state !== "conectado") return null;
+  return texts.flatMap((t) => t.split(/[.;!?\n]+(?=\s|$)/)).find(saysOff)?.trim() ?? null;
 }
 
 function fixAllowed(fix: Fix, f: Findings | null, provenOwner: boolean): boolean {

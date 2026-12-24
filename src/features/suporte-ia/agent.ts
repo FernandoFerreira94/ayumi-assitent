@@ -76,6 +76,10 @@ export type ModelRequest = {
   system: Anthropic.TextBlockParam[];
   messages: Anthropic.MessageParam[];
   tools: Anthropic.Tool[];
+  /** JSON garantido pela API na resposta final; sem ele, texto livre. */
+  format?: Anthropic.JSONOutputFormat;
+  /** Teto da resposta; sem ele, `MAX_TOKENS`. */
+  maxTokens?: number;
 };
 
 type ModelBlock = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
@@ -531,7 +535,7 @@ export async function runSupportAgent(
   return { output: final, run, updated: turn.updated };
 }
 
-/** `callModel` real: Haiku 5.5, 700 tokens, 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */
+/** `callModel` real: Haiku 5.5, 700 tokens (salvo pedido), 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */
 export function anthropicSupportModel(injected?: Pick<Anthropic, "messages">): AgentDeps["callModel"] {
   let client = injected ?? null;
   return async (req) => {
@@ -542,11 +546,12 @@ export function anthropicSupportModel(injected?: Pick<Anthropic, "messages">): A
     }
     const res = await client.messages.create({
       model: MODEL,
-      max_tokens: MAX_TOKENS,
+      max_tokens: req.maxTokens ?? MAX_TOKENS,
       thinking: { type: "disabled" },
       system: req.system,
       messages: req.messages,
       tools: req.tools,
+      ...(req.format && { output_config: { format: req.format } }),
     });
     return {
       content: res.content.flatMap((b): ModelBlock[] =>

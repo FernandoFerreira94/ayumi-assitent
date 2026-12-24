@@ -2,7 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assertTestDatabase } from "../db-guard";
-import { DiagnoseError } from "@/features/chamados/agente/diagnose";
+import { DiagnoseError, TICKET_PROMPT_VERSION } from "@/features/chamados/agente/diagnose";
 import type { RunDeps } from "@/features/chamados/agente/runs";
 
 const url = process.env.DATABASE_URL;
@@ -111,7 +111,7 @@ d("fila das investigações (Postgres real)", () => {
       cache_read_tokens: 5,
       cost_micros: 200,
       latency_ms: 900,
-      prompt_version: "chamados-v1",
+      prompt_version: TICKET_PROMPT_VERSION,
       seen_until: at(40),
     });
     expect(alerts).toHaveLength(1);

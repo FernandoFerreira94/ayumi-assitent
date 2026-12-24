@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { LINKS, withLinks } from "@/features/suporte-ia/links";
+import { hasUnknownLink, LINKS, withLinks } from "@/features/suporte-ia/links";
+
+describe("hasUnknownLink", () => {
+  it.each([
+    ["Entre por https://app.bubbly.app.br/login.", false],
+    ["Nosso site: https://bubbly.app.br/", false],
+    ["Sem endereço nenhum, só o link do app.", false],
+    ["Veja https://app.bubbly.app.br/nao-existe.", true],
+    ["https://bubbly.app.br e https://golpe.example", true],
+  ])("%s → %s", (t, unknown) => {
+    expect(hasUnknownLink(t)).toBe(unknown);
+  });
+});
 
 describe("withLinks", () => {
   it("conversa real de 22/12: fala do link de cadastro sem mandar → o endereço vai junto", () => {
