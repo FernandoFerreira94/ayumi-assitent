@@ -22,7 +22,7 @@ export default async function PlanoPage({ searchParams }: { searchParams: Promis
 
   return (
     <PageShell back title="Meu plano">
-      <div className="md:mx-auto md:max-w-[520px]">
+      <div className="min-w-0">
         <MyPlan view={view} returned={voltou === "1"} choice={choice} iosStore={await iosStoreRequest()} />
       </div>
     </PageShell>

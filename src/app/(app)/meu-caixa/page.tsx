@@ -21,7 +21,7 @@ export default async function MeuCaixaPage() {
 
   return (
     <PageShell back title="Meu caixa">
-      <div className="mx-auto grid w-full max-w-[520px] gap-3">
+      <div className="grid gap-3">
         <section aria-label="Total de hoje" className="rounded-3xl border border-line bg-surface p-5 text-center">
           <p className="text-4xl font-bold tabular-nums text-ok">{formatBRL(cash.totalCents)}</p>
           <p className="text-sm font-semibold text-muted">Só o que você recebeu hoje</p>

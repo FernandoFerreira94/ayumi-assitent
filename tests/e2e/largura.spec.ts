@@ -144,11 +144,12 @@ test("Financeiro de tela larga: 6 meses, quem mais trouxe e faltas", async ({ pa
   await expect(page.getByRole("heading", { name: "Faltas no mês" })).toBeVisible();
 });
 
-test("Pendências e Vagas usam a largura toda no desktop", async ({ page }) => {
+test("Pendências sem fila fica na coluna curta; Vagas usa a largura toda", async ({ page }) => {
   const width = async () => (await page.locator("main").first().boundingBox())!.width;
   await page.goto("/pendencias");
   await expect(page.getByText("Tudo em dia")).toBeVisible();
-  expect(await width()).toBeGreaterThan(900);
+  // Coluna de 720 px: com a moldura larga, os botões do topo ficavam além do fim do conteúdo
+  expect(await width()).toBeLessThanOrEqual(720);
 
   await page.goto("/servicos");
   await page.getByRole("button", { name: "Criar serviço" }).click();
