@@ -39,7 +39,11 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   const marca = async (cli: string, prof: string) =>
     sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
       values (${tid}, ${cli}, ${svc}, ${prof}, ${ini}, ${ini}::timestamptz + interval '50 minutes', 8000, 'confirmed')`;
-  await marca(await cliente("Ana Costa", "+55119" + tail), pBia);
+  const ana = await cliente("Ana Costa", "+55119" + tail);
+  await marca(ana, pBia);
+  // Uma visita concluída: é ela que traz o "já gastou" (a dona vê, a gerente não)
+  await sql`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status)
+    values (${tid}, ${ana}, ${svc}, ${pBia}, now() - interval '30 days', now() - interval '30 days' + interval '50 minutes', 8000, 'done')`;
   await marca(await cliente("Lívia Prado", "+55118" + tail), pCarla);
 
   await page.goto("/agenda");
@@ -56,6 +60,8 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   await expect(gaveta.getByText("Ana Costa")).toHaveCount(0);
   await expect(gaveta.getByText(`2 atendimentos às ${hora}`)).toHaveCount(0);
   await print(page, "uma-profissional");
+  await gaveta.getByRole("tab", { name: bia }).click();
+  await expect(gaveta.getByText(/já gastou/i)).toBeVisible();
 
   // Gerente: vê todas as profissionais, mas sem o "Já gastou"
   const ctx = await entrarComoGerente(browser, sql, tid);
@@ -65,7 +71,7 @@ test("Empresa: gaveta com um bloco por profissional, aviso de mesmo horário e c
   await expect(gGaveta.getByRole("region", { name: `Próximos da ${bia}` })).toBeVisible();
   await gGaveta.getByRole("tab", { name: bia }).click();
   await expect(gGaveta.getByText("Ana Costa").first()).toBeVisible();
-  await expect(gGaveta.getByText(/Já gastou/)).toHaveCount(0);
+  await expect(gGaveta.getByText(/já gastou/i)).toHaveCount(0);
   await print(gerente, "gerente");
   await ctx.close();
   await sql.end();

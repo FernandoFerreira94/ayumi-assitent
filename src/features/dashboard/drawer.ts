@@ -10,7 +10,7 @@ import { listProfessionals } from "@/features/team/core";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
 import { dayLine, type DayLine } from "./day-line";
 import { loadNext, type DayRow, type NextInfo } from "./next";
-import type { LaterItem } from "./NextDrawer";
+import type { LaterItem } from "./TeamNext";
 import { groupUpcoming, upcoming } from "./rules";
 
 type DayView = { next: NextInfo | null; later: LaterItem[]; count: number; line: DayLine };
@@ -19,8 +19,8 @@ type DayView = { next: NextInfo | null; later: LaterItem[]; count: number; line:
 export type TeamGroup = DayView & { professionalId: string; label: string; color: string | null };
 
 /**
- * Um dia da gaveta. No Empresa, `next`/`later`/`count` são os do filtro do Painel; sem filtro, `next` é null,
- * `later` é vazio e `count` soma os grupos.
+ * Um dia da gaveta. No Empresa, `next`/`later`/`count` são os do filtro do Painel (sem filtro, `next` é null,
+ * `later` é vazio e `count` soma os grupos) e `line` é a de "Todas", somando os grupos.
  */
 export type DrawerDay = DayView & { date: string; groups?: TeamGroup[] };
 
@@ -40,7 +40,6 @@ const laterItem = (r: DayRow): LaterItem => ({
   serviceName: r.serviceName,
   serviceColor: r.serviceColor,
   status: r.status,
-  professionalId: r.professionalId,
 });
 
 /** "Todas" sem ninguém: fechado só se todas fecham; há vaga se qualquer uma tem. */
@@ -126,7 +125,7 @@ export async function loadDrawer(
       next: picked?.next ?? null,
       later: picked?.later ?? [],
       count: picked ? picked.count : groups.reduce((n, g) => n + g.count, 0),
-      line: picked?.line ?? mergeLines(groups.map((g) => g.line)),
+      line: mergeLines(groups.map((g) => g.line)),
       groups,
     };
   }
