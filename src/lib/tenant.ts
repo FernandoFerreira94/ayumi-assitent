@@ -13,7 +13,7 @@ export { isTenantReadOnly };
 
 /**
  * Usuário logado + estúdio dele + papel (owner, admin, professional) e a profissional ligada ao login.
- * Sem vínculo, volta ao login. As actions consultam `canAs(...)` de `features/team/permissions`.
+ * Sem vínculo, vai para /sem-acesso (nunca ao /login: com a sessão válida o proxy devolve ao app, em círculo). As actions consultam `canAs(...)` de `features/team/permissions`.
  */
 export async function requireTenant() {
   const session = await requireSession();
@@ -21,7 +21,7 @@ export async function requireTenant() {
   if (!m) {
     // Conta nova que veio por convite e ainda não confirmou: volta à pergunta "Entrar na equipe de ...?"
     const invite = await inviteFromCookie();
-    redirect(invite ? `/convite/${invite}` : "/login?error=NOT_ALLOWED");
+    redirect(invite ? `/convite/${invite}` : "/sem-acesso");
   }
   return {
     userId: session.user.id,

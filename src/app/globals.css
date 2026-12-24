@@ -908,6 +908,13 @@ select[aria-invalid="true"] {
     max-width: none;
   }
 }
+/* Painel: usa todo o espaço ao lado do menu. Em monitor ultrawide (21:9) fica centralizado nos 1280 px.
+   Olha a proporção do monitor, não a da janela. !important vence o teto de 932 px das 2 colunas da agenda. */
+@media (min-width: 48rem) and (max-device-aspect-ratio: 21/10) {
+  main.page-fill-screen {
+    max-width: none !important;
+  }
+}
 .ag-head {
   display: flex;
   flex: 1 1 0;
