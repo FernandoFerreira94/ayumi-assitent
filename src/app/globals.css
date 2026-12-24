@@ -132,6 +132,12 @@ body::before {
   }
 }
 
+/* Painel do dono: fundo liso e mais escuro que o cartão, para cada bloco ter começo e fim à vista */
+.admin-bg {
+  min-height: 100dvh;
+  background: var(--page);
+}
+
 /* Material de vidro reutilizável (sino, cartões de aviso) */
 .glass {
   background: var(--glass-body);

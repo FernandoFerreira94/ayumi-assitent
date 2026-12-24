@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLayoutEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { SideNavBrand } from "@/components/nav/SideNavBrand";
@@ -29,11 +30,18 @@ const isOn = (pathname: string, href: string) =>
 
 /**
  * Menu do painel do dono, no mesmo visual do menu lateral do app (trilho de ícones de 768 px, nomes a partir de
- * 1280 px). No celular vira uma faixa de abas no topo. Só aparece depois do requireAdmin (fica dentro da página).
+ * 1280 px). No celular vira uma faixa de abas no topo, que rola sozinha até a tela aberta. Só aparece depois do requireAdmin (fica dentro da página).
  */
 export function AdminNav({ supportUnread = 0 }: { supportUnread?: number }) {
   const pathname = usePathname();
   const navRef = useNavIndicator<HTMLElement>(pathname);
+  const stripRef = useRef<HTMLDivElement>(null);
+  // Mexe só na rolagem da faixa: scrollIntoView também moveria a página
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const on = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (strip && on) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+  }, [pathname]);
   const badge = (href: string) =>
     href === "/admin/suporte" && supportUnread > 0 ? (
       <span className="rounded-full bg-primary px-1.5 text-xs font-bold leading-5 text-white">
@@ -78,17 +86,18 @@ export function AdminNav({ supportUnread = 0 }: { supportUnread?: number }) {
       </nav>
       <nav
         aria-label="Painel do dono"
-        className="sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-line bg-surface px-3 pb-2 pt-[max(env(safe-area-inset-top),8px)] md:hidden"
+        className="sticky top-0 z-10 flex border-b border-line bg-surface pb-2 pl-1 pt-[max(env(safe-area-inset-top),8px)] md:hidden"
       >
         {/* No celular não há menu lateral: esta é a única saída do /admin de volta ao app. */}
         <Link
           href="/agenda"
           aria-label="Voltar ao Painel"
-          className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-primary-text"
+          className="grid size-11 shrink-0 place-content-center rounded-xl text-primary-text"
         >
-          <Icon name="arrowLeft" size={18} />
-          Painel
+          <Icon name="arrowLeft" size={20} />
         </Link>
+        {/* relative: a posição de cada item é medida a partir da faixa */}
+        <div ref={stripRef} className="relative flex min-w-0 flex-1 gap-1 overflow-x-auto border-l border-line px-2 [scrollbar-width:none]">
         {ADMIN_NAV.map((i) => (
           <Link
             key={i.href}
@@ -101,6 +110,7 @@ export function AdminNav({ supportUnread = 0 }: { supportUnread?: number }) {
             {badge(i.href)}
           </Link>
         ))}
+        </div>
       </nav>
     </>
   );

@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { TileTitle } from "@/components/ui/Icon";
 import { logAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
 import { parseMonth } from "@/features/admin/month";
+import { AdminBlock, AdminCount } from "@/features/admin/ui/AdminBlock";
 import { AdminShell } from "@/features/admin/ui/AdminShell";
-import { KpiCard } from "@/features/admin/ui/KpiCard";
+import { KpiCard, KpiGrid } from "@/features/admin/ui/KpiCard";
 import { MonthNav } from "@/features/admin/ui/MonthNav";
 import { UsageTable } from "@/features/admin/ui/UsageTable";
 import { getUsage } from "@/features/admin/usage";
@@ -25,31 +25,21 @@ export default async function AdminUsagePage({ searchParams }: PageProps<"/admin
 
   return (
     <AdminShell title="Uso" subtitle="Dados reais dos estabelecimentos no mês escolhido" icon="forecast" tint="teal">
-      <MonthNav basePath="/admin/uso" month={month} now={now} />
-      <h2 className="sr-only">Resumo</h2>
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <KpiCard icon="users" tint="blue" tone="brand" label="Estabelecimentos" value={num(s.salons)} note={`${s.active7} usaram nos últimos 7 dias`} />
-        <KpiCard icon="chat" tint="green" tone="ok" label="WhatsApp ligado" value={num(s.whatsapp)} note={`de ${s.salons} estabelecimentos`} />
-        <KpiCard icon="calendar" tint="lavender" label="Agendamentos" value={num(s.apptsMonth)} note={`marcados no mês, sem cancelados · ${num(s.apptsCreatedMonth)} criados no mês`} />
-        <KpiCard
-          icon="message"
-          tint="teal"
-          label="Mensagens do sistema"
-          value={num(s.systemMsgsMonth)}
-          note={`no mês · ${num(s.phoneMsgsMonth)} pelo celular fora da conta`}
-        />
-        <KpiCard
-          icon="forecast"
-          tint="orange"
-          label="Por estabelecimento ativo"
-          value={s.msgsPerActive === null ? "—" : num(s.msgsPerActive)}
-          note="mensagens do sistema no mês"
-        />
+      <div className="grid grid-cols-1 gap-4">
+        <AdminBlock id="uso-resumo" title="Resumo do mês" icon="forecast" tint="teal">
+          <MonthNav basePath="/admin/uso" month={month} now={now} />
+          <KpiGrid className="md:grid-cols-3 xl:grid-cols-5">
+            <KpiCard tone="brand" label="Estabelecimentos" value={num(s.salons)} note={`${s.active7} usaram nos últimos 7 dias`} />
+            <KpiCard tone="ok" label="WhatsApp ligado" value={num(s.whatsapp)} note={`de ${s.salons} estabelecimentos`} />
+            <KpiCard label="Agendamentos" value={num(s.apptsMonth)} note={`marcados no mês, sem cancelados · ${num(s.apptsCreatedMonth)} criados no mês`} />
+            <KpiCard label="Mensagens do sistema" value={num(s.systemMsgsMonth)} note={`no mês · ${num(s.phoneMsgsMonth)} pelo celular fora da conta`} />
+            <KpiCard label="Por estabelecimento ativo" value={s.msgsPerActive === null ? "—" : num(s.msgsPerActive)} note="mensagens do sistema no mês" />
+          </KpiGrid>
+        </AdminBlock>
+        <AdminBlock id="uso-lista" title="Por estabelecimento" icon="users" tint="blue" aside={<AdminCount n={rows.length} />}>
+          <UsageTable rows={rows} now={now} />
+        </AdminBlock>
       </div>
-      <TileTitle as="h2" icon="users" tint="blue" className="pb-3 text-lg">
-        Por estabelecimento
-      </TileTitle>
-      <UsageTable rows={rows} now={now} />
     </AdminShell>
   );
 }
