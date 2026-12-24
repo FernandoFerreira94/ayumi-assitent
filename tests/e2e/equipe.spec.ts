@@ -19,8 +19,8 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(row).toContainText("atend.");
   await row.click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
-  await sheet.getByRole("button", { name: "Convidar Acesso ao app" }).click();
+  await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
+  await sheet.getByRole("button", { name: /Reenviar convite|Convidar/ }).first().click();
   await expect(sheet.getByRole("button", { name: "Enviar convite" })).toBeVisible();
   await sheet.getByRole("button", { name: "Desativar profissional" }).click();
   await expect(page.getByText(`Profissional desativado: ${nome}`)).toBeVisible();
@@ -203,7 +203,7 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await expect(ger.getByText(/Luana/).first()).toBeVisible();
   await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
   await ger.getByRole("button", { name: new RegExp(nome) }).click();
-  await expect(ger.getByRole("dialog").getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await expect(ger.getByRole("dialog").getByRole("list", { name: "Cadastro" })).toBeVisible();
   await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
   await ctx.close();
 });
@@ -256,7 +256,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Vínculo salvo")).toBeVisible();
   // Salvar volta ao perfil; fechando a folha, a linha já mostra o vínculo novo
-  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · 30%");
 
@@ -291,7 +291,8 @@ test("dona pede os clientes da Bia; ela vê o aviso no sino e recusa", async ({ 
   // Dona: a folha da Bia mostra os números dela e o pedido vale uma vez por semana
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
-  const clientes = page.getByRole("dialog").getByRole("region", { name: "Clientes dela" });
+  await page.getByRole("dialog").getByRole("button", { name: "Abrir Clientes" }).click();
+  const clientes = page.getByRole("dialog").getByRole("region", { name: "Clientes" });
   await expect(clientes.getByText("Ainda não")).toBeVisible();
   const pedir = clientes.getByRole("button", { name: "Pedir para trazer os clientes" });
   await pedir.click();
@@ -314,7 +315,8 @@ test("dona pede os clientes da Bia; ela vê o aviso no sino e recusa", async ({ 
 
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
-  await expect(page.getByRole("dialog").getByRole("region", { name: "Clientes dela" }).getByText("Ainda não")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Abrir Clientes" }).click();
+  await expect(page.getByRole("dialog").getByRole("region", { name: "Clientes" }).getByText("Ainda não")).toBeVisible();
 });
 
 test("profissional convidada vê o convite de trazer clientes no primeiro acesso, e Agora não segue", async ({
@@ -336,4 +338,25 @@ test("profissional convidada vê o convite de trazer clientes no primeiro acesso
   await pro.getByRole("button", { name: "Agora não" }).click();
   await expect(pro.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
   await ctx.close();
+});
+
+test("celular: Esc no Mais fecha só o menu, e o nome longo não alarga a ficha", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, bia } = await salaoComBia(page, sql, "14");
+  const longo = `${nome.replace(/\s/g, "")}${"x".repeat(60)}`.slice(0, 60);
+  await sql`update professionals set display_name = ${longo} where id = ${bia}`;
+  await sql.end();
+
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: new RegExp(longo) }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Mais" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  const scroll = page.getByTestId("team-sheet-scroll");
+  expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
