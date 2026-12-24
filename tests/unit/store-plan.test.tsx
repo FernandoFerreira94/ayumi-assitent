@@ -1,12 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
-const setFree = vi.hoisted(() => vi.fn());
-vi.mock("@/features/billing/free-plan-action", () => ({ setFreePlanAction: setFree }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   changePlanAction: vi.fn(),
@@ -91,20 +89,23 @@ describe("Meu plano no app do iPhone", () => {
     expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).toBeNull();
   });
 
-  it("sem cobrança: troca de plano de graça, com o aviso de equipe", async () => {
-    setFree.mockResolvedValue({ ok: false, code: "BILLING_SEATS_EXCEED", field: "3" });
-    render(<StorePlan view={{ ...base, accountPlan: "empresa" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Mudar para Individual" }));
-    await waitFor(() => expect(setFree).toHaveBeenCalledWith({ kind: "individual" }));
-    expect(await screen.findByText(/Sua equipe tem 3 pessoas/)).toBeInTheDocument();
-  });
+  for (const state of Object.keys(badges) as PlanView["state"][]) {
+    it(`${state}: não troca de plano`, () => {
+      render(<StorePlan view={{ ...base, state, accountPlan: "empresa" }} />);
+      expect(screen.queryByRole("button", { name: /Mudar para|Ajustar plano|Escolher plano/ })).toBeNull();
+    });
+  }
 
-  it("escolha vinda do site não abre folha de assinar", () => {
-    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("iPhone BubblyApp/0.1");
-    render(<MyPlan view={{ ...base, state: "none" }} iosStore choice={{ planId: "individual", interval: "month", autoAgenda: false }} />);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.body.textContent).not.toMatch(FORBIDDEN);
-    vi.restoreAllMocks();
+  for (const state of ["off", "courtesy", "active", "past_due"] as const) {
+    it(`Android (${state}): nada a assinar, nada de convite`, () => {
+      render(<StorePlan view={{ ...base, state }} android />);
+      expect(screen.queryByText("Assine pelo nosso site.")).toBeNull();
+    });
+  }
+
+  it("Android com a assinatura em cancelamento agendado: Assine pelo nosso site.", () => {
+    render(<StorePlan view={{ ...base, state: "active", cancelAtPeriodEnd: true }} android />);
+    expect(screen.getByText("Assine pelo nosso site.")).toBeInTheDocument();
   });
 
   it("a primeira pintura do servidor já sai sem preço", () => {

@@ -54,7 +54,7 @@ export function loginHref(c: SiteChoice): string {
   return `/login?${siteChoiceQuery(c)}`;
 }
 
-/** Folha de assinar dentro de Meu plano: só o SeatUpgradeSheet ainda usa. */
+/** Meu plano com a escolha na URL: só o SeatUpgradeSheet ainda usa (a página não a lê; dali segue-se para /assinar). */
 export function planSheetHref(c: SiteChoice): string {
   return `/ajustes/plano?${siteChoiceQuery(c)}`;
 }

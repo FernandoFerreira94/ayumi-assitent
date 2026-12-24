@@ -1,12 +1,11 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: vi.fn() }) }));
-const setFree = vi.hoisted(() => vi.fn());
-vi.mock("@/features/billing/free-plan-action", () => ({ setFreePlanAction: setFree }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   changePlanAction: vi.fn(),
@@ -16,8 +15,8 @@ vi.mock("@/features/billing/actions", () => ({
   syncMySubscriptionAction: vi.fn(),
   restartAccountAction: vi.fn(),
 }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), problem: vi.fn() }));
-vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
+vi.mock("@/features/salon/actions", () => ({ deleteAccount: vi.fn(), exportMyData: vi.fn() }));
+vi.mock("@/components/feedback/toast", () => ({ notify: { success: vi.fn(), error: vi.fn(), problem: vi.fn() } }));
 
 import { MyPlan } from "@/features/billing/ui/MyPlan";
 
@@ -46,6 +45,19 @@ const off: PlanView = {
 };
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.restoreAllMocks());
+
+const SWITCH = /Mudar para|Ajustar plano|Escolher plano/;
+const active: PlanView = {
+  ...off,
+  state: "active",
+  planId: "individual",
+  interval: "month",
+  amountCents: 3990,
+  nextPaymentAt: "2027-01-04T12:00:00.000Z",
+  currentPeriodEnd: "2027-01-04T12:00:00.000Z",
+};
+const payLinks = () => screen.queryAllByRole("link").filter((l) => l.getAttribute("href")?.startsWith("/assinar"));
 
 describe("Meu plano (variação A)", () => {
   it("cobrança desligada no Individual: plano, grátis até 31/12 e a lista com o seu plano marcado", () => {
@@ -65,52 +77,87 @@ describe("Meu plano (variação A)", () => {
     expect(screen.getByRole("button", { name: /^Individual/ })).toHaveTextContent("R$ 399,00/ano");
   });
 
-  it("Mudar para Empresa troca de graça pelo servidor e atualiza a tela", async () => {
-    setFree.mockResolvedValue({ ok: true, data: undefined });
-    render(<MyPlan view={off} />);
-    await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Mudar para Empresa" }));
-    await waitFor(() => expect(setFree).toHaveBeenCalledWith({ kind: "empresa" }));
-    expect(toast.success).toHaveBeenCalledWith("Agora você está no Empresa");
-    expect(refresh).toHaveBeenCalled();
+  for (const state of ["off", "courtesy", "trial", "none", "pending", "active", "past_due", "canceled", "read_only"] as const) {
+    it(`${state}: no navegador não há troca de plano nem botão de assinar aqui`, async () => {
+      for (const name of [/^Individual/, /^Empresa/]) {
+        const { unmount } = render(<MyPlan view={{ ...active, state }} checkoutOpen />);
+        expect(screen.queryByRole("button", { name: SWITCH })).toBeNull();
+        await userEvent.click(screen.getByRole("button", { name }));
+        await screen.findByRole("dialog");
+        expect(screen.queryByRole("button", { name: SWITCH })).toBeNull();
+        unmount();
+      }
+    });
+  }
+
+  for (const state of ["trial", "none"] as const) {
+    it(`${state}: Cadastrar pagamento leva a /assinar`, () => {
+      render(<MyPlan view={{ ...off, state }} checkoutOpen />);
+      expect(screen.getByRole("link", { name: "Cadastrar pagamento" })).toHaveAttribute("href", "/assinar");
+    });
+  }
+
+  it("cadastro fechado: nenhum link para /assinar", () => {
+    render(<MyPlan view={off} checkoutOpen={false} />);
+    expect(payLinks()).toEqual([]);
   });
 
-  it("voltar ao Individual com equipe: explica e leva à Equipe, sem desativar ninguém", async () => {
-    setFree.mockResolvedValue({ ok: false, code: "BILLING_SEATS_EXCEED", field: "3" });
-    render(<MyPlan view={{ ...off, accountPlan: "empresa" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Individual. Ver detalhes" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Mudar para Individual" }));
-    expect(await screen.findByText(/Sua equipe tem 3 pessoas/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ver minha equipe" })).toHaveAttribute("href", "/equipe");
-    expect(toast.error).not.toHaveBeenCalled();
+  it("cortesia: nenhum link para /assinar", () => {
+    render(<MyPlan view={{ ...off, state: "courtesy" }} checkoutOpen />);
+    expect(payLinks()).toEqual([]);
   });
 
-  it("erro inesperado vira toast com tentar de novo", async () => {
-    setFree.mockResolvedValue({ ok: false, code: "UNKNOWN" });
-    render(<MyPlan view={off} />);
-    await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Mudar para Empresa" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("UNKNOWN", expect.any(Function)));
+  it("pendente: cadastro não concluído e Continuar, sem ficar girando", () => {
+    render(<MyPlan view={{ ...off, state: "pending" }} checkoutOpen />);
+    expect(screen.getByText("Cadastro do pagamento não concluído")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Continuar" })).toHaveAttribute("href", "/assinar");
+    expect(screen.queryByText(/Confirmando o pagamento/)).toBeNull();
   });
 
-  it("cobrança ligada e ativa: o cartão de sempre no topo e a folha só informa", async () => {
-    render(
-      <MyPlan
-        view={{
-          ...off,
-          state: "active",
-          planId: "individual",
-          interval: "month",
-          amountCents: 3990,
-          nextPaymentAt: "2027-01-04T12:00:00.000Z",
-          currentPeriodEnd: "2027-01-04T12:00:00.000Z",
-        }}
-      />,
-    );
-    expect(screen.getByText("Próxima cobrança")).toBeInTheDocument();
+  it("ativa: Mudar plano ou período leva a /assinar e o cancelar segue", () => {
+    render(<MyPlan view={active} checkoutOpen />);
+    expect(screen.getByRole("link", { name: "Mudar plano ou período" })).toHaveAttribute("href", "/assinar");
     expect(screen.getByRole("button", { name: "Cancelar assinatura" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
-    await screen.findByRole("radiogroup", { name: "Tamanho da equipe" });
-    expect(screen.queryByRole("button", { name: "Mudar para Empresa" })).toBeNull();
+  });
+
+  for (const [reason, label] of [["trial", "Assinar"], ["canceled", "Reativar"]] as const) {
+    it(`só consulta (${reason}): ${label} leva a /assinar com o plano anterior; exportar e apagar seguem`, () => {
+      const view: PlanView = { ...off, state: "read_only", readOnlyReason: reason, planId: "individual", interval: "year" };
+      render(<MyPlan view={view} checkoutOpen />);
+      expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", "/assinar?plano=individual&ia=0&periodo=a");
+      expect(screen.getByRole("button", { name: /Exportar/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Apagar meus dados/ })).toBeInTheDocument();
+    });
+  }
+
+  const device = (ua: string) => vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
+
+  for (const state of ["trial", "none", "pending", "canceled", "read_only"] as const) {
+    it(`app Android (${state}): só "Assine pelo nosso site.", sem link nem preço`, () => {
+      device("Android BubblyApp/0.1");
+      const { container } = render(<MyPlan view={{ ...active, state }} checkoutOpen native />);
+      expect(screen.getByText("Assine pelo nosso site.")).toBeInTheDocument();
+      expect(payLinks()).toEqual([]);
+      expect(container.textContent).not.toContain("R$");
+      expect(screen.queryByRole("button", { name: SWITCH })).toBeNull();
+    });
+
+    it(`app iPhone (${state}): sem convite, link nem preço`, () => {
+      device("iPhone BubblyApp/0.1");
+      const { container } = render(<MyPlan view={{ ...active, state }} checkoutOpen iosStore native />);
+      expect(container.textContent).not.toMatch(/Assine|R\$/);
+      expect(payLinks()).toEqual([]);
+    });
+  }
+
+  it("app Android reconhecido só no aparelho (o servidor não viu): vale o aparelho", () => {
+    device("Android BubblyApp/0.1");
+    const { container } = render(<MyPlan view={{ ...off, state: "trial" }} checkoutOpen />);
+    expect(screen.getByText("Assine pelo nosso site.")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("R$");
+  });
+
+  it("a primeira pintura do servidor não traz link para /assinar", () => {
+    expect(renderToString(<MyPlan view={{ ...off, state: "trial" }} checkoutOpen />)).not.toContain('href="/assinar');
   });
 });

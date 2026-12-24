@@ -92,6 +92,12 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
     expect(text()).not.toMatch(FORBIDDEN);
   });
 
+  it("faixa do topo no Android da loja: Ver plano, sem caminho de pagamento", () => {
+    device("Android BubblyApp/0.1");
+    render(<TopBanner text="Seu teste grátis acaba hoje." cta="Assinar" />);
+    expect(screen.getByRole("link", { name: "Ver plano" })).toHaveAttribute("href", "/ajustes/plano");
+  });
+
   for (const [state, badge] of [["off", "Ativo"], ["none", "Ativo"], ["trial", "Em teste até 07/01"]] as const) {
     it(`Meu perfil (${state}): ${badge} e Ver meu plano`, () => {
       iosApp();
@@ -151,7 +157,7 @@ describe("Safari no iPhone e PWA: igual a antes", () => {
       </>,
     );
     expect(screen.getByText("Bubbly Individual")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Assinar" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
     expect(screen.getAllByRole("link", { name: "Ver planos" })).toHaveLength(2);
     expect(screen.getByRole("note")).toHaveTextContent("Grátis até 31/12");
     expect(text()).toContain("liberado para teste");

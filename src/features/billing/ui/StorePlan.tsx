@@ -1,29 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
-import { setFreePlanAction } from "../free-plan-action";
 import type { PlanView } from "../view";
 import { CancelFlow } from "./CancelFlow";
-import { Includes, INCLUDES, TeamTooBig } from "./PlanDetailSheet";
-import { Spinner } from "./PlanSheetShell";
+import { Includes, INCLUDES } from "./PlanDetailSheet";
 import { fmtPlanDate, storePlanBadge } from "./status-line";
 
 /** A lista de Meu plano cita o Mercado Pago; no app do iPhone o item sai sem o nome. */
 const storeItems = (items: string[]) => items.map((t) => t.replace(" pelo seu Mercado Pago", " das clientes"));
 
 /**
- * Meu plano no app da loja em iPhone e iPad: o plano, a situação e o que inclui. Sem preço, período, assinar ou link
- * de pagamento (diretrizes 3.1.1 e 3.1.3 da Apple). Seguem cancelar, exportar, apagar e a troca grátis sem cobrança.
+ * Meu plano no app da loja: o plano, a situação e o que inclui. Sem preço, período, assinar ou link de pagamento
+ * (diretrizes 3.1.1 e 3.1.3 da Apple; no Android só a frase "Assine pelo nosso site."). Seguem cancelar, exportar e
+ * apagar.
  */
-export function StorePlan({ view }: { view: PlanView }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [team, setTeam] = useState<number | null>(null);
+export function StorePlan({ view, android = false }: { view: PlanView; android?: boolean }) {
   const [cancel, setCancel] = useState(false);
   // Cada abertura recomeça o cancelar na etapa 1
   const [cancelRun, setCancelRun] = useState(0);
@@ -31,27 +26,8 @@ export function StorePlan({ view }: { view: PlanView }) {
   const badge = storePlanBadge(view);
   const endsAt = view.currentPeriodEnd ?? view.nextPaymentAt;
   const ending = view.cancelAtPeriodEnd || view.state === "canceled";
-  const other = emp ? "individual" : "empresa";
-  const otherName = emp ? "Individual" : "Empresa";
-
-  async function switchPlan() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const r = await setFreePlanAction({ kind: other });
-      if (!r.ok) {
-        if (r.code === "BILLING_SEATS_EXCEED") setTeam(Number(r.field) || 2);
-        else notify.error(r.code, () => void switchPlan());
-        return;
-      }
-      notify.success(`Agora você está no ${otherName}`);
-      router.refresh();
-    } catch {
-      notify.error("NETWORK", () => void switchPlan());
-    } finally {
-      setBusy(false);
-    }
-  }
+  // Há o que assinar: teste, sem plano, cadastro pela metade, cancelada ou só consulta
+  const canSubscribe = ending || ["trial", "none", "pending", "read_only"].includes(view.state);
 
   return (
     <div className="grid gap-3">
@@ -93,31 +69,7 @@ export function StorePlan({ view }: { view: PlanView }) {
           </>
         ) : null}
 
-        {view.state === "off" || view.state === "courtesy" ? (
-          <>
-            {team ? (
-              <TeamTooBig team={team} />
-            ) : (
-              <>
-                {emp ? <p className="text-sm font-semibold text-muted">O Individual é para uma profissional só.</p> : null}
-                <button
-                  type="button"
-                  onClick={() => void switchPlan()}
-                  disabled={busy}
-                  className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70"
-                >
-                  {busy ? (
-                    <>
-                      <Spinner /> Mudando…
-                    </>
-                  ) : (
-                    `Mudar para ${otherName}`
-                  )}
-                </button>
-              </>
-            )}
-          </>
-        ) : null}
+        {android && canSubscribe ? <p className="text-center text-sm font-bold">Assine pelo nosso site.</p> : null}
 
         {view.state === "active" && !ending ? (
           <button

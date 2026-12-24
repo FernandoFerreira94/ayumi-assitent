@@ -116,7 +116,7 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
   }));
   const liveSub = liveSubscription(subs);
   if (!liveSub && tenant?.readOnlySince && !tenant.closedAt) {
-    // "Só consulta" vence a pendente: quem reativa e volta do Mercado Pago vê a confirmação pela tela (PlanCard)
+    // "Só consulta" vence a pendente: quem reativa volta do Mercado Pago a /assinar, que mostra a confirmação
     const last = subs.find((x) => x.status === "canceled");
     return {
       ...base,

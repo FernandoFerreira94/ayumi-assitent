@@ -1,11 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { ResultBubble } from "@/components/feedback/ResultBubble";
-import { useNativeShell } from "@/features/install/useNativeShell";
+import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
 import { payState } from "../pay-state";
 import { loginHref, payHref, type SiteChoice } from "../site-choice";
 import type { PlanView } from "../view";
@@ -14,8 +13,6 @@ import { PayForm } from "./PayForm";
 import { primary } from "./pay-shared";
 import { PayConfirming } from "./PayConfirming";
 import { fmtPlanDate } from "./status-line";
-
-const noSubscription = () => () => {};
 
 const DEFAULT_CHOICE: SiteChoice = { planId: "individual", interval: "month", autoAgenda: false };
 
@@ -73,11 +70,7 @@ export type PayPageProps = {
 export function PayPage(p: PayPageProps) {
   const native = useNativeShell(p.native);
   // O preço só aparece depois de o aparelho dizer se é o app da loja (o servidor pode não ter visto o BubblyApp/)
-  const settled = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
+  const settled = useSettled();
   const state = payState({ ...p, native, view: p.view?.state ?? null });
 
   return (

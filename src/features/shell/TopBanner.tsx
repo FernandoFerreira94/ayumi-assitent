@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useIosStoreApp } from "@/features/install/useNativeShell";
+import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
 
-/** Faixa de cima do app: uma frase e um link para Ajustes > Plano. Base do aviso de só consulta e do de teste grátis. */
+/** Faixa de cima do app: uma frase e um link para o plano. Base do aviso de só consulta e do de teste grátis. */
 export function TopBanner({ text, cta, iosStore }: { text: string; cta: string | null; iosStore?: boolean }) {
-  // No app do iPhone o link não convida a assinar nem a reativar
-  const ios = useIosStoreApp(iosStore);
+  // No app da loja nada convida a pagar. Para pagar, só o navegador, e só depois de saber que é ele
+  const native = useNativeShell(iosStore);
+  const pay = useSettled() && !native;
   return (
     <div
       role="status"
@@ -14,8 +15,8 @@ export function TopBanner({ text, cta, iosStore }: { text: string; cta: string |
     >
       <span>{text}</span>
       {cta ? (
-        <Link href="/ajustes/plano" className="text-primary-text underline-offset-2 hover:underline">
-          {ios ? "Ver plano" : cta}
+        <Link href={pay ? "/assinar" : "/ajustes/plano"} className="text-primary-text underline-offset-2 hover:underline">
+          {native ? "Ver plano" : cta}
         </Link>
       ) : null}
     </div>
