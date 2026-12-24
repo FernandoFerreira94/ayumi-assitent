@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { NetChange } from "@/features/appointment-history/changes";
+import { keepSlotTogether } from "@/features/appointment-history/text";
 import {
+  agendaChangeAvisos,
+  agendaChangeUrl,
   AVATAR_COLORS,
   avatarColor,
   buildAvisos,
@@ -140,5 +144,41 @@ describe("entrou na equipe no sino", () => {
     expect(avisos).toEqual([
       expect.objectContaining({ id: "joined-a", title: "Bia entrou na equipe", href: "/equipe", tone: "success" }),
     ]);
+  });
+});
+
+describe("mudança de agenda", () => {
+  const at = (iso: string) => new Date(`${iso}:00-03:00`);
+  const net: NetChange = {
+    effect: "moved",
+    from: at("2026-12-24T14:00"),
+    to: at("2026-12-25T10:00"),
+    passedTo: null,
+    last: {
+      id: 7,
+      appointmentId: "a1",
+      kind: "moved",
+      authorKind: "client_link",
+      authorUserId: null,
+      authorName: null,
+      fromStartsAt: at("2026-12-24T14:00"),
+      toStartsAt: at("2026-12-25T10:00"),
+      fromProfessionalId: "ana",
+      toProfessionalId: "ana",
+      fromStatus: "confirmed",
+      toStatus: "confirmed",
+      createdAt: at("2026-12-23T10:00"),
+    },
+  };
+
+  it("leva ao dia novo; quem saiu, ao dia que era", () => {
+    expect(agendaChangeUrl(net)).toBe("/agenda?d=2026-12-25");
+    expect(agendaChangeUrl({ ...net, to: null })).toBe("/agenda?d=2026-12-24");
+  });
+
+  it("a linha do sino não quebra o dia e a hora", () => {
+    const group = { appointmentId: "a1", client: { id: "c1", name: "Lia Souza" }, rows: [net.last] };
+    const [aviso] = agendaChangeAvisos([{ group, net }], new Map());
+    expect(aviso!.hint).toBe(keepSlotTogether("De qui 24/12 · 14h para sex 25/12 · 10h. Pelo link."));
   });
 });

@@ -11,6 +11,7 @@ import { runRetention } from "@/features/retention/run";
 import { runAutoDone } from "@/features/appointments/auto-done-run";
 import { runRecurringExpenses } from "@/features/finance/recurring-run";
 import { runFixedSlots } from "@/features/fixed-slots/run";
+import { runAgendaChangePush } from "@/features/appointment-history/push-run";
 import { collectDigest, notifyAdmins } from "@/features/admin/alerts";
 import { digestAlert, supportWaAlert } from "@/features/admin/alerts-text";
 import { notifyOwner } from "@/features/admin/notify-owner";
@@ -55,6 +56,7 @@ const BIRTHDAYS_QUEUE = "birthdays";
 const PACKAGE_NUDGES_QUEUE = "package-nudges";
 const META_SYNC_QUEUE = "whatsapp-meta-sync";
 const SUPPORT_WATCH_QUEUE = "support-wa-watch";
+const AGENDA_CHANGES_QUEUE = "agenda-changes";
 const TICKET_OUTBOX_QUEUE = "support-ticket-outbox";
 const TICKET_CLOSE_QUEUE = "support-ticket-close";
 const log = ({
@@ -105,6 +107,15 @@ async function main() {
     if (!push) return log({ level: "warn", msg: "waitlist_skipped", reason: "VAPID não configurado" });
     const r = await runWaitlist(push);
     if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "waitlist_run", ...r });
+  });
+  // A equipe mexeu na agenda de alguém: push para quem atende, já descontado o que foi desfeito
+  await boss.createQueue(AGENDA_CHANGES_QUEUE);
+  await boss.schedule(AGENDA_CHANGES_QUEUE, "* * * * *");
+  await boss.work(AGENDA_CHANGES_QUEUE, async () => {
+    const push = pushFromEnv();
+    if (!push) return log({ level: "warn", msg: "agenda_changes_skipped", reason: "VAPID não configurado" });
+    const r = await runAgendaChangePush(push);
+    if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "agenda_changes_run", ...r });
   });
   // Conclui sozinho o que já terminou e ninguém fechou ("Concluído pelo sistema"); não manda WhatsApp
   await boss.createQueue(AUTO_DONE_QUEUE);

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
+import { staffAuthor } from "@/db/author";
 import { appointments, clients, messages, paymentsOnline, rescheduleOffers, professionals, services, tenants } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
@@ -615,7 +616,7 @@ export async function createAppointment(_prev: ActionResult<{ id: string }> | nu
       // Renovação feita aqui: depois de o horário pedido pegar a sessão dele, o horário fixo fica com o resto
       if (r.ok && soldPackageId) await relinkOnRenew(tx, tenantId, parsed.data.clientId, soldPackageId);
       return r;
-    }).catch((e) => {
+    }, staffAuthor(me)).catch((e) => {
       if (e instanceof RollbackWith) return e.result;
       throw e;
     });
@@ -741,7 +742,7 @@ export async function rescheduleAppointment(
       );
       if (moved.ok && moved.data.moved) await clampOpenDepositCharge(tx, p.data.id, startsAt);
       return moved;
-    });
+    }, staffAuthor(me));
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
@@ -793,7 +794,7 @@ export async function editAppointmentAction(input: {
       if (!(await mayEditAppointments(tx, me, [id]))) return fail("FORBIDDEN");
       notice = await effectiveEditNotice(tx, tenantId, toInstant(fields.date, fields.time), notice);
       return editAppointment(tx, tenantId, id, fields, notice, replace);
-    });
+    }, staffAuthor(me));
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
@@ -879,7 +880,7 @@ export async function editAppointmentDetailsAction(
         serviceIds: p.data.serviceIds,
         startsAt: p.data.date && p.data.time ? toInstant(p.data.date, p.data.time) : undefined,
       }, p.data.notify && !p.data.clientId ? "now" : "skip", { refundNow: p.data.refundNow === true, createdBy: userId, replace: p.data.replace });
-    });
+    }, staffAuthor(me));
     if (!res.ok) return res;
     if (p.data.replace) await syncAppointmentSafe(tenantId, p.data.replace.reservedId);
     revalidatePath("/agenda");
@@ -983,7 +984,7 @@ export async function updatePayment(input: {
       // Sinal pedido coberto agora: confirma o horário e, com o aviso ligado, a cliente recebe "Recebi seu sinal"
       if (r.ok) await afterPaymentChange(tx, p.data.id, wasPending, p.data.notifyClient === true);
       return r;
-    });
+    }, staffAuthor(me));
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
@@ -1019,7 +1020,7 @@ export async function updateStatus(
         told = t?.on !== false;
       }
       return setStatus(tx, p.data.id, p.data.status, new Date(), userId, told);
-    });
+    }, staffAuthor(me));
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
@@ -1069,7 +1070,7 @@ export async function updateStatuses(
         .from(appointments)
         .where(and(inArray(appointments.id, done), isNotNull(appointments.returnDueOn)));
       return row?.n ?? 0;
-    });
+    }, staffAuthor(me));
   } catch (e) {
     return e instanceof Rollback ? e.res : fail("UNKNOWN");
   }

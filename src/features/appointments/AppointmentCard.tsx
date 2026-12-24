@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { AppointmentHistorySheet } from "@/features/appointment-history/AppointmentHistorySheet";
 import type { SyncResult } from "@/features/google/sync";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ConcludeWithProductsSheet } from "@/features/consumption/ui/UsedProductsSection";
@@ -582,6 +583,7 @@ export function AppointmentCard({
           )}
         </div>
       ) : null}
+      <AppointmentHistorySheet id={id} nested={inSheet} triggerClassName={`${btn} btn-glass w-full`} />
     </li>
   );
 }

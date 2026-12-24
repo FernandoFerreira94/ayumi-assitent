@@ -31,7 +31,7 @@ Migration 0076.
 - Desde a A6, criar/desligar link, ocultar nomes e desconectar Google exigem `calendar.own` com alvo = a profissional do calendário: a profissional gerencia o próprio; owner/admin, o da padrão do salão. O iCloud (do salão) segue com `salon.settings`.
 
 ## Avisos e push por profissional
-- Push de atendimento (resposta da cliente no WhatsApp e "não respondeu") vai ao login da profissional do atendimento mais dona/admin (`push/recipients.ts`, `team/membership.membersOf`). Conversa sem atendimento: só dona/admin.
+- Push de atendimento (resposta da cliente no WhatsApp e "não respondeu") vai ao login da profissional do atendimento mais dona/admin (`push/recipients.ts`, `team/membership.membersOf`). Conversa sem atendimento: só dona/admin. Link, lista de espera e oferta de horários seguem o mesmo; mudança feita pela equipe avisa só a agenda própria ([quem recebe o quê](../avisos-push.md)).
 - Sinal pago (merge da main, 03/12): o push do comprovante lido pela IA (`deposit-proofs/core`) e o do Mercado Pago (`payments/notify`) seguem a mesma regra (`push/recipients-server.appointmentRecipientsOf`, chamado fora do `withTenant`). Teste: `tests/db/payment-push-team.test.ts`.
 - Comprovante do sinal (#311): a profissional vê e resolve só os dos atendimentos dela; dona e gerente, todos (detalhes em `lembretes.md`).
 - Avisos do dia: dona/admin recebem o resumo do salão; profissional o da própria agenda (e só se trabalha no dia). Detalhes em `avisos-push.md`.

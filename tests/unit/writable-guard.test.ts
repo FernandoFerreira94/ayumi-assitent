@@ -35,6 +35,7 @@ const ALLOWED: Record<string, string> = {
   "notifications/actions.ts:markClientAvisoRead": "só marca aviso como lido",
   "notifications/actions.ts:markAllAvisosRead": "só marca aviso como lido",
   // Leitura (sem escrita de dados do estabelecimento)
+  "appointment-history/actions.ts:loadAppointmentHistory": "leitura",
   "appointments/actions.ts:loadBookingOptions": "leitura",
   "appointments/actions.ts:bookingSlots": "leitura",
   "appointments/actions.ts:loadRescheduleOptions": "leitura",

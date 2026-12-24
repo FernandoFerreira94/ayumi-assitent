@@ -9,7 +9,8 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | Feature | Usa | Usado por | Tabelas |
 | --- | --- | --- | --- |
 | admin | billing, chamados, messaging, payments, push, support | api, billing, chamados, launch, messaging, suporte-ia, support, worker | billing_courtesy_grants, billing_subscriptions, tenants |
-| appointments | blocks, calendar, calendar-feed, clients, consumption, fichas, finance, fixed-slots, google, hours, management, messaging, owner-notices, payments, reminders, reschedule-offers, returns, services, team, waitlist, wallet, whatsapp | atalhos, blocks, calendar, calendar-feed, clients, consumption, dashboard, deposit-proofs, finance, fixed-slots, google, hours, messaging, notifications, payments, public-booking, push, reminders, reschedule-offers, returns, salon, search, services, shell, team, waitlist, wallet, worker | appointment_services, appointments, client_ledger, clients, fixed_slots, messages, payments_online, professionals, reschedule_offers, services, tenants |
+| appointment-history | notifications, push, reminders, team, waitlist | appointments, notifications, worker | appointment_events, appointments, clients, professionals, tenants |
+| appointments | appointment-history, blocks, calendar, calendar-feed, clients, consumption, fichas, finance, fixed-slots, google, hours, management, messaging, owner-notices, payments, reminders, reschedule-offers, returns, services, team, waitlist, wallet, whatsapp | atalhos, blocks, calendar, calendar-feed, clients, consumption, dashboard, deposit-proofs, finance, fixed-slots, google, hours, messaging, notifications, payments, public-booking, push, reminders, reschedule-offers, returns, salon, search, services, shell, team, waitlist, wallet, worker | appointment_services, appointments, client_ledger, clients, fixed_slots, messages, payments_online, professionals, reschedule_offers, services, tenants |
 | atalhos | appointments | api, widget | api_tokens |
 | auth | welcome | welcome | — |
 | billing | admin, google, messaging, payments, push, salon, suporte-ia, team | admin, api, settings, shell, team, whatsapp, worker | billing_courtesy_grants, billing_events, billing_payments, billing_receiver, billing_subscriptions, professionals, tenants |
@@ -35,15 +36,15 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | management | clients, finance, hours, payroll, salon, settings, team | api, appointments, finance, team | — |
 | messaging | admin, appointments, clients, deposit-proofs, google, hours, payments, push, reminders, reschedule-offers, salon, shell, team, waitlist, wallet | admin, api, appointments, billing, bolha, broadcasts, chamados, clients, dashboard, deposit-proofs, fixed-slots, loose-requests, notifications, payments, public-booking, reminders, reschedule-offers, returns, salon, services, shell, suporte-ia, team, waitlist, wallet, welcome, whatsapp, worker | appointments, clients, messages, professionals, services, team_invites, tenants, unclear_replies, whatsapp_meta_accounts, whatsapp_meta_templates |
 | native | clients, contacts, install, push, widget | api, clients, contacts, google, onboarding, push, salon | — |
-| notifications | appointments, contacts, messaging, public-booking, waitlist | chamados, public-booking, waitlist | — |
+| notifications | appointment-history, appointments, contacts, messaging, public-booking, waitlist | appointment-history, chamados, public-booking, waitlist | — |
 | onboarding | contacts, hours, install, launch, native, owner-notices, push, reminders, salon | contacts, team | working_hours |
 | owner-notices | clients, hours, push, settings, team | appointments, fixed-slots, onboarding, settings, worker | appointments, blocks, clients, messages, owner_notices, push_subscriptions, tenants |
 | payments | appointments, calendar-feed, google, hours, messaging, push, reminders, salon, team, wallet | admin, api, appointments, billing, deposit-proofs, messaging, payroll, public-booking, reminders, wallet, worker | appointments, client_ledger, client_packages, clients, deposit_proofs, payment_accounts, payment_events, payments_online, professionals, services, tenants |
 | payroll | payments, push, salon, team, wallet, whatsapp | api, management, salon, team | payroll_adjustments, payroll_closings, payroll_lines, payroll_receipts, professionals, tenants |
 | products | blocks, finance, salon, team | consumption | expenses, products, stock_moves |
 | public-booking | appointments, blocks, google, hours, messaging, notifications, payments, push, reminders, reschedule-offers, services, shell, team, waitlist, wallet | notifications, settings, team, worker | appointment_services, appointments, clients, payment_accounts, payments_online, professionals, public_booking_attempts, public_booking_codes, public_booking_devices, services, tenants, waitlist_entries |
-| push | appointments, install, native, settings, team | admin, api, billing, contacts, deposit-proofs, fixed-slots, messaging, native, onboarding, owner-notices, payments, payroll, public-booking, reminders, reschedule-offers, settings, team, waitlist, worker | push_subscriptions, tenants |
-| reminders | appointments, broadcasts, messaging, payments, push, reschedule-offers, salon, team, wallet | appointments, deposit-proofs, loose-requests, messaging, onboarding, payments, public-booking, reschedule-offers, settings, whatsapp, worker | appointments, tenants |
+| push | appointments, install, native, settings, team | admin, api, appointment-history, billing, contacts, deposit-proofs, fixed-slots, messaging, native, onboarding, owner-notices, payments, payroll, public-booking, reminders, reschedule-offers, settings, team, waitlist, worker | push_subscriptions, tenants |
+| reminders | appointments, broadcasts, messaging, payments, push, reschedule-offers, salon, team, wallet | appointment-history, appointments, deposit-proofs, loose-requests, messaging, onboarding, payments, public-booking, reschedule-offers, settings, whatsapp, worker | appointments, tenants |
 | reschedule-offers | appointments, google, messaging, push, reminders | appointments, messaging, public-booking, reminders | appointments, clients, reschedule_offers, services, tenants |
 | retention | bolha | worker | — |
 | returns | appointments, blocks, hours, messaging, team | appointments, clients, dashboard | appointment_services, appointments, clients, services |
@@ -54,10 +55,10 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | shell | appointments, billing, google, messaging, team | messaging, public-booking, settings, team | — |
 | suporte-ia | admin, bolha, chamados, messaging, support, whatsapp | api, billing, bolha, worker | — |
 | support | admin, chamados, launch | admin, api, settings, suporte-ia, welcome, worker | — |
-| team | appointments, billing, calendar-feed, contacts, finance, google, hours, install, management, messaging, onboarding, payroll, public-booking, push, salon, services, shell, wallet | api, appointments, billing, blocks, broadcasts, calendar, calendar-feed, clients, consumption, contacts, dashboard, finance, fixed-slots, google, hours, loose-requests, management, messaging, owner-notices, payments, payroll, products, public-booking, push, reminders, returns, salon, services, settings, shell, waitlist, wallet, whatsapp, widget | appointments, blocks, professionals, slot_lists, team_invites, tenants, working_hours |
+| team | appointments, billing, calendar-feed, contacts, finance, google, hours, install, management, messaging, onboarding, payroll, public-booking, push, salon, services, shell, wallet | api, appointment-history, appointments, billing, blocks, broadcasts, calendar, calendar-feed, clients, consumption, contacts, dashboard, finance, fixed-slots, google, hours, loose-requests, management, messaging, owner-notices, payments, payroll, products, public-booking, push, reminders, returns, salon, services, settings, shell, waitlist, wallet, whatsapp, widget | appointments, blocks, professionals, slot_lists, team_invites, tenants, working_hours |
 | tour | — | — | — |
 | update | — | — | — |
-| waitlist | appointments, blocks, google, hours, messaging, notifications, push, team, wallet | appointments, clients, messaging, notifications, public-booking, worker | appointments, clients, messages, services, tenants, waitlist_entries, waitlist_offers |
+| waitlist | appointments, blocks, google, hours, messaging, notifications, push, team, wallet | appointment-history, appointments, clients, messaging, notifications, public-booking, worker | appointments, clients, messages, services, tenants, waitlist_entries, waitlist_offers |
 | wallet | appointments, blocks, clients, fixed-slots, hours, messaging, payments, services, team | appointments, clients, deposit-proofs, finance, fixed-slots, messaging, payments, payroll, public-booking, reminders, services, settings, team, waitlist, worker | appointment_services, appointments, client_ledger, client_packages, clients, package_nudges, package_templates, payments_online, professionals, promotions, services, tenants |
 | welcome | auth, messaging, support | auth, salon | — |
 | whatsapp | billing, google, install, messaging, reminders, team | appointments, clients, payroll, settings, suporte-ia, worker | tenants, whatsapp_meta_accounts, whatsapp_meta_templates |
@@ -66,6 +67,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 ## Fluxos que cruzam módulos
 
 - **Agendar**: `NewAppointmentSheet` → `appointments/actions.createAppointment` → `core.insertAppointment` (trava `blocks/core.lockTenant`, checa bloqueio/sobreposição) → `google/server.syncAppointmentSafe` → `messaging/booking-send.sendBookingMessage` → `BookingOverlay` (Órbita, cada etapa só fica verde quando o servidor responde).
+- **Mudança na agenda**: gravação em `appointments` com autor no `withTenant` → trigger → `appointment_events` → cartão (Histórico), sino e worker `agenda-changes` → push ([avisos-push.md](avisos-push.md)).
 - **Lembrete**: worker (5 min) → `reminders/run.runReminders` → `core.sendReminders` (1º/2º aviso via `messaging/port`) → `nudge.sendNudges` → `no-reply.notifyNoReplies` (push à dona).
 - **Resposta da cliente**: Evolution → `api/whatsapp/webhook` (segredo na URL, `messaging/webhook-url`) → `messaging/inbound.handleInbound` → `replies.parseIntent` / IA `classify` + `ai-policy.planAiReply` → muda status do agendamento → push + sino (`notifications/core`).
 - **Avisos do dia**: worker (5 min) → `owner-notices/run` → `plan.dueNotices` (regra pura) → `core.runTenantNotices` (textos/IA/clima) → `push/webpush`; `owner_notices` garante uma vez por dia.
@@ -81,6 +83,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | Fila | Quando | Faz |
 | --- | --- | --- |
 | `send-reminders` | a cada 5 min | 1º e 2º aviso, respostas guardadas da noite, "não respondeu" (push) |
+| `agenda-changes` | 1 min | push do que a equipe mudou na agenda de quem atende (`appointment-history/push-run`) |
 | `owner-notices` | a cada 5 min | avisos do dia no celular da dona (bom dia, folga, fim do expediente, semana, feriados) |
 | `waitlist-offers` | a cada 5 min | horário que abriu e serve a alguém da lista de espera: push |
 | `auto-done` | a cada 5 min | conclui o que terminou e ninguém fechou (sem WhatsApp) |

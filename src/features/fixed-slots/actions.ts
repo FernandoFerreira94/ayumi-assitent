@@ -4,6 +4,7 @@ import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
+import { staffAuthor } from "@/db/author";
 import { appointments, clients, fixedSlotMisses, fixedSlots, services } from "@/db/schema";
 import { allInScope } from "@/features/clients/all-in-scope";
 import { syncAppointmentSafe } from "@/features/google/server";
@@ -91,11 +92,14 @@ async function mayUseSlot(tx: Tx, me: Actor, slotId: string): Promise<boolean> {
   return (await slotProfessional(tx, { ...s, slotId })) === me.professionalId;
 }
 
+/** Quem grava: o que as regras de acesso e o histórico precisam saber. */
+type Writer = Actor & { tenantId: string; userId: string; userName: string | null };
+
 /** Molde das ações que gravam: conta com escrita, entrada validada e telas atualizadas quando dá certo. */
 async function writing<S extends z.ZodType, T>(
   schema: S,
   input: unknown,
-  run: (data: z.infer<S>, who: Actor & { tenantId: string; userId: string | null }) => Promise<ActionResult<T>>,
+  run: (data: z.infer<S>, who: Writer) => Promise<ActionResult<T>>,
 ): Promise<ActionResult<T>> {
   const writable = await writableOrReadOnly();
   if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
@@ -223,6 +227,7 @@ export async function bookAllAction(
       (await allInScope(tx, me, [data.clientId]))
         ? bookAll(tx, tenantId, { ...data, createdBy: userId, professionalId })
         : fail("FORBIDDEN"),
+      staffAuthor(me),
     );
     if (!res.ok) return res;
     for (const appointmentId of res.data.ids) await syncLater(syncAppointmentSafe(tenantId, appointmentId));
@@ -248,6 +253,7 @@ export async function createFixedSlotAction(
       (await allInScope(tx, me, [data.clientId]))
         ? createFixedSlot(tx, tenantId, { ...data, createdBy: userId, professionalId })
         : fail("FORBIDDEN"),
+      staffAuthor(me),
     );
     if (!res.ok) return res;
     await syncLater(syncSeries(tenantId, res.data.id, res.data.created));
@@ -269,6 +275,7 @@ export async function updateFixedSlotAction(input: unknown): Promise<ActionResul
     const from = data.rule.startsOn > today ? data.rule.startsOn : today;
     const res = await withTenant(tenantId, async (tx) =>
       (await mayUseSlot(tx, me, data.id)) ? updateFixedSlot(tx, tenantId, data.id, data.rule, from) : fail("FORBIDDEN"),
+      staffAuthor(me),
     );
     if (!res.ok) return res;
     await syncLater(syncSeries(tenantId, data.id));
@@ -282,6 +289,7 @@ export async function endFixedSlotAction(input: unknown): Promise<ActionResult<{
     const { tenantId } = me;
     const res = await withTenant(tenantId, async (tx) =>
       (await mayUseSlot(tx, me, data.id)) ? endFixedSlot(tx, data.id, data.cancelFuture) : fail("FORBIDDEN"),
+      staffAuthor(me),
     );
     if (res.ok && res.data.cancelled) await syncLater(syncSeries(tenantId, data.id));
     return res;
@@ -299,7 +307,7 @@ export async function resolveMissAction(input: unknown): Promise<ActionResult> {
         .where(eq(fixedSlotMisses.id, data.missId));
       if (miss && !(await mayUseSlot(tx, me, miss.slotId))) return { miss, res: fail("FORBIDDEN") };
       return { miss, res: await resolveMiss(tx, data.missId, data.action) };
-    });
+    }, staffAuthor(me));
     if (res.ok && miss && data.action !== "skip") await syncLater(syncSeries(tenantId, miss.slotId, [miss.onDate]));
     return res;
   });

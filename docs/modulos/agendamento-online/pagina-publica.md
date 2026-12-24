@@ -31,6 +31,7 @@ Parte da ficha [Agendamento online](../agendamento-online.md).
 - **Pedido do link:** `reschedule_requested` + `appointments.link_request_at` (migration `0161_link_request.sql`). Entra no alerta do pedido solto mesmo com aviso já enviado ([respostas da cliente](../whatsapp/respostas-da-cliente.md)). O novo pedido substitui o anterior e qualquer oferta de horários em aberto (`replaceOpenOffers`), e tira da fila o aviso de remarcação do salão ainda não enviado (a cliente já viu o horário na página) junto com os avisos do horário antigo (1º, 2º e "não respondeu"). Zera quando o horário muda, o salão escolhe "Manter o horário" ou chega pedido por mensagem.
 - Folha de cancelar: aviso só quando `depositAtRisk` > 0, o que o salão de fato retém pelas regras dele se cancelasse agora (`wallet/rules.cancelOutcome`, sem a sessão do pacote).
 - Avisos saem depois do commit e cada um falha sozinho: WhatsApp à cliente (só ao remarcar na hora), Google Agenda (remarcar e trocar) e push a quem atende e à dona/gerente (`appointmentRecipientsOf`; todas as mudanças, pedidos abrem `/pendencias`).
+- A transação assina `CLIENT_LINK`: remarcar na hora entra no histórico e no sino; trocar serviço e pedir cancelar/remarcar não geram linha ([avisos](../avisos-push.md)).
 - Testes: `tests/unit/public-change-rules.test.ts`, `fits-at`, `salon-info`, `public-next-appointment`; `tests/db/public-change.test.ts`, `free-slots-ignore`; `tests/e2e/link-acoes.spec.ts`. Mudou aqui: Redeploy web e worker.
 
 ## Página pública `/s/<nome>`
