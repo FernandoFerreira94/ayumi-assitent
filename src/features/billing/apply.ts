@@ -1,8 +1,13 @@
 import { and, eq, gt, isNotNull } from "drizzle-orm";
-import type { getDb } from "@/db/client";
+import type { getDb, Tx } from "@/db/client";
 import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
+import { reportBillingProblem } from "./alert";
+import { chargeStartAt } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
-import { mapPreapprovalStatus, matchesPlan } from "./rules";
+import { log } from "@/lib/log";
+import { loadPaidPeriod } from "./paid-period";
+import { getPlan } from "./plans";
+import { isStrayPreapproval, mapPreapprovalStatus, matchesPlan } from "./rules";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -12,11 +17,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Pagamento devolvido/contestado não volta a "aprovado" por uma leitura atrasada. */
 const FINAL_PAY: readonly BillingPayStatus[] = ["refunded", "charged_back"];
 
+const laterOf = (a: Date | null, b: Date | null): Date | null => (a && b ? (a > b ? a : b) : (a ?? b));
+
+/** `tenants.plan` segue o que é pago: gravar sempre na mesma transação que muda o plano da assinatura. */
+export async function syncAccountPlan(tx: Tx, tenantId: string, planId: string): Promise<void> {
+  const kind = getPlan(planId)?.kind;
+  if (kind) await tx.update(tenants).set({ plan: kind }).where(eq(tenants.id, tenantId));
+}
+
 /**
  * Aplica o preapproval lido na API do MP. Decide só pelo objeto lido (nunca pela ordem
  * dos avisos), em uma transação com a linha da assinatura travada. Não chama o MP:
- * se `cancelOldMpId` vier, quem chamou cancela a antiga no MP depois do commit. Esse id continua
- * vindo nos reenvios enquanto a nova estiver ativa: o cancelamento no MP precisa ser confirmado.
+ * se `cancelOldMpId` vier, quem chamou cancela essa preapproval no MP depois do commit. É a antiga de uma troca
+ * (vem de novo nos reenvios enquanto a nova estiver ativa: o cancelamento precisa ser confirmado) ou a de uma
+ * linha já vencida que o MP ainda pode cobrar (essa última também avisa o admin: cobrança na hora pede estorno).
  */
 export async function applyPreapproval(
   db: Db,
@@ -26,13 +40,19 @@ export async function applyPreapproval(
   const ref = mp.externalReference;
   if (!ref || !UUID.test(ref)) return { applied: "ignored" };
 
-  return db.transaction(async (tx) => {
+  let stray: string | undefined;
+  const result = await db.transaction(async (tx): Promise<{ applied: Applied; tenantId?: string; cancelOldMpId?: string }> => {
     const [sub] = await tx
       .select()
       .from(billingSubscriptions)
       .where(eq(billingSubscriptions.id, ref))
       .for("update");
     if (!sub) return { applied: "ignored" as const };
+    // Antes das outras conferências: a sobra de uma linha vencida é cancelada mesmo com outro id ou valor
+    if (isStrayPreapproval(sub.status, mp.status)) {
+      stray = sub.id;
+      return { applied: "ignored" as const, tenantId: sub.tenantId, cancelOldMpId: mp.id };
+    }
     if (sub.mpPreapprovalId && sub.mpPreapprovalId !== mp.id) return { applied: "ignored" as const };
     if (!matchesPlan(sub, mp)) return { applied: "ignored" as const };
 
@@ -52,8 +72,23 @@ export async function applyPreapproval(
       .limit(1);
     if (courtesy && target === "past_due") next = sub.status;
 
+    // Assinou no teste ou com período já pago: vale até o fim dele sem cobrar, mesmo que o MP não devolva a data
+    // ou devolva uma anterior
+    const [tenant] = await tx
+      .select({ trialEndsAt: tenants.trialEndsAt })
+      .from(tenants)
+      .where(eq(tenants.id, sub.tenantId));
+    const paid = courtesy ? null : await loadPaidPeriod(tx, sub.tenantId, now);
+    const firstCharge = courtesy ? null : chargeStartAt(tenant.trialEndsAt, paid?.until ?? null, now);
+    const activeNextPayment = laterOf(mp.nextPaymentAt, firstCharge);
+    // O MP pode estar para cobrar antes do fim do teste: a tela mostra o fim dele, então fica o registro
+    if (next === "active" && firstCharge && mp.nextPaymentAt && mp.nextPaymentAt < tenant.trialEndsAt) {
+      log("warn", "billing_next_payment_before_trial_end", { subscription: sub.id });
+    }
+
     if (next === sub.status) {
-      const nextPaymentAt = (sub.status === "active" || sub.status === "past_due") && !courtesy ? mp.nextPaymentAt : null;
+      const paying = (sub.status === "active" || sub.status === "past_due") && !courtesy;
+      const nextPaymentAt = !paying ? null : sub.status === "active" ? activeNextPayment : mp.nextPaymentAt;
       const changed =
         Object.keys(adopt).length > 0 || (nextPaymentAt && nextPaymentAt.getTime() !== sub.nextPaymentAt?.getTime());
       if (changed) {
@@ -75,10 +110,10 @@ export async function applyPreapproval(
       return { applied: "unchanged" as const, tenantId: sub.tenantId, cancelOldMpId: retryCancelMpId };
     }
 
-    if (next === "canceled") {
+    if (next === "canceled" || next === "expired") {
       await tx
         .update(billingSubscriptions)
-        .set({ ...adopt, status: "canceled", canceledAt: now, nextPaymentAt: null, updatedAt: now })
+        .set({ ...adopt, status: next, ...(next === "canceled" ? { canceledAt: now } : {}), nextPaymentAt: null, updatedAt: now })
         .where(eq(billingSubscriptions.id, sub.id));
       return { applied: "canceled" as const, tenantId: sub.tenantId };
     }
@@ -112,8 +147,8 @@ export async function applyPreapproval(
       .set({
         ...adopt,
         status: "active",
-        nextPaymentAt: mp.nextPaymentAt,
-        currentPeriodEnd: mp.nextPaymentAt ?? sub.currentPeriodEnd,
+        nextPaymentAt: activeNextPayment,
+        currentPeriodEnd: activeNextPayment ?? sub.currentPeriodEnd,
         updatedAt: now,
       })
       .where(eq(billingSubscriptions.id, sub.id));
@@ -122,8 +157,12 @@ export async function applyPreapproval(
       .update(tenants)
       .set({ readOnlySince: null, purgeAt: null, purgeWarnedAt: null })
       .where(eq(tenants.id, sub.tenantId));
+    await syncAccountPlan(tx, sub.tenantId, sub.planId);
     return { applied: "activated" as const, tenantId: sub.tenantId, cancelOldMpId };
   });
+  // Depois do commit e sem aguardar: o aviso não atrasa a resposta ao MP
+  if (stray) void reportBillingProblem("billing_authorization_on_expired", stray);
+  return result;
 }
 
 /**
@@ -216,14 +255,18 @@ export type PendingSettle = { subscriptionId: string; mpPreapprovalId: string; c
  */
 export async function settlePendingChange(db: Db, gw: BillingGateway, s: PendingSettle, now: Date): Promise<void> {
   await gw.updatePreapprovalAmount(s.mpPreapprovalId, s.change.amountCents);
-  await db
-    .update(billingSubscriptions)
-    .set({
-      planId: s.change.planId,
-      autoAgenda: s.change.autoAgenda,
-      amountCents: s.change.amountCents,
-      pendingChange: null,
-      updatedAt: now,
-    })
-    .where(and(eq(billingSubscriptions.id, s.subscriptionId), isNotNull(billingSubscriptions.pendingChange)));
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(billingSubscriptions)
+      .set({
+        planId: s.change.planId,
+        autoAgenda: s.change.autoAgenda,
+        amountCents: s.change.amountCents,
+        pendingChange: null,
+        updatedAt: now,
+      })
+      .where(and(eq(billingSubscriptions.id, s.subscriptionId), isNotNull(billingSubscriptions.pendingChange)))
+      .returning({ tenantId: billingSubscriptions.tenantId, status: billingSubscriptions.status });
+    if (row?.status === "active" || row?.status === "past_due") await syncAccountPlan(tx, row.tenantId, s.change.planId);
+  });
 }

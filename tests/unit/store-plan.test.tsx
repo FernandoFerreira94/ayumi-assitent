@@ -54,7 +54,7 @@ describe("Meu plano no app do iPhone", () => {
     none: "Ativo",
     courtesy: "Cortesia",
     trial: "Em teste até 07/01",
-    pending: "Em confirmação",
+    pending: "Cadastro não concluído",
     past_due: "Pagamento pendente",
     canceled: "Cancelado",
     read_only: "Só consulta até 04/04",
@@ -89,23 +89,27 @@ describe("Meu plano no app do iPhone", () => {
     expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).toBeNull();
   });
 
-  for (const state of ["off", "courtesy"] as const)
-    for (const accountPlan of ["individual", "empresa"] as const)
-      it(`${accountPlan}, ${state}: só informa, sem botão de mudar de plano`, () => {
-        render(<StorePlan view={{ ...base, state, accountPlan }} />);
-        expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
-      });
+  for (const state of Object.keys(badges) as PlanView["state"][]) {
+    it(`${state}: não troca de plano`, () => {
+      render(<StorePlan view={{ ...base, state, accountPlan: "empresa" }} />);
+      expect(screen.queryByRole("button", { name: /Mudar para|Ajustar plano|Escolher plano/ })).toBeNull();
+    });
+  }
 
-  it("escolha vinda do site não abre folha de assinar", () => {
-    vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue("iPhone BubblyApp/0.1");
-    render(<MyPlan view={{ ...base, state: "none" }} iosStore choice={{ planId: "individual", interval: "month", autoAgenda: false }} />);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.body.textContent).not.toMatch(FORBIDDEN);
-    vi.restoreAllMocks();
+  for (const state of ["off", "courtesy", "active", "past_due"] as const) {
+    it(`Android (${state}): nada a assinar, nada de convite`, () => {
+      render(<StorePlan view={{ ...base, state }} android />);
+      expect(screen.queryByText("Assine pelo nosso site.")).toBeNull();
+    });
+  }
+
+  it("Android com a assinatura em cancelamento agendado: Assine pelo nosso site.", () => {
+    render(<StorePlan view={{ ...base, state: "active", cancelAtPeriodEnd: true }} android />);
+    expect(screen.getByText("Assine pelo nosso site.")).toBeInTheDocument();
   });
 
   it("a primeira pintura do servidor já sai sem preço", () => {
-    const html = renderToString(<MyPlan view={{ ...base, state: "none" }} iosStore />);
+    const html = renderToString(<MyPlan serverNow="2026-12-26T12:00:00Z" view={{ ...base, state: "none" }} iosStore />);
     expect(html).not.toMatch(FORBIDDEN);
   });
 });

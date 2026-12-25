@@ -6,8 +6,8 @@ import { professionals, tenants } from "@/db/schema";
 type Db = ReturnType<typeof getDb>;
 
 /**
- * Único lugar do código que muda `tenants.plan` (travado por tests/unit/account-plan-writers.test.ts): a conta nunca
- * troca o próprio plano. Voltar ao Individual com 2 ou mais ativas é recusado, sem desativar ninguém.
+ * Troca direta de `tenants.plan`, só do admin. Fora daqui, só o pagamento confirmado (billing/apply.ts#syncAccountPlan)
+ * muda o plano; travado por tests/unit/account-plan-writers.test.ts. Voltar ao Individual com 2 ou mais ativas é recusado, sem desativar ninguém.
  */
 export async function setAccountPlan(
   db: Db,

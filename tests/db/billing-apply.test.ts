@@ -1,6 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
 import type { MpAuthorizedPayment, MpPreapproval } from "@/features/billing/gateway";
 
@@ -63,11 +63,20 @@ d("transições da assinatura (Postgres real)", () => {
   });
   beforeEach(async () => {
     await admin`delete from billing_payments`;
+    await admin`delete from billing_courtesy_grants`;
     await admin`delete from billing_subscriptions`;
+    // Teste grátis já encerrado: a data da cobrança é só a do MP
+    await admin`update tenants set trial_ends_at = '2026-12-01T00:00:00Z'`;
   });
   afterAll(async () => {
     await admin`truncate tenants cascade`;
     await admin.end();
+  });
+
+  it("valor da linha diferente do preço de hoje: ativa pelo que foi gravado", async () => {
+    const id = await sub(A, "pending", { amount: 2990 });
+    expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("ignored");
+    expect((await apply.applyPreapproval(db, pre("pre-1", id, { amountCents: 2990 }), NOW)).applied).toBe("activated");
   });
 
   it("authorized ativa a pending e grava next_payment_at e current_period_end", async () => {
@@ -81,6 +90,68 @@ d("transições da assinatura (Postgres real)", () => {
     expect(s.current_period_end).toEqual(NEXT);
   });
 
+  it.each(["authorized", "paused"] as const)("linha expired e MP %s: devolve o id para cancelar e não muda nada", async (status) => {
+    // Também com outro id de preapproval: a referência é a nossa linha vencida
+    for (const [mpRow, tenant] of [["pre-1", A], [null, B]] as const) {
+      const id = await sub(tenant, "expired", { mp: mpRow });
+      const r = await apply.applyPreapproval(db, pre(mpRow ?? "pre-orfa", id, { status }), NOW);
+      expect(r).toEqual({ applied: "ignored", tenantId: tenant, cancelOldMpId: mpRow ?? "pre-orfa" });
+      expect(await row(id)).toMatchObject({ status: "expired", mp_preapproval_id: mpRow });
+    }
+  });
+
+  it("assinou de novo com período já pago: o período vai até o fim dele, mesmo sem data do MP", async () => {
+    const paidUntil = new Date("2027-02-10T12:00:00Z");
+    const old = await sub(A, "canceled");
+    await admin`update billing_subscriptions set current_period_end = ${paidUntil} where id = ${old}`;
+    const id = await sub(A, "pending");
+    expect((await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt: null }), NOW)).applied).toBe("activated");
+    expect(await row(id)).toMatchObject({ next_payment_at: paidUntil, current_period_end: paidUntil });
+  });
+
+  it("a cancelada teve o pagamento estornado: sem piso, a data fica a do MP", async () => {
+    const old = await sub(A, "canceled");
+    await admin`update billing_subscriptions set current_period_end = '2027-12-10T12:00:00Z' where id = ${old}`;
+    await admin`insert into billing_payments (tenant_id, subscription_id, mp_payment_id, amount_cents, status)
+      values (${A}, ${old}, 'pay-refunded', 3990, 'refunded')`;
+    const id = await sub(A, "pending");
+    await apply.applyPreapproval(db, pre("pre-1", id), NOW);
+    expect(await row(id)).toMatchObject({ next_payment_at: NEXT, current_period_end: NEXT });
+  });
+
+  describe("autorizada durante o teste grátis", () => {
+    const FIRST = new Date("2027-01-08T03:00:00.000Z");
+    beforeEach(async () => {
+      await admin`update tenants set trial_ends_at = '2027-01-08T02:59:59.999Z' where id = ${A}`;
+    });
+
+    it.each([
+      ["sem data", null],
+      ["com data anterior ao fim do teste", NOW],
+    ])("MP %s: o período vai até o fim do teste, também no reenvio", async (_n, nextPaymentAt) => {
+      const id = await sub(A, "pending");
+      expect((await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt }), NOW)).applied).toBe("activated");
+      expect(await row(id)).toMatchObject({ next_payment_at: FIRST, current_period_end: FIRST });
+      expect((await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt }), NOW)).applied).toBe("unchanged");
+      expect(await row(id)).toMatchObject({ next_payment_at: FIRST, current_period_end: FIRST });
+    });
+
+    it("cortesia em curso: a data fica a do MP, sem o piso do teste", async () => {
+      await admin`insert into billing_courtesy_grants (tenant_id, days, source, starts_at, ends_at)
+        values (${A}, 30, 'admin', ${NOW}, ${new Date("2027-01-06T12:00:00Z")})`;
+      const id = await sub(A, "pending");
+      expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("activated");
+      expect(await row(id)).toMatchObject({ next_payment_at: NEXT, current_period_end: NEXT });
+    });
+
+    it("data do MP posterior ao fim do teste prevalece", async () => {
+      const later = new Date("2027-02-08T03:00:00.000Z");
+      const id = await sub(A, "pending");
+      await apply.applyPreapproval(db, pre("pre-1", id, { nextPaymentAt: later }), NOW);
+      expect(await row(id)).toMatchObject({ next_payment_at: later, current_period_end: later });
+    });
+  });
+
   it("o mesmo aviso aplicado duas vezes não muda nada", async () => {
     const id = await sub(A, "pending");
     await apply.applyPreapproval(db, pre("pre-1", id), NOW);
@@ -92,15 +163,15 @@ d("transições da assinatura (Postgres real)", () => {
     expect((await row(id)).current_period_end).toEqual(before.current_period_end);
   });
 
-  it("cancelled antes de authorized deixa canceled e authorized depois não reativa", async () => {
+  it("pendente cancelada antes de ativar vence (expired); authorized depois não reativa e manda cancelar", async () => {
     const id = await sub(A, "pending");
     const c = await apply.applyPreapproval(db, pre("pre-1", id, { status: "cancelled" }), NOW);
     expect(c.applied).toBe("canceled");
-    expect((await row(id)).status).toBe("canceled");
-    expect((await row(id)).canceled_at).toEqual(NOW);
+    expect((await row(id)).status).toBe("expired");
+    expect((await row(id)).canceled_at).toBeNull();
     const late = await apply.applyPreapproval(db, pre("pre-1", id, { status: "authorized" }), NOW);
-    expect(late.applied).toBe("unchanged");
-    expect((await row(id)).status).toBe("canceled");
+    expect(late).toMatchObject({ applied: "ignored", cancelOldMpId: "pre-1" });
+    expect((await row(id)).status).toBe("expired");
   });
 
   it("paused põe past_due; authorized sozinho não reativa, só pagamento aprovado", async () => {
@@ -262,5 +333,38 @@ d("transições da assinatura (Postgres real)", () => {
     const [a] = await admin`select read_only_since, purge_at from tenants where id = ${A}`;
     expect(a.read_only_since).toEqual(NOW);
     expect(a.purge_at).toEqual(NEXT);
+  });
+
+  describe("o plano da conta segue o pagamento", () => {
+    const planOf = async () => (await admin`select plan from tenants where id = ${A}`)[0]!.plan;
+    beforeEach(async () => {
+      await admin`update tenants set plan = 'empresa' where id = ${A}`;
+    });
+
+    it("pendente não muda nada; ativar o Individual passa a conta para Individual", async () => {
+      const id = await sub(A, "pending");
+      await apply.applyPreapproval(db, pre("pre-1", id, { status: "pending" }), NOW);
+      expect(await planOf()).toBe("empresa");
+      expect((await apply.applyPreapproval(db, pre("pre-1", id), NOW)).applied).toBe("activated");
+      expect(await planOf()).toBe("individual");
+    });
+
+    it("descida agendada: o plano muda junto com a assinatura, na cobrança aprovada", async () => {
+      const [{ id }] = await admin`insert into billing_subscriptions
+        (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id)
+        values (${A}, 'empresa_2_3', 'month', 'active', 12990, 'pre-e') returning id`;
+      const change = {
+        planId: "individual" as const,
+        interval: "month" as const,
+        autoAgenda: false,
+        amountCents: 3990,
+        requestedAt: NOW.toISOString(),
+      };
+      await admin`update billing_subscriptions set pending_change = ${admin.json(change)} where id = ${id}`;
+      const gw = { updatePreapprovalAmount: vi.fn() };
+      await apply.settlePendingChange(db, gw as never, { subscriptionId: id, mpPreapprovalId: "pre-e", change }, NOW);
+      expect((await row(id)).plan_id).toBe("individual");
+      expect(await planOf()).toBe("individual");
+    });
   });
 });

@@ -30,7 +30,7 @@ export function Includes({ items }: { items: string[] }) {
   );
 }
 
-/** Detalhe de um plano de Meu plano, numa folha. Só informa: quem muda o plano da conta é o admin. */
+/** Detalhe de um plano de Meu plano, numa folha. Só informa: assinar e mudar de plano são em /assinar. */
 export function PlanDetailSheet({
   which,
   onOpenChange,

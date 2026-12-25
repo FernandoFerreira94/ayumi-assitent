@@ -38,11 +38,11 @@ describe("storeToOffer (a login mostra a tela da loja?)", () => {
     expect(storeToOffer({ ...base, hasInvite: true })).toBeNull();
     expect(storeToOffer({ ...iphone, hasInvite: true })).toBeNull();
   });
-  it.each(["error", "confirmado", "esqueci"])("?%s abre o formulário", (k) => {
+  it.each(["error", "confirmado", "esqueci", "plano"])("?%s abre o formulário", (k) => {
     expect(storeToOffer({ ...base, params: { [k]: "1" } })).toBeNull();
     expect(storeToOffer({ ...iphone, params: { [k]: "1" } })).toBeNull();
   });
-  it.each(["criar", "plano", "seg", "sessao"])("?%s ainda oferece a loja", (k) =>
+  it.each(["criar", "seg", "sessao"])("?%s ainda oferece a loja", (k) =>
     expect(storeToOffer({ ...base, params: { [k]: "1" } })).toBe("google"),
   );
 });

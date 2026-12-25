@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { readRememberedEmail, saveRememberedEmail } from "@/features/auth/remember-email";
 import { offerToSavePassword } from "@/features/auth/save-password";
+import { loginHref, parseSiteChoice, siteChoiceQuery } from "@/features/billing/site-choice";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { isNativeShell } from "@/features/install/platform";
 import { useNativeShell } from "@/features/install/useNativeShell";
@@ -68,7 +69,10 @@ const REACTIONS = ["pulo", "gelatina", "piscadinha", "coracoes", "bolhinhas", "r
 const REACT_MS = 1300;
 /** Espera para reenviar o e-mail de confirmação. */
 const RESEND_WAIT_S = 60;
-/** Para onde o link de confirmação volta: com sessão, o /login leva ao Painel; com erro, mostra o aviso aqui. */
+/**
+ * Para onde o link de confirmação volta: com sessão, o /login leva ao /entrar (Painel, ou /assinar se há plano
+ * escolhido); com erro, mostra o aviso aqui.
+ */
 const VERIFY_CALLBACK = "/login?confirmado=1";
 /** Quanto tempo a Bolha fica preocupada depois de um erro. */
 const WORRY_MS = 2200;
@@ -138,8 +142,11 @@ export function LoginForm({
   const native = useNativeShell(inApp);
   const router = useRouter();
   const params = useSearchParams();
-  // Sempre começa na tela de entrada, mesmo com o ?criar=1 dos links "Contratar" do site (decisão de 23/12/2026)
+  // Sempre começa na tela de entrada, mesmo com o ?criar=1 de links antigos do site (decisão de 23/12/2026)
   const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : "start");
+  // O plano escolhido vai no link de confirmação: aberto em outro navegador (sem o cookie), o proxy o grava de novo
+  const choice = parseSiteChoice(params);
+  const verifyCallback = choice ? `${VERIFY_CALLBACK}&${siteChoiceQuery(choice)}` : VERIFY_CALLBACK;
   // E-mail digitado numa tela já vem preenchido na outra (entrar ↔ esqueci a senha)
   const [email, setEmail] = useState("");
   // "Lembrar meu e-mail": o e-mail salvo neste aparelho já vem preenchido (e a caixa marcada)
@@ -166,7 +173,8 @@ export function LoginForm({
     const text = authErrorText(params.get("error"));
     if (!text) return;
     notify.problem(text);
-    router.replace("/login");
+    // Sai o erro, fica o plano escolhido: quem entrar ou reenviar a partir daqui ainda o leva
+    router.replace(choice ? loginHref(choice) : "/login");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só na chegada à tela
   }, []);
 
@@ -256,7 +264,7 @@ export function LoginForm({
     setPendingEmail(true);
     setError(null);
     try {
-      const res = await authClient.signIn.email({ email, password, callbackURL: VERIFY_CALLBACK });
+      const res = await authClient.signIn.email({ email, password, callbackURL: verifyCallback });
       if (res.error) {
         // Senha certa, e-mail ainda não confirmado: o servidor já mandou outro link
         if ((res.error.code ?? "").toUpperCase().includes("EMAIL_NOT_VERIFIED")) {
@@ -306,7 +314,7 @@ export function LoginForm({
     setError(null);
     try {
       // Resposta igual para e-mail novo e e-mail que já tem conta (a dona recebe aviso por e-mail)
-      const res = await authClient.signUp.email({ name, email: typed, password, callbackURL: VERIFY_CALLBACK });
+      const res = await authClient.signUp.email({ name, email: typed, password, callbackURL: verifyCallback });
       if (res.error) {
         if (res.error.status === 429) return fail("Muitos pedidos seguidos. Espere alguns minutos e tente de novo.");
         return fail(authErrorText(res.error.code ?? res.error.message));
@@ -327,7 +335,7 @@ export function LoginForm({
     setPendingEmail(true);
     setError(null);
     try {
-      const res = await authClient.sendVerificationEmail({ email, callbackURL: VERIFY_CALLBACK });
+      const res = await authClient.sendVerificationEmail({ email, callbackURL: verifyCallback });
       if (res.error) {
         return fail(
           res.error.status === 429

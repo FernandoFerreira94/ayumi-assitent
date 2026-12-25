@@ -4,7 +4,7 @@ import Link from "next/link";
 import { FaixaVidro } from "@/components/ui/FaixaVidro";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
-import { useIosStoreApp } from "@/features/install/useNativeShell";
+import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
 
 type Tone = "info" | "warn" | "stop";
 
@@ -19,23 +19,26 @@ const TONES: Record<Tone, { box: string; link: string }> = {
 export function TopBanner({
   text,
   cta,
-  href = "/ajustes/plano",
+  href,
   tone = "info",
   iosStore,
   icon,
 }: {
   text: string;
   cta: string | null;
+  /** Destino próprio do aviso. Sem ele, o link é do plano: /assinar no navegador, Meu plano no app da loja. */
   href?: string;
   tone?: Tone;
   iosStore?: boolean;
   /** Com ícone, a faixa vira vidro flutuante para quem tem a chave. */
   icon?: IconName;
 }) {
-  // No app do iPhone o link não convida a assinar nem a reativar
-  const ios = useIosStoreApp(iosStore);
+  // No app da loja nada convida a pagar. Para pagar, só o navegador, e só depois de saber que é ele
+  const native = useNativeShell(iosStore);
+  const pay = useSettled() && !native;
   const glass = useGlass();
-  const label = ios ? "Ver plano" : cta;
+  const to = href ?? (pay ? "/assinar" : "/ajustes/plano");
+  const label = href || pay ? cta : "Ver plano";
   if (glass && icon) {
     return (
       <FaixaVidro
@@ -47,7 +50,7 @@ export function TopBanner({
         }
         action={
           cta ? (
-            <Link href={href} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-5 text-on-primary">
+            <Link href={to} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-5 text-on-primary">
               {label}
             </Link>
           ) : null
@@ -64,7 +67,7 @@ export function TopBanner({
     >
       <span>{text}</span>
       {cta ? (
-        <Link href={href} className={TONES[tone].link}>
+        <Link href={to} className={TONES[tone].link}>
           {label}
         </Link>
       ) : null}

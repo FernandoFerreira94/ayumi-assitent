@@ -3,7 +3,8 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schema";
 import { activeCourtesy } from "./courtesy";
-import { billingEnabled, isCourtesyEmail } from "./flags";
+import { loadPaidPeriod } from "./paid-period";
+import { checkoutOpen, isCourtesyEmail } from "./flags";
 import type { BillingInterval, PlanId } from "./plans";
 import { isTestAccount } from "./tenant-flag";
 import { trialInfo } from "./trial";
@@ -28,7 +29,7 @@ export type PlanView = {
   retentionOfferUsed: boolean;
   /** "Só consulta": até quando (ISO, dia em que os dados são apagados); reativar até lá não perde nada. */
   readOnlyUntil: string | null;
-  /** Fim do teste grátis (ISO); só preenchido no estado "trial". */
+  /** Fim do teste grátis (ISO), em qualquer estado, enquanto o teste está em curso; senão null. */
   trialEndsAt: string | null;
   /** Por que a conta está só para consulta: o teste acabou ou a assinatura foi cancelada. */
   readOnlyReason: "trial" | "canceled" | null;
@@ -67,11 +68,24 @@ export const loadSubscriptions = (tx: Tx, tenantId: string) =>
 export const liveSubscription = <T extends { status: string }>(subs: T[]): T | undefined =>
   subs.find((x) => x.status === "active" || x.status === "past_due");
 
+/** Período já pago (ou ainda sem cobrança) de uma assinatura cancelada; null = nada pela frente. */
+export const loadPaid = (tenantId: string, now: Date) => withTenant(tenantId, (tx) => loadPaidPeriod(tx, tenantId, now));
+
 /** O que a tela de Plano precisa saber agora. Lê pela RLS do estabelecimento. */
 export async function loadPlanView(tenantId: string, userEmail: string, env: Env = process.env): Promise<PlanView> {
-  const [account] = await getDb().select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, tenantId));
+  const [tenant] = await getDb()
+    .select({
+      plan: tenants.plan,
+      readOnlySince: tenants.readOnlySince,
+      purgeAt: tenants.purgeAt,
+      closedAt: tenants.closedAt,
+      trialEndsAt: tenants.trialEndsAt,
+    })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId));
+  const inTrial = !!tenant && !tenant.closedAt && trialInfo(tenant.trialEndsAt, new Date()).active;
   const base: PlanView = {
-    accountPlan: account?.plan ?? "individual",
+    accountPlan: tenant?.plan ?? "individual",
     state: "none",
     planId: null,
     interval: null,
@@ -82,25 +96,15 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     courtesyUntil: null,
     retentionOfferUsed: false,
     readOnlyUntil: null,
-    trialEndsAt: null,
+    trialEndsAt: inTrial ? tenant.trialEndsAt.toISOString() : null,
     readOnlyReason: null,
     cancelAtPeriodEnd: false,
     defaultPayerEmail: userEmail,
   };
   const test = await isTestAccount(tenantId);
-  if (!billingEnabled(env) && !test) return { ...base, state: "off" };
+  if (!checkoutOpen(env) && !test) return { ...base, state: "off" };
   // Na conta de teste a cortesia por e-mail não esconde o estado que o admin escolheu
   if (!test && (await tenantInCourtesy(tenantId, env))) return { ...base, state: "courtesy" };
-
-  const [tenant] = await getDb()
-    .select({
-      readOnlySince: tenants.readOnlySince,
-      purgeAt: tenants.purgeAt,
-      closedAt: tenants.closedAt,
-      trialEndsAt: tenants.trialEndsAt,
-    })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId));
 
   const { subs, courtesy, offers } = await withTenant(tenantId, async (tx) => ({
     subs: await loadSubscriptions(tx, tenantId),
@@ -112,7 +116,7 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
   }));
   const liveSub = liveSubscription(subs);
   if (!liveSub && tenant?.readOnlySince && !tenant.closedAt) {
-    // "Só consulta" vence a pendente: quem reativa e volta do Mercado Pago vê a confirmação pela tela (PlanCard)
+    // "Só consulta" vence a pendente: quem reativa volta do Mercado Pago a /assinar, que mostra a confirmação
     const last = subs.find((x) => x.status === "canceled");
     return {
       ...base,
@@ -132,9 +136,7 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     subs.find((x) => x.status === "canceled");
   if (!s) {
     // Sem nenhuma assinatura em curso: teste grátis enquanto não vence (depois, o job leva a "só consulta")
-    if (tenant && !tenant.closedAt && trialInfo(tenant.trialEndsAt, new Date()).active)
-      return { ...base, state: "trial", trialEndsAt: tenant.trialEndsAt.toISOString() };
-    return base;
+    return inTrial ? { ...base, state: "trial" } : base;
   }
 
   const state = s.status === "expired" ? "none" : s.status;

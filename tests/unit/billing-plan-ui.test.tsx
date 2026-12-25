@@ -17,14 +17,6 @@ vi.mock("@/features/billing/actions", () => ({
   syncMySubscriptionAction: vi.fn(),
   restartAccountAction: vi.fn(),
 }));
-// Empresa saiu de venda no lançamento (sellable: false) e a Agenda automática está "Em breve"; estes testes exercitam
-// as folhas com todas as faixas à venda e a Agenda ligada, para o dia em que elas voltarem
-vi.mock("@/features/billing/plans.json", async (orig) => {
-  const mod = await orig<{ default: { plans: object[] } }>();
-  return {
-    default: { ...mod.default, autoAgendaAvailable: true, plans: mod.default.plans.map((p) => ({ ...p, sellable: true })) },
-  };
-});
 const problem = vi.fn();
 const success = vi.fn();
 vi.mock("@/components/feedback/toast", () => ({
@@ -38,7 +30,6 @@ vi.mock("@/components/feedback/toast", () => ({
 import * as actions from "@/features/billing/actions";
 import { PlanCard } from "@/features/billing/ui/PlanCard";
 import { AccountClosed } from "@/features/billing/ui/AccountClosed";
-import { PlanConfirming } from "@/features/billing/ui/PlanConfirming";
 import { planStatusLine } from "@/features/billing/ui/status-line";
 import { LAUNCH_TRIAL_END } from "@/features/billing/trial";
 import { TrialBanner } from "@/features/shell/TrialBanner";
@@ -93,9 +84,10 @@ describe("PlanCard: estados da prancha", () => {
     expect(screen.queryByRole("button", { name: /assinar|escolher/i })).toBeNull();
   });
 
-  it("sem assinatura: convida a escolher o plano", () => {
-    render(<PlanCard view={base} />);
-    expect(screen.getByRole("button", { name: "Escolher plano" })).toBeInTheDocument();
+  it("sem assinatura: leva a cadastrar o pagamento, cobrado hoje", () => {
+    render(<PlanCard view={base} checkoutOpen />);
+    expect(screen.getByRole("link", { name: "Cadastrar pagamento" })).toHaveAttribute("href", "/assinar");
+    expect(screen.getByText("A primeira cobrança é feita hoje, ao cadastrar o cartão.")).toBeInTheDocument();
   });
 
   it("ativo: próxima cobrança, valor e cartão pelo Mercado Pago", () => {
@@ -105,14 +97,17 @@ describe("PlanCard: estados da prancha", () => {
     expect(screen.getByText("04/01/2027")).toBeInTheDocument();
     expect(screen.getByText("R$ 39,90")).toBeInTheDocument();
     expect(screen.getByText("Cartão pelo Mercado Pago")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Mudar para anual/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mudar para anual|Ajustar plano/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Cancelar assinatura" })).toBeInTheDocument();
   });
 
-  it("ativo anual não oferece mudar para anual", () => {
-    render(<PlanCard view={{ ...active, interval: "year", amountCents: 39900 }} />);
-    expect(screen.getByText("Individual · Anual")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Mudar para anual/ })).toBeNull();
+  it("assinou no teste: Primeira cobrança no fim dele, no lugar de Próxima cobrança", () => {
+    render(
+      <PlanCard view={{ ...active, trialEndsAt: LAUNCH_TRIAL_END.toISOString(), nextPaymentAt: "2027-01-08T03:00:00.000Z" }} />,
+    );
+    expect(screen.getByText("Primeira cobrança")).toBeInTheDocument();
+    expect(screen.getByText("08/01/2027")).toBeInTheDocument();
+    expect(screen.queryByText("Próxima cobrança")).toBeNull();
   });
 
   it("cobrança recusada: avisa e leva ao Mercado Pago para trocar o cartão", () => {
@@ -123,16 +118,22 @@ describe("PlanCard: estados da prancha", () => {
     expect(link).toHaveAttribute("href", expect.stringContaining("mercadopago.com.br"));
   });
 
-  it("confirmando: spinner e texto de espera", () => {
-    render(<PlanCard view={{ ...base, state: "pending" }} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Confirmando o pagamento…");
-  });
-
   it("cancelada com período a correr: diz até quando segue usando", () => {
     render(<PlanCard view={{ ...active, state: "canceled", cancelAtPeriodEnd: true, nextPaymentAt: null }} />);
     expect(screen.getByText("Assinatura cancelada")).toBeInTheDocument();
     expect(screen.getByText(/Você continua usando até/)).toHaveTextContent("04/01/2027");
     expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).toBeNull();
+  });
+
+  it("assinar de novo: leva a /assinar com o plano anterior e diz a data da cobrança", () => {
+    render(<PlanCard view={{ ...active, state: "canceled" }} checkoutOpen chargeOn="04/01/2027" />);
+    expect(screen.getByRole("link", { name: "Assinar de novo" })).toHaveAttribute("href", "/assinar?plano=individual&ia=0&periodo=m");
+    expect(screen.getByText("Se assinar agora, a cobrança só começa em 04/01/2027.")).toBeInTheDocument();
+  });
+
+  it("assinar de novo sem período pago (estorno): diz que cobra hoje", () => {
+    render(<PlanCard view={{ ...active, state: "canceled" }} checkoutOpen chargeOn={null} />);
+    expect(screen.getByText("Ao assinar, a cobrança é feita hoje.")).toBeInTheDocument();
   });
 
   it("ativa já cancelada (segue até o fim do período) não mostra o botão de cancelar", () => {
@@ -270,152 +271,13 @@ describe("PlanCard: cancelar em 3 etapas", () => {
   });
 });
 
-describe("PlanCard: ajustar plano", () => {
-  it("parte da faixa e da Agenda atuais e manda a troca mantendo a Agenda ligada", async () => {
-    vi.mocked(actions.changePlanAction).mockResolvedValue({ ok: true, data: {} });
-    render(<PlanCard view={{ ...active, planId: "individual", autoAgenda: true, amountCents: 7980 }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Ajustar plano" }));
-    await screen.findByText("Salvar ajuste");
-    expect(screen.getByRole("switch", { name: "Agenda automática" })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("button", { name: "Salvar ajuste" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("radio", { name: /Empresa 2 a 3/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Salvar ajuste" }));
-    await waitFor(() =>
-      expect(actions.changePlanAction).toHaveBeenCalledWith({ planId: "empresa_2_3", interval: "month", autoAgenda: true }),
-    );
-    expect(success).toHaveBeenCalledWith("Plano ajustado");
-  });
-
-  it("erro do servidor vira toast", async () => {
-    vi.mocked(actions.changePlanAction).mockResolvedValue({ ok: false, code: "BILLING_SEATS_EXCEED" });
-    render(<PlanCard view={active} />);
-    await userEvent.click(screen.getByRole("button", { name: "Ajustar plano" }));
-    await userEvent.click(await screen.findByRole("switch", { name: "Agenda automática" }));
-    await userEvent.click(screen.getByRole("button", { name: "Salvar ajuste" }));
-    await waitFor(() => expect(problem).toHaveBeenCalledWith("BILLING_SEATS_EXCEED", expect.anything()));
-  });
-});
-
-describe("PlanSheet: escolher e assinar", () => {
-  async function abrir() {
-    render(<PlanCard view={base} />);
-    await userEvent.click(screen.getByRole("button", { name: "Escolher plano" }));
-    await screen.findByText("Escolha seu plano");
-  }
-
-  it("escolha vinda do site abre a folha já marcada (faixa, anual e Agenda automática)", async () => {
-    render(<PlanCard view={base} choice={{ planId: "empresa_2_3", interval: "year", autoAgenda: true }} />);
-    await screen.findByText("Escolha seu plano");
-    expect(screen.getByRole("radio", { name: /Empresa 2 a 3/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: /Anual/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("switch", { name: /Agenda automática/ })).toHaveAttribute("aria-checked", "true");
-  });
-
-  it("com assinatura ativa a escolha do site não abre a folha", () => {
-    render(<PlanCard view={active} choice={{ planId: "empresa_2_3", interval: "year", autoAgenda: true }} />);
-    expect(screen.queryByText("Escolha seu plano")).toBeNull();
-  });
-
-  it("mensal mostra R$ 39,90 e anual mostra R$ 33,25 por mês", async () => {
-    await abrir();
-    expect(screen.getByTestId("plan-total")).toHaveTextContent("R$ 39,90");
-    await userEvent.click(screen.getByRole("radio", { name: /Anual/ }));
-    expect(screen.getByTestId("plan-total")).toHaveTextContent("R$ 33,25");
-    expect(screen.getByTestId("plan-total")).toHaveTextContent("/mês");
-    expect(screen.getByTestId("plan-note")).toHaveTextContent("R$ 399,00 por ano");
-  });
-
-  it("Agenda automática é uma chave que soma o valor da faixa ao total", async () => {
-    await abrir();
-    const sw = screen.getByRole("switch", { name: /Agenda automática/ });
-    expect(sw).toHaveAttribute("aria-checked", "false");
-    await userEvent.click(sw);
-    expect(sw).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByTestId("plan-total")).toHaveTextContent("R$ 79,80");
-  });
-
-  it("troca de faixa muda o total", async () => {
-    await abrir();
-    await userEvent.click(screen.getByRole("radio", { name: /Empresa 2 a 3/ }));
-    expect(screen.getByTestId("plan-total")).toHaveTextContent("R$ 129,90");
-  });
-
-  it("e-mail do Mercado Pago vem preenchido e com fonte de 16px", async () => {
-    await abrir();
-    const email = screen.getByLabelText("E-mail da sua conta Mercado Pago") as HTMLInputElement;
-    expect(email.value).toBe("dona@exemplo.test");
-    expect(email.className).toMatch(/text-base|text-\[16px\]/);
-  });
-
-  it("assinar manda a escolha ao servidor, mostra o carregando e vai para a página do Mercado Pago", async () => {
-    let finish!: (v: Awaited<ReturnType<typeof actions.startSubscriptionAction>>) => void;
-    vi.mocked(actions.startSubscriptionAction).mockReturnValue(new Promise((r) => (finish = r)));
-    const go = vi.fn();
-    vi.stubGlobal("location", { ...window.location, assign: go });
-    await abrir();
-    await userEvent.click(screen.getByRole("button", { name: "Assinar com Mercado Pago" }));
-    expect(actions.startSubscriptionAction).toHaveBeenCalledWith({
-      planId: "individual",
-      interval: "month",
-      autoAgenda: false,
-      payerEmail: "dona@exemplo.test",
-    });
-    expect(screen.getByRole("button", { name: /Abrindo o Mercado Pago/ })).toBeDisabled();
-    await act(async () => finish({ ok: true, data: { url: "https://mp.test/checkout" } }));
-    expect(go).toHaveBeenCalledWith("https://mp.test/checkout");
-    vi.unstubAllGlobals();
-  });
-
-  it("erro ao assinar aparece em toast e libera o botão", async () => {
-    vi.mocked(actions.startSubscriptionAction).mockResolvedValue({ ok: false, code: "BILLING_SEATS_EXCEED" });
-    await abrir();
-    await userEvent.click(screen.getByRole("button", { name: "Assinar com Mercado Pago" }));
-    await waitFor(() => expect(problem).toHaveBeenCalledWith("BILLING_SEATS_EXCEED", expect.anything()));
-    expect(screen.getByRole("button", { name: "Assinar com Mercado Pago" })).toBeEnabled();
-  });
-});
-
-describe("PlanConfirming", () => {
-  afterEach(() => vi.useRealTimers());
-
-  it("a cada 4 s relê a assinatura e atualiza a tela quando ela ativa", async () => {
-    vi.useFakeTimers();
-    vi.mocked(actions.syncMySubscriptionAction)
-      .mockResolvedValueOnce({ ok: true, data: { ...base, state: "pending" } })
-      .mockResolvedValueOnce({ ok: true, data: active });
-    render(<PlanConfirming poll />);
-    expect(screen.getByRole("status")).toHaveTextContent("Confirmando o pagamento…");
-    await act(async () => void (await vi.advanceTimersByTimeAsync(4000)));
-    expect(refresh).not.toHaveBeenCalled();
-    await act(async () => void (await vi.advanceTimersByTimeAsync(4000)));
-    expect(actions.syncMySubscriptionAction).toHaveBeenCalledTimes(2);
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("desiste depois de 60 s e avisa que pode fechar", async () => {
-    vi.useFakeTimers();
-    vi.mocked(actions.syncMySubscriptionAction).mockResolvedValue({ ok: true, data: { ...base, state: "pending" } });
-    render(<PlanConfirming poll />);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(70_000)));
-    expect(vi.mocked(actions.syncMySubscriptionAction).mock.calls.length).toBeLessThanOrEqual(15);
-    expect(screen.getByText(/Pode fechar/)).toBeInTheDocument();
-  });
-
-  it("sem poll (não voltou do MP) não consulta nada", async () => {
-    vi.useFakeTimers();
-    render(<PlanConfirming poll={false} />);
-    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)));
-    expect(actions.syncMySubscriptionAction).not.toHaveBeenCalled();
-  });
-});
-
 describe("planStatusLine (linha de Ajustes)", () => {
   it("resume cada estado", () => {
     expect(planStatusLine({ ...base, state: "courtesy" })).toBe("Cortesia");
-    expect(planStatusLine(base)).toBe("Escolher plano");
+    expect(planStatusLine(base)).toBe("Sem plano");
     expect(planStatusLine(active)).toBe("Individual · Ativo");
     expect(planStatusLine({ ...active, state: "past_due" })).toBe("Individual · Cobrança recusada");
-    expect(planStatusLine({ ...base, state: "pending" })).toBe("Confirmando o pagamento");
+    expect(planStatusLine({ ...base, state: "pending" })).toBe("Cadastro não concluído");
     expect(planStatusLine({ ...active, state: "canceled" })).toBe("Individual · Cancelado");
     expect(planStatusLine({ ...base, state: "trial", trialEndsAt: LAUNCH_TRIAL_END.toISOString() })).toBe(
       "Teste grátis até 07/01",
@@ -427,31 +289,29 @@ describe("Teste grátis (prancha v2)", () => {
   const trial: PlanView = { ...base, state: "trial", trialEndsAt: LAUNCH_TRIAL_END.toISOString() };
   afterEach(() => vi.useRealTimers());
 
-  it("cartão em teste: dias que faltam, data, depois e Escolher plano", () => {
+  it("cartão em teste: dias que faltam, data, Cadastrar pagamento e quando cobra", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-29T12:00:00.000Z") });
-    render(<PlanCard view={trial} />);
+    render(<PlanCard view={trial} checkoutOpen chargeOn="08/01/2027" />);
     expect(screen.getByText("Teste grátis")).toBeInTheDocument();
     expect(screen.getByText("Faltam")).toBeInTheDocument();
     expect(screen.getByText("9")).toBeInTheDocument();
     expect(screen.getByText("Grátis até")).toBeInTheDocument();
     expect(screen.getByText("07/01/2027")).toBeInTheDocument();
-    expect(screen.getByText("A cobrança começa quando você assinar.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Escolher plano" })).toBeInTheDocument();
+    expect(screen.getByText("Já pode cadastrar o cartão: a primeira cobrança é só em 08/01/2027.")).toBeInTheDocument();
+    expect(screen.queryByText(/quando você assinar/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Cadastrar pagamento" })).toHaveAttribute("href", "/assinar");
   });
 
   it("só consulta vinda do teste: Seu teste grátis acabou e Assinar, sem Reativar", () => {
     render(
       <PlanCard
-        view={{
-          ...base,
-          state: "read_only",
-          readOnlyReason: "trial",
-          readOnlyUntil: "2027-04-14T03:00:00.000Z",
-        }}
+        view={{ ...base, state: "read_only", readOnlyReason: "trial", readOnlyUntil: "2027-04-14T03:00:00.000Z" }}
+        checkoutOpen
       />,
     );
     expect(screen.getByText(/Seu teste grátis acabou/)).toHaveTextContent("14/04");
-    expect(screen.getByRole("button", { name: /^Assinar por R\$\s39,90 por mês$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
+    expect(screen.getByText("Ao assinar, a cobrança é feita hoje.")).toBeInTheDocument();
     expect(screen.queryByText(/Reativar/)).toBeNull();
   });
 
@@ -459,7 +319,7 @@ describe("Teste grátis (prancha v2)", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T12:00:00.000Z") });
     const { unmount } = render(<TrialBanner trialEndsAt={LAUNCH_TRIAL_END} lastDay={false} />);
     expect(screen.getByRole("status")).toHaveTextContent("Seu teste grátis acaba em 3 dias.");
-    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/ajustes/plano");
+    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
     unmount();
     vi.setSystemTime(new Date("2027-01-07T23:00:00.000Z"));
     render(<TrialBanner trialEndsAt={LAUNCH_TRIAL_END} lastDay />);
@@ -478,7 +338,7 @@ describe("Só consulta e Conta encerrada (prancha)", () => {
   };
 
   it("só consulta: aviso com a data, o que está liberado e pausado, dados e reativar", () => {
-    render(<PlanCard view={readOnly} />);
+    render(<PlanCard view={readOnly} checkoutOpen chargeOn="10/04/2027" />);
     expect(screen.getByText(/Sua conta está só para consulta até/)).toHaveTextContent("07/04");
     expect(screen.getByText(/Reative até lá e nada se perde/)).toBeInTheDocument();
     expect(screen.getByText("Ver agenda e clientes")).toBeInTheDocument();
@@ -487,39 +347,10 @@ describe("Só consulta e Conta encerrada (prancha)", () => {
     expect(screen.getByText("Pausado")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Exportar meus dados/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Apagar meus dados agora/ })).toHaveTextContent("Não dá para desfazer");
-    expect(screen.getByRole("button", { name: /^Reativar por R\$\s39,90 por mês$/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reativar" })).toHaveAttribute("href", "/assinar?plano=individual&ia=0&periodo=m");
+    expect(screen.getByText("Se assinar agora, a cobrança só começa em 10/04/2027.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver minha agenda" })).toHaveAttribute("href", "/agenda");
     expect(planStatusLine(readOnly)).toBe("Só consulta até 07/04");
-  });
-
-  it("reativar assina o plano anterior pelo servidor e segue para o Mercado Pago", async () => {
-    vi.mocked(actions.startSubscriptionAction).mockResolvedValue({ ok: true, data: { url: "https://mp.test/x" } });
-    const assign = vi.fn();
-    vi.stubGlobal("location", { ...window.location, assign });
-    render(<PlanCard view={readOnly} />);
-    await userEvent.click(screen.getByRole("button", { name: /Reativar por/ }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://mp.test/x"));
-    expect(actions.startSubscriptionAction).toHaveBeenCalledWith({
-      planId: "individual",
-      interval: "month",
-      autoAgenda: false,
-      payerEmail: "dona@exemplo.test",
-    });
-    vi.unstubAllGlobals();
-  });
-
-  it("erro ao reativar aparece e libera o botão", async () => {
-    vi.mocked(actions.startSubscriptionAction).mockResolvedValue({ ok: false, code: "BILLING_UNAVAILABLE" });
-    render(<PlanCard view={readOnly} />);
-    await userEvent.click(screen.getByRole("button", { name: /Reativar por/ }));
-    await waitFor(() => expect(problem).toHaveBeenCalledWith("BILLING_UNAVAILABLE", expect.any(Function)));
-    expect(screen.getByRole("button", { name: /Reativar por/ })).toBeEnabled();
-  });
-
-  it("recém-voltado do Mercado Pago em só consulta: mostra a confirmação, não o cartão", () => {
-    render(<PlanCard view={readOnly} returned />);
-    expect(screen.getByRole("status")).toHaveTextContent("Confirmando o pagamento…");
-    expect(screen.queryByText("Pausado")).toBeNull();
   });
 
   it("conta encerrada: textos da prancha e Começar de novo leva à entrada", async () => {

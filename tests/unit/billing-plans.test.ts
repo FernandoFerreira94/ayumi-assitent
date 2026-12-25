@@ -12,7 +12,7 @@ import {
   monthlyEquivalentCents,
   priceCents,
 } from "@/features/billing/plans";
-import { billingEnabled, isCourtesyEmail } from "@/features/billing/flags";
+import { billingEnabled, checkoutOpen, isCourtesyEmail } from "@/features/billing/flags";
 
 describe("plans.json", () => {
   it("preços em centavos conforme a decisão de 07/12", () => {
@@ -120,5 +120,13 @@ describe("flags", () => {
     expect(billingEnabled({})).toBe(false);
     expect(billingEnabled({ BILLING_ENABLED: "true" })).toBe(true);
     expect(billingEnabled({ BILLING_ENABLED: "1" })).toBe(false);
+  });
+
+  it("checkoutOpen: chave própria do cadastro, ou a cobrança inteira ligada", () => {
+    expect(checkoutOpen({})).toBe(false);
+    expect(checkoutOpen({ BILLING_CHECKOUT_ENABLED: "true" })).toBe(true);
+    expect(checkoutOpen({ BILLING_CHECKOUT_ENABLED: "1" })).toBe(false);
+    expect(checkoutOpen({ BILLING_ENABLED: "true" })).toBe(true);
+    expect(billingEnabled({ BILLING_CHECKOUT_ENABLED: "true" })).toBe(false);
   });
 });

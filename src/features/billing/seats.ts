@@ -23,10 +23,17 @@ export async function lockTenantPlan(tx: Tx, tenantId: string): Promise<"individ
  */
 export async function assertSeatAvailable(tx: Tx, tenantId: string): Promise<ActionResult> {
   const plan = await lockTenantPlan(tx, tenantId);
-  const live = liveSubscription(await loadSubscriptions(tx, tenantId));
-  const limit = seatLimit({
+  const subs = await loadSubscriptions(tx, tenantId);
+  const live = liveSubscription(subs);
+  const facts = {
     plan,
     live: live ? { planId: live.planId, pendingPlanId: live.pendingChange?.planId ?? null } : null,
-  });
-  return (await countActiveProfessionals(tx)) < limit ? ok() : fail("BILLING_SEATS_FULL", String(limit));
+  };
+  // Sem preapproval não existe link para autorizar; vencida ou cancelada já saiu de `pending`
+  const pending = subs.find((s) => s.status === "pending" && s.mpPreapprovalId)?.planId;
+  const team = await countActiveProfessionals(tx);
+  const current = seatLimit(facts);
+  if (team >= current) return fail("BILLING_SEATS_FULL", String(current));
+  const limit = seatLimit({ ...facts, pending });
+  return team < limit ? ok() : fail("BILLING_SEATS_PENDING", String(limit));
 }

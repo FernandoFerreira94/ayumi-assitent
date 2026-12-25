@@ -14,11 +14,11 @@ import { fmtPlanDate, storePlanBadge } from "./status-line";
 const storeItems = (items: string[]) => items.map((t) => t.replace(" pelo seu Mercado Pago", " das clientes"));
 
 /**
- * Meu plano no app da loja em iPhone e iPad: o plano, a situação e o que inclui. Sem preço, período, assinar ou link
- * de pagamento (diretrizes 3.1.1 e 3.1.3 da Apple). Seguem cancelar, exportar e apagar.
- * Mudar de plano é só pelo admin.
+ * Meu plano no app da loja: o plano, a situação e o que inclui. Sem preço, período, assinar ou link de pagamento
+ * (diretrizes 3.1.1 e 3.1.3 da Apple; no Android só a frase "Assine pelo nosso site."). Seguem cancelar, exportar e
+ * apagar.
  */
-export function StorePlan({ view }: { view: PlanView }) {
+export function StorePlan({ view, android = false }: { view: PlanView; android?: boolean }) {
   const [cancel, setCancel] = useState(false);
   // Cada abertura recomeça o cancelar na etapa 1
   const [cancelRun, setCancelRun] = useState(0);
@@ -26,6 +26,8 @@ export function StorePlan({ view }: { view: PlanView }) {
   const badge = storePlanBadge(view);
   const endsAt = view.currentPeriodEnd ?? view.nextPaymentAt;
   const ending = view.cancelAtPeriodEnd || view.state === "canceled";
+  // Há o que assinar: teste, sem plano, cadastro pela metade, cancelada ou só consulta
+  const canSubscribe = ending || ["trial", "none", "pending", "read_only"].includes(view.state);
 
   return (
     <div className="grid gap-3">
@@ -66,6 +68,8 @@ export function StorePlan({ view }: { view: PlanView }) {
             </Link>
           </>
         ) : null}
+
+        {android && canSubscribe ? <p className="text-center text-sm font-bold">Assine pelo nosso site.</p> : null}
 
         {view.state === "active" && !ending ? (
           <button

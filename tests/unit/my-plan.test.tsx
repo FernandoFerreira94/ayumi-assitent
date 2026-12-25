@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
@@ -13,8 +14,8 @@ vi.mock("@/features/billing/actions", () => ({
   syncMySubscriptionAction: vi.fn(),
   restartAccountAction: vi.fn(),
 }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), problem: vi.fn() }));
-vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
+vi.mock("@/features/salon/actions", () => ({ deleteAccount: vi.fn(), exportMyData: vi.fn() }));
+vi.mock("@/components/feedback/toast", () => ({ notify: { success: vi.fn(), error: vi.fn(), problem: vi.fn() } }));
 
 import { MyPlan } from "@/features/billing/ui/MyPlan";
 
@@ -43,10 +44,24 @@ const off: PlanView = {
 };
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => vi.restoreAllMocks());
+
+const NOW = "2026-12-26T12:00:00Z";
+const SWITCH = /Mudar para|Ajustar plano|Escolher plano/;
+const active: PlanView = {
+  ...off,
+  state: "active",
+  planId: "individual",
+  interval: "month",
+  amountCents: 3990,
+  nextPaymentAt: "2027-01-04T12:00:00.000Z",
+  currentPeriodEnd: "2027-01-04T12:00:00.000Z",
+};
+const payLinks = () => screen.queryAllByRole("link").filter((l) => l.getAttribute("href")?.startsWith("/assinar"));
 
 describe("Meu plano (variação A)", () => {
   it("cobrança desligada no Individual: plano, grátis até 31/12 e a lista com o seu plano marcado", () => {
-    render(<MyPlan view={off} />);
+    render(<MyPlan serverNow={NOW} view={off} />);
     const now = screen.getByRole("region", { name: "Seu plano agora" });
     expect(within(now).getByText("Individual")).toBeInTheDocument();
     expect(within(now).getByText("Grátis até 31/12")).toBeInTheDocument();
@@ -56,46 +71,122 @@ describe("Meu plano (variação A)", () => {
   });
 
   it("anual troca os preços da lista", async () => {
-    render(<MyPlan view={off} />);
+    render(<MyPlan serverNow={NOW} view={off} />);
     expect(screen.getByRole("button", { name: /^Individual/ })).toHaveTextContent("R$ 39,90/mês");
     await userEvent.click(screen.getByRole("radio", { name: "Anual −2 meses" }));
     expect(screen.getByRole("button", { name: /^Individual/ })).toHaveTextContent("R$ 399,00/ano");
   });
 
-  for (const state of ["off", "courtesy"] as const) {
-    it(`${state}: a folha do Empresa só informa, sem botão de mudar`, async () => {
-      render(<MyPlan view={{ ...off, state }} />);
-      await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
-      await screen.findByRole("radiogroup", { name: "Tamanho da equipe" });
-      expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
-    });
-
-    it(`${state}: quem está no Empresa também não volta ao Individual sozinho`, async () => {
-      render(<MyPlan view={{ ...off, state, accountPlan: "empresa" }} />);
-      await userEvent.click(screen.getByRole("button", { name: "Individual. Ver detalhes" }));
-      await screen.findByRole("dialog", { name: "Individual" });
-      expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
+  for (const state of ["off", "courtesy", "trial", "none", "pending", "active", "past_due", "canceled", "read_only"] as const) {
+    it(`${state}: no navegador não há troca de plano nem botão de assinar aqui`, async () => {
+      for (const name of [/^Individual/, /^Empresa/]) {
+        const { unmount } = render(<MyPlan serverNow={NOW} view={{ ...active, state }} checkoutOpen />);
+        expect(screen.queryByRole("button", { name: SWITCH })).toBeNull();
+        await userEvent.click(screen.getByRole("button", { name }));
+        await screen.findByRole("dialog");
+        expect(screen.queryByRole("button", { name: SWITCH })).toBeNull();
+        unmount();
+      }
     });
   }
 
-  it("cobrança ligada e ativa: o cartão de sempre no topo e a folha só informa", async () => {
-    render(
-      <MyPlan
-        view={{
-          ...off,
-          state: "active",
-          planId: "individual",
-          interval: "month",
-          amountCents: 3990,
-          nextPaymentAt: "2027-01-04T12:00:00.000Z",
-          currentPeriodEnd: "2027-01-04T12:00:00.000Z",
-        }}
-      />,
-    );
-    expect(screen.getByText("Próxima cobrança")).toBeInTheDocument();
+  for (const state of ["trial", "none"] as const) {
+    it(`${state}: Cadastrar pagamento leva a /assinar`, () => {
+      render(<MyPlan serverNow={NOW} view={{ ...off, state }} checkoutOpen />);
+      expect(screen.getByRole("link", { name: "Cadastrar pagamento" })).toHaveAttribute("href", "/assinar");
+    });
+  }
+
+  const closed: [string, PlanView][] = [
+    ["teste", { ...off, state: "trial", trialEndsAt: "2027-01-08T02:59:59.999Z" }],
+    ["ativa", active],
+    ["só consulta", { ...off, state: "read_only", readOnlyReason: "canceled", planId: "individual", interval: "month" }],
+  ];
+  for (const [name, view] of closed) {
+    it(`cadastro fechado (${name}): nenhum link para /assinar`, () => {
+      render(<MyPlan serverNow={NOW} view={view} checkoutOpen={false} />);
+      expect(payLinks()).toEqual([]);
+    });
+  }
+
+  it("cortesia: nenhum link para /assinar", () => {
+    render(<MyPlan serverNow={NOW} view={{ ...off, state: "courtesy" }} checkoutOpen />);
+    expect(payLinks()).toEqual([]);
+  });
+
+  it("pendente: cadastro não concluído e Continuar, sem ficar girando", () => {
+    render(<MyPlan serverNow={NOW} view={{ ...off, state: "pending" }} checkoutOpen />);
+    expect(screen.getByText("Cadastro do pagamento não concluído")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Continuar" })).toHaveAttribute("href", "/assinar");
+    expect(screen.queryByText(/Confirmando o pagamento/)).toBeNull();
+  });
+
+  it("ativa: Mudar plano ou período leva a /assinar e o cancelar segue", () => {
+    render(<MyPlan serverNow={NOW} view={active} checkoutOpen />);
+    expect(screen.getByRole("link", { name: "Mudar plano ou período" })).toHaveAttribute("href", "/assinar");
     expect(screen.getByRole("button", { name: "Cancelar assinatura" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Empresa. Ver detalhes" }));
-    await screen.findByRole("radiogroup", { name: "Tamanho da equipe" });
-    expect(screen.queryByRole("button", { name: "Mudar para Empresa" })).toBeNull();
+  });
+
+  for (const [reason, label] of [["trial", "Assinar"], ["canceled", "Reativar"]] as const) {
+    it(`só consulta (${reason}): ${label} leva a /assinar com o plano anterior; exportar e apagar seguem`, () => {
+      const view: PlanView = { ...off, state: "read_only", readOnlyReason: reason, planId: "individual", interval: "year" };
+      render(<MyPlan serverNow={NOW} view={view} checkoutOpen />);
+      expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", "/assinar?plano=individual&ia=0&periodo=a");
+      expect(screen.getByRole("button", { name: /Exportar/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Apagar meus dados/ })).toBeInTheDocument();
+    });
+  }
+
+  const device = (ua: string) => vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
+
+  for (const state of ["trial", "none", "pending", "canceled", "read_only"] as const) {
+    it(`app Android (${state}): só "Assine pelo nosso site.", sem link nem preço`, () => {
+      device("Android BubblyApp/0.1");
+      const { container } = render(<MyPlan serverNow={NOW} view={{ ...active, state }} checkoutOpen native />);
+      expect(screen.getByText("Assine pelo nosso site.")).toBeInTheDocument();
+      expect(payLinks()).toEqual([]);
+      expect(container.textContent).not.toContain("R$");
+      expect(screen.queryByRole("button", { name: SWITCH })).toBeNull();
+    });
+
+    it(`app iPhone (${state}): sem convite, link nem preço`, () => {
+      device("iPhone BubblyApp/0.1");
+      const { container } = render(<MyPlan serverNow={NOW} view={{ ...active, state }} checkoutOpen iosStore native />);
+      expect(container.textContent).not.toMatch(/Assine|R\$/);
+      expect(payLinks()).toEqual([]);
+    });
+  }
+
+  it("app Android reconhecido só no aparelho (o servidor não viu): vale o aparelho", () => {
+    device("Android BubblyApp/0.1");
+    const { container } = render(<MyPlan serverNow={NOW} view={{ ...off, state: "trial" }} checkoutOpen />);
+    expect(screen.getByText("Assine pelo nosso site.")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("R$");
+  });
+
+  // O service worker tira o "BubblyApp/" do pedido: o servidor manda native=false e só o aparelho sabe
+  it("app Android que o servidor não reconheceu: a primeira pintura não traz preço, e o aparelho fica sem preço", () => {
+    device("Android BubblyApp/0.1");
+    const el = <MyPlan serverNow={NOW} view={{ ...off, state: "trial" }} checkoutOpen />;
+    expect(renderToString(el)).not.toContain("R$");
+    const { container } = render(el);
+    expect(container.textContent).not.toContain("R$");
+  });
+
+  it("teste que acaba com a tela aberta: a data da cobrança deixa de ser prometida", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: new Date(NOW) });
+    try {
+      const trialEndsAt = "2026-12-28T12:00:00.000Z";
+      render(<MyPlan serverNow={NOW} view={{ ...off, state: "trial", trialEndsAt }} checkoutOpen />);
+      expect(screen.getByText(/a primeira cobrança é só em 28\/12\/2026/)).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(3 * 86_400_000));
+      expect(screen.getByText("A primeira cobrança é feita hoje, ao cadastrar o cartão.")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a primeira pintura do servidor não traz link para /assinar", () => {
+    expect(renderToString(<MyPlan serverNow={NOW} view={{ ...off, state: "trial" }} checkoutOpen />)).not.toContain('href="/assinar');
   });
 });

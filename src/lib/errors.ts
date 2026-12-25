@@ -103,6 +103,8 @@ export const ERROR_MESSAGES = {
   BILLING_OFFER_USED: "Você já usou essa oferta.",
   ADMIN_PLAN_TEAM: "Essa conta tem mais de uma pessoa ativa na equipe. Desative as outras antes de voltar ao Individual.",
   BILLING_SEATS_FULL: "Seu plano não tem vaga para mais uma pessoa. Confira em Meu plano.",
+  BILLING_SEATS_PENDING:
+    "Há um pagamento em andamento para um plano com menos vagas, então não dá para adicionar mais gente. Se desistiu dele, escolha outra faixa na página de pagamento ou espere 24 horas.",
   BILLING_SEATS_EXCEED: "Sua equipe tem mais gente do que essa faixa comporta. Escolha uma faixa maior.",
   WA_PACK_RATE_LIMITED: "Muitas tentativas de compra seguidas. Espere uma hora e tente de novo.",
   WA_PACK_PLAN_INACTIVE: "Regularize seu plano em Ajustes > Plano para comprar mensagens.",

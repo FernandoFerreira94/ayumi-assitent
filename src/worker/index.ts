@@ -41,7 +41,7 @@ import { createMercadoPago } from "@/features/payments/mercadopago";
 import { mpEnabled } from "@/features/payments/accounts";
 import { runBillingSync } from "@/features/billing/sync-run";
 import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
-import { billingEnabled } from "@/features/billing/flags";
+import { billingEnabled, checkoutOpen } from "@/features/billing/flags";
 import { realClosureDeps, runAccountClosure } from "@/features/billing/closure-run";
 import { runWaAlerts } from "@/features/billing/wa-alerts";
 import { pushOwners } from "@/features/push/owners";
@@ -174,11 +174,11 @@ async function main() {
     const h = await releaseExpiredHolds(now, push);
     if (h.released) log({ level: "info", msg: "public_holds_released", ...h });
   });
-  // Assinatura do Bubbly pelo Mercado Pago: confere o que o aviso perdeu (só com BILLING_ENABLED)
+  // Assinatura do Bubbly pelo Mercado Pago: confere o que o aviso perdeu (só com o cadastro aberto)
   await boss.createQueue(BILLING_QUEUE);
   await boss.schedule(BILLING_QUEUE, "*/15 * * * *");
   await boss.work(BILLING_QUEUE, async () => {
-    if (!billingEnabled()) return;
+    if (!checkoutOpen()) return;
     const r = await runBillingSync(createMercadoPagoBilling());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "billing_sync_run", ...r });
   });

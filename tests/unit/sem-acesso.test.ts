@@ -9,7 +9,10 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT ${to}`);
   },
 }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, has: () => false }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined, has: () => false }),
+  headers: async () => new Headers(),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/session", () => {
   const s = { user: { id: "u1", name: "Bia", email: "bia@x.com" } };

@@ -1,7 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
-import { billingEnabled } from "@/features/billing/flags";
+import { checkoutOpen } from "@/features/billing/flags";
 import { requireAdmin } from "./guard";
 import {
   toOverviewRow,
@@ -17,11 +17,11 @@ import type { BillingHealth, CourtesyRow, MrrMonthRow, OverviewRow, PaymentRow, 
 
 /**
  * Leituras de COBRANÇA do painel do dono. Cada uma confere o admin de novo (defesa em profundidade).
- * Leem billing_* como dono do banco (padrão de platform.ts). Com BILLING_ENABLED desligado, BILLING_LIVE = false:
+ * Leem billing_* como dono do banco (padrão de platform.ts). Com o cadastro do pagamento fechado (checkoutOpen), BILLING_LIVE = false:
  * as telas mostram "Cobrança ainda não está no ar" e as funções devolvem vazio sem tocar no banco.
  * MRR por mês e eventos continuam vazios (ainda não há histórico de mudança de plano).
  */
-export const BILLING_LIVE = billingEnabled();
+export const BILLING_LIVE = checkoutOpen();
 
 /** Última assinatura de cada estabelecimento (ignora as ainda pendentes de checkout). */
 export async function getOverview(): Promise<OverviewRow[]> {

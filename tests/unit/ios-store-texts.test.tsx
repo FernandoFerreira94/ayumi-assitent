@@ -1,6 +1,5 @@
 import { setGlass } from "@/features/glass/useGlass";
 import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
@@ -100,6 +99,19 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
     expect(text()).not.toMatch(FORBIDDEN);
   });
 
+  it("faixa do topo no Android da loja: Ver plano, sem caminho de pagamento", () => {
+    device("Android BubblyApp/0.1");
+    render(<TopBanner text="Seu teste grátis acaba hoje." cta="Assinar" />);
+    expect(screen.getByRole("link", { name: "Ver plano" })).toHaveAttribute("href", "/ajustes/plano");
+  });
+
+  it("Android que o servidor não viu: a primeira pintura não convida a assinar", () => {
+    device("Android BubblyApp/0.1");
+    const html = renderToString(<TopBanner text="Seu teste grátis acaba hoje." cta="Assinar" />);
+    expect(html).toContain("Ver plano");
+    expect(html).not.toMatch(/Assinar|\/assinar/);
+  });
+
   for (const [state, badge] of [["off", "Ativo"], ["none", "Ativo"], ["trial", "Em teste até 07/01"]] as const) {
     it(`Meu perfil (${state}): ${badge} e Ver meu plano`, () => {
       iosApp();
@@ -139,12 +151,11 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
 });
 
 describe("Safari no iPhone e PWA: igual a antes", () => {
-  it("folha de vagas com faixa de preço", async () => {
+  it("folha de vagas com a faixa e o preço", async () => {
     safari();
-    render(seat(1, true));
-    expect(await screen.findByRole("radiogroup", { name: "Tamanho da equipe" })).toBeInTheDocument();
+    render(seat(3, true));
+    expect(await screen.findByRole("link", { name: "Mudar para 4 a 6" })).toBeInTheDocument();
     expect(text()).toMatch(/R\$/);
-    expect(text()).toContain("Continuar para o pagamento");
   });
 
   it("conta encerrada, faixa, perfil, recursos e aviso", () => {
@@ -159,16 +170,15 @@ describe("Safari no iPhone e PWA: igual a antes", () => {
       </>,
     );
     expect(screen.getByText("Bubbly Individual")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Assinar" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
     expect(screen.getAllByRole("link", { name: "Ver planos" })).toHaveLength(2);
     expect(screen.getByRole("note")).toHaveTextContent("Grátis até 31/12");
     expect(text()).toContain("liberado para teste");
   });
 
-  it("escolha de vaga com cobrança ainda leva ao pagamento", async () => {
+  it("escolha de vaga com cobrança ainda leva ao pagamento", () => {
     safari();
-    render(seat(1, true));
-    await userEvent.click(await screen.findByRole("radio", { name: "4 a 6" }));
-    expect(screen.getByRole("link", { name: "Continuar para o pagamento" })).toBeInTheDocument();
+    render(seat(3, true));
+    expect(screen.getByRole("link", { name: "Mudar para 4 a 6" })).toHaveAttribute("href", "/assinar?plano=empresa_4_6&ia=0&periodo=m");
   });
 });

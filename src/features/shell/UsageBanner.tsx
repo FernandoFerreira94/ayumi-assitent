@@ -16,7 +16,14 @@ export function UsageBanner({ view, paysPlan }: { view: UsageView; paysPlan: boo
   const canBuy = view.canBuy && !native;
 
   if (view.paused)
-    return <TopBanner tone="stop" text={PAUSED_TEXT[view.paused]} cta={paysPlan && !native ? "Ver plano" : null} />;
+    return (
+      <TopBanner
+        tone="stop"
+        text={PAUSED_TEXT[view.paused]}
+        cta={paysPlan && !native ? "Ver plano" : null}
+        href="/ajustes/plano"
+      />
+    );
   if (view.level === "stop")
     return (
       <TopBanner

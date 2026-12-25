@@ -29,3 +29,13 @@ describe("abrirFichas", () => {
   it("quem ainda não tem conta abre ficha geral", () => expect(abrirFichas(["criar-conta"], "unknown").ok).toBe(true));
   it("índice tem uma linha por ficha", () => expect(indiceGuia().split("\n")).toHaveLength(GUIA.length));
 });
+
+// Com o cadastro do pagamento fechado não há onde trocar no site: o guia não pode mandar a pessoa para um beco
+describe("troca de plano no guia", () => {
+  it("diz que vale com a página aberta e, até lá, por chamado", () => {
+    const r = abrirFichas(["planos", "meu-plano"], "owner");
+    const text = JSON.stringify(r.data);
+    expect(text).toContain("quando ela estiver aberta");
+    expect(text.match(/Abrir chamado/g)?.length).toBe(2);
+  });
+});

@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Mascot } from "@/components/brand/Mascot";
-import { ResultBubble, StepIcon } from "@/components/feedback/ResultBubble";
+import { MascotProgress, type Step } from "@/components/feedback/MascotProgress";
+import { ResultBubble } from "@/components/feedback/ResultBubble";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 
-/** Cada etapa só muda quando o servidor responde; nada fica verde antes. */
-export type Step = "wait" | "run" | "done" | "fail" | "warn";
+export type { Step };
 
 export type Booking = {
   steps: Step[];
@@ -45,8 +44,6 @@ export function BookingOverlay({
   onClose: () => void;
 }) {
   const { result, steps } = booking;
-  const done = steps.filter((s) => s === "done").length;
-
   return (
     <div
       // No resultado com aviso são dois botões: o respiro é curto para caber num iPhone sem rolar
@@ -54,39 +51,20 @@ export function BookingOverlay({
         result ? "justify-start pt-6" : "justify-center pt-10"
       }`}
     >
-      {result ? (
-        <ResultBubble kind={result.kind} />
-      ) : (
-        <Mascot mood="focused" size={210} className="overflow-visible">
-          <NoteCard done={done} />
-        </Mascot>
-      )}
-
-      <div role="status" aria-live="polite" className="grid gap-1">
-        <h2 className="text-2xl font-bold">{title(booking)}</h2>
-        <p className="mx-auto min-h-5 max-w-[30ch] text-sm font-semibold text-muted">
-          {result?.kind === "error"
+      <MascotProgress
+        visual={result ? <ResultBubble kind={result.kind} /> : undefined}
+        title={title(booking)}
+        text={
+          result?.kind === "error"
             ? ""
             : result
               ? booking.who
               : booking.slow
                 ? "A conexão está lenta, mas sigo tentando."
-                : "O Bubbly está cuidando de tudo."}
-        </p>
-      </div>
-
-      <ul className="mt-1 grid w-full max-w-72 gap-2.5 text-left">
-        {STEPS.map((label, i) => (
-          <li
-            key={label}
-            data-s={steps[i]}
-            className="booking-step grid grid-cols-[24px_1fr] items-center gap-2.5 text-sm font-semibold"
-          >
-            <StepIcon />
-            <span>{label}</span>
-          </li>
-        ))}
-      </ul>
+                : "O Bubbly está cuidando de tudo."
+        }
+        steps={STEPS.map((label, i) => ({ label, state: steps[i] }))}
+      />
 
       {result ? (
         <div className="booking-res mt-1.5 grid w-full max-w-76 gap-2.5">
@@ -173,47 +151,4 @@ function failText(code: ErrorCode | "TIMEOUT") {
   // Passou do prazo sem resposta: pode ter salvo, então pede para conferir antes de repetir
   if (code === "TIMEOUT") return "O servidor demorou demais para responder. Confira a agenda antes de tentar de novo.";
   return messageFor(code);
-}
-
-/** A folhinha que a Bolha segura e marca: dois quadradinhos por etapa concluída, com o lápis correndo. */
-function NoteCard({ done }: { done: number }) {
-  return (
-    <g transform="translate(240 352) rotate(-3.4)">
-      <rect x="-84" y="-54" width="168" height="108" rx="16" fill="#fff" stroke="var(--line)" strokeWidth="3" />
-      <path d="M-84 -28V-38A16 16 0 0 1 -68 -54H68A16 16 0 0 1 84 -38V-28Z" fill="var(--primary)" />
-      <circle cx="-50" cy="-54" r="5" fill="#fff" />
-      <circle cx="50" cy="-54" r="5" fill="#fff" />
-      {Array.from({ length: 8 }, (_, n) => {
-        const x = -68 + (n % 4) * 36;
-        const y = -16 + Math.floor(n / 4) * 30;
-        const on = n < done * 2;
-        return (
-          <g key={n}>
-            <rect x={x} y={y} width="28" height="22" rx="6" fill={on ? "var(--soft)" : "var(--bg)"} />
-            {on ? (
-              <path
-                d={`M${x + 8} ${y + 11}L${x + 12} ${y + 15}L${x + 20} ${y + 7}`}
-                className="note-tick"
-                fill="none"
-                stroke="var(--primary-text)"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ) : null}
-          </g>
-        );
-      })}
-      <g className="note-pencil">
-        <g transform="rotate(-40)">
-          <rect x="-6" y="-46" width="12" height="40" rx="3" fill="#E5547F" />
-          <path d="M-6 -6H6L0 6Z" fill="#FFD9A8" />
-        </g>
-      </g>
-      <g fill="var(--m-paw, #C9BBFF)">
-        <ellipse cx="-86" cy="4" rx="22" ry="18" transform="rotate(17 -86 4)" />
-        <ellipse cx="86" cy="4" rx="22" ry="18" transform="rotate(-17 86 4)" />
-      </g>
-    </g>
-  );
 }

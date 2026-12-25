@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
-import { useIosStoreApp } from "@/features/install/useNativeShell";
+import { useIosStoreApp, useNativeShell, useSettled } from "@/features/install/useNativeShell";
 import { formatBRL } from "@/lib/dates";
+import { chargeDay } from "../pay-state";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, getPlan, LAUNCH_FREE, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
-import type { SiteChoice } from "../site-choice";
 import type { PlanView } from "../view";
 import { PlanCard } from "./PlanCard";
 import { PlanDetailSheet, type PlanKey } from "./PlanDetailSheet";
 import { StorePlan } from "./StorePlan";
+import { useServerNow } from "./useServerNow";
 
 /** Preço que a lista mostra: Individual e Agenda pelo plano da conta; Empresa pela menor faixa ("a partir de"). */
 function rowPrice(id: PlanId, interval: BillingInterval, autoAgenda = false) {
@@ -71,23 +72,37 @@ const chip = "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold";
 
 type MyPlanProps = {
   view: PlanView;
-  returned?: boolean;
-  choice?: SiteChoice | null;
   /** Palpite do servidor: app da loja no iPhone. */
   iosStore?: boolean;
+  /** Palpite do servidor: app da loja (iPhone ou Android). */
+  native?: boolean;
+  /** O cadastro do pagamento está aberto para este estabelecimento. */
+  checkoutOpen?: boolean;
+  /** Fim do período já pago de uma assinatura cancelada. */
+  paidUntil?: string | null;
+  /** Hora do servidor ao montar a página. */
+  serverNow: string;
 };
 
-/** No app da loja em iPhone e iPad, a tela sem preço; nos demais, planos e assinatura. */
-export function MyPlan({ iosStore, ...props }: MyPlanProps) {
-  return useIosStoreApp(iosStore) ? <StorePlan view={props.view} /> : <PlanList {...props} />;
+/** No app da loja, a tela sem preço nem botão de pagar; no navegador, o plano e o caminho para /assinar. */
+export function MyPlan({ view, iosStore, native, checkoutOpen = false, paidUntil = null, serverNow }: MyPlanProps) {
+  const ios = useIosStoreApp(iosStore);
+  const app = useNativeShell(native);
+  // A data é relida com a tela aberta (o teste pode acabar); a conta é a mesma de /assinar
+  const { now } = useServerNow(serverNow);
+  // Preço e link para pagar só depois de o aparelho dizer que não é o app da loja (o servidor pode não ter visto)
+  const settled = useSettled();
+  if (ios || app) return <StorePlan view={view} android={!ios} />;
+  if (!settled) return <div className="skel h-60 rounded-[1.4rem]" aria-hidden="true" />;
+  return <PlanList view={view} checkoutOpen={checkoutOpen} chargeOn={chargeDay(view.trialEndsAt, paidUntil, now)} />;
 }
 
 /**
  * Meu plano (prancha meu plano e pacotes, variação A): o plano de agora no topo e uma lista curta dos planos, com o
- * detalhe numa folha. A lista e a folha só informam (quem muda o plano da conta é o admin). Sem cobrança, o topo
- * diz o plano da conta; com ela ligada, é o cartão de sempre (`PlanCard`, assinar, ajustar e cancelar).
+ * detalhe numa folha. Só informa: nenhuma troca é feita aqui. Sem cobrança o topo diz o plano da conta; com ela, é o
+ * `PlanCard`.
  */
-function PlanList({ view, returned = false, choice = null }: Omit<MyPlanProps, "iosStore">) {
+function PlanList({ view, checkoutOpen, chargeOn }: { view: PlanView; checkoutOpen: boolean; chargeOn: string | null }) {
   const [interval, setInterval] = useState<BillingInterval>("month");
   const [open, setOpen] = useState<PlanKey | null>(null);
   const emp = view.accountPlan === "empresa";
@@ -109,7 +124,7 @@ function PlanList({ view, returned = false, choice = null }: Omit<MyPlanProps, "
           </p>
         </section>
       ) : (
-        <PlanCard view={view} returned={returned} choice={choice} />
+        <PlanCard view={view} checkoutOpen={checkoutOpen} chargeOn={chargeOn} />
       )}
 
       <div role="radiogroup" aria-label="Período" className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1">

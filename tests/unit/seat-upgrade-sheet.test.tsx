@@ -1,7 +1,12 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// O aparelho já reconhecido, menos quando o teste diz que não
+const device = vi.hoisted(() => ({ settled: true }));
+vi.mock("@/features/install/useNativeShell", async (orig) => ({
+  ...(await orig<typeof import("@/features/install/useNativeShell")>()),
+  useSettled: () => device.settled,
+}));
 
 import { SeatUpgradeSheet } from "@/features/team/SeatUpgradeSheet";
 
@@ -17,7 +22,11 @@ const sheet = (o: Partial<Parameters<typeof SeatUpgradeSheet>[0]> = {}) => {
   return props;
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  device.settled = true;
+});
+afterEach(() => vi.restoreAllMocks());
 
 describe("folha de equipe sem vaga", () => {
   it("Individual (1 vaga), cobrança desligada: só informa e leva ao suporte, sem trocar de plano", () => {
@@ -28,23 +37,58 @@ describe("folha de equipe sem vaga", () => {
     expect(screen.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", "/ajustes/suporte");
   });
 
-  it("Individual com a cobrança ligada: leva à folha de assinar da faixa escolhida", async () => {
+  it("Individual com a cobrança ligada: o Empresa ainda não se vende", () => {
     sheet({ billingOn: true });
-    await userEvent.click(screen.getByRole("radio", { name: "4 a 6" }));
-    expect(screen.getByRole("link", { name: "Continuar para o pagamento" })).toHaveAttribute(
-      "href",
-      "/ajustes/plano?plano=empresa_4_6&ia=0&periodo=m",
-    );
+    expect(screen.getByText("O Empresa chega em breve.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entendi" })).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mudar/ })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("R$");
   });
 
-  it("Empresa 2 a 3 cheio: equipe completa e a próxima faixa", () => {
+  it("Empresa 2 a 3 cheio: equipe completa e a próxima faixa, pela página de pagamento", () => {
     sheet({ limit: 3, billingOn: true });
     expect(screen.getByText("Sua equipe está completa")).toBeInTheDocument();
     expect(screen.getByText(/3 de 3 vagas em uso/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Mudar para 4 a 6" })).toHaveAttribute(
       "href",
-      "/ajustes/plano?plano=empresa_4_6&ia=0&periodo=m",
+      "/assinar?plano=empresa_4_6&ia=0&periodo=m",
     );
+  });
+
+  it("Empresa cheio em cortesia ou sem pagamento aberto: suporte, sem preço nem /assinar", () => {
+    sheet({ limit: 3 });
+    expect(screen.getByText("Sua equipe está completa")).toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/ajustes/suporte"]);
+    expect(document.body.textContent).not.toContain("R$");
+  });
+
+  for (const ua of ["Mozilla/5.0 (iPhone) BubblyApp/0.1", "Mozilla/5.0 (Linux; Android 15) BubblyApp/0.1"]) {
+    const name = ua.includes("Android") ? "Android" : "iPhone";
+    for (const limit of [1, 3, 10]) {
+      it(`app ${name}, ${limit} vaga(s) com cobrança: sem preço nem caminho para pagar`, () => {
+        vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
+        sheet({ limit, billingOn: true });
+        expect(document.body.textContent).not.toContain("R$");
+        expect(screen.queryByRole("link")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Entendi" })).toBeInTheDocument();
+      });
+    }
+
+    it(`app ${name} sem cobrança: só o suporte, sem troca nem preço`, () => {
+      vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
+      sheet();
+      expect(screen.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", "/ajustes/suporte");
+      expect(screen.queryByRole("button", { name: /Mudar/ })).toBeNull();
+      expect(document.body.textContent).not.toMatch(/R\$|cartão|Grátis até/);
+    });
+  }
+
+  it("aparelho ainda não reconhecido: sem preço nem link", () => {
+    device.settled = false;
+    sheet({ limit: 3, billingOn: true });
+    expect(document.body.textContent).not.toContain("R$");
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("10 vagas (faixa maior): fale com a gente, sem preço", () => {
