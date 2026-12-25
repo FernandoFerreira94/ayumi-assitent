@@ -7,11 +7,10 @@ import type { NextAppointment } from "@/features/public-booking/home";
 import { formatBRL, formatTime, toInstant } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { loadChangeSlotsAction, loadSwapOptionsAction, requestCancelAction, rescheduleAction, swapServiceAction } from "./actions";
-import { dayMonth, shortWhen, weekdayShort, whatsappLink } from "./dates";
+import { DayLabel } from "./DayLabel";
+import { shortWhen, whatsappLink } from "./dates";
+import { Choice, LinkButton } from "./LinkGlass";
 import type { ChangeKind } from "./NextAppointment";
-
-export const chip =
-  "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 const primaryButton = `btn-tint min-h-13 w-full rounded-2xl px-5 py-2 font-bold leading-snug wrap-anywhere disabled:opacity-60 ${focusRing}`;
@@ -115,9 +114,9 @@ function Problem({ message, retry, children }: { message: string; retry?: () => 
         {message}
       </p>
       {retry ? (
-        <button type="button" onClick={retry} className={secondaryButton}>
+        <LinkButton onClick={retry} className={secondaryButton} glass="min-h-11 w-full text-sm">
           Tentar de novo
-        </button>
+        </LinkButton>
       ) : null}
       {children}
     </div>
@@ -164,13 +163,13 @@ function RescheduleSheet({ slug, next, contactPhone, saving, save, onClose, onDo
       footer={
         <>
           {empty || failed ? null : (
-            <button type="button" onClick={submit} disabled={!chosen || saving} aria-busy={saving} className={primaryButton}>
+            <LinkButton tone="primary" onClick={submit} disabled={!chosen || saving} aria-busy={saving} className={primaryButton} glass="min-h-13 w-full py-2 leading-snug">
               {saving ? "Enviando…" : !chosen ? "Escolha um horário" : asks ? "Pedir para remarcar" : `Remarcar para ${chosen}`}
-            </button>
+            </LinkButton>
           )}
-          <button type="button" onClick={onClose} disabled={saving} className={secondaryButton}>
+          <LinkButton onClick={onClose} disabled={saving} className={secondaryButton} glass="min-h-11 w-full text-sm">
             Manter como está
-          </button>
+          </LinkButton>
         </>
       }
     >
@@ -199,44 +198,31 @@ function RescheduleSheet({ slug, next, contactPhone, saving, save, onClose, onDo
         </>
       ) : day ? (
         <>
-          {/* data-vaul-no-drag: arrastar para o lado aqui não puxa a folha */}
-          <div role="group" aria-label="Dia" data-vaul-no-drag="" className="-mx-1 flex gap-2 overflow-x-auto p-1">
-            {days.map((d) => (
-              <button
-                key={d.date}
-                type="button"
-                aria-pressed={d.date === day.date}
-                disabled={saving}
-                onClick={() => {
-                  setPicked(d.date);
-                  setTime("");
-                  setError(null);
-                }}
-                className={`${chip} flex-none flex-col gap-0 py-1 leading-tight`}
-              >
-                <span className="text-xs font-semibold">{weekdayShort(d.date)}</span>
-                <span>{dayMonth(d.date)}</span>
-              </button>
-            ))}
-          </div>
-          <div role="group" aria-label="Horários livres" className="flex flex-wrap gap-2">
-            {day.times.map((t) => (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={t === time}
-                disabled={saving}
-                onClick={() => {
-                  setPicked(day.date);
-                  setTime(t);
-                  setError(null);
-                }}
-                className={chip}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          <Choice
+            label="Dia"
+            layout="days"
+            value={day.date}
+            disabled={saving}
+            onPick={(d) => {
+              setPicked(d);
+              setTime("");
+              setError(null);
+            }}
+            options={days.map((d) => ({ value: d.date, label: <DayLabel date={d.date} /> }))}
+          />
+          <Choice
+            key={day.date}
+            label="Horários livres"
+            layout="times"
+            value={time || null}
+            disabled={saving}
+            onPick={(t) => {
+              setPicked(day.date);
+              setTime(t);
+              setError(null);
+            }}
+            options={day.times.map((t) => ({ value: t, label: t }))}
+          />
           {chosen ? (
             <div key={chosen} ref={reveal} className={summaryBox}>
               <s className="text-muted">{current}</s>
@@ -291,13 +277,13 @@ function SwapSheet({ slug, next, contactPhone, saving, save, onClose, onDone }: 
       footer={
         <>
           {noneFits || failed ? null : (
-            <button type="button" onClick={submit} disabled={!chosen || saving} aria-busy={saving} className={primaryButton}>
+            <LinkButton tone="primary" onClick={submit} disabled={!chosen || saving} aria-busy={saving} className={primaryButton} glass="min-h-13 w-full py-2 leading-snug">
               {saving ? "Enviando…" : chosen ? `Trocar para ${chosen.name}` : "Escolha um serviço"}
-            </button>
+            </LinkButton>
           )}
-          <button type="button" onClick={onClose} disabled={saving} className={secondaryButton}>
+          <LinkButton onClick={onClose} disabled={saving} className={secondaryButton} glass="min-h-11 w-full text-sm">
             Manter como está
-          </button>
+          </LinkButton>
         </>
       }
     >
@@ -381,9 +367,9 @@ function CancelSheet({ slug, next, contactPhone, saving, save, onClose, onDone, 
       footer={
         <>
           {next.actions.reschedule ? (
-            <button type="button" onClick={onReschedule} disabled={saving} className={primaryButton}>
+            <LinkButton tone="primary" onClick={onReschedule} disabled={saving} className={primaryButton} glass="min-h-13 w-full py-2 leading-snug">
               Remarcar em vez de cancelar
-            </button>
+            </LinkButton>
           ) : null}
           <button
             type="button"
