@@ -13,6 +13,10 @@ window.matchMedia ??= ((q: string) =>
   }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 let current: InstallState | null = null;
+// Chave desligada; a ligada está em app-store-ligada.test.tsx. Fixa aqui para ligar a chave não quebrar estes testes.
+vi.mock("@/features/install/app-store.json", () => ({
+  default: { live: false, url: "https://apps.apple.com/br/app/id6851317208" },
+}));
 vi.mock("@/features/install/useInstall", () => ({ useInstall: () => current }));
 
 type Setup = Pick<InstallState, "platform" | "canPrompt">;

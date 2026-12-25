@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_STORE_LIVE, APP_STORE_URL, storeFor } from "@/features/install/store";
+import { APP_STORE_URL, storeFor } from "@/features/install/store";
 import { loginBadges, storeToOffer } from "@/features/install/store-gate";
 
 const IPHONE =
@@ -8,10 +8,7 @@ const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chr
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36";
 
 describe("a chave da App Store", () => {
-  it("está desligada e aponta para a loja", () => {
-    expect(APP_STORE_LIVE).toBe(false);
-    expect(APP_STORE_URL).toBe("https://apps.apple.com/br/app/id6851317208");
-  });
+  it("aponta para a loja", () => expect(APP_STORE_URL).toBe("https://apps.apple.com/br/app/id6851317208"));
   it.each([true, false])("Android é Google com a chave em %s", (live) => expect(storeFor("android", live)).toBe("google"));
   it("iPhone só é Apple com a chave ligada", () => {
     expect(storeFor("ios", true)).toBe("apple");
@@ -28,8 +25,8 @@ describe("storeToOffer (a login mostra a tela da loja?)", () => {
   );
   it("navegador do Instagram no Android também", () =>
     expect(storeToOffer({ ...base, userAgent: `${ANDROID} Instagram 300.0` })).toBe("google"));
-  it.each([IPHONE, WINDOWS, `${ANDROID} BubblyApp/0.1`, ""])("não aparece em %s", (userAgent) =>
-    expect(storeToOffer({ ...base, userAgent })).toBeNull(),
+  it.each([IPHONE, WINDOWS, `${ANDROID} BubblyApp/0.1`, ""])("chave desligada, não aparece em %s", (userAgent) =>
+    expect(storeToOffer({ ...base, userAgent, live: false })).toBeNull(),
   );
   it.each([IPHONE, `${IPHONE} Instagram 300.0`])("chave ligada, vê a App Store: %s", (userAgent) =>
     expect(storeToOffer({ ...iphone, userAgent })).toBe("apple"),
