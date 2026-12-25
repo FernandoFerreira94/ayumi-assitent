@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { passStoreGate } from "./store-gate";
 
 // O splash some em teste automatizado (navigator.webdriver); aqui finge ser uma pessoa abrindo o app
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, page }) => {
+  await passStoreGate(page);
   await context.addInitScript(() => Object.defineProperty(navigator, "webdriver", { get: () => false }));
 });
 

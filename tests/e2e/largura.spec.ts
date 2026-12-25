@@ -236,13 +236,13 @@ test("Mensagens: ao abrir uma mensagem a lista sai e ficam o editor e o celular 
   await discard.getByRole("button", { name: "Descartar" }).click();
   await expect(page.getByRole("region", { name: "Lembretes" })).toBeVisible();
 
-  // Respostas na própria linha: o celular mostra o número e o texto em edição
+  // Respostas na própria linha: o celular mostra o pedido do cliente e o texto em edição
   await page.getByRole("button", { name: "Editar Respostas do cliente" }).click();
   const respostas = page.getByRole("region", { name: "Editar Respostas do cliente" });
   await respostas.getByRole("button", { name: "Editar Reagendar" }).click();
   await respostas.getByRole("textbox", { name: "Resposta Reagendar" }).fill("Claro! Qual dia fica bom?");
   await expect(phone.getByText("Claro! Qual dia fica bom?")).toBeVisible();
-  await expect(phone.getByText("2", { exact: true })).toBeVisible();
+  await expect(phone.getByText("Preciso remarcar", { exact: true })).toBeVisible();
   await respostas.getByRole("button", { name: "‹ Respostas do cliente" }).click();
   await page.getByRole("button", { name: "Todas as mensagens" }).click();
 

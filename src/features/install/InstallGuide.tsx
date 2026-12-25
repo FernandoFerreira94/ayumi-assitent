@@ -6,7 +6,9 @@ import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/compon
 import { notify } from "@/components/feedback/toast";
 import { Mascot } from "@/components/brand/Mascot";
 import { Icon } from "@/components/ui/Icon";
+import { AppStoreBadge } from "./AppStoreBadge";
 import { PlayBadge } from "./PlayBadge";
+import { storeFor } from "./store";
 import { useInstall, type InstallState } from "./useInstall";
 
 const NUDGE_KEY = "mimo:install-nudge";
@@ -57,10 +59,12 @@ export function InstallSheet({
 }) {
   const side = useSheetSide();
   const { platform, canPrompt, prompt } = install;
-  // Android baixa pela Play Store (só o selo). Computador: não dá para saber qual celular ela usa, então
-  // mostra os passos do iPhone e o selo para Android.
-  const isAndroid = platform === "android";
-  const guides = isAndroid ? [] : (["ios"] as const);
+  // Celular com loja baixa por ela (só o selo). Computador: não dá para saber qual celular ela usa, então
+  // mostra o do iPhone (passos, ou o selo quando o app está na loja) e o selo para Android.
+  const store = storeFor(platform);
+  const iphoneStore = storeFor("ios") !== null;
+  const showSteps = !store && !iphoneStore;
+  const guides = showSteps ? (["ios"] as const) : [];
 
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={onOpenChange}>
@@ -72,18 +76,21 @@ export function InstallSheet({
           <div className={SHEET_SCROLL}>
             <Mascot mood="happy" size={72} className="mx-auto" />
             <Drawer.Title className="pt-2 text-center text-xl font-bold">
-              {isAndroid ? "Baixe o Bubbly" : "Instalar na tela de início"}
+              {showSteps ? "Instalar na tela de início" : "Baixe o Bubbly"}
             </Drawer.Title>
             <Drawer.Description className="pb-4 text-center text-sm font-semibold text-muted">
-              {isAndroid
+              {store
                 ? "Abre direto na agenda, com avisos no celular."
-                : platform === "other"
-                  ? "Abra este endereço no celular e siga os passos."
-                  : "Fica como um app: abre direto na agenda, em tela cheia."}
+                : platform !== "other"
+                  ? "Fica como um app: abre direto na agenda, em tela cheia."
+                  : showSteps
+                    ? "Abra este endereço no celular e siga os passos."
+                    : "No celular, baixe pela loja do aparelho."}
             </Drawer.Description>
             <div className="grid gap-4">
-              {isAndroid ? <PlayBadge width={240} className="mx-auto" /> : null}
-              {canPrompt && !isAndroid ? (
+              {store === "google" ? <PlayBadge width={240} className="mx-auto" /> : null}
+              {store === "apple" ? <AppStoreBadge height={62} className="mx-auto" /> : null}
+              {canPrompt && !store ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -119,13 +126,19 @@ export function InstallSheet({
                   </ol>
                 </section>
               ))}
+              {platform === "other" && iphoneStore ? (
+                <section aria-label="No iPhone" className="grid gap-2">
+                  <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">No iPhone</h3>
+                  <AppStoreBadge height={59} className="mx-auto" />
+                </section>
+              ) : null}
               {platform === "other" ? (
                 <section aria-label="No Android" className="grid gap-2">
                   <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">No Android</h3>
                   <PlayBadge width={200} className="mx-auto" />
                 </section>
               ) : null}
-              {platform !== "android" ? (
+              {showSteps ? (
                 <p className="px-1 text-xs font-semibold text-muted">
                   Abriu o link pelo Instagram ou WhatsApp? Toque em ••• e escolha abrir no Safari antes.
                 </p>
@@ -142,8 +155,16 @@ export function InstallSheet({
 export function InstallGuide({ compact = false }: { compact?: boolean }) {
   const install = useInstall();
   if (!install) return null;
-  // Android não tem o que ensinar: baixa pela loja. Na login (compact) o selo mora no fim da página.
-  if (install.platform === "android") return compact ? null : <PlayBadge width={240} className="mx-auto block w-fit" />;
+  // Com loja não há o que ensinar: é só baixar. Na login (compact) o selo mora no fim da página.
+  const store = storeFor(install.platform);
+  if (store) {
+    if (compact) return null;
+    return store === "apple" ? (
+      <AppStoreBadge height={62} className="mx-auto block w-fit" />
+    ) : (
+      <PlayBadge width={240} className="mx-auto block w-fit" />
+    );
+  }
   const trigger = (
     <InstallSheet install={install}>
       <Drawer.Trigger
@@ -157,11 +178,14 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
       </Drawer.Trigger>
     </InstallSheet>
   );
-  // Computador nos ajustes: o selo já à vista, acima do botão dos passos do iPhone
+  // Computador nos ajustes: os selos já à vista, acima do botão
   if (compact || install.platform !== "other") return trigger;
   return (
     <div className="grid justify-items-center gap-1">
-      <PlayBadge width={150} />
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        {storeFor("ios") ? <AppStoreBadge height={45} /> : null}
+        <PlayBadge width={150} />
+      </div>
       {trigger}
     </div>
   );

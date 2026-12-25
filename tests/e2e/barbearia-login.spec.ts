@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { passStoreGate } from "./store-gate";
+
+test.beforeEach(({ page }) => passStoreGate(page));
 
 // Aparelho de barbearia: vindo do site com ?seg=barbearia, o login e o ícone de instalação são do Topete e ficam lembrados
 test("login de barbearia mostra o Topete e lembra no aparelho", async ({ page, context }) => {

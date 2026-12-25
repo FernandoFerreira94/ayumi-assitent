@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MessageSettings } from "@/features/reminders/core";
-import { phoneConversation, type ChatItem, type MessageDraft } from "@/features/reminders/preview";
+import { parseIntent } from "@/features/messaging/replies";
+import { phoneConversation, SAMPLE_ANSWER, type ChatItem, type MessageDraft } from "@/features/reminders/preview";
 
 const base: MessageSettings = {
   first: true,
@@ -34,7 +35,7 @@ describe("celular ao vivo da Central de mensagens (desktop)", () => {
       "booking",
       "24 h antes",
       "first*",
-      "1",
+      SAMPLE_ANSWER.confirm,
       "replies",
     ]);
   });
@@ -51,7 +52,7 @@ describe("celular ao vivo da Central de mensagens (desktop)", () => {
     expect(items.at(-1)).toMatchObject({ off: true });
   });
 
-  it("respostas: o número da cliente segue a aba aberta", () => {
+  it("respostas: o que a cliente escreve segue a aba aberta", () => {
     const draft: MessageDraft = {
       key: "replies",
       on: true,
@@ -64,12 +65,12 @@ describe("celular ao vivo da Central de mensagens (desktop)", () => {
       "booking",
       "24 h antes",
       "first",
-      "2",
+      SAMPLE_ANSWER.reschedule,
       "replies*",
     ]);
   });
 
-  it("2º aviso com 'Já confirmou' vem depois da resposta 1", () => {
+  it("2º aviso com 'Já confirmou' vem depois de ela confirmar", () => {
     const s = { ...base, secondHours: 3 };
     const draft: MessageDraft = { key: "second", on: true, preview: "x", tab: "confirm", confirmed: true };
     expect(shape(phoneConversation("second", s, salon, draft))).toEqual([
@@ -77,10 +78,19 @@ describe("celular ao vivo da Central de mensagens (desktop)", () => {
       "booking",
       "24 h antes",
       "first",
-      "1",
+      SAMPLE_ANSWER.confirm,
       "replies",
       "3 h antes",
       "second*",
     ]);
+  });
+});
+
+describe("resposta do cliente na conversa de exemplo", () => {
+  it("é escrita com palavras que o app entende, sem número", () => {
+    for (const [kind, text] of Object.entries(SAMPLE_ANSWER)) {
+      expect(text).not.toMatch(/\d/);
+      expect(parseIntent(text)).toBe(kind);
+    }
   });
 });

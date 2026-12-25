@@ -45,7 +45,7 @@ d("reforço único de confirmação (Postgres real)", () => {
     const now = at("2026-11-10T15:30:00Z");
     await runReminders(portFor, now);
     expect(sent).toEqual([
-      "+5511987655555|Oi! Passando para lembrar do seu horário de Gel hoje às 15:00 😊 Pode me confirmar?\n\nResponda com o número:\n1 - Confirmado\n2 - Reagendar\n3 - Cancelar",
+      "+5511987655555|Oi! Passando para lembrar do seu horário de Gel hoje às 15:00 😊 Pode me confirmar?\n\nSe precisar remarcar ou cancelar, é só me dizer por aqui.",
     ]);
     expect(
       (await admin`select status, nudge_sent_at from appointments where id = ${a}`)[0].nudge_sent_at,
@@ -63,7 +63,7 @@ d("reforço único de confirmação (Postgres real)", () => {
     expect((await admin`select status from appointments where id = ${a}`)[0].status).toBe("pending_confirmation");
   });
 
-  it("quem já confirmou recebe só o lembrete, sem as opções 1/2/3", async () => {
+  it("quem já confirmou recebe só o lembrete, sem pedir confirmação", async () => {
     sent.length = 0;
     await admin`truncate appointments cascade`;
     await add("2026-11-10T16:30:00Z", "2026-11-09T18:00:00Z", "confirmed");
@@ -86,7 +86,7 @@ d("reforço único de confirmação (Postgres real)", () => {
     expect(sent).toHaveLength(0);
     await runReminders(portFor, at("2026-11-10T15:30:00Z"));
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain("Responda com o número:");
+    expect(sent[0]).toContain("Se precisar remarcar ou cancelar");
     expect((await admin`select reminder_sent_at from appointments where id = ${a}`)[0].reminder_sent_at).toBeNull();
     await admin`update tenants set first_reminder = true where id = ${T}`;
   });

@@ -391,10 +391,11 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       expect(sent[0]).toMatch(/Seu horário de amanhã às \d{2}:\d{2} está confirmado/);
     });
 
-    it("depois de respondido, texto livre é conversa (caso real: lista de contas 1 h depois); só o número corrige", async () => {
+    it("depois de respondido, texto livre é conversa (caso real: lista de contas 1 h depois); o número ainda corrige", async () => {
       sent.length = 0;
-      verdict = { intent: "other", confidence: 1 };
-      expect(await handleInbound(m("ops, errei, preciso remarcar"), ai)).toMatchObject({ intent: null });
+      verdict = { intent: "cancel", confidence: 1 };
+      // Já respondida, a conversa não volta para a IA: só o pedido claro em palavras ou o número mudam a resposta
+      expect(await handleInbound(m("qual o endereço mesmo?"), ai)).toMatchObject({ intent: null });
       expect(await handleInbound(m("Contas dezembro\n\n100 gasolina\n61 akai\n160,55"), ai)).toMatchObject({
         intent: null,
       });
@@ -402,6 +403,29 @@ d("resposta da cliente pelo WhatsApp (Postgres real)", () => {
       expect((await apptRow()).status).toBe("confirmed");
       expect(await handleInbound(m("2"), ai)).toMatchObject({ intent: "reschedule" });
       expect((await apptRow()).status).toBe("reschedule_requested");
+    });
+
+    it("confirmou e mudou de ideia em palavras: vira pedido para a dona, sem IA e sem cancelar o horário", async () => {
+      for (const [text, intent] of [
+        ["ops, errei, preciso remarcar", "reschedule"],
+        ["na verdade não vou conseguir ir", "cancel"],
+      ] as const) {
+        await fresh();
+        verdict = { intent: "confirm", confidence: 0.95 };
+        await handleInbound(m("pode contar comigo, até amanhã"), ai);
+        expect((await apptRow()).status).toBe("confirmed");
+        expect(await handleInbound(m(text), ai)).toMatchObject({ intent });
+        expect((await apptRow()).status).toBe("reschedule_requested");
+      }
+    });
+
+    it("confirmou e mudou de ideia depois de 2 h: a mensagem fica na conversa, sem mexer no horário", async () => {
+      await fresh();
+      verdict = { intent: "confirm", confidence: 0.95 };
+      await handleInbound(m("pode contar comigo, até amanhã"), ai);
+      await admin`update appointments set reply_at = now() - interval '3 hours' where id = ${A}`;
+      expect(await handleInbound(m("preciso remarcar"), ai)).toMatchObject({ intent: null });
+      expect((await apptRow()).status).toBe("confirmed");
     });
 
     it("IA com certeza de reagendar: vira pedido e a resposta pergunta o dia de preferência", async () => {
