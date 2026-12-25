@@ -34,3 +34,6 @@
 - Unit: `payroll-period`, `management-period` (períodos de Meus números), `my-numbers-view`, `payroll-rent`, `payroll-compute`, `payroll-receipt-image`, `payroll-ui`, `my-closings`, `payout`, `management-period`, `features-panel`.
 - Banco: `tests/db/migration-0100.test.ts`, `payroll-config`, `payroll-close`, `payroll-close-edges`, `payroll-pay`, `payroll-notify`, `payroll-receipt-page`, `meus-numeros-fechamento`, `management-closing-rent` (aluguel da Gestão pelo fechamento), `payroll-corrections-queries` (custo e resultado das correções), `payroll-my-receipts` (Meus recebimentos e a própria chave) (período de fechamento, aluguel e `?fechamento=` por escopo).
 - e2e: `tests/e2e/fechamento.spec.ts` (dona paga pela aba Equipe com comprovante; profissional vê Recebido e abre o recibo; gerente não vê nada) e `pagamentos-equipe.spec.ts` (ajuste, dois toques, Pix copiado, pagos do mês; aluguel: Pix próprio, sinal na chave dela, Movimentos do salão sem o valor, Pix do salão). Usam um fechamento vazio semeado no passado para o período já estar terminado.
+
+## Em vidro (só com a chave)
+- Pagar ou receber confirma deslizando (`ui/Deslize` em `PayTeamSheet`; `close()` devolve se deu certo). Total zero continua no botão "Encerrar período".

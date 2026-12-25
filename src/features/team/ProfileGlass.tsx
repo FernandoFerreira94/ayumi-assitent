@@ -111,19 +111,4 @@ export function GlassOccupancy({ pct, color }: { pct: number; color: string }) {
   return <GlassProgress value={pct} label="Ocupação da agenda" fillClassName={color} />;
 }
 
-const css = (c: ServiceColor) => `var(--svc-${c})`;
-
-export function GlassColors({ value, onChange }: { value: ServiceColor | null; onChange: (c: ServiceColor) => void }) {
-  return (
-    <GlassSwatches
-      aria-label="Cor"
-      className="justify-self-start"
-      value={value ? css(value) : ""}
-      onValueChange={(v) => {
-        const picked = (Object.keys(SERVICE_COLORS) as ServiceColor[]).find((k) => css(k) === v);
-        if (picked) onChange(picked);
-      }}
-      colors={(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => ({ value: css(k), label }))}
-    />
-  );
-}
+export { CoresVidro as GlassColors } from "@/components/ui/CoresVidro";

@@ -2,7 +2,7 @@
 
 import { Duracao, Quantidade } from "@/components/ui/Quantidade";
 import { useGlass } from "@/features/glass/useGlass";
-import { useActionState, useState } from "react";
+import { lazy, Suspense, useActionState, useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
@@ -18,9 +18,12 @@ import {
   nameTaken,
   RETURN_MAX_DAYS,
   RETURN_OPTIONS,
+  isServiceColor,
   SERVICE_COLORS,
   type CatalogService,
 } from "./catalog";
+
+const CoresVidro = lazy(() => import("@/components/ui/CoresVidro").then((m) => ({ default: m.CoresVidro })));
 
 const label = "grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted";
 const field =
@@ -210,7 +213,7 @@ export function ServiceForm({
           </div>
           )}
         </div>
-        <label className={`${label} min-w-0`}>
+        <label className={`${label} min-w-0 ${glass ? "campo-nu" : ""}`}>
           Preço
           <span className="flex min-h-12 min-w-0 items-center rounded-2xl border-[1.5px] border-line bg-surface pl-3.5 text-base font-semibold normal-case tracking-normal text-fg focus-within:border-primary has-aria-invalid:border-fail">
             R$
@@ -352,22 +355,28 @@ export function ServiceForm({
 
       <div className={label}>
         <span id="svc-color">Cor no calendário</span>
-        <div role="group" aria-labelledby="svc-color" className="flex flex-wrap gap-2">
-          {Object.entries(SERVICE_COLORS).map(([k, name]) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={d.color === k}
-              aria-label={name}
-              onClick={() => set("color", k)}
-              style={{
-                background: `var(--svc-${k})`,
-                boxShadow: d.color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
-              }}
-              className="h-11 w-11 rounded-full border-[3px] border-surface"
-            />
-          ))}
-        </div>
+        {glass ? (
+          <Suspense fallback={<div className="h-11" />}>
+            <CoresVidro label="Cor no calendário" value={isServiceColor(d.color) ? d.color : null} onChange={(c) => set("color", c)} />
+          </Suspense>
+        ) : (
+          <div role="group" aria-labelledby="svc-color" className="flex flex-wrap gap-2">
+            {Object.entries(SERVICE_COLORS).map(([k, name]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={d.color === k}
+                aria-label={name}
+                onClick={() => set("color", k)}
+                style={{
+                  background: `var(--svc-${k})`,
+                  boxShadow: d.color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
+                }}
+                className="h-11 w-11 rounded-full border-[3px] border-surface"
+              />
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-2 normal-case tracking-normal">
           <span className="font-semibold">Prévia</span>
           <div

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { SUPPORT_EMAIL } from "@/lib/legal";
@@ -7,7 +6,7 @@ import { getTicket, listTickets } from "@/features/chamados/core";
 import { TicketList } from "@/features/chamados/ui/TicketList";
 import { getSupportPhone } from "@/features/support/contact";
 import { supportWhatsappUrl } from "@/features/support/contact-rules";
-import { FAQ } from "@/features/support/ui/faq";
+import { FaqList } from "@/features/support/ui/FaqList";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Ajuda e suporte" };
@@ -49,38 +48,7 @@ export default async function SuportePage({
         <h2 id="duvidas" className="px-3 text-xs font-bold uppercase tracking-wide text-muted">
           Dúvidas comuns
         </h2>
-        <div className="glass divide-y divide-line overflow-hidden rounded-[1.4rem]">
-          {FAQ.map((f) => (
-            <details key={f.q} className="group px-4">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 font-bold [&::-webkit-details-marker]:hidden">
-                <span className="flex-1">{f.q}</span>
-                <svg
-                  viewBox="0 0 24 24"
-                  className="size-4 shrink-0 text-muted transition-transform group-open:rotate-90"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M9 5l7 7-7 7" />
-                </svg>
-              </summary>
-              <p className="pb-3 text-sm font-semibold text-muted">
-                {f.a}{" "}
-                {f.href ? (
-                  <Link
-                    href={f.href}
-                    className="inline-flex min-h-11 items-center font-bold text-primary-text underline"
-                  >
-                    {f.link}
-                  </Link>
-                ) : null}
-              </p>
-            </details>
-          ))}
-        </div>
+        <FaqList />
       </section>
 
       <section aria-labelledby="contato" className="mt-7 grid gap-2">

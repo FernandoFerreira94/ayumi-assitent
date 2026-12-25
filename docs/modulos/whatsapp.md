@@ -47,6 +47,9 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 - Textos educados, sem o nome da cliente por padrão e na 1ª pessoa (24/11). IA sempre ligada; lê as respostas ao lembrete e aplica só com certeza alta.
 - Sino/push só para: confirmou, pediu cancelar, pediu remarcar, não respondeu (e WhatsApp desconectado).
 
+## Em vidro (só com a chave)
+- Desconectar pergunta em `ui/Pergunta`; as mensagens do mês (`UsageCard`) usam `ui/Tubo`.
+
 ## Cuidados
 
 - Webhook não é assinado pela Evolution: o token da URL é **por instância** (`HMAC(BETTER_AUTH_SECRET, "whatsapp-webhook:<instância>")`) e a rota só aceita se bater com o `instance` do corpo. O worker reaponta todas as instâncias ao iniciar. O token antigo (único para todas) foi removido em 17/11: sem token da própria instância, 401. Trocar o `BETTER_AUTH_SECRET` troca todos os tokens (reiniciar o worker reaponta).

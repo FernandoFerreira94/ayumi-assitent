@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Deslize } from "@/components/ui/Deslize";
+import { useGlass } from "@/features/glass/useGlass";
 import { payoutLine, type Payout } from "@/features/team/payout";
 import { QrImage } from "@/features/whatsapp/QrImage";
 import { addDays } from "@/lib/dates";
@@ -108,45 +110,55 @@ const totalLabel = (direction: TeamRow["direction"]) => (direction === "pay" ? "
 
 function OpenPeriod({ row, today, onClosed }: { row: TeamRow; today: string; onClosed: (lineId: string | null) => void }) {
   const router = useRouter();
+  const glass = useGlass();
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   // O estado só muda no próximo render: o segundo toque imediato é barrado aqui
   const sending = useRef(false);
   const line = row.draft!;
 
-  async function once(run: () => Promise<void>) {
-    if (sending.current) return;
+  /** Devolve se deu certo. */
+  async function once(run: () => Promise<boolean>) {
+    if (sending.current) return false;
     sending.current = true;
     setBusy(true);
-    await run();
+    const ok = await run();
     sending.current = false;
     setBusy(false);
+    return ok;
   }
 
   const close = () =>
     once(async () => {
       const res = await closePeriod({ professionalId: row.professionalId, periodStart: row.period.start }).catch(() => null);
-      if (!res) return void notify.error("NETWORK");
+      if (!res) {
+        notify.error("NETWORK");
+        return false;
+      }
       if (!res.ok) {
         notify.error(res.code);
         if (res.code === "ALREADY_CLOSED") {
           onClosed(null);
           router.refresh();
         }
-        return;
+        return false;
       }
       notify.success("Período fechado");
       onClosed(res.data.lineId);
       router.refresh();
+      return true;
     });
 
   const remove = (a: DraftAdjustment) =>
     once(async () => {
       const res = await removeAdjustment(a.id!).catch(() => null);
-      if (!res) return void notify.error("NETWORK");
-      if (!res.ok) return void notify.error(res.code);
+      if (!res?.ok) {
+        notify.error(res ? res.code : "NETWORK");
+        return false;
+      }
       notify.success("Ajuste removido");
       router.refresh();
+      return true;
     });
 
   if (adding)
@@ -197,9 +209,19 @@ function OpenPeriod({ row, today, onClosed }: { row: TeamRow; today: string; onC
       ) : null}
       {row.closable ? (
         <>
-          <button type="button" disabled={busy} onClick={close} className={primary}>
-            {row.totalCents === 0 ? "Encerrar período" : `${verb} ${money(row.totalCents)}`}
-          </button>
+          {glass && row.totalCents !== 0 ? (
+            <Deslize
+              andamento="Fechando"
+              pronto="Fechado"
+              onConfirm={close}
+            >
+              {`Deslize para ${verb.toLowerCase()}`}
+            </Deslize>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => void close()} className={primary}>
+              {row.totalCents === 0 ? "Encerrar período" : `${verb} ${money(row.totalCents)}`}
+            </button>
+          )}
           <p className="text-center text-xs font-semibold text-muted">
             Fecha o período. Uma correção depois disso entra no próximo.
           </p>
