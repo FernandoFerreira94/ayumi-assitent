@@ -10,4 +10,17 @@ Parte da ficha [Agendamento online](../agendamento-online.md).
 - `features/public-booking/slug.ts` (puro): `normalizeSlug`, `slugProblem`, `RESERVED_SLUGS`.
 - `settings.ts`: `loadPublicSettings`, `savePublicSettings(tx, tenantId, input)`; ligar exige WhatsApp (`WHATSAPP_REQUIRED`); endereço em uso por outro estabelecimento → `SLUG_TAKEN` (UNIQUE do banco, num savepoint, porque a RLS esconde a linha do outro). `actions.ts` confere o WhatsApp ao vivo (`whatsappState`) antes de ligar.
 - `public.ts`: `loadPublicPage(slug, now)` (link desligado → `null`) e `loadPublicSlots(slug, serviceId, from, now)`: `tenants.public_window_days` (7/14/30, padrão 14) a partir de hoje, usa `loadFreeSlots`, resposta só `{ date, times }`. Serviço escondido ou com sinal obrigatório → `null`.
-- Tela: Ajustes > Agendamento online (`/ajustes/agendamento`). `OnlineCard.tsx`: cartão com ícone `calLink`, chave otimista (`togglePublicBookingAction`, reverte com a mensagem do catálogo), link e Compartilhar (`navigator.share`, senão copia) e cartão "Como funciona" (resumo; Editar abre a folha). `SettingsSheet.tsx`: folha com confirmação, período 7/14/30, pagamento (escondido com "Espera meu ok"; sem Mercado Pago, "Conectar Mercado Pago"), fila, serviços e endereço.
+- Tela: Ajustes > Agendamento online (`/ajustes/agendamento`), com dois visuais pela chave do vidro (`glassEnabled`).
+
+## Sem a chave do vidro
+`OnlineCard.tsx`: cartão com ícone `calLink`, chave otimista (`togglePublicBookingAction`, reverte com a mensagem do catálogo), link e Compartilhar (`navigator.share`, senão copia) e cartão "Como funciona" (resumo; Editar abre a folha). `SettingsSheet.tsx`: folha com confirmação, período 7/14/30, pagamento (escondido com "Espera meu ok"; sem Mercado Pago, "Conectar Mercado Pago"), fila, serviços e endereço.
+
+## Com a chave do vidro
+- `online/OnlineScreen.tsx` (+ `LinkCard`, `PayWays`, `LinkRules`, `sheets`), dados de `online-view.ts` (`loadOnlineView`: nunca a chave Pix inteira; `freeSlug` sugere o endereço pelo nome na primeira vez).
+- Não há botão Salvar: cada ajuste chama a sua ação (`updatePublicSettingsAction(patch)` grava só o que veio; `turnOnPublicBookingAction(slug)` grava endereço e liga juntos; `savePixKeyAction`, `setDepositPctAction` (5 a 100, o CHECK do banco), `setDepositModeAction`, `setAcceptCardAction`, `disconnectMercadoPagoAction`). A tela é otimista e volta no erro.
+- "Como você recebe": "Em uso" é o `salonPayWay` (o mesmo do link), não só o `deposit_mode`. É a mesma escolha de Pagamentos.
+- Sinal geral: `tenants.public_deposit` ("Cobrar ao agendar: Nada ou Sinal de X%").
+- Conectar o Mercado Pago daqui usa `/api/payments/mercadopago/connect?de=link`; a volta cai em `/ajustes/agendamento?mp=ok|erro|cancelado` (cookie `mp_from`).
+- O Aprovar do sino (`ApproveSheet.tsx`) também tem os dois visuais, com as mesmas regras.
+- Peças em vidro: `features/public-booking/LinkGlass.tsx` (as mesmas do link).
+- Testes: `tests/db/public-settings-patch.test.ts`, `tests/unit/online-screen.test.tsx`, `tests/unit/approve-glass.test.tsx`, `tests/e2e/vidro-agendamento.spec.ts` (usuária `e2e-vidro-agendamento`). Ligar com sucesso não dá para testar no e2e (o estado ao vivo do WhatsApp não tem falso); fica nos testes de unidade e de banco.

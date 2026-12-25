@@ -2,7 +2,7 @@
 
 Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento online). Planos: `docs/superpowers/plans/2026-12-08-onda2-lacunas-minha-agenda.md` e a v2, desenho em `docs/superpowers/arquivo/specs/2026-12-10-agendamento-online-v2-design.md`.
 
-**Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login. Na v2 o celular fica lembrado (180 dias), o cliente vê o próprio histórico, remarca, troca o serviço, pede cancelamento e vê os dados do salão, paga sinal ou valor total pelo Mercado Pago do estabelecimento (reserva de 30 min) e entra na fila de espera. Sem Mercado Pago, serviço com sinal manda chamar no WhatsApp. Entregue primeiro para o Individual; sem trava por plano.
+**Finalidade:** o cliente marca sozinho pelo link do estabelecimento, sem login. Na v2 o celular fica lembrado (180 dias), o cliente vê o próprio histórico, remarca, troca o serviço, pede cancelamento e vê os dados do salão, paga sinal ou valor total pelo Mercado Pago do estabelecimento (reserva de 30 min) ou no Pix próprio dele, com comprovante (reserva de até 2 h), e entra na fila de espera. Sem meio de receber, serviço com sinal manda chamar no WhatsApp. Entregue primeiro para o Individual; sem trava por plano.
 
 ## Onde está cada assunto
 
@@ -26,6 +26,8 @@ Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento onlin
 - Convite pelo WhatsApp (avisar quem está na fila de que abriu horário) NÃO é desta entrega: é feito pela entrega "lista de espera e respostas WhatsApp". Aqui só existe o lado do link: `/s/<nome>` aceita `?servico=<id>&dia=YYYY-MM-DD&hora=HH:MM` para esse convite (`invited_at` já existe na `0132`, sem uso aqui).
 - Limpeza: `createDevice` apaga os aparelhos vencidos do estabelecimento antes de gravar o novo (a tabela não cresce sem fim).
 
+- Migration `0166_public_deposit.sql` (`tenants.public_deposit`, sinal geral). Aplicar no deploy; web e worker publicados juntos (a reserva por Pix muda o worker).
+
 ## Ações no horário
 - Migration `0161_link_request.sql` (`appointments.link_request_at`): entra no deploy e precisa do OK do Fernando; web e worker publicados juntos. Regras em [página pública](agendamento-online/pagina-publica.md).
 - O navegador nunca manda nem recebe id de agendamento; endereço completo só para cliente identificado.
@@ -34,6 +36,7 @@ Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento onlin
 - A página pública nunca devolve nome de cliente nem id de agendamento (teste `tests/db/public-booking-read.test.ts`).
 - Textos neutros ("o cliente", "estabelecimento"); nunca citar o nome do fundador.
 - Testes: `tests/unit/public-slug.test.ts`, `tests/db/public-booking-read.test.ts`.
+- No celular, conteúdo largo alarga o `innerWidth` junto: no e2e, medir rolagem lateral contra `page.viewportSize().width`. O vidro desenha além da peça; a caixa de fora corta com `overflow-x: clip` (`.ao-pagina`, `PixStep`).
 
 ## Privacidade
 - Parágrafo "Agendamento pelo link público" na seção 2 de `site/public/privacidade.html` (telefone, nome, aniversário opcional, código de 6 dígitos pelo WhatsApp do estabelecimento válido por 10 min, só hash do código e das chaves de limite, confirmação pelo WhatsApp, pedir para parar as mensagens; códigos antigos apagados após 1 dia). Texto aprovado aguardando o OK do Fernando; cópia em `.superpowers/sdd/2026-12-08-onda2-lacunas-minha-agenda/privacidade-texto.md`.

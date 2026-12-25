@@ -19,6 +19,10 @@ Parte da ficha [Carteira](../carteira.md).
 - **Mensagem:** `sendBookingMessage` lê o pedido, o pago (`paidCentsSql`, crédito pode cobrir) e `tenants.pix_key`; `bookingText` acrescenta `depositLines` (valor, Pix, "Me manda o comprovante") antes do link do convite, mesmo com texto editado.
 - **Estado:** `paymentState` = `deposit_requested` enquanto pago < pedido (sem `paid_at`, não concluído). Selo âmbar "Sinal pedido R$ X", ação "Sinal recebido": a `PaymentSheet` abre no sinal com o valor pedido. Financeiro: fica em "A pagar", não em "Adiantado"; caixa só muda quando marcar recebido.
 
+## Sinal pelo link no Pix próprio
+
+O link reserva o horário (`appointments.public_hold_until`, até 2 h) com o sinal pedido e o comprovante segue o fluxo de `deposit_proofs`. Sinal pago por qualquer caminho tira a reserva. Regras em [pagar adiantado](../agendamento-online/pagar-adiantado.md).
+
 ## Sinal pelo Mercado Pago
 
 Plano: `/mnt/project-files/mercado-pago/plano-sinal-mercado-pago.md` (decisões D1–D14). Desligado até `MP_ENABLED=true`; estabelecimento só usa com `tenants.deposit_mode = 'mercadopago'` (padrão `pix_key` = como antes).
