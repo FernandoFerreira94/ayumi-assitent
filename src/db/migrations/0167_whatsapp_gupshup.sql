@@ -1,5 +1,5 @@
--- 0166 · WhatsApp oficial pela Gupshup: conta por salão e tradução dos ids de mensagem.
--- 0165 é do PR 523. Plano: docs/superpowers/plans/2026-12-24-whatsapp-gupshup-provedor.md.
+-- 0167 · WhatsApp oficial pela Gupshup: conta por salão e tradução dos ids de mensagem.
+-- Plano: docs/superpowers/plans/2026-12-24-whatsapp-gupshup-provedor.md.
 -- Só aditiva: duas tabelas novas e vazias; nenhum salão muda de provedor aqui.
 -- webhook_secret e app_token cifrados no app (features/google/token-crypto), nunca em texto puro nem em log.
 -- As duas entram no purge dos 90 dias (não estão em KEEP_TABLES) e somem junto com o salão (ON DELETE CASCADE).

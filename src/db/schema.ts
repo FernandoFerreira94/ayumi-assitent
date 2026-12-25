@@ -366,7 +366,7 @@ export const whatsappMetaTemplates = pgTable(
   (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
 );
 
-/** Conta do salão na Gupshup (0166). webhook_secret e app_token ficam cifrados (token-crypto do Google). */
+/** Conta do salão na Gupshup (0167). webhook_secret e app_token ficam cifrados (token-crypto do Google). */
 export const whatsappGupshupAccounts = pgTable("whatsapp_gupshup_accounts", {
   tenantId: uuid("tenant_id")
     .primaryKey()
@@ -389,7 +389,7 @@ export const whatsappGupshupAccounts = pgTable("whatsapp_gupshup_accounts", {
   appSyncedAt: timestamp("app_synced_at", { withTimezone: true }),
 });
 
-/** Traduz o `wamid` da Meta para o id da Gupshup (`gs_id`), que é o que as mensagens e o saldo guardam (0166). */
+/** Traduz o `wamid` da Meta para o id da Gupshup (`gs_id`), que é o que as mensagens e o saldo guardam (0167). */
 export const whatsappGupshupIds = pgTable(
   "whatsapp_gupshup_ids",
   {

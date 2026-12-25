@@ -16,7 +16,7 @@
 - Host único: `https://partner.gupshup.io`. Token só no cabeçalho; nunca em log, erro ou URL. Log sem telefone, texto ou corpo da resposta.
 - Tokens e segredos no banco sempre por `writeToken`/`readToken`.
 - Todo envio passa por `chargedPort`. Nenhum código novo chama a Gupshup para enviar fora da porta.
-- Migration só aditiva, com rollback no cabeçalho. Número previsto: `0166` (0165 é do PR 523). Conferir na `origin/main` antes de criar. Aplicar só em Postgres local `_test`; em produção, só com OK do Fernando.
+- Migration só aditiva, com rollback no cabeçalho. Número previsto: `0167` (0166 é do sinal geral do link). Conferir na `origin/main` antes de criar. Aplicar só em Postgres local `_test`; em produção, só com OK do Fernando.
 - Testes com `fetch` falso. Nenhum teste chama a Gupshup de verdade.
 - Commit por tarefa, só com os arquivos dela. Testes de banco com `BETTER_AUTH_URL` e `BETTER_AUTH_SECRET` definidos, como no CI.
 
@@ -96,7 +96,7 @@ export function officialRules(tenantId: string): OfficialRules; // as duas consu
 
 ### Tarefa 2: banco, cliente HTTP e token
 
-**Files:** Create `src/db/migrations/0166_whatsapp_gupshup.sql`, `src/features/messaging/gupshup-api.ts`, `src/features/messaging/gupshup-token.ts`. Modify `src/db/schema.ts`, `official-account.ts`, `meta-events.ts`. Test: `tests/unit/gupshup-api.test.ts`, `tests/db/gupshup-schema.test.ts`, `tests/db/gupshup-token.test.ts`, `tests/db/billing-purge.test.ts`.
+**Files:** Create `src/db/migrations/0167_whatsapp_gupshup.sql`, `src/features/messaging/gupshup-api.ts`, `src/features/messaging/gupshup-token.ts`. Modify `src/db/schema.ts`, `official-account.ts`, `meta-events.ts`. Test: `tests/unit/gupshup-api.test.ts`, `tests/db/gupshup-schema.test.ts`, `tests/db/gupshup-token.test.ts`, `tests/db/billing-purge.test.ts`.
 
 **Interfaces**
 - Produz, na migration e no schema:
