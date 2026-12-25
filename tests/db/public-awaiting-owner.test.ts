@@ -285,7 +285,7 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
         },
       });
 
-    it("lembrete (1º aviso com 1/2/3): só sai depois do Aprovar", async () => {
+    it("lembrete (1º aviso): só sai depois do Aprovar", async () => {
       const { runReminders } = await import("@/features/reminders/run");
       const now = new Date("2030-05-13T15:00:00Z");
       const id = await add("2030-05-14T13:00:00Z", { awaiting: true });

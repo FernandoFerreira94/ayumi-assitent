@@ -59,6 +59,11 @@ function cssMascotes() {
 
 /** Páginas escritas à mão que ganham o menu: o gerador só troca o que está entre as marcas. */
 const COM_MENU = [["index", "index"], ["barbearia", "barbearia"]];
+/** Páginas à mão sem menu: só o selo da App Store é gerado. */
+const SO_SELO = ["privacidade", "termos"];
+
+const APP_STORE = JSON.parse(readFileSync("src/features/install/app-store.json", "utf8"));
+const SELO_APPLE = `<a class="apple" href="${APP_STORE.url}" target="_blank" rel="noopener"><img src="/app-store-pt-br.svg" alt="Baixar na App Store" width="120" height="40" loading="lazy"></a>`;
 /** Seções novas dessas páginas: só o que está entre as marcas <!--parte:…--> é gerado. */
 const PARTES = { index: [["parte:profissoes", parteProfissoes], ["parte:funcoes", parteFuncoes]], barbearia: [["parte:barbearia", parteBarbearia]] };
 
@@ -70,7 +75,7 @@ function entreMarcas(html, nome, miolo, arquivo) {
 }
 
 /** @returns {Map<string, string>} caminho no repositório → conteúdo */
-export function gerar() {
+export function gerar(live = APP_STORE.live) {
   const saida = new Map();
   for (const p of PAGINAS) {
     const outras = profissoesEEquipes().filter((o) => o.href !== `/${p.slug}`);
@@ -88,6 +93,10 @@ export function gerar() {
     for (const [nome, fazer] of PARTES[arq]) html = entreMarcas(html, nome, `<!--${nome}-->\n${fazer()}\n<!--/${nome}-->`, f);
     saida.set(f, html);
   }
+  for (const arq of SO_SELO) saida.set(`site/public/${arq}.html`, lf(readFileSync(`site/public/${arq}.html`, "utf8")));
+  // Depois de montar: o rodapé das geradas é recortado do index.html do disco, que pode estar com a chave antiga.
+  for (const [f, html] of saida)
+    saida.set(f, entreMarcas(html, "selo-apple", `<!--selo-apple-->${live ? SELO_APPLE : ""}<!--/selo-apple-->`, f));
   saida.set("site/public/sitemap.xml", sitemap());
   saida.set("site/public/css/mascotes.css", cssMascotes());
   return saida;

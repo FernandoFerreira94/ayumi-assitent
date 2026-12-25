@@ -97,7 +97,7 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("está reservado, mas ainda não foi confirmado: falta o sinal de R$ 30,00");
     expect(sent[0]).toContain("Pix: salao@pix.com");
-    expect(sent[0]).not.toMatch(/Passando para lembrar|Responda com o número/);
+    expect(sent[0]).not.toMatch(/Passando para lembrar|Se precisar remarcar/);
     const [r] = await admin`select reminder_sent_at from appointments where id = ${id}`;
     expect(r.reminder_sent_at).not.toBeNull();
     const msgs = await admin`select kind, body from messages where appointment_id = ${id}`;
@@ -112,7 +112,7 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
     await first();
     expect(sent).toHaveLength(2);
     expect(sent[0]).toContain("Passando para lembrar");
-    expect(sent[0]).toContain("Responda com o número:");
+    expect(sent[0]).toContain("Se precisar remarcar ou cancelar");
     expect(sent[1]).toContain("Passando para lembrar");
     expect(sent.join()).not.toContain("falta o sinal");
   });
@@ -159,7 +159,7 @@ d("sinal pendente no lugar do lembrete (Postgres real)", () => {
     await second();
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("falta o sinal de R$ 30,00");
-    expect(sent[0]).not.toContain("Responda com o número");
+    expect(sent[0]).not.toContain("Se precisar remarcar ou cancelar");
     const [r] = await admin`select nudge_sent_at from appointments where id = ${id2}`;
     expect(r.nudge_sent_at).not.toBeNull();
   });

@@ -52,7 +52,7 @@ export type AppointmentMessages = {
     preview: string | null;
   };
   confirm: {
-    /** Já confirmado: a mensagem vai só como lembrete, sem 1/2/3 */
+    /** Já confirmado: a mensagem vai só como lembrete, sem pedir confirmação */
     confirmed: boolean;
     sentLabel: string | null;
     delivery: Delivery | null;
@@ -61,7 +61,7 @@ export type AppointmentMessages = {
     preview: string;
     /**
      * Sinal pedido e não pago num horário não confirmado: o botão vira "Cobrar sinal" e a mensagem é o aviso de
-     * sinal pendente (link novo do Mercado Pago ou a chave Pix), sem 1/2/3. null = pedido de confirmação normal.
+     * sinal pendente (link novo do Mercado Pago ou a chave Pix), sem pedir confirmação. null = pedido de confirmação normal.
      */
     deposit: { cents: number; online: boolean } | null;
   };
@@ -147,7 +147,7 @@ const depositDueOf = (t: Salon | undefined, a: Row) => {
 };
 
 /**
- * 1º aviso deste horário, com o texto da Central (o mesmo do worker). Confirmado = só lembrete, sem 1/2/3. Sinal
+ * 1º aviso deste horário, com o texto da Central (o mesmo do worker). Confirmado = só lembrete, sem pedir confirmação. Sinal
  * pendente = aviso de sinal pendente (na prévia, o link aparece como "(link do pagamento)").
  */
 function confirmText(tenantId: string, t: Salon | undefined, a: Row, now: Date): string {
@@ -253,7 +253,7 @@ export async function loadAppointmentMessages(
 
 /**
  * Botão "Enviar agora" do pedido de confirmação: manda o 1º aviso deste horário na hora e ele passa a valer como o
- * 1º aviso (o worker não manda de novo, a resposta 1/2/3 é lida como sempre e o 2º aviso conta a partir daqui).
+ * 1º aviso (o worker não manda de novo, a resposta é lida como sempre e o 2º aviso conta a partir daqui).
  * Sai mesmo com o 1º aviso desligado na Central, porque o estabelecimento pediu. Cliente com SAIR não recebe.
  */
 export async function sendConfirmRequestNow(

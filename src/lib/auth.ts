@@ -10,6 +10,7 @@ import { isPlatformAdmin } from "@/features/admin/access";
 import { APPLE_ORIGIN, appleClientSecret, appleConfig } from "@/features/auth/apple";
 import {
   existingAccountEmail,
+  passwordChangedEmail,
   resetPasswordEmail,
   RESET_LINK_MINUTES,
   VERIFY_LINK_HOURS,
@@ -33,6 +34,13 @@ function allowMailTo(email: string, now = Date.now()) {
   mailLog.set(key, recent);
   if (mailLog.size > 5000) mailLog.clear();
   return true;
+}
+
+/** Senha do cadastro e da troca: maiúscula, minúscula, número e caractere especial (mesma regra dos formulários). */
+function assertStrongPassword(password: unknown) {
+  if (typeof password !== "string" || !isStrongPassword(password)) {
+    throw new APIError("BAD_REQUEST", { message: "WEAK_PASSWORD", code: "WEAK_PASSWORD" });
+  }
 }
 
 async function alertSignup() {
@@ -171,6 +179,7 @@ export const auth = betterAuth({
     customRules: {
       "/request-password-reset": { window: 600, max: 3 },
       "/reset-password": { window: 900, max: 10 },
+      "/change-password": { window: 900, max: 10 },
       // Cadastro: 5 a cada 10 min; reenviar a confirmação: 3 a cada 10 min
       "/sign-up/email": { window: 600, max: 5 },
       "/send-verification-email": { window: 600, max: 3 },
@@ -250,12 +259,14 @@ export const auth = betterAuth({
         if (!isEmailAllowed(typeof email === "string" ? email : null) && !(await hasValidInvite())) {
           throw new APIError("FORBIDDEN", { message: "NOT_ALLOWED", code: "NOT_ALLOWED" });
         }
-        // Senha do cadastro: maiúscula, minúscula, número e caractere especial (mesma regra do formulário)
-        const password = (ctx.body as { password?: unknown } | undefined)?.password;
-        if (typeof password !== "string" || !isStrongPassword(password)) {
-          throw new APIError("BAD_REQUEST", { message: "WEAK_PASSWORD", code: "WEAK_PASSWORD" });
-        }
+        assertStrongPassword((ctx.body as { password?: unknown } | undefined)?.password);
         return;
+      }
+      if (ctx.path === "/change-password") {
+        const body = ctx.body as { newPassword?: unknown } | undefined;
+        assertStrongPassword(body?.newPassword);
+        // Trocou a senha, os outros aparelhos saem sempre: a regra não depende do que a tela mandar
+        return { context: { body: { ...body, revokeOtherSessions: true } } };
       }
       // Token de uso único só existe para o login do app da loja (features/native/handoff.ts), chamado pelo servidor.
       // Pela rede essas rotas não existem: o token nunca sai do servidor.
@@ -272,6 +283,12 @@ export const auth = betterAuth({
       if (ctx.path !== "/two-factor/verify-totp" && ctx.path !== "/two-factor/verify-backup-code") {
         throw new APIError("UNAUTHORIZED");
       }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      // Troca que deu certo sempre abre uma sessão nova (revokeOtherSessions forçado acima)
+      if (ctx.path !== "/change-password" || ctx.context.returned instanceof APIError) return;
+      const user = ctx.context.newSession?.user;
+      if (user) void sendEmail(passwordChangedEmail(user.email, user.name, "changed")).catch(() => undefined);
     }),
   },
   plugins: [

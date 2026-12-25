@@ -117,12 +117,12 @@ describe("sinal nos avisos e sinal recebido", () => {
     );
   });
   const start = a.startsAt;
-  it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem 1/2/3", async () => {
+  it("1º e 2º aviso com sinal pendente só lembram o horário: sem cobrar o sinal e sem pedir confirmação", async () => {
     const { reminderText, secondReminderText } = await import("@/features/reminders/text");
     const dep = { ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" } };
     for (const t of [reminderText(dep, eve), secondReminderText(dep, eve)]) {
       expect(t).not.toMatch(/sinal|Pix/i);
-      expect(t).not.toContain("Responda com o número");
+      expect(t).not.toContain("Se precisar remarcar ou cancelar");
       expect(t).not.toContain("Pode me confirmar");
     }
   });

@@ -201,7 +201,7 @@ d("Pedir sinal depois de agendar (Postgres real)", () => {
       expect(sent).toHaveLength(1);
       expect(sent[0]).toContain("Falta só o sinal");
       expect(sent[0]).toContain("Pix: ana@pix.com");
-      expect(sent[0]).not.toMatch(/Confirmado · 2|reservado|liberado|Pode me confirmar|1 - /i);
+      expect(sent[0]).not.toMatch(/Confirmado · 2|reservado|liberado|Pode me confirmar|Se precisar remarcar ou cancelar/i);
       expect((await status(id)).status).toBe("confirmed");
     });
 

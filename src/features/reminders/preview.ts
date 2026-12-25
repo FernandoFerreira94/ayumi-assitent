@@ -5,6 +5,8 @@ import {
   bookingText,
   cancelText,
   depositDueText,
+  ASK_TAIL,
+  CHANGE_HINT,
   DEFAULT_BOOKING,
   DEFAULT_CANCEL,
   DEFAULT_DEPOSIT_DUE,
@@ -79,10 +81,10 @@ export function previewFor(key: MessageKey, template: string, salon: SalonMessag
 export function lockedPart(key: MessageKey, confirmed: boolean): string | null {
   if (key === "first" || key === "second") {
     // Quem já confirmou recebe só o texto da dona, sem nada automático
-    return confirmed ? null : "Pode me confirmar? + opções 1 Confirmado, 2 Reagendar, 3 Cancelar";
+    return confirmed ? null : `${ASK_TAIL} ${CHANGE_HINT}`;
   }
   if (key === "deposit")
-    return "Como pagar entra sozinho: link novo do Mercado Pago (Pix ou cartão) ou a sua chave Pix. Sem 1, 2 ou 3: quem confirma é o sinal";
+    return "Como pagar entra sozinho: link novo do Mercado Pago (Pix ou cartão) ou a sua chave Pix. Não pede confirmação: quem confirma é o sinal";
   if (key === "booking") return "Sinal e Pix, recibo de pagamento e sessão do pacote entram sozinhos quando houver";
   if (key === "reschedule") return "“O que você já pagou continua valendo” entra sozinho quando houver pagamento";
   if (key === "cancel") return "A linha do crédito entra sozinha quando o que ele pagou vira crédito";
@@ -103,7 +105,12 @@ export type ChatItem =
   | { kind: "in"; text: string }
   | { kind: "out"; key: MessageKey; text: string; current: boolean; off: boolean };
 
-const REPLY_NUMBER: Record<ReplyKind, string> = { confirm: "1", reschedule: "2", cancel: "3" };
+/** O que a cliente escreve na conversa de exemplo (frases que `messaging/replies.parseIntent` entende). */
+export const SAMPLE_ANSWER: Record<ReplyKind, string> = {
+  confirm: "Vou sim, pode confirmar 😊",
+  reschedule: "Preciso remarcar",
+  cancel: "Oi, não vou conseguir ir",
+};
 
 /**
  * Conversa no WhatsApp do jeito que a cliente recebe, para o celular ao lado do editor (desktop).
@@ -140,7 +147,7 @@ export function phoneConversation(
   const answer = (): (ChatItem | null)[] => {
     const tab = live?.tab ?? "confirm";
     const reply = out("replies", false, tab);
-    return [{ kind: "in", text: REPLY_NUMBER[tab] }, reply];
+    return [{ kind: "in", text: SAMPLE_ANSWER[tab] }, reply];
   };
   const items: (ChatItem | null)[] = [{ kind: "day", text: "Ao agendar" }, out("booking", false)];
   const firstDay: ChatItem = { kind: "day", text: `${s.hours} h antes` };
@@ -167,9 +174,9 @@ export function phoneConversation(
     items.push(out(selected, false));
   } else if (selected === "replies") {
     const tab = live?.tab ?? "confirm";
-    items.push(firstDay, out("first", false), { kind: "in", text: REPLY_NUMBER[tab] }, out("replies", false, tab));
+    items.push(firstDay, out("first", false), { kind: "in", text: SAMPLE_ANSWER[tab] }, out("replies", false, tab));
   } else if (selected === "first" && confirmedDraft) {
-    // "Já confirmou": o aviso sai só com o texto, sem as opções
+    // "Já confirmou": o aviso sai só com o texto, sem pedir confirmação
     items.push(firstDay, out("first", true));
   } else if (selected === "first") {
     items.push(firstDay, out("first", false), ...answer());
@@ -179,7 +186,7 @@ export function phoneConversation(
     items.push(
       firstDay,
       out("first", false),
-      { kind: "in", text: "1" },
+      { kind: "in", text: SAMPLE_ANSWER.confirm },
       out("replies", false),
       secondDay,
       out("second", true),
