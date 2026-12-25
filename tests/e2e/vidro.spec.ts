@@ -2,10 +2,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
-import { expect, PAGE_TOUR_IDS, test } from "./fixtures";
+import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
 import { semWebGL2 } from "./sem-webgl2";
+import { umPorVez } from "./vidro-vez";
 import { todayStr } from "../../src/lib/dates";
+
+const test = base.extend(umPorVez);
 
 // O servidor de teste sobe com ADMIN_USER_IDS=e2e-admin: é a única conta com o vidro
 const ADMIN = "e2e-admin";

@@ -4565,3 +4565,160 @@ html[data-select] .tabbar {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* Liquid Glass: link de agendamento (só no link de quem tem a chave). O fundo aqui é o que aparece antes de o motor desenhar */
+.link-botao {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 20px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.link-botao:disabled {
+  opacity: 0.6;
+}
+:is(.link-botao, .link-opcao):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.link-botao-roxo {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.link-botao-claro {
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--primary-text);
+}
+.link-campo {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+}
+.link-campo > input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-width: 0;
+  padding-inline: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 16px;
+  font-weight: 600;
+}
+.link-campo:has([aria-invalid="true"]) {
+  outline: 2px solid var(--fail);
+}
+.link-escolha {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 27px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+.link-escolha-days {
+  width: max-content;
+  flex-wrap: nowrap;
+  border-radius: 32px;
+}
+.link-escolha-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  font-variant-numeric: tabular-nums;
+}
+.link-opcao {
+  position: relative;
+  min-height: 44px;
+  padding-inline: 15px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.link-escolha-times > .link-opcao {
+  padding-inline: 4px;
+}
+.link-escolha-days > .link-opcao {
+  min-height: 54px;
+}
+.link-opcao:disabled {
+  opacity: 0.6;
+}
+.link-escolha:not([data-glass-traveling]) > .link-opcao[aria-checked="true"] {
+  color: var(--on-primary);
+}
+.link-marca {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--primary);
+}
+[data-glass-moving] .link-marca {
+  opacity: 0;
+}
+/* Os dias rolam até a borda do cartão */
+.link-trilho {
+  margin-inline: -16px;
+  padding: 2px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.link-acoes {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 8px 4px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.75);
+}
+.link-acoes > :is(a, button) {
+  position: relative;
+  z-index: 1;
+  justify-content: center;
+  padding-inline: 4px;
+}
+.link-acoes > :is(a, button) + :is(a, button)::before {
+  content: "";
+  position: absolute;
+  inset: 18% auto 18% 0;
+  width: 1px;
+  background: var(--line);
+}
+.link-chips button {
+  min-height: 44px;
+}
+/* As casas dividem a largura do cartão, sem passar dela em tela estreita */
+.link-codigo {
+  width: 0;
+  min-width: 100%;
+}
+.link-codigo > div > span {
+  flex: 1 1 0;
+  width: 0;
+}
+.link-codigo > p:empty {
+  display: none;
+}
+.link-etapas {
+  padding-block: 4px;
+}
+.link-etapas li > span:first-child:not(.bg-primary) {
+  background: var(--soft);
+  color: var(--primary-text);
+}
+.link-etapas > div:first-child {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}

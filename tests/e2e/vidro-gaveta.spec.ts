@@ -1,9 +1,12 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
-import { expect, PAGE_TOUR_IDS, test } from "./fixtures";
+import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
 import { semWebGL2 } from "./sem-webgl2";
+import { umPorVez } from "./vidro-vez";
+
+const test = base.extend(umPorVez);
 
 /**
  * Gaveta dos Próximos em vidro (iPhone 15). Conta com a chave própria (ADMIN_USER_IDS do playwright.config),

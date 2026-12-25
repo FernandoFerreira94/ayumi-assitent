@@ -1,6 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { expect, test } from "./fixtures";
+import { expect, test as base } from "./fixtures";
+import { umPorVez } from "./vidro-vez";
+
+const test = base.extend(umPorVez);
 
 // Conta com a chave do Liquid Glass (ADMIN_USER_IDS em playwright.config.ts)
 const GLASS_USER = "e2e-vidro";

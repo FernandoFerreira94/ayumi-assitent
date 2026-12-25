@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { flushSync } from "react-dom";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { fieldClass, maskBirthday } from "@/features/clients/ContactFields";
 import type { ClientHome } from "@/features/public-booking/home";
@@ -14,9 +14,12 @@ import { messageFor, type ActionResult } from "@/lib/errors";
 import { firstName } from "@/lib/names";
 import { maskPhone } from "@/lib/phone";
 import { bookAction, forgetDeviceAction, joinWaitlistAction, loadSlotsAction, requestCodeAction, verifyCodeAction } from "./actions";
-import { ChangeSheets, chip, type DoneTone } from "./ChangeSheets";
+import { ChangeSheets, type DoneTone } from "./ChangeSheets";
 import { ClientHomeCard } from "./ClientHomeCard";
+import { DayLabel } from "./DayLabel";
 import { dayMonth, monthLong, weekdayShort, whatsappLink, when, WEEKDAYS } from "./dates";
+import { Choice, CodeField, LinkButton, LinkField, loadCodeField, MultiChoice, Steps, sweepTo, useLinkGlass } from "./LinkGlass";
+import { LinkSubmit } from "./LinkSubmit";
 import type { ChangeKind } from "./NextAppointment";
 import { asksPayment, PayStep } from "./PayStep";
 import { SalonInfoCard } from "./SalonInfo";
@@ -39,6 +42,8 @@ type Fail = Extract<ActionResult, { ok: false }>;
 type Preselect = { serviceId: string; date: string; time: string } | null;
 
 const RESEND_SECONDS = 30;
+/** "Sem preferência" na lista de profissionais. */
+const ANY = "any";
 const SHIFTS: Shift[] = ["manha", "tarde", "noite"];
 const linkButton = "grid min-h-11 place-items-center text-sm font-bold text-primary-text underline disabled:opacity-60 disabled:no-underline";
 const card = "glass grid gap-3 rounded-[1.75rem] p-4";
@@ -51,7 +56,6 @@ const priceOf = (s: Service) => from(s.pros.length ? s.pros.map((p) => p.priceCe
 const minutesOf = (s: Service) => from(s.pros.length ? s.pros.map((p) => p.durationMin) : [s.durationMin], (n) => `${n} min`);
 /** Serviço com sinal sem como cobrar online só se agenda pelo WhatsApp. */
 const bookable = (s: Service) => !s.needsDeposit || s.payOptions.length > 0;
-const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 /** "05/12" → { day, month }; vazio → undefined; formato errado → null. A validade do dia fica com o servidor. */
 function parseBirthday(text: string): { day: number; month: number } | undefined | null {
@@ -91,6 +95,7 @@ export function BookingFlow({
   home: ClientHome | null;
   preselect: Preselect;
 }) {
+  const glass = useLinkGlass();
   const [home, setHome] = useState(initialHome);
   const [serverHome, setServerHome] = useState(initialHome);
   /** Folha aberta sobre o próximo horário. */
@@ -125,6 +130,10 @@ export function BookingFlow({
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [pending, start] = useTransition();
   const mainRef = useRef<HTMLElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (glass && step === "verify") loadCodeField().catch(() => {});
+  }, [glass, step]);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const router = useRouter();
@@ -351,10 +360,18 @@ export function BookingFlow({
 
   function confirmCode(e: React.FormEvent) {
     e.preventDefault();
+    checkCode(code);
+  }
+
+  function checkCode(full: string) {
     setError(null);
     start(async () => {
-      const r = await call(() => verifyCodeAction(slug, phone, code, remember));
-      if (!r.ok) return onFail(r);
+      const r = await call(() => verifyCodeAction(slug, phone, full, remember));
+      if (!r.ok) {
+        // No vidro o último número já confere: com o código errado ainda na tela, apagar um número e corrigir seria outro envio
+        if (glass) setCode("");
+        return onFail(r);
+      }
       setTicket(r.data.ticket);
       setKnownName(r.data.knownName);
       go(mode === "book" ? "confirm" : "wait-prefs");
@@ -409,8 +426,14 @@ export function BookingFlow({
           setRedirecting(true);
           return window.location.assign(r.data.payUrl);
         }
-        setStatus(r.data.status);
-        return go("done");
+        const done = r.data.status;
+        const land = () => {
+          setStatus(done);
+          go("done");
+        };
+        // Só o horário já confirmado ganha a onda
+        if (glass && done === "confirmed" && (await sweepTo(submitRef.current, () => flushSync(land)))) return;
+        return land();
       }
       if (r.code === "SLOT_TAKEN") {
         // A identificação segue valendo (ticket vivo ou aparelho lembrado): volta para a lista atualizada
@@ -448,10 +471,10 @@ export function BookingFlow({
   ) : null;
   /** Topo dos passos: voltar (‹) e o título, como na prancha. */
   const stepHeader = (title: string, to: Step) => (
-    <div className="flex items-center gap-1">
-      <button type="button" aria-label="Voltar" onClick={() => go(to)} className="-ml-2 grid size-11 place-items-center rounded-full text-3xl font-bold leading-none text-primary-text">
+    <div className={`flex items-center ${glass ? "gap-3" : "gap-1"}`}>
+      <LinkButton aria-label="Voltar" onClick={() => go(to)} className="-ml-2 grid size-11 place-items-center rounded-full text-3xl font-bold leading-none text-primary-text" glass="size-11 px-0! text-3xl leading-none">
         <span aria-hidden="true">‹</span>
-      </button>
+      </LinkButton>
       <h2 className="min-w-0 truncate text-lg font-bold">{title}</h2>
     </div>
   );
@@ -513,6 +536,7 @@ export function BookingFlow({
               onForget={forget}
             />
           ) : null}
+          <Steps current={0} />
           <section className={card}>
             <TileTitle icon="scissors" tint="pink" as="h2">
               {home?.next ? "Agendar outro horário" : "Escolha o serviço"}
@@ -569,22 +593,33 @@ export function BookingFlow({
       {step === "slot" && service ? (
         <>
           {stepHeader(`${service.name} · ${pro ? `${pro.durationMin} min` : minutesOf(service)}`, "service")}
+          <Steps current={1} />
           {alert}
           {service.pros.length > 1 ? (
             <section className={card}>
               <TileTitle icon="users" tint="lavender">
                 Com quem?
               </TileTitle>
-              <div role="group" aria-label="Com quem" className="flex flex-wrap gap-2">
-                {[null, ...service.pros].map((p) => (
-                  <button key={p?.id ?? "any"} type="button" aria-pressed={proId === (p?.id ?? null)} disabled={pending} onClick={() => pickPro(p?.id ?? null)} className={chip}>
-                    {p?.name ?? "Sem preferência"}
-                    {p && service.pros.some((x) => x.priceCents !== p.priceCents) ? (
-                      <span className="ml-1.5 text-xs font-semibold">{formatBRL(p.priceCents)}</span>
-                    ) : null}
-                  </button>
-                ))}
-              </div>
+              <Choice
+                label="Com quem"
+                value={proId ?? ANY}
+                disabled={pending}
+                onPick={(id) => pickPro(id === ANY ? null : id)}
+                options={[
+                  { value: ANY, label: "Sem preferência" },
+                  ...service.pros.map((p) => ({
+                    value: p.id,
+                    label: (
+                      <>
+                        {p.name}
+                        {service.pros.some((x) => x.priceCents !== p.priceCents) ? (
+                          <span className="ml-1.5 text-xs font-semibold">{formatBRL(p.priceCents)}</span>
+                        ) : null}
+                      </>
+                    ),
+                  })),
+                ]}
+              />
             </section>
           ) : null}
           {days === null ? (
@@ -604,48 +639,36 @@ export function BookingFlow({
                   </TileTitle>
                   {date ? <span className="text-sm font-semibold text-muted">{monthLong(date)}</span> : null}
                 </div>
-                <div role="group" aria-label="Dia" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-                  {days.map((d) => (
-                    <button
-                      key={d.date}
-                      type="button"
-                      aria-pressed={d.date === date}
-                      onClick={() => {
-                        setDate(d.date);
-                        setTime("");
-                        setError(null);
-                      }}
-                      className={`${chip} flex-none flex-col gap-0 py-1 leading-tight`}
-                    >
-                      <span className="text-xs font-semibold">{weekdayShort(d.date)}</span>
-                      <span>{dayMonth(d.date)}</span>
-                    </button>
-                  ))}
-                </div>
+                <Choice
+                  label="Dia"
+                  layout="days"
+                  value={date}
+                  onPick={(d) => {
+                    setDate(d);
+                    setTime("");
+                    setError(null);
+                  }}
+                  options={days.map((d) => ({ value: d.date, label: <DayLabel date={d.date} /> }))}
+                />
                 <TileTitle icon="clock" tint="teal" className="pt-1">
                   Escolha o horário
                 </TileTitle>
-                <div role="group" aria-label="Horários livres" className="flex flex-wrap gap-2">
-                  {dayTimes.map((t) => (
-                    <button key={t} type="button" aria-pressed={t === time} onClick={() => pickTime(t)} className={chip}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
+                <Choice key={date} label="Horários livres" layout="times" value={time || null} onPick={pickTime} options={dayTimes.map((t) => ({ value: t, label: t }))} />
               </section>
               {waitCard}
             </>
           )}
           {bar(
-            <button
-              type="button"
+            <LinkButton
+              tone="primary"
               disabled={!time}
               // Já identificada (celular lembrado ou telefone confirmado): segue direto para confirmar
               onClick={() => go(identified ? "confirm" : "verify")}
               className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold disabled:opacity-60"
+              glass="min-h-13 w-full"
             >
               {time ? `Continuar · ${weekdayShort(date)} ${dayMonth(date)} às ${time}` : "Escolha um horário"}
-            </button>,
+            </LinkButton>,
           )}
         </>
       ) : null}
@@ -666,9 +689,9 @@ export function BookingFlow({
           </section>
           {bar(
             waitlistOn && !service.needsDeposit ? (
-              <button type="button" onClick={startWaitlist} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold">
+              <LinkButton tone="primary" onClick={startWaitlist} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold" glass="min-h-13 w-full">
                 Entrar na lista de espera
-              </button>
+              </LinkButton>
             ) : (
               (() => {
                 const wa = whatsappLink(contactPhone, `Olá! Quero agendar ${service.name}.`);
@@ -686,6 +709,7 @@ export function BookingFlow({
       {step === "verify" && service ? (
         <>
           {stepHeader("Seu WhatsApp", mode === "book" ? "slot" : "none")}
+          {mode === "book" ? <Steps current={2} /> : null}
           <form id="verify-form" onSubmit={codeSent ? confirmCode : sendCode} noValidate className={card}>
             <TileTitle icon="chat" tint="green">
               Confirme seu número
@@ -694,7 +718,7 @@ export function BookingFlow({
             {alert}
             <label className="grid gap-1 text-sm font-bold">
               Seu WhatsApp
-              <input
+              <LinkField
                 name="phone"
                 type="tel"
                 inputMode="tel"
@@ -709,20 +733,7 @@ export function BookingFlow({
             </label>
             {codeSent ? (
               <>
-                <label className="grid gap-1 text-sm font-bold">
-                  Código que chegou no WhatsApp
-                  <input
-                    name="code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder="000000"
-                    className={`${fieldClass} tracking-[0.4em]`}
-                  />
-                  <span className="text-xs font-semibold text-muted">O código vale 10 minutos.</span>
-                </label>
+                <CodeField value={code} onChange={setCode} onComplete={checkCode} disabled={pending} className={fieldClass} />
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-bold">
                   <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-[var(--primary)]" />
                   Lembrar neste celular
@@ -749,13 +760,13 @@ export function BookingFlow({
           </form>
           {bar(
             codeSent ? (
-              <SubmitButton form="verify-form" pending={pending} pendingLabel="Conferindo…" disabled={code.length !== 6}>
+              <LinkSubmit form="verify-form" pending={pending} pendingLabel="Conferindo…" disabled={code.length !== 6}>
                 Confirmar
-              </SubmitButton>
+              </LinkSubmit>
             ) : (
-              <SubmitButton form="verify-form" pending={pending} pendingLabel="Enviando…" disabled={maskPhone(phone).replace(/\D/g, "").length < 10}>
+              <LinkSubmit form="verify-form" pending={pending} pendingLabel="Enviando…" disabled={maskPhone(phone).replace(/\D/g, "").length < 10}>
                 Enviar código
-              </SubmitButton>
+              </LinkSubmit>
             ),
           )}
         </>
@@ -764,6 +775,7 @@ export function BookingFlow({
       {step === "confirm" && service ? (
         <>
           {stepHeader("Confirmar", "slot")}
+          <Steps current={2} />
           <form id="confirm-form" onSubmit={book} noValidate className="grid gap-3">
             <section className={card}>
               <TileTitle icon="scissors" tint="pink">
@@ -777,7 +789,7 @@ export function BookingFlow({
               {needsName ? (
                 <label className="grid gap-1 text-sm font-bold">
                   Seu nome
-                  <input
+                  <LinkField
                     name="name"
                     autoComplete="name"
                     value={name}
@@ -792,7 +804,7 @@ export function BookingFlow({
               {home ? null : (
                 <label className="grid gap-1 text-sm font-bold">
                   Aniversário (opcional)
-                  <input
+                  <LinkField
                     name="birthday"
                     inputMode="numeric"
                     autoComplete="off"
@@ -839,18 +851,19 @@ export function BookingFlow({
           )}
           {bar(
             tooClose ? (
-              <button type="button" onClick={() => go("slot")} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold">
+              <LinkButton tone="primary" onClick={() => go("slot")} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold" glass="min-h-13 w-full">
                 Escolher outro horário
-              </button>
+              </LinkButton>
             ) : (
-              <SubmitButton
+              <LinkSubmit
+                ref={submitRef}
                 form="confirm-form"
                 disabled={!chosen}
                 pending={pending || redirecting}
                 pendingLabel={redirecting || chosen !== "local" ? "Abrindo o pagamento…" : "Agendando…"}
               >
                 {chosen === "local" ? "Agendar" : "Ir para o pagamento"}
-              </SubmitButton>
+              </LinkSubmit>
             ),
           )}
         </>
@@ -867,58 +880,49 @@ export function BookingFlow({
             {alert}
             <div className="grid gap-2">
               <p className="text-xs font-bold uppercase tracking-wide text-muted">Dias</p>
-              <div role="group" aria-label="Dias" className="flex flex-wrap gap-2">
-                {WEEKDAYS.map((label, i) => (
-                  <button key={label} type="button" aria-pressed={weekdays.includes(i)} onClick={() => setWeekdays(toggle(weekdays, i))} className={chip}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <MultiChoice label="Dias" value={weekdays.map(String)} onChange={(v) => setWeekdays(v.map(Number))} options={WEEKDAYS.map((label, i) => ({ value: String(i), label }))} />
             </div>
             <div className="grid gap-2">
               <p className="text-xs font-bold uppercase tracking-wide text-muted">Turno</p>
-              <div role="group" aria-label="Turno" className="flex flex-wrap gap-2">
-                {SHIFTS.map((s) => (
-                  <button key={s} type="button" aria-pressed={shifts.includes(s)} onClick={() => setShifts(toggle(shifts, s))} className={chip}>
-                    {SHIFT_LABEL[s]}
-                  </button>
-                ))}
-              </div>
+              <MultiChoice label="Turno" value={shifts} onChange={setShifts} options={SHIFTS.map((s) => ({ value: s, label: SHIFT_LABEL[s] }))} />
             </div>
             {needsName ? (
               <label className="grid gap-1 text-sm font-bold">
                 Seu nome
-                <input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} aria-invalid={error?.field === "name"} />
+                <LinkField name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} aria-invalid={error?.field === "name"} />
               </label>
             ) : null}
           </form>
           {bar(
-            <SubmitButton form="wait-form" pending={pending} pendingLabel="Entrando…">
+            <LinkSubmit form="wait-form" pending={pending} pendingLabel="Entrando…">
               Entrar na lista de espera
-            </SubmitButton>,
+            </LinkSubmit>,
           )}
         </>
       ) : null}
 
       {step === "done" && service ? (
-        <section className={card}>
-          <div role="status" aria-live="polite" className="grid justify-items-center gap-2 py-2 text-center">
-            <span aria-hidden="true" className={`grid size-14 place-items-center rounded-full ${status === "confirmed" ? "bg-ok-bg text-ok" : "bg-wait-bg text-wait"}`}>
-              <Icon name={status === "confirmed" ? "checkCircle" : "reschedule"} size={30} />
-            </span>
-            <h2 className="text-xl font-bold">{status === "confirmed" ? "Agendamento confirmado" : "Aguardando o ok do estabelecimento"}</h2>
-            <p className="font-bold">{when(date, time)}</p>
-            <p className="font-semibold text-muted">
-              {service.name}
-              {withPro} · {salon}
-            </p>
-            <p className="font-semibold text-muted">
-              {status === "confirmed"
-                ? "Você recebe a confirmação no seu WhatsApp. Para remarcar ou cancelar, responda por lá."
-                : "Você recebe a resposta no WhatsApp assim que o estabelecimento confirmar."}
-            </p>
-          </div>
-        </section>
+        <>
+          <Steps current={3} />
+          <section className={card}>
+            <div role="status" aria-live="polite" className="grid justify-items-center gap-2 py-2 text-center">
+              <span aria-hidden="true" className={`grid size-14 place-items-center rounded-full ${status === "confirmed" ? "bg-ok-bg text-ok" : "bg-wait-bg text-wait"}`}>
+                <Icon name={status === "confirmed" ? "checkCircle" : "reschedule"} size={30} />
+              </span>
+              <h2 className="text-xl font-bold">{status === "confirmed" ? "Agendamento confirmado" : "Aguardando o ok do estabelecimento"}</h2>
+              <p className="font-bold">{when(date, time)}</p>
+              <p className="font-semibold text-muted">
+                {service.name}
+                {withPro} · {salon}
+              </p>
+              <p className="font-semibold text-muted">
+                {status === "confirmed"
+                  ? "Você recebe a confirmação no seu WhatsApp. Para remarcar ou cancelar, responda por lá."
+                  : "Você recebe a resposta no WhatsApp assim que o estabelecimento confirmar."}
+              </p>
+            </div>
+          </section>
+        </>
       ) : null}
 
       {step === "wait-done" && service ? (
