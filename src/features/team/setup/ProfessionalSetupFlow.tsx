@@ -7,7 +7,9 @@ import { notify } from "@/components/feedback/toast";
 import { sheetClass, SHEET_SCROLL, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
+import { AppStoreBadge } from "@/features/install/AppStoreBadge";
 import { PlayBadge } from "@/features/install/PlayBadge";
+import { storeFor } from "@/features/install/store";
 import { useInstall } from "@/features/install/useInstall";
 import { LeaveEntry } from "@/features/onboarding/EntryScreen";
 import { describeHours } from "@/features/onboarding/hours";
@@ -76,6 +78,7 @@ export function ProfessionalSetupFlow({
 }) {
   const router = useRouter();
   const install = useInstall();
+  const store = install ? storeFor(install.platform) : null;
   const side = useSheetSide();
   const heading = useRef<HTMLHeadingElement>(null);
   const [step, setStep] = useState(0);
@@ -284,8 +287,10 @@ export function ProfessionalSetupFlow({
           >
             Ligar o Google Agenda
           </button>
-          {install?.platform === "android" ? (
+          {store === "google" ? (
             <PlayBadge width={200} className="mx-auto" />
+          ) : store === "apple" ? (
+            <AppStoreBadge height={59} className="mx-auto" />
           ) : install?.canPrompt ? (
             <button type="button" onClick={() => install.prompt()} className={quiet}>
               Instalar o app

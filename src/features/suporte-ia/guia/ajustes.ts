@@ -1,3 +1,4 @@
+import { APP_STORE_LIVE } from "@/features/install/store";
 import type { Ficha } from "./tipos";
 
 /**
@@ -82,7 +83,7 @@ export const ajustes: readonly Ficha[] = [
     telas: ["/ajustes/notificacoes"],
     busca: ["notificacoes", "localizacao"],
     passos: [
-      "Instale o Bubbly no celular (na tela de início do iPhone, ou pela Play Store no Android).",
+      `Instale o Bubbly no celular (${APP_STORE_LIVE ? "pela App Store no iPhone" : "na tela de início do iPhone"}, ou pela Play Store no Android).`,
       "Abra o menu, toque em “Ajustes” e depois em “Notificações”.",
       "No cartão “Notificação”, ligue a chave. Quando o celular perguntar, permita as notificações.",
       "Se quiser a previsão do tempo e os feriados da cidade nos avisos, ligue “Usar a localização do celular” (opção da dona).",

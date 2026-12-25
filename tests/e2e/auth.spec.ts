@@ -3,6 +3,9 @@ import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import postgres from "postgres";
 import { perfilCompleto } from "./perfil-salao";
+import { passStoreGate } from "./store-gate";
+
+test.beforeEach(({ page }) => passStoreGate(page));
 
 test("sem sessão, a agenda manda para o login", async ({ page }) => {
   await page.goto("/agenda");
