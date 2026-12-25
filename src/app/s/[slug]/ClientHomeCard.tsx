@@ -23,8 +23,10 @@ export function ClientHomeCard({
   busy,
   onRepeat,
   onForget,
+  salon,
 }: {
   slug: string;
+  salon: string;
   home: ClientHome;
   contactPhone: string | null;
   onChange: (kind: ChangeKind) => void;
@@ -86,7 +88,7 @@ export function ClientHomeCard({
         </button>
       </div>
       {home.next ? (
-        <NextAppointment next={home.next} contactPhone={contactPhone} address={home.address} busy={busy} onChange={onChange} />
+        <NextAppointment salon={salon} next={home.next} contactPhone={contactPhone} address={home.address} busy={busy} onChange={onChange} />
       ) : null}
       {home.visits.length > 0 ? (
         <>

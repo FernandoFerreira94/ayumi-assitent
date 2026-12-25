@@ -4,6 +4,7 @@ import { mapsUrl } from "@/features/salon/address";
 import { formatBRL } from "@/lib/dates";
 import { dayMonth, shortWhen, weekdayShort, whatsappLink } from "./dates";
 import { Surface, useLinkGlass } from "./LinkGlass";
+import { PixStep } from "./PixStep";
 
 export type ChangeKind = "reschedule" | "swap" | "cancel";
 
@@ -58,12 +59,15 @@ export function NextAppointment({
   address,
   busy,
   onChange,
+  salon = "",
 }: {
   next: Next;
   contactPhone: string | null;
   address: string | null;
   busy: boolean;
   onChange: (kind: ChangeKind) => void;
+  /** Nome do estabelecimento, para a tela do Pix */
+  salon?: string;
 }) {
   const glass = useLinkGlass();
   const { actions } = next;
@@ -99,6 +103,16 @@ export function NextAppointment({
           {stateLabel(next)}
         </p>
       </div>
+      {next.pix ? (
+        <PixStep
+          pix={next.pix}
+          when={when.charAt(0).toUpperCase() + when.slice(1)}
+          service={next.service}
+          salon={salon}
+          contactPhone={contactPhone}
+          full={next.pix.amountCents >= next.priceCents}
+        />
+      ) : null}
       {next.state === "asked_reschedule" ? (
         <p className="text-sm font-semibold text-muted">Seu horário atual continua reservado até o salão responder.</p>
       ) : null}

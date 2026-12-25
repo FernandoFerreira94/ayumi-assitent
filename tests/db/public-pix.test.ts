@@ -35,7 +35,7 @@ const png = Buffer.from("89504e470d0a1a0a", "hex");
 
 d("agendamento online: pagar no Pix próprio (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
-  let T: string, svc: string, svcDeposit: string;
+  let T: string, svcDeposit: string;
   let bookPublic: typeof import("@/features/public-booking/book").bookPublic;
   let hashTicket: typeof import("@/features/public-booking/otp-rules").hashTicket;
   let sendBookingNow: typeof import("@/features/messaging/booking-send").sendBookingNow;
@@ -98,7 +98,7 @@ d("agendamento online: pagar no Pix próprio (Postgres real)", () => {
     await admin`delete from tenants`;
     [{ id: T }] = await admin`insert into tenants (name, owner_name, whatsapp_instance, public_slug, public_booking_on, ai_enabled)
       values ('Studio Pix', 'Ana', 'inst-pix', 'studio-pix', true, true) returning id`;
-    [{ id: svc }] = await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Limpeza',60,6500) returning id`;
+    await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Limpeza',60,6500)`;
     [{ id: svcDeposit }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents,deposit_required) values (${T},'Peeling',60,6500,true) returning id`;
     await admin`insert into working_hours (tenant_id,weekday,opens,closes,break_start,break_end) values (${T},2,'09:00','12:00','10:30','11:00')`;
