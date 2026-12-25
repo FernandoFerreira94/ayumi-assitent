@@ -1,19 +1,16 @@
 "use client";
 
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { RoletaHora, type RoletaRef } from "@/components/ui/RoletaHora";
 import { Vidro } from "@/components/ui/Vidro";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
 import { todayStr } from "@/lib/dates";
 import { NotifyAsk } from "./NotifyAsk";
 import { dayShort } from "./day-short";
 import type { SlotOption } from "./reschedule-options";
-
-const GlassDateReel = lazy(() =>
-  import("@/components/liquid-glass/glass-date-reel").then((m) => ({ default: m.GlassDateReel })),
-);
 
 const when = (o: { date: string; time: string }) => `${dayShort(o.date)} às ${o.time}`;
 
@@ -193,7 +190,7 @@ export function RescheduleGlass(p: Props) {
 function OtherSlot({ start, onAdd }: { start: { date: string; time: string }; onAdd: (o: SlotOption) => void }) {
   const today = todayStr();
   const [date, setDate] = useState(start.date < today ? today : start.date);
-  const [time, setTime] = useState(start.time);
+  const roleta = useRef<RoletaRef>(null);
   return (
     <div className="grid gap-2.5 rounded-3xl bg-soft p-3">
       <label className="grid gap-1 text-[13px] font-bold text-muted">
@@ -206,26 +203,11 @@ function OtherSlot({ start, onAdd }: { start: { date: string; time: string }; on
           className="min-h-11 rounded-xl border border-line bg-white px-3 text-base text-fg"
         />
       </label>
-      {/* A roleta gira com o dedo: sem isto, a folha viria junto */}
-      <div data-vaul-no-drag="" className="grid gap-1 text-[13px] font-bold text-muted">
-        <span>Horário</span>
-        <Suspense fallback={<div className="h-[216px]" aria-busy="true" />}>
-          <GlassDateReel
-            mode="time"
-            aria-label="Horário"
-            className="roleta-vidro"
-            defaultValue={start.time}
-            minuteStep={5}
-            hourCycle={24}
-            locale="pt-BR"
-            onValueChange={(v) => v && setTime(v.slice(0, 5))}
-          />
-        </Suspense>
-      </div>
+      <RoletaHora ref={roleta} inicio={start.time} />
       <button
         type="button"
         disabled={!date || date < today}
-        onClick={() => onAdd({ date, time, exact: false })}
+        onClick={async () => onAdd({ date, time: (await roleta.current?.horario()) ?? start.time, exact: false })}
         className="btn-tint min-h-11 rounded-full px-4 text-base font-bold disabled:opacity-60"
       >
         Adicionar

@@ -1,7 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
@@ -13,6 +14,8 @@ import type { Day } from "@/features/hours/slots";
 import type { ErrorCode } from "@/lib/errors";
 import { whatsappStatus } from "@/features/whatsapp/actions";
 import { DEFAULT_POLICY } from "@/features/wallet/rules";
+import { useGlass } from "@/features/glass/useGlass";
+import type { AgendarRef } from "./AgendarGlass";
 import { BookingOverlay, type Booking, type Step } from "./BookingOverlay";
 import { BookingSteps } from "./BookingSteps";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
@@ -22,6 +25,8 @@ import { warnSync } from "./sync-warning";
 import { packageToast } from "./package-pay";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { createAppointment, loadBookingOptions } from "./actions";
+
+const AgendarGlass = lazy(() => import("./AgendarGlass").then((m) => ({ default: m.AgendarGlass })));
 
 /** Só carrega quando a dona toca em "Criar serviço" (caso raro): não pesa na folha de agendar. */
 const ServiceForm = dynamic(() => import("@/features/services/ServiceForm").then((m) => m.ServiceForm), {
@@ -34,6 +39,8 @@ const SLOW_MS = 4000;
 const GIVE_UP_MS = 15000;
 /** Tempo do "Agendado!" antes de a tela fechar sozinha. */
 const DONE_MS = 2500;
+/** Com a onda: ela passa, o botão fica verde e ainda dá para ler e tocar em "Ver na agenda". */
+const DONE_GLASS_MS = 5000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Resolve com o valor, "network" se a chamada falhar ou "timeout" se passar do prazo. */
@@ -109,6 +116,14 @@ export function NewAppointmentSheet({
   const [fieldErr, setFieldErr] = useState<{ code: ErrorCode; field?: string; reservedId?: string } | null>(null);
   /** Troca a cada agendamento salvo, para a próxima folha começar vazia. */
   const [formKey, setFormKey] = useState(0);
+  const glass = useGlass();
+  const agendar = useRef<AgendarRef>(null);
+  /** O botão de vidro já carregou. */
+  const [glassReady, setGlassReady] = useState(false);
+  /** Este agendamento começou pelo botão de vidro (vale até o fim dele). */
+  const [glassRun, setGlassRun] = useState(false);
+  const [footer, setFooter] = useState({ ready: false, disabled: true });
+  const [resetKey, setResetKey] = useState(0);
   const runId = useRef(0);
   const lastData = useRef<FormData | null>(null);
   /** Serviços recarregados depois de criar o primeiro aqui mesmo (a lista que veio estava vazia). */
@@ -180,7 +195,45 @@ export function NewAppointmentSheet({
     if (!open) closedRef.current?.();
   }, [open]);
 
-  async function book(fd: FormData) {
+  /** Volta para o formulário preenchido; o botão de vidro recomeça. */
+  function backToForm() {
+    setBooking(null);
+    setResetKey((k) => k + 1);
+  }
+
+  function start(fd: FormData) {
+    const withGlass = glassReady && !!agendar.current;
+    setGlassRun(withGlass);
+    if (!withGlass) return void book(fd).then(land);
+    // A Bolha entra antes do toque no botão: ele já está no lugar de onde a onda vai sair
+    flushSync(() => setBooking(begin(fd)));
+    agendar.current?.start(fd);
+  }
+
+  function begin(fd: FormData): Booking {
+    const client = clients?.find((c) => c.id === fd.get("clientId"))?.label ?? "";
+    const service = fd
+      .getAll("serviceIds")
+      .map((id) => services?.find((s) => s.id === id)?.label)
+      .filter(Boolean)
+      .join(" + ");
+    return {
+      steps: ["run", "wait", "wait"],
+      slow: false,
+      result: null,
+      who: `${client} · ${formatDayTitle(String(fd.get("date")))} às ${fd.get("time")}`,
+      service,
+    };
+  }
+
+  /** Mostra o resultado salvo na Bolha. */
+  function land(result: Booking["result"]) {
+    if (!result || result.kind === "error") return;
+    setBooking((b) => (b ? { ...b, steps: ["done", "done", result.kind === "ok" ? "done" : "warn"], result } : b));
+  }
+
+  /** Agenda e devolve o resultado salvo para quem chamou mostrar; erro já aparece aqui; null = nada a mostrar. */
+  async function book(fd: FormData): Promise<Booking["result"]> {
     const id = ++runId.current;
     const alive = () => runId.current === id;
     const patch = (fn: (b: Booking) => Booking) => alive() && setBooking((b) => (b ? fn(b) : b));
@@ -188,49 +241,39 @@ export function NewAppointmentSheet({
     lastData.current = fd;
     setFieldErr(null);
     const client = clients?.find((c) => c.id === fd.get("clientId"))?.label ?? "";
-    const service = fd
-      .getAll("serviceIds")
-      .map((id) => services?.find((s) => s.id === id)?.label)
-      .filter(Boolean)
-      .join(" + ");
-    setBooking({
-      steps: ["run", "wait", "wait"],
-      slow: false,
-      result: null,
-      who: `${client} · ${formatDayTitle(String(fd.get("date")))} às ${fd.get("time")}`,
-      service,
-    });
+    setBooking(begin(fd));
     const started = Date.now();
     const slow = setTimeout(() => patch((b) => ({ ...b, slow: true })), SLOW_MS);
     const res = await settle(createAppointment(null, fd), GIVE_UP_MS);
     await sleep(MIN_MS - (Date.now() - started));
     clearTimeout(slow);
-    if (!alive()) return;
+    if (!alive()) return null;
 
     const r = typeof res === "string" ? null : res.v;
     if (!r || !r.ok) {
       if (r?.code === "VALIDATION") {
         setFieldErr({ code: r.code, field: r.field });
-        setBooking(null);
-        return;
+        backToForm();
+        return null;
       }
       // Horário preso por uma reserva: volta ao Quando? e a tela pergunta se mantém ou cancela a reserva
       if (r?.code === "SLOT_RESERVED" && r.reservedId) {
         setFieldErr({ code: r.code, field: "time", reservedId: r.reservedId });
-        setBooking(null);
-        return;
+        backToForm();
+        return null;
       }
       // A reserva foi paga enquanto a dona decidia: o horário continua com a cliente, escolhe outro
       if (r?.code === "RESERVATION_PAID") {
         notify.error(r.code);
         setFieldErr({ code: r.code, field: "time" });
-        setBooking(null);
-        return;
+        backToForm();
+        return null;
       }
       const code = r ? r.code : res === "timeout" ? "TIMEOUT" : "NETWORK";
+      const result: Booking["result"] = { kind: "error", code };
       steps(["fail", "wait", "wait"]);
-      patch((b) => ({ ...b, result: { kind: "error", code } }));
-      return;
+      patch((b) => ({ ...b, result }));
+      return result;
     }
 
     const created = r.data;
@@ -272,11 +315,8 @@ export function NewAppointmentSheet({
             ? "unavailable"
             : "ok"
           : "off";
-    steps(["done", "done", reminder === "ok" ? "done" : "warn"]);
-    patch((b) => ({
-      ...b,
-      result: reminder === "ok" ? { kind: "ok", id: created.id } : { kind: "warn", id: created.id, reason: reminder },
-    }));
+    if (!alive()) return null;
+    return reminder === "ok" ? { kind: "ok", id: created.id } : { kind: "warn", id: created.id, reason: reminder };
   }
 
   function finish(id: string) {
@@ -287,12 +327,27 @@ export function NewAppointmentSheet({
     flash(id);
   }
 
+  function retry() {
+    if (lastData.current) start(lastData.current);
+  }
+  function pickAnother() {
+    backToForm();
+    setFieldErr({ code: "SLOT_TAKEN", field: "time" });
+  }
+  /** Toque no botão de vidro depois do resultado. */
+  function next() {
+    const r = booking?.result;
+    if (!r) return;
+    if (r.kind !== "error") return finish(r.id);
+    return r.code === "SLOT_TAKEN" ? pickAnother() : retry();
+  }
+
   const done = booking?.result?.kind === "ok" ? booking.result.id : null;
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => finish(done), DONE_MS);
+    const t = setTimeout(() => finish(done), glassRun ? DONE_GLASS_MS : DONE_MS);
     return () => clearTimeout(t);
-  }, [done]);
+  }, [done, glassRun]);
 
   return (
     <Drawer.Root
@@ -331,7 +386,7 @@ export function NewAppointmentSheet({
         <Drawer.Content
           className={
             booking
-              ? "booking-ov fixed inset-0 z-50 overflow-y-auto outline-none"
+              ? `booking-ov fixed inset-0 z-50 outline-none ${glassRun ? "flex flex-col" : "overflow-y-auto"}`
               : sheetClass(
                   side,
                   // altura fixa: a folha não pula de tamanho a cada passo
@@ -449,7 +504,9 @@ export function NewAppointmentSheet({
                 professionalId={professionalId}
                 working={working}
                 fieldErr={fieldErr}
-                onSubmit={(fd) => void book(fd)}
+                onSubmit={start}
+                ownSubmit={!glassReady}
+                onFooter={setFooter}
               />
             )}
           </div>
@@ -467,17 +524,36 @@ export function NewAppointmentSheet({
             <BookingOverlay
               booking={booking}
               onDone={finish}
-              onRetry={() => lastData.current && void book(lastData.current)}
-              onPickAnother={() => {
-                setBooking(null);
-                setFieldErr({ code: "SLOT_TAKEN", field: "time" });
-              }}
+              glass={glassRun}
+              onRetry={retry}
+              onPickAnother={pickAnother}
               onClose={() => {
                 runId.current++;
                 setOpen(false);
                 setBooking(null);
               }}
             />
+          ) : null}
+          {/* O mesmo botão no formulário e na Bolha: ele não sai de baixo do dedo */}
+          {glass && !loading && !missing ? (
+            <div
+              hidden={booking ? !glassRun : !footer.ready || !glassReady}
+              className={`shrink-0 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] ${booking ? "" : "border-t border-line md:px-0 md:pb-0"}`}
+            >
+              <Suspense fallback={null}>
+                <AgendarGlass
+                  ref={agendar}
+                  result={booking?.result ?? null}
+                  disabled={!booking && footer.disabled}
+                  resetKey={resetKey}
+                  onAsk={() => (document.getElementById(formDomId) as HTMLFormElement | null)?.requestSubmit()}
+                  run={book}
+                  onLand={land}
+                  onNext={next}
+                  onReady={setGlassReady}
+                />
+              </Suspense>
+            </div>
           ) : null}
         </Drawer.Content>
       </Drawer.Portal>
