@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { useGlass } from "@/features/glass/useGlass";
 import { formatBRL } from "@/lib/dates";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { acceptProofAction, dismissProofAction, loadOpenProofs, requestDifferenceAction } from "./actions";
@@ -39,6 +40,8 @@ export function ProofHost() {
   const [queue, setQueue] = useState<OpenProof[]>([]);
   const [step, setStep] = useState<"main" | "diff">("main");
   const [showImage, setShowImage] = useState(false);
+  const [grande, setGrande] = useState(false);
+  const glass = useGlass();
   const [pending, start] = useTransition();
   const checked = useRef(0);
 
@@ -70,6 +73,7 @@ export function ProofHost() {
   const next = () => {
     setStep("main");
     setShowImage(false);
+    setGrande(false);
     setQueue((q) => q.slice(1));
     ref.current?.close();
   };
@@ -150,12 +154,30 @@ export function ProofHost() {
           )}
 
           {showImage && proof.hasImage ? (
-            /* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */
-            <img
-              src={src}
-              alt={`Comprovante enviado por ${name}`}
-              className="max-h-[50dvh] w-full rounded-2xl border border-white/70 bg-white object-contain"
-            />
+            glass ? (
+              // Prancha 9: um toque ocupa a largura toda (rola para ler), outro volta
+              <button
+                type="button"
+                aria-pressed={grande}
+                aria-label={`Comprovante enviado por ${name}: ${grande ? "diminuir" : "ampliar"}`}
+                onClick={() => setGrande((g) => !g)}
+                className={`block w-full overflow-hidden rounded-2xl ${grande ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */}
+                <img
+                  src={src}
+                  alt=""
+                  className={`w-full border border-white/70 bg-white ${grande ? "h-auto" : "max-h-[50dvh] object-contain"}`}
+                />
+              </button>
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */
+              <img
+                src={src}
+                alt={`Comprovante enviado por ${name}`}
+                className="max-h-[50dvh] w-full rounded-2xl border border-white/70 bg-white object-contain"
+              />
+            )
           ) : null}
         </div>
 
@@ -227,7 +249,14 @@ export function ProofHost() {
               <div className="flex items-center justify-center gap-6 whitespace-nowrap pt-1 text-sm font-bold text-[var(--pt,#5535e6)]">
                 {proof.hasImage && !proof.isPdf ? (
                   showImage ? (
-                    <button type="button" onClick={() => setShowImage(false)} className="min-h-11 px-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowImage(false);
+                        setGrande(false);
+                      }}
+                      className="min-h-11 px-2"
+                    >
                       Esconder comprovante
                     </button>
                   ) : (

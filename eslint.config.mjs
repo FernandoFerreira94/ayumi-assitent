@@ -29,6 +29,8 @@ const eslintConfig = defineConfig([
     "mobile/**",
     // Bibliotecas minificadas de terceiros do site estático (GSAP, Lenis)
     "site/public/js/*.min.js",
+    // Gerado e minificado por scripts/site-vidro.mjs
+    "site/public/js/vidro.js",
     // Liquid Glass UI (MIT), cópia do webcode-design: não se edita
     "src/components/liquid-glass/**",
     // Motor 3D gerado por scripts/site-3d.mjs

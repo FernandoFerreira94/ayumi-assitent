@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HOURS } from "@/features/hours/slots";
 import type { TeamMember } from "@/features/team/TeamList";
@@ -18,6 +18,7 @@ vi.mock("@/features/team/actions", () => actions);
 vi.mock("@/features/hours/actions", () => ({ saveWorkingHours: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 
+const { setGlass } = await import("@/features/glass/useGlass");
 const { ProfessionalSheet } = await import("@/features/team/ProfessionalSheet");
 
 const bia: TeamMember = {
@@ -199,6 +200,20 @@ describe("ProfessionalSheet", () => {
       expect.objectContaining({ bond: "partner", salonPct: 40, payoutTo: "salon" }),
     );
     expect(actions.setMemberRole).not.toHaveBeenCalled();
+  });
+
+  it("período do aluguel: seletor do aparelho sem a chave, lista curta em vidro", async () => {
+    const pro = { ...bia, terms: { ...bia.terms!, bond: "rent" as const, salonPct: null, rentCents: 15000, rentPeriod: "week" as const } };
+    const { unmount } = sheet({ pro });
+    expect(screen.getByRole("combobox", { name: "Período" })).toHaveValue("week");
+    unmount();
+    setGlass(true);
+    sheet({ pro });
+    expect(screen.queryByRole("combobox", { name: "Período" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Período:/ }));
+    fireEvent.click(screen.getByRole("option", { name: /mês/ }));
+    expect(screen.getByRole("button", { name: /^Período: .*mês/ })).toBeInTheDocument();
+    act(() => setGlass(false));
   });
 
   it("trocar o papel para gerente chama setMemberRole com o login dela", async () => {

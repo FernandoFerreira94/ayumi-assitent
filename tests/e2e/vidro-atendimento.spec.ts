@@ -61,7 +61,7 @@ async function abrir(page: Page) {
   return acoes;
 }
 
-test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botão", async ({ page, context }) => {
+test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botão", async ({ page, context }, info) => {
   await semWebGL2(context);
   await estudio(context);
   const acoes = await abrir(page);
@@ -74,11 +74,23 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
   // Inteira na tela
   await expect(pergunta).toBeInViewport({ ratio: 1 });
   // Sem cobrir o botão de onde nasceu
-  await expect(async () => {
+  const semCobrir = () => expect(async () => {
     const folhinha = (await page.locator(".folhinha").boundingBox())!;
     const botao = (await acoes.getByRole("button", { name: "Cancelar" }).boundingBox())!;
     expect(Math.max(botao.y - (folhinha.y + folhinha.height), folhinha.y - (botao.y + botao.height))).toBeGreaterThanOrEqual(0);
   }).toPass({ timeout: 5000 });
+  await semCobrir();
+  // No celular, com a ficha um pouco mais alta, ela não cabe inteira de nenhum lado: encolhe, sem cobrir e com tudo à mão
+  if (info.project.name === "iphone-15") {
+    await acoes.evaluate((el) => {
+      let rola = el.parentElement!;
+      while (rola.scrollHeight <= rola.clientHeight || !/auto|scroll/.test(getComputedStyle(rola).overflowY)) rola = rola.parentElement!;
+      rola.scrollTop += 24;
+    });
+    await expect(page.locator(".folhinha[data-justa]")).toBeVisible();
+    await semCobrir();
+    await expect(pergunta.getByRole("button", { name: "Voltar" })).toBeInViewport({ ratio: 0.9 });
+  }
   await expect.poll(async () => (await new AxeBuilder({ page }).include(".folhinha").analyze()).violations.map((v) => v.id)).toEqual([]);
   // Esc fecha só a pergunta: a ficha continua aberta
   await page.keyboard.press("Escape");
