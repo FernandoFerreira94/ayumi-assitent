@@ -5,6 +5,7 @@ import { membershipOf } from "@/features/team/membership";
 import { getSession } from "@/lib/session";
 import { ERROR_MESSAGES } from "@/lib/errors";
 import { maskEmail, maskPhone } from "@/features/team/invite";
+import { glassEnabled } from "@/features/glass/flag";
 import { InviteCode } from "./InviteCode";
 import { InviteConfirm, InviteLeave } from "./InviteConfirm";
 import { InviteStart } from "./InviteStart";
@@ -78,7 +79,13 @@ export default async function ConvitePage({ params }: { params: Promise<{ token:
             </p>
           </div>
           {withCode ? (
-            <InviteCode token={token} contacts={contacts} expected={invite!.email} current={session.user.email} />
+            <InviteCode
+              token={token}
+              contacts={contacts}
+              expected={invite!.email}
+              current={session.user.email}
+              glass={glassEnabled(session.user.id)}
+            />
           ) : (
             <InviteConfirm token={token} expected={invite!.email} current={session.user.email} />
           )}

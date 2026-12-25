@@ -4,7 +4,8 @@ import { useActionState, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL, formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -51,10 +52,11 @@ export function EditExpenseSheet({
       setAmount(toMask(expense.amountCents));
     }
   }
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await editExpense(prev, fd);
     if (res.ok) {
-      notify.success(shown?.recurringId ? `Valor de ${monthName(shown.spentOn)} ajustado` : "Despesa atualizada");
+      await salvo(shown?.recurringId ? `Valor de ${monthName(shown.spentOn)} ajustado` : "Despesa atualizada");
       onClose();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -141,7 +143,14 @@ export function EditExpenseSheet({
                     {err.field === "amount" ? "Informe um valor maior que zero." : messageFor("VALIDATION")}
                   </p>
                 ) : null}
-                <SubmitButton pendingLabel="Salvando…">{fixed ? "Salvar este mês" : "Salvar"}</SubmitButton>
+                <SaveButton
+                  pendingLabel="Salvando…"
+                  glassLabel={fixed ? undefined : "Salvar despesa"}
+                  savedLabel={fixed ? "Mês ajustado" : "Despesa salva"}
+                  salvar={salvar}
+                >
+                  {fixed ? "Salvar este mês" : "Salvar"}
+                </SaveButton>
                 <button
                   type="button"
                   onClick={remove}

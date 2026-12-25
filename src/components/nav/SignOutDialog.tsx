@@ -1,6 +1,8 @@
 "use client";
 
 import { type RefObject, useState } from "react";
+import { VidroDialogo } from "@/components/ui/Pergunta";
+import { useGlass } from "@/features/glass/useGlass";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { signOutAndReload } from "./SignOutButton";
 
@@ -10,6 +12,7 @@ import { signOutAndReload } from "./SignOutButton";
  */
 export function SignOutDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
   const [busy, setBusy] = useState(false);
+  const glass = useGlass();
   useCloseOnHide(dialogRef);
   const close = () => dialogRef.current?.close();
 
@@ -20,9 +23,14 @@ export function SignOutDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogEl
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) close();
       }}
-      className="notif-dialog"
+      className={`notif-dialog ${glass ? "opiniao-vidro" : ""}`}
+      data-glass-skip=""
     >
-      <div className="notif-panel grid w-[min(92vw,380px)] gap-4 rounded-[28px] p-6">
+      <div
+        data-glass-host={glass ? "" : undefined}
+        className={`notif-panel grid w-[min(92vw,380px)] gap-4 p-6 ${glass ? "relative rounded-[34px]" : "rounded-[28px]"}`}
+      >
+        {glass ? <VidroDialogo /> : null}
         <div className="grid gap-1">
           <h2 id="signout-title" className="text-xl font-bold">
             Sair da conta?

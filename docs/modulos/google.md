@@ -28,6 +28,9 @@ Atualizado em 08/12/2026 (vínculo com Google Contatos).
 - **Usa:** appointments.
 - **Usado por:** appointments (sync ao criar/editar/status; import ao abrir o dia), vagas (import antes de calcular), contacts (token da profissional do login), shell/Ajustes, pendências (`listPendencias` recebe os ids das profissionais conectadas: só os atendimentos delas entram em "não chegou ao Google").
 
+## Em vidro (só com a chave)
+- Desconectar pergunta em `ui/Pergunta`, com o cartão no lugar. Google como única entrada segue no aviso "Crie uma senha".
+
 ## Cuidados
 - OAuth em modo Teste: só e-mails de teste entram; `ALLOWED_EMAILS` libera o app.
 - Problema conhecido: "Google Agenda pedindo reconectar sempre" (investigar refresh/escopo em `calendar.refreshAccessToken` e `server.googleAccessToken`).

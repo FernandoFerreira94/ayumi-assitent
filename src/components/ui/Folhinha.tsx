@@ -13,12 +13,17 @@ export function Folhinha({
   id,
   ancora,
   onClose,
+  className = "",
+  foco: alvo,
   children,
 }: {
   id: string;
   /** Botão de onde ela nasce. */
   ancora: React.RefObject<HTMLElement | null>;
   onClose: () => void;
+  className?: string;
+  /** Seletor de onde o foco começa; sem ele, o último botão. */
+  foco?: string;
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -26,7 +31,7 @@ export function Folhinha({
     const el = ref.current;
     const botao = ancora.current;
     if (!el || !botao) return;
-    const foco = () => Array.from(el.querySelectorAll("button")).at(-1)?.focus({ preventScroll: true });
+    const foco = () => (alvo ? el.querySelector<HTMLElement>(alvo) : Array.from(el.querySelectorAll("button")).at(-1))?.focus({ preventScroll: true });
     if (!el.showPopover) return foco();
     el.popover = "manual";
     el.showPopover();
@@ -59,7 +64,7 @@ export function Folhinha({
       window.removeEventListener("scroll", posicionar, true);
       window.removeEventListener("resize", posicionar);
     };
-  }, [ancora]);
+  }, [ancora, alvo]);
   const fechar = useEffectEvent(onClose);
   useEffect(() => {
     seguirVidro(ref.current);
@@ -84,7 +89,7 @@ export function Folhinha({
     };
   }, []);
   return (
-    <div ref={ref} id={id} data-glass-host="" className="folhinha">
+    <div ref={ref} id={id} data-glass-host="" className={`folhinha ${className}`}>
       <GlassFill kind="clear" parado />
       {children}
     </div>

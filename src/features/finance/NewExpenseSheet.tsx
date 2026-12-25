@@ -6,7 +6,8 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import { formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -70,10 +71,11 @@ export function NewExpenseSheet({
   };
   const [dueDay, setDueDay] = useState(Number(today.slice(8, 10)));
   const ym = today.slice(0, 7);
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
     const res = await createExpense(prev, fd);
     if (res.ok) {
-      notify.success(repeat ? "Despesa fixa salva" : "Despesa lançada");
+      await salvo(repeat ? "Despesa fixa salva" : "Despesa lançada");
       setAmount("");
       setOpen(false);
       clearUrl();
@@ -192,9 +194,13 @@ export function NewExpenseSheet({
                         : messageFor("VALIDATION")}
                 </p>
               ) : null}
-              <SubmitButton pendingLabel={repeat ? "Salvando…" : "Lançando…"}>
+              <SaveButton
+                pendingLabel={repeat ? "Salvando…" : "Lançando…"}
+                savedLabel={repeat ? "Despesa fixa salva" : "Despesa lançada"}
+                salvar={salvar}
+              >
                 {repeat ? "Salvar despesa fixa" : "Lançar"}
-              </SubmitButton>
+              </SaveButton>
             </form>
           </div>
         </Drawer.Content>

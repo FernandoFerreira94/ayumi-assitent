@@ -1,16 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { lazy, Suspense, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
+import { useGlass } from "@/features/glass/useGlass";
 import { messageFor } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
 import { saveMonthlyGoal } from "./actions";
 
+const GoalInput = lazy(() => import("./GoalInput").then((m) => ({ default: m.GoalInput })));
+
 /** Folha para definir, mudar ou remover a meta do mês. Com meta, o gatilho é um "Editar meta" discreto. */
 export function GoalSheet({ goalCents }: { goalCents: number | null }) {
   const side = useSheetSide();
+  const glass = useGlass();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +33,22 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
       else setError(messageFor(res.code));
     });
   }
+
+  const field = (
+    <label className="grid gap-1 text-sm font-bold">
+      Meta (R$)
+      <input
+        name="goal"
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => setValue(maskMoney(e.target.value))}
+        placeholder="0,00"
+        className="min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold"
+        aria-invalid={error !== null}
+        autoComplete="off"
+      />
+    </label>
+  );
 
   return (
     <Drawer.Root
@@ -72,19 +92,13 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
                 submit(value, "Meta salva");
               }}
             >
-              <label className="grid gap-1 text-sm font-bold">
-                Meta (R$)
-                <input
-                  name="goal"
-                  inputMode="numeric"
-                  value={value}
-                  onChange={(e) => setValue(maskMoney(e.target.value))}
-                  placeholder="0,00"
-                  className="min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold"
-                  aria-invalid={error !== null}
-                  autoComplete="off"
-                />
-              </label>
+              {glass ? (
+                <Suspense fallback={field}>
+                  <GoalInput value={value} onChange={setValue} invalid={error !== null} />
+                </Suspense>
+              ) : (
+                field
+              )}
               {error ? (
                 <p role="alert" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
                   {error}

@@ -7,6 +7,8 @@ import { authClient } from "@/lib/auth-client";
 import { TileTitle } from "@/components/ui/Icon";
 import { disconnectGoogle } from "./actions";
 import { CreatePasswordSheet } from "./CreatePasswordSheet";
+import { useGlass } from "@/features/glass/useGlass";
+import { Pergunta } from "@/components/ui/Pergunta";
 import { Switch } from "@/components/ui/Switch";
 import { readLine } from "@/features/calendar-feed/icloud-view";
 import { isNativeShell } from "@/features/install/platform";
@@ -43,6 +45,7 @@ export function GoogleCard({
   const router = useRouter();
   const [connected, setConnected] = useState(initialConnected);
   const [pending, setPending] = useState(false);
+  const glass = useGlass();
   const [confirming, setConfirming] = useState(false);
   /** O Google é a única entrada: o aviso troca para "crie uma senha". */
   const [needsPassword, setNeedsPassword] = useState(false);
@@ -148,7 +151,7 @@ export function GoogleCard({
       </>
     );
 
-  if (confirming)
+  if (confirming && !glass)
     return (
       <>
         <div
@@ -189,6 +192,17 @@ export function GoogleCard({
 
   return (
     <>
+      {confirming ? (
+        <Pergunta
+          titulo="Desconectar o Google Agenda?"
+          texto="Os agendamentos novos deixam de ir para o seu calendário e os eventos de lá param de entrar aqui."
+          acao="Desconectar"
+          ocupado={pending}
+          ocupadoLabel="Desconectando…"
+          onConfirm={() => void disconnect()}
+          onClose={cancel}
+        />
+      ) : null}
       <div className="flex items-center justify-between gap-3 glass rounded-[1.75rem] px-5 py-4">
         <div>
           <TileTitle icon="calendar" tint="blue">
