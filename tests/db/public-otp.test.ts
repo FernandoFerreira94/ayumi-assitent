@@ -1,13 +1,17 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { assertTestDatabase } from "../db-guard";
 import { fakePort } from "../fake-port";
 
 // Só as portas reais (`realDeps.portFor`) passam por aqui; os outros testes injetam a porta
 const viaEvolution = vi.hoisted(() => [] as string[]);
-vi.mock("@/features/messaging/evolution", () => ({
+const evolutionTexts = vi.hoisted(() => [] as string[]);
+vi.mock("@/features/messaging/evolution", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/messaging/evolution")>()),
   messagingForInstance: (instance: string) => ({
     sendText: async () => (viaEvolution.push(instance), { id: null }),
+    sendNotice: async (_to: string, notice: { text: string }) => (viaEvolution.push(instance), evolutionTexts.push(notice.text), { id: null }),
   }),
 }));
 
@@ -38,6 +42,7 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
   const lastCode = () => /: (\d{6})\./.exec(sent.at(-1)!.text)![1];
 
   beforeAll(async () => {
+    assertTestDatabase();
     ({ requestCode, verifyCode } = await import("@/features/public-booking/otp"));
     admin = postgres(url!, { max: 1 });
     await admin`truncate tenants cascade`;
@@ -82,6 +87,7 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
     const real = { portFor: realDeps.portFor, whatsappOpen: async () => true };
     expect(await requestCode("studio-ana", "11 98765-4321", "7.7.7.7", NOW, real)).toMatchObject({ ok: true });
     expect(viaEvolution).toEqual(["inst-a"]);
+    expect(evolutionTexts[0]).toMatch(/^Seu código Bubbly para agendar em Studio Ana: \d{6}\. Vale 10 minutos\.$/);
     await admin`update tenants set whatsapp_provider = 'gupshup' where id = ${A}`;
     try {
       viaEvolution.length = 0;
@@ -235,5 +241,64 @@ d("agendamento online: código pelo WhatsApp (Postgres real)", () => {
     expect((await req("11 98765-4321")).ok).toBe(true);
     const hashes = (await admin`select code_hash from public_booking_codes where code_hash in ('old','recent')`).map((r) => r.code_hash);
     expect(hashes).toEqual(["recent"]);
+  });
+  describe("salão na Gupshup, sem instância da Evolution", () => {
+    const ENV: Record<string, string> = {
+      BETTER_AUTH_SECRET: "segredo-de-teste-para-cifrar-0123456789",
+      BILLING_ENABLED: "true",
+      WHATSAPP_GUPSHUP_ENABLED: "1",
+      GUPSHUP_PARTNER_TOKEN: "geral-falso",
+    };
+    const before = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]));
+    const fetchFake = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>();
+    let G: string;
+    let real: import("@/features/public-booking/otp").OtpDeps;
+    const ask = () => requestCode("studio-gup", "11 98765-4321", "8.8.8.8", new Date(), real);
+
+    beforeAll(async () => {
+      Object.assign(process.env, ENV);
+      const { realDeps } = await import("@/features/public-booking/otp");
+      real = { portFor: realDeps.portFor, whatsappOpen: async () => true };
+      const { writeToken } = await import("@/features/google/token-crypto");
+      [{ id: G }] = await admin`insert into tenants (name, plan, whatsapp_provider, public_slug, public_booking_on)
+        values ('Studio Gup', 'empresa', 'gupshup', 'studio-gup', true) returning id`;
+      await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents)
+        values (${G}, 'empresa_2_3', 'month', 'active', 9990)`;
+      await admin`insert into whatsapp_gupshup_accounts
+        (tenant_id, app_id, phone_number_id, webhook_secret, app_token, app_token_expires_at, connected_at)
+        values (${G}, 'app-gup', '222222', 'enc', ${await writeToken("sk_app")}, ${new Date(Date.now() + 20 * 3_600_000)}, now())`;
+      await admin`insert into whatsapp_meta_templates (tenant_id, key, status, category)
+        values (${G}, 'codigo', 'APPROVED', 'AUTHENTICATION')`;
+    });
+    beforeEach(() => {
+      fetchFake.mockReset().mockImplementation(async () => new Response(JSON.stringify({ messages: [{ id: "gs-1" }] })));
+      vi.stubGlobal("fetch", fetchFake);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    afterAll(() => {
+      for (const [k, v] of Object.entries(before)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    });
+
+    it("recebe o pedido de código pelo modelo de autenticação e gasta 1 do saldo", async () => {
+      expect(await ask()).toEqual({ ok: true, data: undefined });
+      expect(fetchFake).toHaveBeenCalledTimes(1);
+      const sentBody = JSON.parse(String(fetchFake.mock.calls[0][1]?.body));
+      expect(sentBody.template.name).toBe("bubbly_codigo");
+      expect(sentBody.template.components[1]).toMatchObject({ type: "button", sub_type: "url", index: "0" });
+      expect(await admin`select units, status from wa_usage where tenant_id = ${G}`).toEqual([{ units: 1, status: "sent" }]);
+    });
+
+    it("sem saldo devolve WHATSAPP_OFF, sem chamar a Gupshup nem registrar o código no log", async () => {
+      await admin`insert into wa_usage (tenant_id, kind, units, franchise, status) values (${G}, 'notice', 1200, 1200, 'sent')`;
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(await ask()).toMatchObject({ ok: false, code: "WHATSAPP_OFF" });
+      expect(fetchFake).not.toHaveBeenCalled();
+      expect(JSON.stringify(log.mock.calls)).toContain("quota:no_balance");
+      expect(JSON.stringify(log.mock.calls)).not.toMatch(/\d{6}/);
+      log.mockRestore();
+    });
   });
 });

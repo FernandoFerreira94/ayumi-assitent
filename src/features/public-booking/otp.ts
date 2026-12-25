@@ -3,8 +3,9 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { clients, publicBookingAttempts, publicBookingCodes } from "@/db/schema";
+import { buildNotice } from "@/features/messaging/notice";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
-import { sendFailReason, type MessagingPort } from "@/features/messaging/port";
+import { MessagingQuotaError, sendFailReason, type MessagingPort } from "@/features/messaging/port";
 import { phoneCandidates } from "@/features/messaging/replies";
 import { whatsappState } from "@/features/shell/status";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -100,7 +101,7 @@ export async function requestCode(
     const phone = toE164(rawPhone);
     if (!phone) return fail("VALIDATION", "phone");
     const t = await tenantBySlug(slug);
-    if (!t || !t.whatsappInstance || !(await deps.whatsappOpen(t.id))) return fail("WHATSAPP_OFF");
+    if (!t || !t.whatsappConnected || !(await deps.whatsappOpen(t.id))) return fail("WHATSAPP_OFF");
     const port = await deps.portFor(t.id);
     if (!port) return fail("WHATSAPP_OFF");
 
@@ -129,10 +130,13 @@ export async function requestCode(
     });
     if (!send) return ok();
     try {
-      await port.sendText(phone, `Seu código Bubbly para agendar em ${t.name}: ${code}. Vale ${CODE_MINUTES} minutos.`);
+      // No oficial, fora da janela de 24h, sai pelo modelo de autenticação
+      const text = `Seu código Bubbly para agendar em ${t.name}: ${code}. Vale ${CODE_MINUTES} minutos.`;
+      await port.sendNotice(phone, buildNotice("codigo", text, { codigo: code }));
     } catch (e) {
       console.error(JSON.stringify({ level: "warn", msg: "public_code_send_failed", reason: sendFailReason(e) }));
-      return fail("WHATSAPP_UNAVAILABLE");
+      // Sem saldo não adianta a cliente tentar de novo: a página manda chamar o estabelecimento
+      return fail(e instanceof MessagingQuotaError ? "WHATSAPP_OFF" : "WHATSAPP_UNAVAILABLE");
     }
     return ok();
   } catch (e) {

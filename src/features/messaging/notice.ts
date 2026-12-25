@@ -13,7 +13,8 @@ export type TemplateKey =
   | "pacote"
   | "pagamento_recebido"
   | "preco_alterado"
-  | "aniversario";
+  | "aniversario"
+  | "codigo";
 
 /** Variáveis de cada modelo, na ordem das posições {{1}}, {{2}}... (docs/decisoes/whatsapp-oficial-empresa.md §4.5). */
 export const TEMPLATE_VARS: Record<TemplateKey, readonly string[]> = {
@@ -27,6 +28,7 @@ export const TEMPLATE_VARS: Record<TemplateKey, readonly string[]> = {
   pagamento_recebido: ["nome", "valor"],
   preco_alterado: ["nome", "servico", "data", "hora", "valor"],
   aniversario: ["nome"],
+  codigo: ["codigo"],
 };
 
 export type Notice = { kind: TemplateKey; vars: Record<string, string>; text: string };

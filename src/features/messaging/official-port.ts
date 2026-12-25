@@ -1,6 +1,6 @@
 import { TEMPLATE_VARS, type Notice, type TemplateKey } from "./notice";
 import { MessagingRejectedError, type MessagingPort } from "./port";
-import { templateName } from "./templates";
+import { TEMPLATES, templateName } from "./templates";
 
 // Regra comum do WhatsApp oficial (janela de 24h e modelo): o provedor fornece só o transporte.
 
@@ -43,9 +43,13 @@ export function officialPort(transport: OfficialTransport, rules: OfficialRules)
     // A Meta recusa parâmetro vazio: nem chama a API (ex.: cobrança sem link do Mercado Pago nem chave Pix)
     if (parameters.some((p) => p.text === "")) throw new MessagingRejectedError("empty_param");
     if (!(await rules.templateReady(notice.kind))) throw new MessagingRejectedError("template_not_ready");
+    const components: unknown[] = [{ type: "body", parameters }];
+    // Autenticação: a Meta exige o mesmo código também no botão "Copiar código"
+    if (TEMPLATES[notice.kind].category === "AUTHENTICATION")
+      components.push({ type: "button", sub_type: "url", index: "0", parameters });
     return post(toE164, {
       type: "template",
-      template: { name: templateName(notice.kind), language: { code: "pt_BR" }, components: [{ type: "body", parameters }] },
+      template: { name: templateName(notice.kind), language: { code: "pt_BR" }, components },
     });
   }
 

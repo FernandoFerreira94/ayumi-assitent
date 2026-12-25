@@ -61,6 +61,19 @@ describe("Meta (WhatsApp Cloud API)", () => {
       ],
     });
   });
+  it("codigo com a janela fechada: corpo e botão levam o mesmo código", async () => {
+    const f = vi.fn().mockResolvedValue(ok());
+    await mk(f, false).sendNotice(to, { kind: "codigo", vars: { codigo: "482913" }, text: "Seu código: 482913" });
+    const parameters = [{ type: "text", text: "482913" }];
+    expect(JSON.parse(f.mock.calls[0][1].body).template).toEqual({
+      name: "bubbly_codigo",
+      language: { code: "pt_BR" },
+      components: [
+        { type: "body", parameters },
+        { type: "button", sub_type: "url", index: "0", parameters },
+      ],
+    });
+  });
   it("variável com quebra de linha ou espaços seguidos sai com espaços simples (a Meta recusa)", async () => {
     const f = vi.fn().mockResolvedValue(ok());
     await mk(f, false).sendNotice(to, { ...notice, vars: { ...notice.vars, servico: " Corte\n\n e \t  barba " } });

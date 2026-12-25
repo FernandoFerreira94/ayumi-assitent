@@ -141,7 +141,7 @@ d("eventos da Meta e conferência do worker (Postgres real)", () => {
     const { f, calls } = graph();
     expect(await sync.runMetaSync(push, new Date(), f)).toEqual({ checked: 1, failed: 0 });
     expect((await account()).quality).toBe("YELLOW");
-    expect(calls.filter((c) => c === "POST /waba-1/message_templates")).toHaveLength(10);
+    expect(calls.filter((c) => c === "POST /waba-1/message_templates")).toHaveLength(11);
     expect(calls.filter((c) => c === "POST /111111/smb_app_data")).toHaveLength(2);
     expect((await account()).app_synced_at).not.toBeNull();
   });
