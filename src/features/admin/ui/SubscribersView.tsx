@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
 import { filterSubscribers, sortSubscribers, TABS, type SortKey, type Tab } from "../filters";
 import type { OverviewRow, PaymentMethod, PlanKind } from "../types";
 import { fmtShort, formatBRL, METHOD_LABEL } from "./format";
@@ -12,6 +13,11 @@ import { AdminBlock, AdminBlockBody, AdminCount, adminRow, adminRows } from "./A
 
 const select =
   "min-h-11 rounded-2xl border-[1.5px] border-line bg-surface px-3 text-base font-semibold focus:border-primary focus:outline-none";
+/** Em vidro, listas com mais de 20 viram páginas de 10. */
+const POR_PAGINA = 10;
+const COM_PAGINAS = 20;
+const Paginas = lazy(() => import("./Paginas").then((m) => ({ default: m.Paginas })));
+
 const href = (id: string) => `/admin/assinantes?salao=${encodeURIComponent(id)}`;
 
 function dueText(r: OverviewRow) {
@@ -47,6 +53,15 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
     () => sortSubscribers(filterSubscribers(rows, { tab, kind: kind || undefined, method: method || undefined, q }), sort),
     [rows, tab, kind, method, q, sort],
   );
+
+  // Mudou a aba, o filtro, a busca ou a ordem: a página guardada era de outra lista, e volta à primeira
+  const view = [tab, kind, method, q, sort].join("|");
+  const [at, setAt] = useState({ view, page: 1 });
+  const paged = useGlass() && list.length > COM_PAGINAS;
+  const pages = Math.ceil(list.length / POR_PAGINA);
+  const page = at.view === view ? Math.min(at.page, pages) : 1;
+  const from = (page - 1) * POR_PAGINA;
+  const shown = paged ? list.slice(from, from + POR_PAGINA) : list;
 
   return (
     <AdminBlock id="assinaturas" title="Assinaturas" icon="users" tint="blue" aside={<AdminCount n={rows.length} />}>
@@ -107,6 +122,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
 
       <p className="border-t border-line px-4 py-2 text-sm font-semibold text-muted" aria-live="polite">
         {list.length} {list.length === 1 ? "estabelecimento" : "estabelecimentos"}
+        {paged ? `, mostrando de ${from + 1} a ${from + shown.length}` : ""}
       </p>
 
       {!list.length ? (
@@ -114,7 +130,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
       ) : (
         <>
           <ul className={`border-t border-line lg:hidden ${adminRows}`}>
-            {list.map((r) => (
+            {shown.map((r) => (
               <li key={r.tenantId}>
                 <Link
                   href={href(r.tenantId)}
@@ -151,7 +167,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
                 </tr>
               </thead>
               <tbody>
-                {list.map((r) => (
+                {shown.map((r) => (
                   <tr key={r.tenantId} className="border-b border-line last:border-0 hover:bg-soft/60">
                     <td className="px-4 py-2">
                       <Link href={href(r.tenantId)} scroll={false} className="grid min-h-11 content-center font-bold hover:text-primary-text focus-visible:outline-2 focus-visible:outline-primary">
@@ -176,6 +192,13 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
               </tbody>
             </table>
           </div>
+          {paged ? (
+            <div className="min-h-17 border-t border-line">
+              <Suspense fallback={null}>
+                <Paginas total={pages} page={page} onPage={(p) => setAt({ view, page: p })} />
+              </Suspense>
+            </div>
+          ) : null}
         </>
       )}
     </AdminBlock>

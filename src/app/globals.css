@@ -5396,3 +5396,82 @@ html[data-select] .tabbar {
   background: var(--primary);
   color: var(--on-primary);
 }
+
+/* ===== Liquid Glass: conversas e entrada ===== */
+.corpo-conversa,
+.campo-vidro {
+  isolation: isolate;
+  background: rgb(255 255 255 / 0.9);
+}
+.corpo-conversa {
+  padding: 4px;
+  border-radius: 26px;
+}
+.campo-vidro {
+  border-radius: 999px;
+}
+/* A tela onde o vidro é desenhado passa do campo para baixo: sem cortar, a conversa rolava além do fim */
+.campo-preso {
+  overflow-y: clip;
+}
+.corpo-conversa textarea,
+.campo-vidro input:not([type="hidden"]) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.corpo-conversa textarea:focus {
+  border-color: transparent;
+}
+.campo-vidro input:not([type="hidden"]) {
+  padding-inline-start: 20px;
+  border-radius: 999px;
+}
+/* O contorno do foco é da peça inteira, não do texto por dentro */
+.corpo-conversa:has(textarea:focus-visible),
+.campo-vidro:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.campo-vidro:has([aria-invalid="true"]) {
+  outline: 2px solid var(--fail);
+  outline-offset: 0;
+}
+/* Enviar acende quando há o que enviar */
+.corpo-conversa button[type="submit"] {
+  transition: background-color 0.2s var(--ease);
+}
+.corpo-conversa button[type="submit"]:disabled {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--muted);
+  opacity: 1;
+  box-shadow: none;
+}
+/* A biblioteca alinha no alto; com o texto em 44 px de toque, a caixa fica no meio */
+.lembrar-vidro > div {
+  align-items: center;
+}
+/* Desmarcada, a caixa do kit é cinza e parece desligada: fundo claro e contorno da marca */
+.lembrar-vidro [role="checkbox"][aria-checked="false"] {
+  background: #fff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 78%, transparent);
+}
+.lembrar-vidro [role="checkbox"][aria-checked="false"] canvas {
+  opacity: 0.35;
+}
+.lembrar-vidro label {
+  min-height: 44px !important;
+}
+.lembrar-vidro label span {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.paginas-vidro nav > button {
+  min-width: 44px;
+  height: 44px;
+}
+.paginas-vidro [role="radio"] {
+  min-width: 32px;
+  height: 40px;
+}

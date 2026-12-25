@@ -7,6 +7,8 @@ import { waConnectedSql } from "@/features/messaging/provider";
 import { IphoneCalendarBody } from "@/features/settings/connection-bodies";
 import { isGoogleCalendarConnected } from "@/features/google/server";
 import { calendarProfessionalId } from "@/features/team/professional-server";
+import { GlassSync } from "@/features/glass/GlassSync";
+import { glassEnabled } from "@/features/glass/flag";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
@@ -71,45 +73,48 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
   };
   const backFromGoogle = etapa === "agenda";
   return (
-    <EntryFlow
-      firstName={firstName(salon?.ownerName) || firstName(userName) || "você"}
-      person={person}
-      salon={{
-        name: salon?.name ?? "",
-        businessPhone: phone ? maskPhone(phone.replace(/^\+55/, "")) : "",
-        phoneFromWhatsapp: !salon?.businessPhone && !!phone,
-        segments: (salon?.segments ?? []) as Segment[],
-      }}
-      address={{
-        cep: maskCep(salon?.cep ?? ""),
-        street: salon?.street ?? "",
-        number: salon?.number ?? "",
-        complement: salon?.complement ?? "",
-        district: salon?.district ?? "",
-        city: salon?.city ?? "",
-        state: salon?.state ?? "",
-      }}
-      profileComplete={status.profileComplete}
-      onboardingPending={status.onboardingPending}
-      initialWeek={week}
-      messages={messages}
-      messageAddress={salon?.fullAddress ?? ""}
-      whatsappOn={!!salon?.connected}
-      googleConnected={googleConnected}
-      locationOn={salon?.locationSource === "device"}
-      publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
-      startAt={startEntryAt({ backFromGoogle, newAccount: continuesToHours(status.onboardingPending) })}
-      isProfessional={isProfessional}
-      soloSalon={soloSalon}
-      googleFailed={backFromGoogle && !googleConnected}
-      iphoneCard={
-        <IphoneCalendarBody
-          tenantId={tenantId}
-          professionalId={professionalId}
-          google={googleConnected}
-          icloud={canEditSalon(role)}
-        />
-      }
-    />
+    <>
+      <GlassSync on={glassEnabled(userId)} />
+      <EntryFlow
+        firstName={firstName(salon?.ownerName) || firstName(userName) || "você"}
+        person={person}
+        salon={{
+          name: salon?.name ?? "",
+          businessPhone: phone ? maskPhone(phone.replace(/^\+55/, "")) : "",
+          phoneFromWhatsapp: !salon?.businessPhone && !!phone,
+          segments: (salon?.segments ?? []) as Segment[],
+        }}
+        address={{
+          cep: maskCep(salon?.cep ?? ""),
+          street: salon?.street ?? "",
+          number: salon?.number ?? "",
+          complement: salon?.complement ?? "",
+          district: salon?.district ?? "",
+          city: salon?.city ?? "",
+          state: salon?.state ?? "",
+        }}
+        profileComplete={status.profileComplete}
+        onboardingPending={status.onboardingPending}
+        initialWeek={week}
+        messages={messages}
+        messageAddress={salon?.fullAddress ?? ""}
+        whatsappOn={!!salon?.connected}
+        googleConnected={googleConnected}
+        locationOn={salon?.locationSource === "device"}
+        publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
+        startAt={startEntryAt({ backFromGoogle, newAccount: continuesToHours(status.onboardingPending) })}
+        isProfessional={isProfessional}
+        soloSalon={soloSalon}
+        googleFailed={backFromGoogle && !googleConnected}
+        iphoneCard={
+          <IphoneCalendarBody
+            tenantId={tenantId}
+            professionalId={professionalId}
+            google={googleConnected}
+            icloud={canEditSalon(role)}
+          />
+        }
+      />
+    </>
   );
 }
