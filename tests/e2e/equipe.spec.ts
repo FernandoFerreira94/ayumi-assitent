@@ -19,8 +19,8 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(row).toContainText("atend.");
   await row.click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
-  await sheet.getByRole("button", { name: "Convidar Acesso ao app" }).click();
+  await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
+  await sheet.getByRole("button", { name: /Reenviar convite|Convidar/ }).first().click();
   await expect(sheet.getByRole("button", { name: "Enviar convite" })).toBeVisible();
   await sheet.getByRole("button", { name: "Desativar profissional" }).click();
   await expect(page.getByText(`Profissional desativado: ${nome}`)).toBeVisible();
@@ -29,7 +29,7 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
 test.describe("conta no Individual", () => {
   test.use({ plano: "individual" });
 
-  test("adicionar a 2ª pessoa abre a troca para o Empresa e a pessoa entra com o mesmo nome", async ({ page }) => {
+  test("adicionar a 2ª pessoa não entra e leva ao suporte, sem trocar de plano sozinha", async ({ page }) => {
     await page.goto("/equipe");
     await page.getByRole("button", { name: "Adicionar pessoa" }).click();
     const sheet = page.getByRole("dialog").filter({ has: page.getByLabel("Como aparece na agenda") });
@@ -40,15 +40,15 @@ test.describe("conta no Individual", () => {
     await sheet.getByLabel("E-mail de acesso").fill(`${randomUUID()}@e2e.test`);
     await sheet.getByRole("radio", { name: "Manicure" }).click();
     await sheet.getByRole("button", { name: "Salvar e enviar convite" }).click();
-    const troca = page.getByRole("dialog", { name: "Para ter equipe, mude para o Empresa" });
-    await expect(troca).toBeVisible();
-    await expect(troca.getByText(/Grátis até 31\/12/)).toBeVisible();
-    await troca.getByRole("button", { name: "Mudar para Empresa" }).click();
-    // Trocado o plano, o cadastro se repete com os mesmos dados e o convite sai.
-    // O resultado do convite substitui o formulário, então o filtro por "Como aparece na agenda" já não serve aqui.
-    await expect(page.getByRole("dialog").getByText("Não chegou", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("button", { name: /Bia Vaga/ })).toBeVisible();
+    const aviso = page.getByRole("dialog", { name: "Equipe é do plano Empresa" });
+    await expect(aviso).toBeVisible();
+    await expect(aviso.getByRole("button", { name: /Mudar/ })).toHaveCount(0);
+    await expect(aviso.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", "/ajustes/suporte");
+    await page.goto("/ajustes/plano");
+    await expect(page.getByText("Você está no")).toBeVisible();
+    await page.getByRole("button", { name: "Empresa. Ver detalhes" }).click();
+    await expect(page.getByRole("dialog", { name: "Empresa" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Mudar para/ })).toHaveCount(0);
   });
 });
 
@@ -203,7 +203,7 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await expect(ger.getByText(/Luana/).first()).toBeVisible();
   await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
   await ger.getByRole("button", { name: new RegExp(nome) }).click();
-  await expect(ger.getByRole("dialog").getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await expect(ger.getByRole("dialog").getByRole("list", { name: "Cadastro" })).toBeVisible();
   await expect(ger.getByText(/Parceria|CLT|R\$/)).toHaveCount(0);
   await ctx.close();
 });
@@ -256,7 +256,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await sheet.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Vínculo salvo")).toBeVisible();
   // Salvar volta ao perfil; fechando a folha, a linha já mostra o vínculo novo
-  await expect(sheet.getByText("Atendimentos nos últimos 6 meses")).toBeVisible();
+  await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: new RegExp(nome) })).toContainText("Parceria · 30%");
 
@@ -291,7 +291,8 @@ test("dona pede os clientes da Bia; ela vê o aviso no sino e recusa", async ({ 
   // Dona: a folha da Bia mostra os números dela e o pedido vale uma vez por semana
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
-  const clientes = page.getByRole("dialog").getByRole("region", { name: "Clientes dela" });
+  await page.getByRole("dialog").getByRole("button", { name: "Abrir Clientes" }).click();
+  const clientes = page.getByRole("dialog").getByRole("region", { name: "Clientes" });
   await expect(clientes.getByText("Ainda não")).toBeVisible();
   const pedir = clientes.getByRole("button", { name: "Pedir para trazer os clientes" });
   await pedir.click();
@@ -314,7 +315,8 @@ test("dona pede os clientes da Bia; ela vê o aviso no sino e recusa", async ({ 
 
   await page.goto("/equipe");
   await page.getByRole("button", { name: new RegExp(nome) }).click();
-  await expect(page.getByRole("dialog").getByRole("region", { name: "Clientes dela" }).getByText("Ainda não")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Abrir Clientes" }).click();
+  await expect(page.getByRole("dialog").getByRole("region", { name: "Clientes" }).getByText("Ainda não")).toBeVisible();
 });
 
 test("profissional convidada vê o convite de trazer clientes no primeiro acesso, e Agora não segue", async ({
@@ -336,4 +338,25 @@ test("profissional convidada vê o convite de trazer clientes no primeiro acesso
   await pro.getByRole("button", { name: "Agora não" }).click();
   await expect(pro.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
   await ctx.close();
+});
+
+test("celular: Esc no Mais fecha só o menu, e o nome longo não alarga a ficha", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, bia } = await salaoComBia(page, sql, "14");
+  const longo = `${nome.replace(/\s/g, "")}${"x".repeat(60)}`.slice(0, 60);
+  await sql`update professionals set display_name = ${longo} where id = ${bia}`;
+  await sql.end();
+
+  await page.goto("/equipe");
+  await page.getByRole("button", { name: new RegExp(longo) }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Mais" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  const scroll = page.getByTestId("team-sheet-scroll");
+  expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });

@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, services, tenants } from "@/db/schema";
 import { payAmount, payOptions, type PublicPay } from "./pay-rules";
+import { canChargeOnline, loadAnySlots, loadPublicTeam, prosFor, type ProOffer } from "./offers";
 import { payOnlineFor } from "./settings";
 import { getHours, getHoursOfEach } from "@/features/hours/core";
 import { loadFreeSlots } from "@/features/hours/free";
@@ -19,6 +20,8 @@ export type PublicService = {
   payOptions: PublicPay[];
   /** Sinal em centavos (preço × % do estabelecimento) */
   depositCents: number;
+  /** Quem faz o serviço, com o preço, o tempo e o sinal de cada um; vazio = estabelecimento de uma pessoa só. */
+  pros: (ProOffer & { depositCents: number })[];
 };
 /** `contactPhone`: telefone do estabelecimento (E.164) só para o link "Chamar no WhatsApp"; null se não cadastrou. */
 export type PublicPage = {
@@ -81,18 +84,27 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
         durationMin: services.durationMin,
         priceCents: services.priceCents,
         needsDeposit: services.depositRequired,
+        assignAll: services.assignAll,
+        ownerProfessionalId: services.ownerProfessionalId,
       })
       .from(services)
       .where(and(eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)))
       .orderBy(services.position, services.name);
-    const list = rows.map((s) => ({
-      ...s,
-      payOptions: payOptions(
-        { depositRequired: s.needsDeposit },
-        { needsOk: t.needsOk, payFull: t.payFull, payOnline },
-      ),
-      depositCents: payAmount("deposit", s.priceCents, pct),
-    }));
+    const team = await loadPublicTeam(tx);
+    const list: PublicService[] = [];
+    for (const { assignAll, ownerProfessionalId, ...s } of rows) {
+      const pros = team ? prosFor({ ...s, assignAll, ownerProfessionalId }, team) : [];
+      if (team && !pros.length) continue; // ninguém da equipe faz
+      list.push({
+        ...s,
+        payOptions: payOptions(
+          { depositRequired: s.needsDeposit },
+          { needsOk: t.needsOk, payFull: t.payFull, payOnline: team ? await canChargeOnline(tx, { ownerProfessionalId }, payOnline) : payOnline },
+        ),
+        depositCents: payAmount("deposit", s.priceCents, pct),
+        pros: pros.map((p) => ({ ...p, depositCents: payAmount("deposit", p.priceCents, pct) })),
+      });
+    }
     return { list, week: await salonWeek(tx) };
   });
   const info: SalonInfo = {
@@ -116,19 +128,29 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
 /**
  * Horários livres dos próximos dias da janela do estabelecimento (7, 14 ou 30) para um serviço. A resposta é só `{ date, times }`: nenhum nome,
  * serviço ou id de agendamento ocupado sai daqui (Review Focus 4). Serviço escondido, ou com sinal sem pagamento online → null.
+ * Com equipe: os horários de `professionalId` (null se ele não faz o serviço) ou, sem ele, os de todos, e `who` diz quem fica com cada um.
  */
 export async function loadPublicSlots(
   slug: string,
   serviceId: string,
   from: string,
   now: Date,
-): Promise<{ date: string; times: string[] }[] | null> {
+  professionalId?: string,
+): Promise<{ date: string; times: string[]; who?: Record<string, string> }[] | null> {
   if (!isDateStr(from)) return null;
   const t = await tenantBySlug(slug);
   if (!t) return null;
   return withTenant(t.id, async (tx) => {
     const [svc] = await tx
-      .select({ durationMin: services.durationMin, bufferMin: services.bufferMin, deposit: services.depositRequired })
+      .select({
+        id: services.id,
+        priceCents: services.priceCents,
+        durationMin: services.durationMin,
+        bufferMin: services.bufferMin,
+        deposit: services.depositRequired,
+        assignAll: services.assignAll,
+        ownerProfessionalId: services.ownerProfessionalId,
+      })
       .from(services)
       .where(
         and(
@@ -139,16 +161,25 @@ export async function loadPublicSlots(
         ),
       );
     if (!svc) return null;
+    const team = await loadPublicTeam(tx);
+    const pros = team ? prosFor(svc, team) : [];
+    const pro = pros.find((p) => p.id === professionalId);
+    if (team ? !pros.length || (professionalId && !pro) : professionalId) return null;
     // Serviço com sinal só agenda quando o link consegue cobrar (senão: "Chame no WhatsApp")
-    if (svc.deposit && !payOptions({ depositRequired: true }, { needsOk: t.needsOk, payFull: t.payFull, payOnline: await payOnlineFor(tx, t.id) }).length)
-      return null;
+    if (svc.deposit) {
+      const salonOnline = await payOnlineFor(tx, t.id);
+      const payOnline = team ? await canChargeOnline(tx, svc, salonOnline) : salonOnline;
+      if (!payOptions({ depositRequired: true }, { needsOk: t.needsOk, payFull: t.payFull, payOnline }).length) return null;
+    }
     // Nunca antes de hoje, nunca além da janela do estabelecimento
     const today = todayStr(now);
     const start = from < today ? today : from;
     const limit = addDays(today, t.windowDays - 1);
     if (start > limit) return [];
     const days = Math.min(t.windowDays, 1 + daysBetween(start, limit));
-    const slots = await loadFreeSlots(tx, { from: start, days, durationMin: svc.durationMin + svc.bufferMin, now });
+    if (team && !pro) return loadAnySlots(tx, { from: start, days, bufferMin: svc.bufferMin, now, pros });
+    const durationMin = (pro ?? svc).durationMin + svc.bufferMin;
+    const slots = await loadFreeSlots(tx, { from: start, days, durationMin, now, professionalId: pro?.id });
     return slots.map((d) => ({ date: d.date, times: d.times }));
   });
 }

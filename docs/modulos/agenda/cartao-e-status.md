@@ -23,6 +23,7 @@ Parte da ficha [Agenda](../agenda.md).
 - Roda no worker (fila `auto-done`, a cada 5 min, `auto-done-run.runAutoDone`) e ao abrir `/agenda` e `/calendario` (`concludePastOnOpen`, falha não derruba a tela).
 - Coluna `appointments.auto_done_at` (migration 0064): cartão mostra "Concluído pelo sistema"; qualquer `setStatus` ou remarcação zera.
 - `AppointmentCard` mostra todas as ações sem "Mais" (01/12): Confirmar/Concluir grande; blocos WhatsApp, Editar e Remarcar (texto preto, ícone colorido, classe `.action-tile`); grupo "Se não acontecer" (ou "Trocar status" no concluído) com Faltou e Cancelar. Remarcar um concluído anula a baixa automática e o retorno (`editAppointment`). Teste: `tests/db/auto-done.test.ts`.
+- **Em vidro (só com a chave):** as cinco ações ficam em um corpo só (`.grupo-vidro`, sem "Se não acontecer" nem "Trocar status"); o motor liga só dentro da folha (`inSheet`). Cancelar pergunta na `Folhinha`. Serviço do Remarcar = `SelectBusca`. Calendário mês/ano: "Hoje" entre as setas (`CalendarBar.onToday`) e `TodayFab` não aparece. E2E: `vidro-atendimento.spec.ts` (conta `e2e-vidro-atende`).
 
 ## Editar pelo cartão
 
@@ -43,6 +44,11 @@ Parte da ficha [Agenda](../agenda.md).
 
 ## Remarcar pelo cartão
 - RescheduleOptions (cartão do pedido "quer remarcar"): o horário tocado fica **Selecionado** (borda roxa 2 px, check e selo; ria-pressed), o selo "Livre no pedido" cede lugar. Em erro (ex.: SLOT_TAKEN) mostra o aviso, limpa a seleção e recarrega a lista; toque duplo = 1 chamada (useRef).
+- **Pedido com dia e hora:** se o horário pedido está livre, ele já vem selecionado ("Pedido pelo cliente") e o botão grande é **Aceitar <dia> às <hora>** (abre só a pergunta de avisar). Tocar em outro horário troca essa seleção. Com outros horários marcados, valem "Perguntar à cliente" e "Remarcar direto". Não vem selecionado se a cliente disse só o dia, pediu para cancelar ou já há opções enviadas.
+- **Aceitar o que a cliente pediu deixa confirmado** (`reschedule-rules.acceptsAsked`, no servidor, pelo cartão, arraste e folha Remarcar): o aviso sai sem pedir 1/2/3 (`sendConfirmedRescheduleNotice`, o mesmo do link). Sinal em aberto continua reserva. Outro horário volta a aguardar confirmação.
+- **Vista em Liquid Glass (24/12, só com a chave `useGlass`):** mesma regra, outro desenho em `RescheduleGlass`: marcado e pedido lado a lado, "Aceitar", "Manter" dentro do bloco, outros horários em chips, "Outro" com dia e roleta (`glass-date-reel`), confirmação em folha e ações em um grupo (Histórico no lugar de Remarcar). Motor (`components/ui/Vidro.tsx`) só na folha do dia; em Pendências o desenho é só CSS.
+- A folha do dia e a de Agendamentos têm altura máxima e miolo rolável (`SHEET_SCROLL`): antes, um cartão alto passava do topo da tela.
+- No lugar do "Confirmar" (que confirmava o dia antigo) fica **Manter <dia antigo> às <hora>**, discreto: recusa o pedido e deixa o horário atual confirmado.
 - Guardas no servidor: moveAppointment só mexe em pendente/confirmado/pediu remarcar (NOT_ALLOWED nos demais) e confere bloqueio até endsAt + bufferMin; 
 escheduleAppointment recusa (VALIDATION, 	ime) atendimento futuro indo para antes de agora - 2 min (
 eschedule-rules.ts; quem já passou e o Desfazer seguem livres); ao mudar o início, clampOpenDepositCharge (payments/charges.ts) leva o expiresAt das cobranças abertas de sinal para min(expiresAt, novo início - 2 h).

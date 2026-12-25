@@ -25,7 +25,7 @@ export const equipe: readonly Ficha[] = [
     duvidas: [
       { p: "O convite venceu ou não chegou.", r: "O link vale uma vez e por 48 horas. Na Equipe, abra a pessoa e gere outro convite (o link antigo deixa de valer). Dá para usar “Mandar pelo WhatsApp” ou “Copiar link”." },
       { p: "O convite fica travado.", r: "Com 5 códigos errados o convite trava e aparece “Convite travado”. Gere outro convite ou use “Cancelar convite”." },
-      { p: "Meu plano não deixa adicionar.", r: "O plano Individual é para uma profissional só. Ao tentar adicionar, o app mostra como mudar para o Empresa." },
+      { p: "Meu plano não deixa adicionar.", r: "O plano Individual é para uma profissional só. Para mudar para o Empresa, abra um chamado em “Ajustes”, “Ajuda e suporte”: quem muda o plano é a equipe do Bubbly." },
       { p: "Como sei que ela entrou?", r: "A dona e a gerente recebem o aviso “entrou na equipe”." },
     ],
     fonte: "equipe/convite-e-acesso.md",
@@ -48,7 +48,7 @@ export const equipe: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "A profissional não vê todos os clientes.", r: "Em Recursos, a opção “Profissional vê todos os clientes” controla isso. Desligada, cada uma vê só os que atendeu ou cadastrou." },
-      { p: "Ela saiu da equipe.", r: "Abra a pessoa em “Equipe” e use “Desativar profissional”. O histórico continua na agenda. Se há atendimentos futuros, escolha “Passar e desativar” para passar a outra pessoa, ou cancele os atendimentos." },
+      { p: "Ela saiu da equipe.", r: "Abra a pessoa em “Equipe”, toque em “Mais” e depois em “Desativar”. O histórico continua na agenda. Se há atendimentos futuros, escolha “Passar e desativar” para passar a outra pessoa, ou cancele os atendimentos." },
     ],
     fonte: "equipe/permissoes.md",
   },
@@ -148,10 +148,11 @@ export const equipe: readonly Ficha[] = [
       "Abra o menu e toque em “Recursos” (grupo Gestão).",
       "Ligue ou desligue: “Comissão automática”, “Profissional vê todos os clientes” e “Calendário do estabelecimento”.",
       "Com a comissão ligada, aparece a linha “Fechamento da equipe” para escolher o período.",
+      "As linhas com seta (IA no WhatsApp, Link de agendamento, Sinal online, Lista de espera e Aniversário) levam à tela de cada recurso.",
     ],
     duvidas: [
       { p: "O que faz “Calendário do estabelecimento”?", r: "Ligado, o seu Google e o seu iPhone recebem os atendimentos de todos. Desligado, só os seus. Vale para os próximos atendimentos e os que forem alterados." },
-      { p: "Vi “Em breve” na lista.", r: "São recursos ainda não liberados nessa tela. Os que têm interruptor já funcionam." },
+      { p: "Vi “Em breve” na lista.", r: "Avaliação, Anamnese e Agenda automática ainda não existem. O resto da tela já funciona: tem interruptor ou leva à tela certa." },
     ],
     fonte: "equipe/recursos-e-telas.md",
   },

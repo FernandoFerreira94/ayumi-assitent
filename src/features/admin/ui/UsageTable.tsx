@@ -1,6 +1,7 @@
-import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
-import { planLabel, type UsageRow } from "../usage-rules";
+import type { UsageRow } from "../usage-rules";
+import { AccountPlanSelect } from "./AccountPlanSelect";
+import { adminRow, adminRows } from "./AdminBlock";
 import { fmtDate } from "./format";
 import { adminFigure } from "./styles";
 
@@ -37,14 +38,14 @@ const num = (n: number) => new Intl.NumberFormat("pt-BR").format(n);
 
 /** Uso por salão (dados reais). Cartões no celular, tabela a partir de 1024 px. */
 export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
-  if (!rows.length) return <EmptyState icon="users" title="Nenhum estabelecimento cadastrado ainda" />;
+  if (!rows.length) return <p className="p-4 font-semibold text-muted">Nenhum estabelecimento cadastrado ainda</p>;
   return (
     <>
-      <ul className="grid gap-2 lg:hidden">
+      <ul className={`lg:hidden ${adminRows}`}>
         {rows.map((r) => {
           const s = seen(r.lastSeenAt, now);
           return (
-            <li key={r.tenantId} className="grid gap-1 rounded-2xl border border-line bg-surface p-4">
+            <li key={r.tenantId} className={`grid grid-cols-1 gap-1 ${adminRow}`}>
               <span className="flex items-center justify-between gap-2">
                 <span className="truncate font-bold">{r.salonName}</span>
                 <span className="shrink-0 text-xs">
@@ -52,11 +53,12 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                 </span>
               </span>
               <span className="text-sm font-semibold text-muted">
-                {r.ownerName ?? "Sem nome"} · {planLabel(r.plan)} · desde {fmtDate(r.createdAt)}
+                {r.ownerName ?? "Sem nome"} · desde {fmtDate(r.createdAt)}
               </span>
               <span className="text-sm">
                 <Whats on={r.whatsapp} />
               </span>
+              <AccountPlanSelect key={r.plan} tenantId={r.tenantId} name={r.salonName} plan={r.plan} />
               <span className="flex flex-wrap gap-x-3 text-sm font-semibold text-muted">
                 <span><strong className={`${adminFigure} text-base text-primary-text`}>{num(r.apptsMonth)}</strong> agendamentos ({num(r.apptsCreatedMonth)} criados)</span>
                 <span><strong className={`${adminFigure} text-base text-fg`}>{num(r.systemMsgsMonth)}</strong> msgs do sistema</span>
@@ -67,7 +69,7 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
           );
         })}
       </ul>
-      <div className="hidden overflow-hidden rounded-3xl border border-line bg-surface lg:block">
+      <div className="hidden overflow-x-auto lg:block">
         <table className="w-full text-left text-sm">
           <caption className="sr-only">Uso por estabelecimento neste mês</caption>
           <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
@@ -95,7 +97,9 @@ export function UsageTable({ rows, now }: { rows: UsageRow[]; now: Date }) {
                       {r.ownerName ?? "Sem nome"} · desde {fmtDate(r.createdAt)}
                     </span>
                   </td>
-                  <td className="px-4 py-3 font-semibold">{planLabel(r.plan)}</td>
+                  <td className="px-4 py-3">
+                    <AccountPlanSelect key={r.plan} tenantId={r.tenantId} name={r.salonName} plan={r.plan} />
+                  </td>
                   <td className="px-4 py-3">
                     <Seen s={s} />
                   </td>

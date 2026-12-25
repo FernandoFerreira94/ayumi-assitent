@@ -129,6 +129,19 @@ export function existingAccountEmail(to: string, name: string | null | undefined
   return { to, subject, html, text };
 }
 
+/** Aviso de senha trocada ou criada em Meu perfil. Sem link de propósito: quem desconfiar fala com o suporte. */
+export function passwordChangedEmail(to: string, name: string | null | undefined, kind: "changed" | "created"): Email {
+  const greet = greetOf(name);
+  const subject = kind === "changed" ? "A senha da sua conta Bubbly mudou" : "Sua conta Bubbly agora tem senha";
+  const lead =
+    kind === "changed"
+      ? "A senha da sua conta na Bubbly foi trocada agora há pouco, e os outros aparelhos saíram da conta."
+      : "Uma senha foi criada na sua conta na Bubbly. Agora você também pode entrar com e-mail e senha.";
+  const foot = "Não foi você? Fale com a gente respondendo este e-mail.";
+  const text = [greet, "", lead, "", foot, "", "Bubbly"].join("\n");
+  return { to, subject, html: layout(subject, { greet, lead, foot }), text };
+}
+
 const SITE_URL = "https://bubbly.app.br";
 const SUPPORT_EMAIL = "suporte@bubbly.app.br";
 

@@ -279,6 +279,7 @@ export function CalendarShell({
           prevLabel="Mês anterior"
           nextLabel="Próximo mês"
           loading={loadingYear(m.slice(0, 4))}
+          onToday={toToday}
         />
         <Pager
           ref={pager}
@@ -316,6 +317,7 @@ export function CalendarShell({
           prevLabel="Ano anterior"
           nextLabel="Próximo ano"
           loading={loadingYear(view.year)}
+          onToday={toToday}
         />
         <Pager
           ref={pager}

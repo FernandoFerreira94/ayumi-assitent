@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import { Drawer } from "vaul";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
@@ -1187,12 +1187,13 @@ export function AgendaDay({
           <Drawer.Content
             className={sheetClass(
               side,
-              "fixed inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-              "sheet z-50",
+              "fixed inset-x-0 bottom-0 mx-auto max-h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
+              // O miolo rola: atendimento com pedido de remarcar e sinal passa da altura do celular
+              "sheet z-50 flex flex-col",
             )}
           >
             <SidePanelClose />
-            <Drawer.Title className="pb-1 text-xl font-bold">
+            <Drawer.Title className="px-5 pb-1 pr-14 text-xl font-bold md:px-0">
               {detailAppt
                 ? detailAppt.clientName
                 : detailBlock?.external
@@ -1201,7 +1202,7 @@ export function AgendaDay({
                     ? "Agenda bloqueada"
                     : "Horário bloqueado"}
             </Drawer.Title>
-            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
+            <Drawer.Description className="px-5 pb-4 text-sm font-semibold text-muted md:px-0">
               {dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)}
               {detailAppt
                 ? ` · ${range(detailAppt)} · ${duration(detailAppt)}`
@@ -1209,6 +1210,7 @@ export function AgendaDay({
                   ? ` · ${range(detailBlock)}`
                   : ""}
             </Drawer.Description>
+            <div className={SHEET_SCROLL}>
             <ul className="grid gap-2">
               {detailAppt ? (
                 <AppointmentCard
@@ -1266,6 +1268,7 @@ export function AgendaDay({
                 baixo para mudar a duração.
               </p>
             ) : null}
+            </div>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>

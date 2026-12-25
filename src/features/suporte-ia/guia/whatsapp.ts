@@ -107,8 +107,9 @@ export const whatsapp: readonly Ficha[] = [
     passos: [
       "Quando a cliente responde 2 (remarcar) ou 3 (cancelar), o agendamento fica marcado como “Quer remarcar” e você recebe um aviso. Nada é cancelado ou mudado sozinho.",
       "Abra o agendamento (ele também aparece em “Pendências”) e leia as mensagens dela.",
-      "Para remarcar, escolha até 4 horários livres e toque em “Perguntar à cliente”, ou escolha um e toque em “Remarcar direto”.",
-      "Para cancelar, use “Cancelar” no cartão do agendamento.",
+      "Se ela disse o dia e a hora e está livre, esse horário já vem selecionado: toque em “Aceitar”. Ele fica confirmado, sem perguntar de novo.",
+      "Para propor outro horário, escolha até 4 horários livres e toque em “Perguntar à cliente”, ou escolha um e toque em “Remarcar direto”.",
+      "Para recusar e deixar o horário como está, toque em “Manter”, que mostra o dia e a hora atuais. Para cancelar, use “Cancelar”.",
     ],
     duvidas: [
       { p: "A cliente escolheu um dos horários oferecidos.", r: "Por padrão o app remarca sozinho. Em Ajustes > Mensagens > “Remarcação”, você pode trocar para “Me avisar para eu decidir”." },

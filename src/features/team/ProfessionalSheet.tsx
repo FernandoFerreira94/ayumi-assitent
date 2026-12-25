@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
 import { fieldToCents } from "@/features/appointments/PaymentFields";
+import { useGlass } from "@/features/glass/useGlass";
 import { isServiceColor, SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
 import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { formatBRL } from "@/lib/dates";
@@ -45,6 +46,8 @@ import type { ProClients } from "./ProClientsBlock";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 
 export { Dot } from "./Dot";
+
+const GlassColors = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassColors })));
 
 export type TeamRole = Role;
 
@@ -296,6 +299,7 @@ export function ProfessionalSheet({
   const [busy, setBusy] = useState(false);
   const [editHours, setEditHours] = useState(focus === "hours");
   const root = useRef<HTMLDivElement>(null);
+  const glass = useGlass();
 
   useEffect(() => {
     const section = focus && root.current?.querySelector(`#sec-${focus}`);
@@ -406,22 +410,28 @@ export function ProfessionalSheet({
           <span id={`cor-${pro.id}`} className={sectionLabel}>
             Cor
           </span>
-          <div role="group" aria-labelledby={`cor-${pro.id}`} className="flex flex-wrap gap-2">
-            {(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={color === k}
-                aria-label={label}
-                onClick={() => setColor(k)}
-                style={{
-                  background: `var(--svc-${k})`,
-                  boxShadow: color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
-                }}
-                className="size-11 rounded-full border-[3px] border-surface"
-              />
-            ))}
-          </div>
+          {glass ? (
+            <Suspense fallback={null}>
+              <GlassColors value={color} onChange={setColor} />
+            </Suspense>
+          ) : (
+            <div role="group" aria-labelledby={`cor-${pro.id}`} className="flex flex-wrap gap-2">
+              {(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={color === k}
+                  aria-label={label}
+                  onClick={() => setColor(k)}
+                  style={{
+                    background: `var(--svc-${k})`,
+                    boxShadow: color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
+                  }}
+                  className="size-11 rounded-full border-[3px] border-surface"
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
@@ -955,7 +965,6 @@ function ActiveSection({
           limit={seatLimit ?? 1}
           billingOn={seats.billingOn}
           canManage={seats.canManage}
-          onUpgraded={() => void reactivate()}
         />
       </>
     );

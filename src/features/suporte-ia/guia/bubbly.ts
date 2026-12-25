@@ -62,7 +62,7 @@ export const bubbly: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "Quanto custa?", r: "Os valores estão no site e em “Meu plano”. Não diga um valor de memória." },
-      { p: "Posso trocar de plano?", r: "Pode. Em “Meu plano”, escolha o plano. A troca para o Empresa pode ser feita na própria tela." },
+      { p: "Posso trocar de plano?", r: "A troca é feita pela equipe do Bubbly, não na tela. Abra um chamado: “Ajustes”, “Ajuda e suporte”, “Abrir chamado”. Em “Meu plano” você vê o plano atual." },
     ],
     fonte: "assinatura.md",
   },
@@ -86,7 +86,7 @@ export const bubbly: readonly Ficha[] = [
   {
     id: "meu-plano",
     titulo: "Meu plano e assinatura",
-    resumo: "Ver o plano, trocar entre mensal e anual e ajustar o plano. Cancelar e reembolso, com a equipe.",
+    resumo: "Ver o plano da conta. Trocar de plano, cancelar e reembolso, com a equipe.",
     quem: "dono",
     plano: "todos",
     link: "/ajustes/plano",
@@ -95,7 +95,7 @@ export const bubbly: readonly Ficha[] = [
     passos: [
       "Abra o menu e toque em “Meu plano” (grupo Conta).",
       "Em “Seu plano agora”, veja o plano da conta. Em “Período”, escolha Mensal ou Anual.",
-      "Para mudar de plano, toque em “Individual” ou “Empresa” e siga a tela.",
+      "Toque em “Individual” ou “Empresa” para ver o que cada plano inclui. Para mudar de plano, abra um chamado: “Ajustes”, “Ajuda e suporte”, “Abrir chamado”.",
       "Para o adicional, veja “Agenda automática” na lista.",
     ],
     duvidas: [

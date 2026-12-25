@@ -1,3 +1,4 @@
+import { Dica } from "@/components/ui/Dica";
 import type { Shift } from "../core";
 import type { ManagementView } from "../load";
 
@@ -52,15 +53,22 @@ export function FreeHeat({ heat }: { heat: ManagementView["heat"] }) {
             {days.map((d) => {
               const c = cell(d, s.key);
               const text = c && `${WEEKDAY[d]} ${s.phrase}: ${c.pct == null ? "sem dado" : `${c.pct}% ocupado`}`;
-              return (
+              const box = (
                 <span
                   key={d}
                   role="cell"
                   title={text}
                   aria-label={text ?? "fechado"}
-                  className={`h-9 rounded-lg ${c ? "" : "border border-dashed border-line"}`}
+                  className={`h-9 min-w-0 flex-1 rounded-lg ${c ? "" : "border border-dashed border-line"}`}
                   style={c ? { background: shade(c.pct) } : undefined}
                 />
+              );
+              return text ? (
+                <Dica key={d} text={text} side="top">
+                  {box}
+                </Dica>
+              ) : (
+                box
               );
             })}
           </div>

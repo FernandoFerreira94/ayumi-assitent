@@ -157,6 +157,29 @@ export async function sendRescheduleNotice(
   }
 }
 
+/**
+ * Aviso de um horário que já ficou confirmado (a cliente escolheu pelo link, ou a equipe aceitou o que ela pediu). A
+ * gravação não deixa aviso na fila, porque o worker reabriria a confirmação: ele entra e sai nesta transação. Se o
+ * horário já mudou de novo, não é mais o que a cliente escolheu: "none".
+ */
+export async function sendConfirmedRescheduleNotice(
+  tx: Tx,
+  tenantId: string,
+  appointmentId: string,
+  startsAt: Date,
+  port: MessagingPort | null,
+  now = new Date(),
+): Promise<RescheduleNoticeResult> {
+  const [mine] = await tx
+    .update(appointments)
+    .set({ rescheduleNoticeAt: now })
+    .where(
+      and(eq(appointments.id, appointmentId), eq(appointments.startsAt, startsAt), eq(appointments.status, "confirmed")),
+    )
+    .returning({ id: appointments.id });
+  return mine ? sendRescheduleNotice(tx, tenantId, appointmentId, port, now, { confirmed: true }) : "none";
+}
+
 /** O aviso conta como 1º aviso quando ele está ligado, o horário já entrou na janela e falta a confirmação. */
 export function asFirstReminder(
   a: { status: string; startsAt: Date },

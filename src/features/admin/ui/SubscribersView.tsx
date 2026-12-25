@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { filterSubscribers, sortSubscribers, TABS, type SortKey, type Tab } from "../filters";
 import type { OverviewRow, PaymentMethod, PlanKind } from "../types";
 import { fmtShort, formatBRL, METHOD_LABEL } from "./format";
 import { StatusBadge } from "./StatusBadge";
 import { adminFigure, adminInput } from "./styles";
+import { AdminBlock, AdminBlockBody, AdminCount, adminRow, adminRows } from "./AdminBlock";
 
 const select =
   "min-h-11 rounded-2xl border-[1.5px] border-line bg-surface px-3 text-base font-semibold focus:border-primary focus:outline-none";
@@ -49,8 +49,8 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
   );
 
   return (
-    <div className="grid gap-4">
-      <div role="tablist" aria-label="Situação" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+    <AdminBlock id="assinaturas" title="Assinaturas" icon="users" tint="blue" aside={<AdminCount n={rows.length} />}>
+      <div role="tablist" aria-label="Situação" className="admin-chips flex gap-1 overflow-x-auto border-b border-line p-2">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -66,7 +66,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
         ))}
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
+      <AdminBlockBody className="sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <label className="relative">
           <span className="sr-only">Buscar estabelecimento ou responsável</span>
           <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
@@ -103,23 +103,23 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
             <option value="atraso">Ordem: mais atrasado</option>
           </select>
         </label>
-      </div>
+      </AdminBlockBody>
 
-      <p className="text-sm font-semibold text-muted" aria-live="polite">
+      <p className="border-t border-line px-4 py-2 text-sm font-semibold text-muted" aria-live="polite">
         {list.length} {list.length === 1 ? "estabelecimento" : "estabelecimentos"}
       </p>
 
       {!list.length ? (
-        <EmptyState icon="search" title="Nenhum estabelecimento aqui" description="Mude a aba, os filtros ou a busca." />
+        <p className="border-t border-line p-4 font-semibold text-muted">Nenhum estabelecimento aqui. Mude a aba, os filtros ou a busca.</p>
       ) : (
         <>
-          <ul className="grid gap-2 lg:hidden">
+          <ul className={`border-t border-line lg:hidden ${adminRows}`}>
             {list.map((r) => (
               <li key={r.tenantId}>
                 <Link
                   href={href(r.tenantId)}
                   scroll={false}
-                  className="grid gap-1 rounded-2xl border border-line bg-surface p-4 focus-visible:outline-2 focus-visible:outline-primary"
+                  className={`grid grid-cols-1 gap-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${adminRow}`}
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate font-bold">{r.salonName}</span>
@@ -138,7 +138,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-hidden rounded-3xl border border-line bg-surface lg:block">
+          <div className="hidden overflow-x-auto border-t border-line lg:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
                 <tr>
@@ -178,6 +178,6 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
           </div>
         </>
       )}
-    </div>
+    </AdminBlock>
   );
 }

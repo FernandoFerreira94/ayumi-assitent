@@ -6,7 +6,9 @@ import { headers } from "next/headers";
 import { getDb, withTenant } from "@/db/client";
 import { blocks } from "@/db/schema";
 import { z } from "zod";
+import { passwordChangedEmail } from "@/features/auth/emails";
 import { auth } from "@/lib/auth";
+import { sendEmail } from "@/lib/email";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { PASSWORD_MAX, PASSWORD_MIN, isStrongPassword } from "@/lib/password";
 import { requireTenant } from "@/lib/tenant";
@@ -93,7 +95,19 @@ export async function createPassword(_prev: ActionResult | null, fd: FormData): 
     console.error("set_password_failed", { code, error: e instanceof Error ? e.message : String(e) });
     return fail("UNKNOWN");
   }
+  await notifyPasswordCreated();
   return ok();
+}
+
+/** Aviso de segurança por e-mail; a senha já foi criada, então falha aqui não vira erro na tela. */
+async function notifyPasswordCreated() {
+  try {
+    const session = await auth.api.getSession({ headers: await headers() });
+    if (!session) return;
+    void sendEmail(passwordChangedEmail(session.user.email, session.user.name, "created")).catch(() => undefined);
+  } catch (e) {
+    console.error("password_notice_failed", { error: e instanceof Error ? e.message : String(e) });
+  }
 }
 
 /** Tenta de novo mandar um agendamento para o Google. */

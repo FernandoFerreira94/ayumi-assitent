@@ -41,22 +41,23 @@ const TOGGLES: Toggle[] = [
   },
 ];
 
-/** O que ainda não existe: aparece apagado, sem interruptor. */
-const SOON = [
-  "Link de agendamento",
-  "Sinal online",
-  "Lista de espera",
-  "Avaliação",
-  "Aniversário",
-  "Anamnese",
-  "Agenda automática",
+/** O que já funciona e se configura em outra tela: a linha só leva até lá. */
+const SHORTCUTS = [
+  { title: "IA no WhatsApp", sub: "Ajustes › IA", href: "/ajustes/mensagens#ia" },
+  { title: "Link de agendamento", sub: "Ajustes › Agendamento online", href: "/ajustes/agendamento" },
+  { title: "Sinal online", sub: "Pagamentos › Configurar", href: "/pagamentos?aba=configurar" },
+  { title: "Lista de espera", sub: "Vagas, quando há alguém na fila", href: "/vagas" },
+  { title: "Aniversário", sub: "Ajustes › Mensagens", href: "/ajustes/mensagens#aniversario" },
 ];
+
+/** O que ainda não existe: aparece apagado, sem interruptor. Entregou, sai daqui e vira atalho ou interruptor. */
+const SOON = ["Avaliação", "Anamnese", "Agenda automática"];
 
 const row = "flex min-h-16 items-center gap-3 border-t border-line px-4 py-3 first:border-t-0";
 
 /**
  * Ajustes > Recursos (prancha tela 5, só a dona): o plano no topo, os interruptores dos recursos do salão (toast a
- * cada troca; erro volta o interruptor), a IA no WhatsApp levando a Ajustes > IA e o que vem "em breve".
+ * cada troca; erro volta o interruptor), os atalhos do que se configura em outra tela e o que vem "em breve".
  */
 export function FeaturesPanel({
   plan,
@@ -117,15 +118,17 @@ export function FeaturesPanel({
           </li>
         ))}
         {state.commissionEnabled ? <PayrollPeriodRow kind={state.payrollPeriod} /> : null}
-        <li className="border-t border-line">
-          <Link href="/ajustes/mensagens#ia" className="flex min-h-16 items-center gap-3 px-4 py-3">
-            <span className="min-w-0 flex-1">
-              <b className="block">IA no WhatsApp</b>
-              <span className="block text-sm font-semibold text-muted">Ajustes › IA</span>
-            </span>
-            <Icon name="arrowRight" size={18} className="text-muted" />
-          </Link>
-        </li>
+        {SHORTCUTS.map((s) => (
+          <li key={s.href} className="border-t border-line">
+            <Link href={s.href} className="flex min-h-16 items-center gap-3 px-4 py-3">
+              <span className="min-w-0 flex-1">
+                <b className="block">{s.title}</b>
+                <span className="block text-sm font-semibold text-muted">{s.sub}</span>
+              </span>
+              <Icon name="arrowRight" size={18} className="text-muted" />
+            </Link>
+          </li>
+        ))}
       </ul>
 
       <section className="grid gap-2">

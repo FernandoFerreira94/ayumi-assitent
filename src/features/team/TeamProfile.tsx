@@ -1,220 +1,264 @@
 "use client";
 
-import Link from "next/link";
-import { Icon, type IconName } from "@/components/ui/Icon";
-import { ProClientsBlock } from "./ProClientsBlock";
-import { delta, rowMoney } from "./overview";
+import { lazy, Suspense } from "react";
+import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
+import { SERVICE_COLORS, isServiceColor } from "@/features/services/catalog";
+import { delta, hasTrend, hoursLine, rowMoney, showMonth, teamLine } from "./overview";
 import { payoutLine } from "./payout";
-import {
-  Dot,
-  RoleBadge,
-  bondLine,
-  brlShort,
-  day,
-  hoursSummary,
-  type EditSection,
-  type TeamMember,
-} from "./ProfessionalSheet";
+import { ProfileActions } from "./ProfileActions";
+import { Dot, RoleBadge, bondLine, brlShort, day, type EditSection, type TeamMember } from "./ProfessionalSheet";
 import { TeamChart } from "./TeamChart";
 import { MONEY_TONE, NowLine, Occupancy, badgeOf, bondText } from "./TeamRow";
 
-const card = "rounded-2xl border border-line bg-surface p-3";
-const label = "text-xs font-bold uppercase tracking-wide text-muted";
+const GlassInvite = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassInvite })));
+const GlassMoney = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassMoney })));
+const GlassOccupancy = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassOccupancy })));
+
+/** Manchas atrás do topo: dão cor à ficha e, no vidro, o que refratar. */
+const BLOBS = ["-left-5 top-52 size-24", "-right-5 top-44 size-28", "right-28 top-60 size-16"];
+
+const card = "rounded-2xl border border-line bg-surface";
 const BIG_LABEL = { pay: "A pagar", receive: "A receber", received: "Recebido" } as const;
 
-/** Uma linha do cadastro: o que está salvo e o "Editar" que abre a folha naquela seção. */
-function Section({
+
+/** Uma linha do cadastro: o que está salvo; o toque abre a folha naquela parte. */
+function Line({
   icon,
+  tint,
   title,
   value,
-  action = "Editar",
+  label = `Editar ${title}`,
   onClick,
 }: {
   icon: IconName;
+  tint: Tint;
   title: string;
   value: string;
-  action?: string;
+  label?: string;
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={`${action} ${title}`}
-      className={`${card} flex min-h-14 items-center gap-3 text-left`}
-    >
-      <Icon name={icon} size={18} className="shrink-0 text-primary-text" />
-      <span className="min-w-0 flex-1">
-        <b className="block text-sm">{title}</b>
-        <span className="block truncate text-xs font-semibold text-muted">{value}</span>
-      </span>
-      <span className="text-sm font-bold text-primary-text">{action}</span>
-    </button>
+    <li className="min-w-0">
+      <button type="button" onClick={onClick} aria-label={label} className="flex min-h-15 w-full items-center gap-3 px-3 py-2 text-left">
+        <IconTile name={icon} tint={tint} />
+        <span className="min-w-0 flex-1">
+          <b className="block text-sm">{title}</b>
+          <span className="block truncate text-xs font-semibold text-muted">{value}</span>
+        </span>
+        <Icon name="chevronRight" size={18} className="shrink-0 text-muted" />
+      </button>
+    </li>
   );
 }
 
 /**
- * Perfil de quem atende: números do mês, 6 meses contra a média e o cadastro. A gerente vê o mesmo sem nenhum R$
- * (o servidor nem manda os valores para ela).
+ * Ficha de quem atende: quem é, o que dá para fazer, o mês em um cartão e o cadastro em lista. A gerente vê o mesmo
+ * sem nenhum R$ (o servidor nem manda os valores para ela).
  */
 export function TeamProfile({
   t,
   viewer,
   commissionEnabled,
+  activeCount,
   teamMonths,
   chartLabels,
   monthLabel,
   onEdit,
   onDeactivate,
-  onChanged,
+  onClients,
   onBook,
 }: {
   t: TeamMember;
   viewer: "owner" | "admin";
   commissionEnabled: boolean;
+  activeCount: number;
   teamMonths: number[];
   chartLabels: string[];
   monthLabel: string;
   onEdit: (section: EditSection) => void;
   onDeactivate: () => void;
-  /** Recarrega a tela depois do pedido de clientes */
-  onChanged: () => void;
-  /** Só no desktop: agenda já com quem está no perfil */
-  onBook?: () => void;
+  onClients: () => void;
+  onBook: () => void;
 }) {
-  const first = t.name.split(" ")[0]!;
+  const glass = useGlass();
   const o = t.overview;
   const money = viewer === "owner" ? rowMoney(t, commissionEnabled) : null;
   const isOwnerRow = t.role === "owner";
   const change = o ? delta(o.done, o.donePrev) : null;
-  const color = `var(--svc-${t.color ?? "lav"})`;
+  const badge = badgeOf(t);
+  const tone = isServiceColor(t.color) ? t.color : "lav";
   const access = t.active && t.access === null;
-  const showRole = viewer === "owner" && !isOwnerRow && t.userId != null && t.role != null;
+  const showRole = viewer === "owner" && !isOwnerRow && t.userId != null && t.role != null && !access;
   const showTerms = viewer === "owner" && !isOwnerRow && t.terms != null;
+  const bond = isOwnerRow ? "Você · Responsável" : bondText({ ...t, invitedUntil: null }, viewer);
+  const colorName = isServiceColor(t.color) ? SERVICE_COLORS[t.color] : null;
+  const compare =
+    o && t.active
+      ? teamLine({ position: o.position, average: teamMonths.at(-1) ?? 0, activeCount })
+      : null;
+  const month = o && showMonth(o.done, money);
   return (
-    <section aria-label={`Perfil de ${t.name}`} className="@container grid content-start gap-3">
-      <header className="flex items-center gap-3">
-        <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h2 className="truncate text-xl font-bold">{t.name}</h2>
-            <RoleBadge role={badgeOf(t)} />
-          </div>
-          <p className="text-sm font-semibold text-muted">
-            {viewer === "owner" ? bondText(t, viewer) : null}
-            {viewer === "owner" && o?.position ? " · " : null}
-            {o?.position ? `${o.position}º em atendimentos no mês` : null}
-          </p>
-          <NowLine t={t} />
+    <section aria-label={`Perfil de ${t.name}`} className="grid min-w-0 grid-cols-1 content-start gap-3 overflow-x-clip">
+      <div
+        className="relative rounded-3xl p-4"
+        style={{ background: `linear-gradient(160deg, color-mix(in srgb, var(--svc-${tone}) 32%, var(--surface)), var(--svc-${tone}-soft) 55%, var(--surface))` }}
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          {BLOBS.map((place, i) => (
+            <span
+              key={place}
+              className={`absolute rounded-full opacity-45 ${place}`}
+              style={{ background: i === 2 ? "var(--primary)" : `var(--svc-${tone})` }}
+            />
+          ))}
         </div>
-        {onBook && t.active ? (
-          <button
-            type="button"
-            onClick={onBook}
-            className="min-h-11 shrink-0 rounded-full bg-soft px-4 text-sm font-bold text-primary-text"
-          >
-            Agendar
-          </button>
-        ) : null}
-      </header>
-
-      {money ? (
-        <div className={card}>
-          <p className={label}>
-            {BIG_LABEL[money.kind]} em {monthLabel}
-          </p>
-          <p className={`text-3xl font-bold tabular-nums ${MONEY_TONE[money.kind]}`}>{brlShort(money.cents)}</p>
-        </div>
-      ) : null}
-
-      {o ? (
-        <div className="grid grid-cols-2 gap-2 @lg:grid-flow-col @lg:auto-cols-fr @lg:grid-cols-none">
-          <div className={card}>
-            <p className={label}>Atendimentos</p>
-            <p className="text-xl font-bold tabular-nums">{o.done}</p>
-            <p className={`text-xs font-bold ${change == null ? "text-muted" : change >= 0 ? "text-ok" : "text-fail"}`}>
-              {change == null ? "novo" : `${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}%`}
-            </p>
-          </div>
-          {money && money.kind !== "received" && t.month && t.month.receivedCents != null ? (
-            <div className={card}>
-              <p className={label}>Recebido</p>
-              <p className="text-xl font-bold tabular-nums">{brlShort(t.month.receivedCents)}</p>
+        <header className="relative flex flex-col items-center gap-1 text-center">
+          <span className="rounded-full p-1" style={{ background: `var(--svc-${tone})` }}>
+            <span className="flex rounded-full bg-surface">
+              <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} size="xl" />
+            </span>
+          </span>
+          <h2 className="mt-1 w-full truncate text-2xl font-bold">{t.name}</h2>
+          {badge === "admin" || badge === "reception" ? <RoleBadge role={badge} /> : null}
+          {viewer === "owner" ? <p className="w-full truncate text-sm font-semibold text-muted">{bond}</p> : null}
+          {o?.now.kind === "invite" && t.active ? null : (
+            <div className="flex max-w-full rounded-full bg-surface/85 px-3 py-1">
+              <NowLine t={t} />
             </div>
-          ) : null}
-          <div className={card}>
-            <p className={label}>Ocupação</p>
-            <p className="text-xl font-bold tabular-nums">{o.occupancyPct == null ? "—" : `${o.occupancyPct}%`}</p>
-            <span className="mt-1.5 flex">
-              <Occupancy pct={o.occupancyPct ?? 0} color={t.color} />
-            </span>
-          </div>
+          )}
+        </header>
+        <div className="relative mt-4">
+          <ProfileActions t={t} activeCount={activeCount} onBook={onBook} onDeactivate={onDeactivate} />
         </div>
-      ) : null}
+      </div>
 
-      {o ? (
-        <div className={card}>
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-bold">Atendimentos nos últimos 6 meses</h3>
-            <Link href="/gestao" className="flex min-h-11 shrink-0 items-center text-xs font-bold text-primary-text">
-              Ver na Gestão ›
-            </Link>
-          </div>
-          <p className="flex gap-3 pb-1 text-xs font-bold text-muted">
-            <span className="flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2 rounded-full" style={{ background: color }} />
-              {first}
-            </span>
-            <span>┅ média da equipe</span>
+      {access ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-wait-bg px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm font-semibold text-wait">
+            <b className="block text-fg">{t.invitedUntil ? "Ainda não entrou no app" : "Ainda sem acesso ao app"}</b>
+            {t.invitedUntil
+              ? t.inviteLocked
+                ? "Convite travado por códigos errados"
+                : `Convite vale até ${day(t.invitedUntil)}`
+              : null}
           </p>
-          <TeamChart values={o.months} average={teamMonths} color={color} labels={chartLabels} />
+          {glass ? (
+            <Suspense fallback={null}>
+              <GlassInvite label={t.invitedUntil ? "Reenviar convite" : "Convidar"} onClick={() => onEdit("role")} />
+            </Suspense>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onEdit("role")}
+              className="min-h-11 shrink-0 rounded-full bg-surface px-4 text-sm font-bold text-primary-text"
+            >
+              {t.invitedUntil ? "Reenviar convite" : "Convidar"}
+            </button>
+          )}
         </div>
       ) : null}
 
-      {t.clients ? <ProClientsBlock professionalId={t.id} clients={t.clients} onChanged={onChanged} /> : null}
+      {month || compare ? (
+        <div className={`${card} grid gap-2 p-4`}>
+          {month ? (
+            <>
+              <p className="text-sm font-semibold text-muted">
+                {money ? BIG_LABEL[money.kind] : "Em"}
+                {money ? " em " : " "}
+                {monthLabel}
+              </p>
+              {money ? (
+                <p className={`-mt-2 text-4xl font-bold tabular-nums ${MONEY_TONE[money.kind]}`}>
+                  {glass ? (
+                    <Suspense fallback={brlShort(money.cents)}>
+                      <GlassMoney cents={money.cents} />
+                    </Suspense>
+                  ) : (
+                    brlShort(money.cents)
+                  )}
+                </p>
+              ) : null}
+              <dl className="flex justify-between gap-2">
+                <div className="flex flex-col-reverse">
+                  <dt className="text-xs font-semibold text-muted">{o.done === 1 ? "atendimento" : "atendimentos"}</dt>
+                  <dd className="text-xl font-bold tabular-nums">
+                    {o.done}
+                    {change == null ? null : (
+                      <span className={`ml-1.5 text-xs ${change >= 0 ? "text-ok" : "text-fail"}`}>
+                        {`${change >= 0 ? "▲" : "▼"} ${Math.abs(change)}%`}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                {money && money.kind !== "received" && t.month && t.month.receivedCents != null ? (
+                  <div className="flex flex-col-reverse">
+                    <dt className="text-xs font-semibold text-muted">recebido</dt>
+                    <dd className="text-xl font-bold tabular-nums">{brlShort(t.month.receivedCents)}</dd>
+                  </div>
+                ) : null}
+                {o.occupancyPct != null && !glass ? (
+                  <div className="flex flex-col-reverse text-right">
+                    <dt className="text-xs font-semibold text-muted">ocupação</dt>
+                    <dd className="text-xl font-bold tabular-nums">{o.occupancyPct}%</dd>
+                  </div>
+                ) : null}
+              </dl>
+              {o.occupancyPct == null ? null : glass ? (
+                <Suspense fallback={null}>
+                  <GlassOccupancy pct={o.occupancyPct} color="bg-primary" />
+                </Suspense>
+              ) : (
+                <span className="flex">
+                  <Occupancy pct={o.occupancyPct} color={t.color} />
+                </span>
+              )}
+              {hasTrend(o.months) ? (
+                <div className="border-t border-line pt-3">
+                  <TeamChart values={o.months} color={`var(--svc-${tone})`} labels={chartLabels} />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+          {compare ? <p className="text-xs font-semibold text-muted">{compare}</p> : null}
+        </div>
+      ) : null}
 
-      <h3 className={`${label} pt-1`}>Cadastro</h3>
-      <div className="grid gap-2 @lg:grid-cols-2">
-        <Section icon="pencil" title="Nome e cor" value={t.name} onClick={() => onEdit("name")} />
-        <Section icon="clock" title="Horários" value={hoursSummary(t.hours)} onClick={() => onEdit("hours")} />
-        {access ? (
-          <Section
-            icon="link"
-            title="Acesso ao app"
-            value={
-              t.invitedUntil
-                ? t.inviteLocked
-                  ? "Convite travado: reenvie ou cancele"
-                  : `Convite pendente até ${day(t.invitedUntil)}`
-                : "Ainda sem acesso"
-            }
-            action="Convidar"
-            onClick={() => onEdit("role")}
-          />
-        ) : showRole ? (
-          <Section
+      <ul aria-label="Cadastro" className={`${card} divide-y divide-line`}>
+        <Line
+          icon="pencil"
+          tint="lavender"
+          title="Nome e cor"
+          value={colorName ? `${t.name} · ${colorName}` : t.name}
+          onClick={() => onEdit("name")}
+        />
+        <Line icon="clock" tint="blue" title="Horários" value={hoursLine(t.hours)} onClick={() => onEdit("hours")} />
+        {showRole ? (
+          <Line
             icon="shield"
+            tint="green"
             title="Papel"
-            value={`${t.role === "admin" ? "Gerente" : t.role === "reception" ? "Recepção" : "Profissional"} · entra no app`}
+            value={t.role === "admin" ? "Gerente" : t.role === "reception" ? "Recepção" : "Profissional"}
             onClick={() => onEdit("role")}
           />
         ) : null}
         {showTerms ? (
           <>
-            <Section icon="percent" title="Vínculo" value={bondLine(t.terms!)} onClick={() => onEdit("terms")} />
-            <Section icon="coins" title="Como recebe" value={payoutLine(t.payout)} onClick={() => onEdit("payout")} />
+            <Line icon="percent" tint="orange" title="Vínculo" value={bondLine(t.terms!)} onClick={() => onEdit("terms")} />
+            <Line icon="coins" tint="teal" title="Como recebe" value={payoutLine(t.payout)} onClick={() => onEdit("payout")} />
           </>
         ) : null}
-      </div>
-      {!isOwnerRow ? (
-        <button
-          type="button"
-          onClick={onDeactivate}
-          className={`min-h-11 rounded-full font-bold ${t.active ? "text-fail" : "bg-soft text-primary-text"}`}
-        >
-          {t.active ? "Desativar" : "Reativar"} {first}
-        </button>
-      ) : null}
+        {t.clients ? (
+          <Line
+            icon="user"
+            tint="pink"
+            title="Clientes"
+            label="Abrir Clientes"
+            value={`${t.clients.served} ${t.clients.served === 1 ? "atendido" : "atendidos"} · ${t.clients.imported} ${t.clients.imported === 1 ? "trazido" : "trazidos"} de fora`}
+            onClick={onClients}
+          />
+        ) : null}
+      </ul>
     </section>
   );
 }

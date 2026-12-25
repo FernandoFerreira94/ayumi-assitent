@@ -9,6 +9,7 @@ Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento onlin
 | Vai mexer em… | Abra |
 |---|---|
 | página /s/<nome>, celular lembrado, início do cliente, ações no horário, "Sobre o salão" | [página pública](agendamento-online/pagina-publica.md) |
+| escolher o profissional, "Sem preferência" | [página pública](agendamento-online/pagina-publica.md#escolher-o-profissional) |
 | código, confirmar, lista, aprovar ou recusar | [confirmar e aprovar](agendamento-online/confirmar-e-aprovar.md) |
 | endereço do link e ajustes | [ajustes](agendamento-online/ajustes.md) |
 | pagamento adiantado pelo link | [pagar adiantado](agendamento-online/pagar-adiantado.md) |
@@ -42,7 +43,7 @@ Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento onlin
 ## Pendências conhecidas
 - `services.deposit_required` ainda não tem chave na tela de serviços: só o banco/teste liga (o sinal online da v2 usa `deposit_pct`/`payOptions`, ver "Pagar adiantado").
 - `/s/<nome>` inexistente ou desligado responde HTTP 200 com `noindex` (como `/c/`), não 404 de verdade.
-- "Escolher profissional" no link: onda 3.
+- Lista de espera não tem profissional: os horários que abrem são os do primeiro da equipe (`waitlist/match.ts`).
 
 ## Consentimento de WhatsApp (16/12)
 

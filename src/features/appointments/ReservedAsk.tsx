@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { reservedInfo, type ReservedInfo } from "./actions";
@@ -31,6 +32,8 @@ export function ReservedAsk({
   onReplace: (notify: boolean) => void;
 }) {
   const side = useSheetSide();
+  // Pergunta curta: no celular a folha fica solta das bordas, em vidro. No computador segue no painel ao lado
+  const glass = useSurfaceGlass() && side !== "right";
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   // Sempre por cima das folhas de agendar/editar (z-50), com ou sem Drawer pai
   return (
@@ -38,12 +41,19 @@ export function ReservedAsk({
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
         <Drawer.Content
+          data-glass-host={glass ? "" : undefined}
           className={sheetClass(
             side,
             "fixed inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-            "sheet z-60",
+            glass ? "folha-solta z-60" : "sheet z-60",
           )}
         >
+          {glass ? <GlassFill kind="clear" parado /> : null}
+          {glass ? (
+            <button type="button" aria-label="Fechar" onClick={onKeep} className="folha-solta-x">
+              <Icon name="close" size={18} />
+            </button>
+          ) : null}
           <SidePanelClose />
           {/* Monta só aberta: cada abertura começa no passo 1 e busca os dados de novo */}
           {open ? <Body reservedId={reservedId} onKeep={onKeep} onReplace={onReplace} /> : null}

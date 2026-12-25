@@ -5,6 +5,8 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { SelectBusca } from "@/components/ui/SelectBusca";
+import { useGlass } from "@/features/glass/useGlass";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { timeOptions } from "@/lib/time-grid";
@@ -56,6 +58,7 @@ export function EditAppointmentSheet({
   noPhone?: boolean;
 }) {
   const side = useSheetSide();
+  const glass = useGlass();
   const [open, setOpen] = useState(false);
   const [services, setServices] = useState<(PickerOption & Partial<ServiceOption>)[] | null>(null);
   const [week, setWeek] = useState<Day[] | null>(null);
@@ -170,6 +173,15 @@ export function EditAppointmentSheet({
               }}
               className="grid gap-3"
             >
+              {glass && services ? (
+                <SelectBusca
+                  name="serviceId"
+                  label="Serviço"
+                  defaultId={multi ? "keep" : serviceId}
+                  options={multi ? [{ id: "keep", label: serviceName }, ...services] : services}
+                  onChange={(id) => setPick((p) => ({ ...p, serviceId: id }))}
+                />
+              ) : (
               <label className="grid gap-1 text-sm font-bold">
                 Serviço
                 {services ? (
@@ -192,6 +204,7 @@ export function EditAppointmentSheet({
                   <div className="skel h-13 rounded-2xl" aria-label="Carregando serviços" />
                 )}
               </label>
+              )}
               <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
                 <label className="grid min-w-0 gap-1 text-sm font-bold">
                   Dia

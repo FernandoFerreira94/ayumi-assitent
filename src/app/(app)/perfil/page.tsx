@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
+import { TileTitle } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
+import { hasPassword } from "@/features/auth/has-password";
+import { PasswordSettings } from "@/features/auth/PasswordRow";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { ProfilePlanCard } from "@/features/billing/ui/ProfilePlanCard";
@@ -9,6 +12,7 @@ import { iosStoreRequest } from "@/features/install/server";
 import { ShareCard } from "@/features/contacts/ShareCard";
 import { shareOf } from "@/features/contacts/share";
 import { listProfessionals } from "@/features/team/core";
+import { AccountEmail } from "@/features/salon/AccountEmail";
 import { AddressCard } from "@/features/salon/AddressCard";
 import { maskCep } from "@/features/salon/address";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
@@ -26,10 +30,12 @@ export const metadata: Metadata = { title: "Meu perfil" };
 
 /**
  * Meu perfil: a mascote é de cada login; o salão (nome, telefone, endereço, exportar e excluir a conta) só aparece
- * para a dona (`salon.settings`/`salon.delete`). Gerente e profissional veem só a mascote, sem controle que recusa.
+ * para a dona (`salon.settings`/`salon.delete`). Gerente e profissional veem só o e-mail da
+ * conta e a mascote, sem controle que recusa.
  */
 export default async function PerfilPage() {
-  const { tenantId, role, professionalId, userEmail } = await requireTenant();
+  const { tenantId, userId, role, professionalId, userEmail } = await requireTenant();
+  const withPassword = await hasPassword(userId);
   if (!canEditSalon(role)) {
     // Só a profissional de salão com equipe tem o que compartilhar
     const share =
@@ -41,6 +47,13 @@ export default async function PerfilPage() {
     return (
       <PageShell back title="Meu perfil">
         <div className="grid gap-6">
+          <section aria-label="Você" className="glass grid gap-3 rounded-[1.75rem] p-5">
+            <TileTitle as="h2" icon="user" tint="lavender">
+              Você
+            </TileTitle>
+            <AccountEmail email={userEmail} />
+            <PasswordSettings email={userEmail} hasPassword={withPassword} />
+          </section>
           <MascotPicker />
           {share ? (
             <ShareCard
@@ -85,6 +98,8 @@ export default async function PerfilPage() {
         {plan ? <ProfilePlanCard view={plan} iosStore={await iosStoreRequest()} /> : null}
         <MascotPicker />
         <SalonForm
+          email={userEmail}
+          hasPassword={withPassword}
           initial={{
             name: t?.name ?? "",
             ownerName: t?.ownerName ?? "",

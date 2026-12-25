@@ -1,4 +1,8 @@
+"use client";
+
 import Link from "next/link";
+import { Vidro } from "@/components/ui/Vidro";
+import { useGlass } from "@/features/glass/useGlass";
 
 const chev = (d: string) => (
   <svg
@@ -23,6 +27,7 @@ export function CalendarBar({
   prevLabel,
   nextLabel,
   loading,
+  onToday,
 }: {
   back?: { label: string; aria: string; onClick: () => void };
   onPrev: () => void;
@@ -30,7 +35,10 @@ export function CalendarBar({
   prevLabel: string;
   nextLabel: string;
   loading?: boolean;
+  /** Em vidro, "Hoje" fica entre as setas e o botão solto (TodayFab) sai. */
+  onToday: () => void;
 }) {
+  const glass = useGlass();
   return (
     <div className="mb-1 flex min-h-11 items-center justify-between gap-2">
       {back ? (
@@ -38,8 +46,10 @@ export function CalendarBar({
           type="button"
           onClick={back.onClick}
           aria-label={back.aria}
-          className="btn-glass flex min-h-11 items-center gap-1 rounded-full pl-3 pr-4 text-[15px] font-bold text-primary-text"
+          data-glass-host={glass ? "" : undefined}
+          className={`${glass ? "vidro vidro-claro topo-voltar" : "btn-glass flex items-center gap-1"} min-h-11 rounded-full pl-3 pr-4 text-[15px] font-bold text-primary-text`}
         >
+          {glass ? <Vidro /> : null}
           {chev("M15 5l-7 7 7 7")}
           {back.label}
         </button>
@@ -48,7 +58,8 @@ export function CalendarBar({
       )}
       <div className="flex items-center gap-2">
         {loading ? <span className="spin" role="status" aria-label="Carregando atendimentos" /> : null}
-        <div className="btn-glass flex items-center rounded-full">
+        <div data-glass-host={glass ? "" : undefined} className={glass ? "vidro vidro-claro topo-setas" : "btn-glass flex items-center rounded-full"}>
+          {glass ? <Vidro /> : null}
           <button
             type="button"
             onClick={onPrev}
@@ -57,6 +68,11 @@ export function CalendarBar({
           >
             {chev("M15 5l-7 7 7 7")}
           </button>
+          {glass ? (
+            <button type="button" onClick={onToday} className="min-h-11 px-4 text-[15px] font-bold text-primary-text">
+              Hoje
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onNext}
@@ -73,6 +89,8 @@ export function CalendarBar({
 
 /** "Hoje" flutuante no canto, como no Calendário do iPhone. */
 export function TodayFab({ href, onClick }: { href: string; onClick?: () => void }) {
+  // Em vidro o "Hoje" já está no topo
+  if (useGlass()) return null;
   return (
     <Link
       href={href}

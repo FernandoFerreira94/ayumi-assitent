@@ -11,11 +11,11 @@ export function MonthNav({ basePath, month, now }: { basePath: string; month: st
   const prev = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
   return (
-    <nav aria-label="Mês" className="mb-5 flex items-center gap-2">
+    <nav aria-label="Mês" className="admin-month flex items-center justify-between gap-2 border-b border-line px-3 py-2 md:justify-start">
       <Link href={`${basePath}?mes=${prev}`} aria-label={`Mês anterior, ${fmtMonthLong(prev)}`} className={arrow}>
         <span className="rotate-90"><Icon name="arrowDown" size={18} /></span>
       </Link>
-      <h2 className="min-w-44 text-center font-brand text-xl text-primary-text" aria-live="polite">{fmtMonthLong(month)}</h2>
+      <p className="min-w-44 text-center font-brand text-xl text-primary-text" aria-live="polite">{fmtMonthLong(month)}</p>
       {isCurrentMonth(month, now) ? (
         <span aria-hidden="true" className={`${arrow} opacity-40`}>
           <span className="-rotate-90"><Icon name="arrowDown" size={18} /></span>

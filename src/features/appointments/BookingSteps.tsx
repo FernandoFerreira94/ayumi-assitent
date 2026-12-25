@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
+import { Contador } from "@/components/ui/Contador";
 import { Icon } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -153,6 +154,10 @@ export type BookingStepsProps = {
   /** Erro de validação que voltou do servidor: leva ao passo do campo. */
   fieldErr: { code: ErrorCode; field?: string; reservedId?: string } | null;
   onSubmit: (fd: FormData) => void;
+  /** false = o Agendar do último passo é o de vidro, de quem abriu a folha. */
+  ownSubmit?: boolean;
+  /** Avisa quando o rodapé é o Agendar e se ele pode ser tocado. */
+  onFooter?: (footer: { ready: boolean; disabled: boolean }) => void;
 };
 
 export function BookingSteps(p: BookingStepsProps) {
@@ -574,6 +579,12 @@ export function BookingSteps(p: BookingStepsProps) {
     !!time &&
     isDateStr(date) &&
     date >= today;
+  const cantBook =
+    p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig || payoutPending || depositOver;
+  /** Último passo, sem pergunta aberta: o rodapé é o Agendar. */
+  const bookable = step === REVIEW && !(asking && pause) && !(askNotify && askTell);
+  const footer = useEffectEvent((ready: boolean, disabled: boolean) => p.onFooter?.({ ready, disabled }));
+  useEffect(() => footer(bookable, cantBook), [bookable, cantBook]);
   function submitWith(notifyClient: "0" | "1") {
     if (!formRef.current || p.working) return;
     const fd = new FormData(formRef.current);
@@ -952,7 +963,10 @@ export function BookingSteps(p: BookingStepsProps) {
           </div>
         </div>
 
-        <div className="border-t border-line px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
+        <div
+          hidden={bookable && p.ownSubmit === false}
+          className="border-t border-line px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0"
+        >
           {step === CLIENT ? (
             <p className="py-2 text-sm font-semibold text-muted">Passo 1 de {pros ? 5 : 4} · toque no cliente</p>
           ) : step === PRO ? (
@@ -965,7 +979,11 @@ export function BookingSteps(p: BookingStepsProps) {
                     <>
                       {picked.length} {picked.length > 1 ? "serviços" : "serviço"}
                       {sale ? " + pacote" : ""} · {formatDuration(minutes)}
-                      <b className="block text-lg tabular-nums text-fg">{formatBRL(stepSubtotal)}</b>
+                      <b className="block text-lg tabular-nums text-fg">
+                        <Contador value={stepSubtotal / 100} format={BRL}>
+                          {formatBRL(stepSubtotal)}
+                        </Contador>
+                      </b>
                     </>
                   ) : (
                     "Escolha pelo menos um"
@@ -1011,12 +1029,10 @@ export function BookingSteps(p: BookingStepsProps) {
               onConfirm={(notify) => submitWith(notify ? "1" : "0")}
               onBack={() => setAskNotify(false)}
             />
-          ) : (
+          ) : p.ownSubmit === false ? null : (
             <button
               type="submit"
-              disabled={
-                p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig || payoutPending || depositOver
-              }
+              disabled={cantBook}
               className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold disabled:opacity-50"
             >
               Agendar
@@ -1073,6 +1089,8 @@ export function BookingSteps(p: BookingStepsProps) {
     return true;
   }
 }
+
+const BRL = { style: "currency", currency: "BRL" } as const;
 
 function Heading({
   headRef,
@@ -1816,7 +1834,11 @@ function ReviewStep(props: {
           aria-live="polite"
         >
           <span className="font-bold">Total</span>
-          <b className="text-3xl tabular-nums tracking-tight text-primary-text">{formatBRL(totalCents)}</b>
+          <b className="text-3xl tabular-nums tracking-tight text-primary-text">
+            <Contador value={totalCents / 100} format={BRL}>
+              {formatBRL(totalCents)}
+            </Contador>
+          </b>
         </p>
       </div>
       {props.conflict ? (

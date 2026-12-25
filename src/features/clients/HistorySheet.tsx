@@ -114,15 +114,21 @@ export function HistorySheet({
   clientName,
   nested,
   triggerClassName,
+  open: openProp,
+  onOpenChange: onOpenProp,
 }: {
   clientId: string;
   clientName: string;
   nested: boolean;
-  triggerClassName: string;
+  /** Sem isto não há botão: quem abre é `open` (o menu "Mais" em vidro). */
+  triggerClassName?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const side = useSheetSide();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const open = openProp ?? own;
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const { state, retry, loadMore } = useHistory(clientId, open, filter);
   const first = clientName.split(/\s+/)[0];
@@ -144,8 +150,8 @@ export function HistorySheet({
   }, [state.next, state.more]);
 
   function onOpenChange(next: boolean) {
-    setOpen(next);
-    if (next) setFilter("all");
+    (onOpenProp ?? setOwn)(next);
+    if (!next) setFilter("all");
   }
 
   const months: { month: string; items: HistoryItem[] }[] = [];
@@ -157,10 +163,12 @@ export function HistorySheet({
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange}>
-      <Drawer.Trigger className={triggerClassName}>
-        <Icon name="clock" size={20} />
-        Histórico
-      </Drawer.Trigger>
+      {triggerClassName ? (
+        <Drawer.Trigger className={triggerClassName}>
+          <Icon name="clock" size={20} />
+          Histórico
+        </Drawer.Trigger>
+      ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content
