@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Mascot, type MascotMood } from "@/components/brand/Mascot";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
@@ -18,8 +18,12 @@ import { ERROR_MESSAGES } from "@/lib/errors";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { PASSWORD_MAX, PASSWORD_MIN, missingPasswordRules } from "@/lib/password";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { CampoVidro } from "@/components/ui/CampoVidro";
+import { useGlass } from "@/features/glass/useGlass";
 import { LoginPanelBubbles } from "./LoginPanelBubbles";
 import { LOGIN_INPUT as input, PasswordInput } from "./PasswordInput";
+
+const LembrarVidro = lazy(() => import("./LembrarVidro").then((m) => ({ default: m.LembrarVidro })));
 
 /** E-mail fora da lista de acesso (piloto): explica o que fazer, em vez de só "sem acesso". */
 export const LOGIN_NOT_ALLOWED =
@@ -140,6 +144,7 @@ export function LoginForm({
   apple?: boolean;
 }) {
   const native = useNativeShell(inApp);
+  const glass = useGlass();
   const router = useRouter();
   const params = useSearchParams();
   // Sempre começa na tela de entrada, mesmo com o ?criar=1 de links antigos do site (decisão de 23/12/2026)
@@ -460,6 +465,19 @@ export function LoginForm({
       </span>
     ) : null;
 
+  const lembrar = (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2.5 pl-1.5 text-sm font-bold text-muted">
+      <input
+        type="checkbox"
+        name="remember"
+        checked={remember}
+        onChange={(e) => setRemember(e.target.checked)}
+        className="size-5 accent-[var(--primary)]"
+      />
+      Lembrar meu e-mail
+    </label>
+  );
+
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
       {/* Painel só no desktop: a mesma Bolha do formulário, grande, reagindo ao que se digita */}
@@ -637,18 +655,20 @@ export function LoginForm({
                 <label htmlFor="code" className="pl-1.5 text-xs font-bold text-muted">
                   Código
                 </label>
-                <input
-                  id="code"
-                  name="code"
-                  required
-                  autoComplete="one-time-code"
-                  inputMode="numeric"
-                  maxLength={11}
-                  placeholder="000000"
-                  autoFocus
-                  className={`${input} text-center tracking-[0.3em]`}
-                  {...textField}
-                />
+                <CampoVidro>
+                  <input
+                    id="code"
+                    name="code"
+                    required
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    maxLength={11}
+                    placeholder="000000"
+                    autoFocus
+                    className={`${input} text-center tracking-[0.3em]`}
+                    {...textField}
+                  />
+                </CampoVidro>
               </div>
               <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Conferindo…">
                 Confirmar
@@ -686,19 +706,21 @@ export function LoginForm({
                 <label htmlFor="forgot-email" className="pl-1.5 text-xs font-bold text-muted">
                   E-mail da conta
                 </label>
-                <input
-                  id="forgot-email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="username"
-                  inputMode="email"
-                  placeholder="voce@email.com.br"
-                  defaultValue={email}
-                  autoFocus
-                  className={input}
-                  {...textField}
-                />
+                <CampoVidro>
+                  <input
+                    id="forgot-email"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    inputMode="email"
+                    placeholder="voce@email.com.br"
+                    defaultValue={email}
+                    autoFocus
+                    className={input}
+                    {...textField}
+                  />
+                </CampoVidro>
               </div>
               <SubmitButton pending={pendingEmail} disabled={busy} pendingLabel="Enviando…">
                 Enviar link
@@ -719,35 +741,39 @@ export function LoginForm({
                 <label htmlFor="name" className="pl-1.5 text-xs font-bold text-muted">
                   Seu nome
                 </label>
-                <input
-                  id="name"
-                  name="name"
-                  required
-                  autoComplete="name"
-                  autoCapitalize="words"
-                  maxLength={80}
-                  placeholder="Como você quer ser chamada"
-                  autoFocus
-                  className={input}
-                  {...textField}
-                />
+                <CampoVidro>
+                  <input
+                    id="name"
+                    name="name"
+                    required
+                    autoComplete="name"
+                    autoCapitalize="words"
+                    maxLength={80}
+                    placeholder="Como você quer ser chamada"
+                    autoFocus
+                    className={input}
+                    {...textField}
+                  />
+                </CampoVidro>
               </div>
               <div className="grid gap-1">
                 <label htmlFor="signup-email" className="pl-1.5 text-xs font-bold text-muted">
                   E-mail
                 </label>
-                <input
-                  id="signup-email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="username"
-                  inputMode="email"
-                  placeholder="voce@email.com.br"
-                  defaultValue={email}
-                  className={input}
-                  {...textField}
-                />
+                <CampoVidro>
+                  <input
+                    id="signup-email"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    inputMode="email"
+                    placeholder="voce@email.com.br"
+                    defaultValue={email}
+                    className={input}
+                    {...textField}
+                  />
+                </CampoVidro>
               </div>
               <PasswordInput
                 id="new-password"
@@ -856,19 +882,21 @@ export function LoginForm({
                 <label htmlFor="email" className="pl-1.5 text-xs font-bold text-muted">
                   E-mail
                 </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="username"
-                  inputMode="email"
-                  placeholder="voce@email.com.br"
-                  defaultValue={email}
-                  autoFocus={!rememberedEmail}
-                  className={input}
-                  {...textField}
-                />
+                <CampoVidro>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    inputMode="email"
+                    placeholder="voce@email.com.br"
+                    defaultValue={email}
+                    autoFocus={!rememberedEmail}
+                    className={input}
+                    {...textField}
+                  />
+                </CampoVidro>
               </div>
               <PasswordInput
                 id="password"
@@ -881,16 +909,13 @@ export function LoginForm({
                 autoFocus={!!rememberedEmail}
               />
               <div className="-mt-1 flex items-center justify-between gap-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2.5 pl-1.5 text-sm font-bold text-muted">
-                  <input
-                    type="checkbox"
-                    name="remember"
-                    checked={remember}
-                    onChange={(e) => setRemember(e.target.checked)}
-                    className="size-5 accent-[var(--primary)]"
-                  />
-                  Lembrar meu e-mail
-                </label>
+                {glass ? (
+                  <Suspense fallback={lembrar}>
+                    <LembrarVidro checked={remember} onChange={setRemember} />
+                  </Suspense>
+                ) : (
+                  lembrar
+                )}
                 <button
                   type="button"
                   onClick={() => go("forgot")}

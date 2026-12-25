@@ -49,6 +49,7 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 
 ## Em vidro (só com a chave)
 - Desconectar pergunta em `ui/Pergunta`; as mensagens do mês (`UsageCard`) usam `ui/Tubo`.
+- Conversa (`ChatSheet`): `.campo-preso` + `ui/CorpoConversa`, a conversa passa por trás. Aviso "sem telefone" e envio pelo app (`AppHandoff`) seguem fora da rolagem.
 
 ## Cuidados
 

@@ -69,6 +69,7 @@ Cada chamado novo é investigado sozinho: conferências do salão sem IA, uma co
 
 ## Em vidro (só com a chave)
 - Dúvidas comuns: `ui/FaqList` (hoje) e `ui/FaqGlass` (blocos que se separam). As perguntas ficam uma vez em `ui/faq`.
+- Conversa do chamado (`SupportThread`, app e admin): campo dentro da rolagem, preso embaixo (`.campo-preso` + `ui/CorpoConversa`). Sem vidro, segue fora da rolagem.
 
 ## Cuidados
 - Push nunca leva nome de salão nem trecho da conversa (passa pela Apple/Google).

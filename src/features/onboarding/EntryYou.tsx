@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { CampoVidro } from "@/components/ui/CampoVidro";
 import { Icon } from "@/components/ui/Icon";
 import { personNameInput } from "@/features/salon/schema";
 import { EntryScreen, PrimaryButton } from "./EntryScreen";
@@ -67,22 +68,24 @@ export function EntryYou({
         <div className="grid gap-1">
           <label htmlFor="entry-first" className="grid gap-1 text-sm font-bold">
             Nome
-            <input
-              ref={firstRef}
-              id="entry-first"
-              name="firstName"
-              autoComplete="given-name"
-              autoCapitalize="words"
-              value={first}
-              onChange={(e) => {
-                setFirst(e.target.value);
-                if (field === "firstName") setField(null);
-              }}
-              placeholder="Ex.: Carla"
-              className={input}
-              aria-invalid={field === "firstName"}
-              aria-describedby={field === "firstName" ? "entry-first-err" : undefined}
-            />
+            <CampoVidro>
+              <input
+                ref={firstRef}
+                id="entry-first"
+                name="firstName"
+                autoComplete="given-name"
+                autoCapitalize="words"
+                value={first}
+                onChange={(e) => {
+                  setFirst(e.target.value);
+                  if (field === "firstName") setField(null);
+                }}
+                placeholder="Ex.: Carla"
+                className={input}
+                aria-invalid={field === "firstName"}
+                aria-describedby={field === "firstName" ? "entry-first-err" : undefined}
+              />
+            </CampoVidro>
           </label>
           {field === "firstName" ? (
             <span id="entry-first-err" role="alert" className="text-xs font-semibold text-primary-text">
@@ -93,22 +96,24 @@ export function EntryYou({
         <div className="grid gap-1">
           <label htmlFor="entry-last" className="grid gap-1 text-sm font-bold">
             Sobrenome
-            <input
-              ref={lastRef}
-              id="entry-last"
-              name="lastName"
-              autoComplete="family-name"
-              autoCapitalize="words"
-              value={last}
-              onChange={(e) => {
-                setLast(e.target.value);
-                if (field === "lastName") setField(null);
-              }}
-              placeholder="Ex.: Mendes"
-              className={input}
-              aria-invalid={field === "lastName"}
-              aria-describedby={field === "lastName" ? "entry-last-err" : undefined}
-            />
+            <CampoVidro>
+              <input
+                ref={lastRef}
+                id="entry-last"
+                name="lastName"
+                autoComplete="family-name"
+                autoCapitalize="words"
+                value={last}
+                onChange={(e) => {
+                  setLast(e.target.value);
+                  if (field === "lastName") setField(null);
+                }}
+                placeholder="Ex.: Mendes"
+                className={input}
+                aria-invalid={field === "lastName"}
+                aria-describedby={field === "lastName" ? "entry-last-err" : undefined}
+              />
+            </CampoVidro>
           </label>
           {field === "lastName" ? (
             <span id="entry-last-err" role="alert" className="text-xs font-semibold text-primary-text">

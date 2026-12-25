@@ -73,6 +73,9 @@ Atualizado em 07/12/2026 (main em #384).
 - `LIQUID_GLASS` (Railway, serviço web): vazia = vidro só para os admins; `all` = todos logados; `off` = ninguém. Muda sem deploy de código (só reinício).
 - e2e sobe o servidor com `ADMIN_USER_IDS=e2e-admin` (`playwright.config.ts`).
 
+## Em vidro (só com a chave)
+- Assinantes: `ui/Paginas` com 10 por vez com mais de 20 na lista; buscar ou trocar de aba volta à primeira.
+
 ## Cuidados
 - Toda leitura, action e página de `/admin` chama `requireAdmin()` (o layout não roda de novo a cada navegação). Menu (`AdminNav`) só dentro de página, depois do guard, para não revelar o painel.
 - Com `cacheComponents`, o guard roda dentro do `Suspense` do layout: o 404 de quem está logado e não é admin vem como tela "Não encontramos isto" (meta `noindex`); o status HTTP 404 de verdade só no caso sem login (proxy).

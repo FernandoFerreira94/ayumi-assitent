@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { CorpoConversa } from "@/components/ui/CorpoConversa";
+import { useGlass } from "@/features/glass/useGlass";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { formatTime, todayStr } from "@/lib/dates";
 import { notify } from "@/components/feedback/toast";
@@ -102,6 +104,7 @@ export function ChatSheet({
   initialText?: string;
 }) {
   const side = useSheetSide();
+  const glass = useGlass();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = controlledOpen ?? ownOpen;
   const setOpen = (next: boolean) => {
@@ -256,6 +259,101 @@ export function ChatSheet({
     });
   }
 
+  // Em vidro o campo fica dentro da rolagem, preso embaixo: a conversa passa por trás dele
+  const dentro = glass && !!phone && !handoff;
+  const campos = (
+    <>
+      <button
+        type="button"
+        onClick={() => setEmojiOpen((v) => !v)}
+        aria-label="Emojis"
+        aria-expanded={emojiOpen}
+        className="grid size-11 shrink-0 place-content-center rounded-full text-2xl text-muted"
+      >
+        <span aria-hidden="true">😊</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => picker.current?.click()}
+        disabled={preparing}
+        aria-label={preparing ? "Preparando a foto" : "Anexar foto"}
+        className="grid size-11 shrink-0 place-content-center rounded-full text-muted disabled:opacity-60"
+      >
+        <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
+          <circle cx="12" cy="12.5" r="3.2" />
+        </svg>
+      </button>
+      <textarea
+        ref={attachField}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={1}
+        maxLength={MAX_MESSAGE}
+        aria-label={`Mensagem para ${clientName}`}
+        placeholder={photo ? "Legenda (opcional)" : "Mensagem"}
+        className="max-h-[164px] min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
+      />
+      <button
+        type="submit"
+        disabled={!text.trim() && !photo}
+        aria-label="Enviar"
+        className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
+      >
+        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+          <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
+        </svg>
+      </button>
+    </>
+  );
+  const escrever = (
+    <form
+      onSubmit={send}
+      aria-live={glass ? "off" : undefined}
+      className={`flex flex-wrap items-end gap-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2 ${glass ? "campo-preso sticky bottom-0 z-10 mt-auto" : "px-2"}`}
+    >
+      {photo ? (
+        <div className="flex w-full items-center gap-3 rounded-2xl bg-surface p-2 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) antes de enviar */}
+          <img src={photo.url} alt="Prévia da foto" className="size-16 rounded-lg object-cover" />
+          <p className="flex-1 text-sm font-semibold text-muted">Foto pronta. O texto abaixo vai como legenda.</p>
+          <button
+            type="button"
+            aria-label="Tirar a foto"
+            onClick={() => {
+              URL.revokeObjectURL(photo.url);
+              setPhoto(null);
+            }}
+            className="grid size-11 shrink-0 place-content-center rounded-full text-xl font-bold text-muted"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+      {emojiOpen ? (
+        <div role="group" aria-label="Emojis" className="grid w-full grid-cols-8 gap-0.5 rounded-2xl bg-surface p-1.5 shadow-sm">
+          {COMMON_EMOJIS.map((em) => (
+            <button
+              key={em}
+              type="button"
+              onClick={() => addEmoji(em)}
+              aria-label={`Inserir ${em}`}
+              className="grid min-h-11 place-content-center rounded-lg text-2xl active:bg-soft"
+            >
+              {em}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <input ref={picker} type="file" accept="image/*" onChange={pickPhoto} className="sr-only" tabIndex={-1} aria-hidden="true" />
+      {glass ? (
+        <CorpoConversa>{campos}</CorpoConversa>
+      ) : (
+        campos
+      )}
+    </form>
+  );
+
   return (
     <Root direction={side} open={open} onOpenChange={setOpen} repositionInputs={false}>
       {children ? (
@@ -304,7 +402,7 @@ export function ChatSheet({
             </div>
           </header>
 
-          <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-4" aria-live="polite" aria-busy={history === null}>
+          <div className={`flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 ${dentro ? "pt-4" : "py-4"}`} aria-live="polite" aria-busy={history === null}>
             <p className="mx-auto mb-2 max-w-[34ch] rounded-lg bg-surface/80 px-3 py-1.5 text-center text-xs font-semibold text-muted">
               As mensagens saem do WhatsApp conectado em Ajustes. As respostas do cliente aparecem aqui.
             </p>
@@ -377,7 +475,8 @@ export function ChatSheet({
                 ) : null}
               </div>
             ))}
-            <div ref={end} />
+            {dentro ? escrever : null}
+            <div ref={end} className={dentro ? "-mt-1.5" : undefined} />
           </div>
 
           {/* Cliente sem telefone (ex.: marca pelo Instagram): mostra a conversa antiga, mas não deixa escrever */}
@@ -390,87 +489,8 @@ export function ChatSheet({
             </p>
           ) : handoff ? (
             <AppHandoff firstName={clientName.trim().split(/\s+/)[0] ?? clientName} text={text} onText={setText} handoff={handoff} />
-          ) : (
-            <form
-              onSubmit={send}
-              className="flex flex-wrap items-end gap-2 px-2 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] [html[data-kb]_&]:pb-2"
-            >
-              {photo ? (
-                <div className="flex w-full items-center gap-3 rounded-2xl bg-surface p-2 shadow-sm">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- prévia local (blob:) antes de enviar */}
-                  <img src={photo.url} alt="Prévia da foto" className="size-16 rounded-lg object-cover" />
-                  <p className="flex-1 text-sm font-semibold text-muted">Foto pronta. O texto abaixo vai como legenda.</p>
-                  <button
-                    type="button"
-                    aria-label="Tirar a foto"
-                    onClick={() => {
-                      URL.revokeObjectURL(photo.url);
-                      setPhoto(null);
-                    }}
-                    className="grid size-11 shrink-0 place-content-center rounded-full text-xl font-bold text-muted"
-                  >
-                    ×
-                  </button>
-                </div>
-              ) : null}
-              {emojiOpen ? (
-                <div role="group" aria-label="Emojis" className="grid w-full grid-cols-8 gap-0.5 rounded-2xl bg-surface p-1.5 shadow-sm">
-                  {COMMON_EMOJIS.map((em) => (
-                    <button
-                      key={em}
-                      type="button"
-                      onClick={() => addEmoji(em)}
-                      aria-label={`Inserir ${em}`}
-                      className="grid min-h-11 place-content-center rounded-lg text-2xl active:bg-soft"
-                    >
-                      {em}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <input ref={picker} type="file" accept="image/*" onChange={pickPhoto} className="sr-only" tabIndex={-1} aria-hidden="true" />
-              <button
-                type="button"
-                onClick={() => setEmojiOpen((v) => !v)}
-                aria-label="Emojis"
-                aria-expanded={emojiOpen}
-                className="grid size-11 shrink-0 place-content-center rounded-full text-2xl text-muted"
-              >
-                <span aria-hidden="true">😊</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => picker.current?.click()}
-                disabled={preparing}
-                aria-label={preparing ? "Preparando a foto" : "Anexar foto"}
-                className="grid size-11 shrink-0 place-content-center rounded-full text-muted disabled:opacity-60"
-              >
-                <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.2l1.3-2h6l1.3 2h1.2A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
-                  <circle cx="12" cy="12.5" r="3.2" />
-                </svg>
-              </button>
-              <textarea
-                ref={attachField}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={1}
-                maxLength={MAX_MESSAGE}
-                aria-label={`Mensagem para ${clientName}`}
-                placeholder={photo ? "Legenda (opcional)" : "Mensagem"}
-                className="max-h-[164px] min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={!text.trim() && !photo}
-                aria-label="Enviar"
-                className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
-              >
-                <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
-                  <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
-                </svg>
-              </button>
-            </form>
+          ) : dentro ? null : (
+            escrever
           )}
         </Drawer.Content>
       </Drawer.Portal>
