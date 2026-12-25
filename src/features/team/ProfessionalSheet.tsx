@@ -4,6 +4,7 @@ import Link from "next/link";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { SelectCurto } from "@/components/ui/SelectCurto";
 import { Switch } from "@/components/ui/Switch";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
@@ -751,20 +752,12 @@ function BondFields({
       <div className="grid gap-1.5 pl-2">
         <div className="grid grid-cols-2 gap-2">
           {moneyInput("rent", "Valor do aluguel", error?.field === "rentCents")}
-          <label className={`grid gap-1.5 ${sectionLabel}`}>
-            Período
-            <select
-              value={draft.rentPeriod}
-              onChange={(e) => set("rentPeriod", e.target.value as RentPeriod)}
-              className={`${field} normal-case tracking-normal`}
-            >
-              {(Object.keys(PERIOD) as RentPeriod[]).map((p) => (
-                <option key={p} value={p}>
-                  {PERIOD[p].label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Lista
+            label="Período"
+            value={draft.rentPeriod}
+            options={(Object.keys(PERIOD) as RentPeriod[]).map((p) => ({ value: p, label: PERIOD[p].label }))}
+            onChange={(p) => set("rentPeriod", p)}
+          />
         </div>
         {err("rentCents")}
         <p className="text-sm font-semibold text-muted">Por dia ou semana: conta só os dias com atendimento.</p>
@@ -781,6 +774,39 @@ function BondFields({
         O salário é só para sua conta; a comissão (opcional) sai do valor recebido.
       </p>
     </div>
+  );
+}
+
+/** Poucas opções: seletor do aparelho; em vidro, a lista curta que nasce do campo (prancha 14). */
+function Lista<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  if (useGlass())
+    return (
+      <div className={`grid gap-1.5 ${sectionLabel}`}>
+        <span aria-hidden="true">{label}</span>
+        <SelectCurto label={label} value={value} options={options} onChange={onChange} className="is-campo" />
+      </div>
+    );
+  return (
+    <label className={`grid gap-1.5 ${sectionLabel}`}>
+      {label}
+      <select value={value} onChange={(e) => onChange(e.target.value as T)} className={`${field} normal-case tracking-normal`}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -984,20 +1010,12 @@ function ActiveSection({
       <p className="font-bold">{ERROR_MESSAGES.HAS_FUTURE_APPOINTMENTS}</p>
       {others.length > 0 ? (
         <>
-          <label className={`grid gap-1.5 ${sectionLabel}`}>
-            Passar para
-            <select
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              className={`${field} normal-case tracking-normal`}
-            >
-              {others.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Lista
+            label="Passar para"
+            value={target}
+            options={others.map((o) => ({ value: o.id, label: o.name }))}
+            onChange={setTarget}
+          />
           <button
             type="button"
             disabled={busy || !target}

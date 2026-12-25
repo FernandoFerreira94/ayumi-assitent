@@ -7,23 +7,25 @@ import { setasNosBotoes } from "./setasNosBotoes";
 import { Vidro } from "./Vidro";
 
 /**
- * Lista de poucas opções que nasce do próprio campo (prancha 14). O valor vai num input oculto para o <form>.
+ * Lista de poucas opções que nasce do próprio campo (prancha 14). Com `name`, o valor vai num input oculto para o <form>.
  * Só use em tela que já conferiu `useGlass()`.
  */
-export function SelectCurto({
+export function SelectCurto<T extends string | number>({
   name,
   label,
   options,
   value,
   onChange,
   invalid = false,
+  className = "",
 }: {
-  name: string;
+  name?: string;
   label: string;
-  options: { value: number; label: string }[];
-  value: number;
-  onChange: (v: number) => void;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
   invalid?: boolean;
+  className?: string;
 }) {
   const uid = useId();
   const campo = useRef<HTMLButtonElement>(null);
@@ -34,7 +36,7 @@ export function SelectCurto({
   };
   return (
     <div className="relative shrink-0">
-      <input type="hidden" name={name} value={value} />
+      {name ? <input type="hidden" name={name} value={value} /> : null}
       <button
         ref={campo}
         type="button"
@@ -45,15 +47,21 @@ export function SelectCurto({
         data-invalid={invalid || undefined}
         onClick={() => setOpen(true)}
         data-glass-host=""
-        className="vidro vidro-claro select-curto"
+        className={`vidro vidro-claro select-curto ${className}`}
       >
         <Vidro parado />
-        <span>{options.find((o) => o.value === value)?.label}</span>
+        <span className="min-w-0 truncate">{options.find((o) => o.value === value)?.label}</span>
         <Icon name="chevronUp" size={16} className="rotate-180 text-muted" />
       </button>
       {open ? (
         <Folhinha id={uid} ancora={campo} onClose={fechar} className="is-lista" foco='[aria-selected="true"]'>
-          <div role="listbox" aria-label={label} onKeyDown={setasNosBotoes(1)} data-vaul-no-drag="" className="select-lista">
+          <div
+            role="listbox"
+            aria-label={label}
+            onKeyDown={setasNosBotoes(1)}
+            data-vaul-no-drag=""
+            className="select-lista"
+          >
             {options.map((o) => (
               <button
                 key={o.value}

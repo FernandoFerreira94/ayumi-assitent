@@ -5546,6 +5546,13 @@ html[data-select] .tabbar {
   font-size: 16px;
   font-weight: 600;
 }
+/* No lugar de um campo de formulário: largura e altura iguais às dos vizinhos */
+.select-curto.is-campo {
+  width: 100%;
+  min-height: 48px;
+  letter-spacing: normal;
+  text-transform: none;
+}
 .select-curto[data-invalid] {
   box-shadow: 0 0 0 2px var(--fail);
 }

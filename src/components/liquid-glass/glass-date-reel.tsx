@@ -516,8 +516,11 @@ function ReelRow({
       // A value past a reel that ends (a year typed outside its wheel) holds the reel at its end.
       const want = reel.spec.cyclic ? index(reel.spec, s.value) : Math.max(0, Math.min(reel.spec.count - 1, index(reel.spec, s.value)))
       const current = reel.spec.cyclic ? mod(reel.target, reel.spec.count) : reel.target
+      // Bubbly (25/12/2026): a reel still turning under the user's own flick keeps going. The other reel's
+      // commit renders this one with its old value, and used to send it back. Port this to webcode-design.
+      const turning = reel.commit && reel.motion !== 'rest' && s.value === reel.value
       reel.value = s.value
-      if (want === current) continue
+      if (want === current || turning) continue
       if (reel.motion === 'drag') continue
       let to = want
       if (reel.spec.cyclic) {
