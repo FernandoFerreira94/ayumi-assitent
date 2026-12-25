@@ -5,6 +5,8 @@ import { runReminders } from "@/features/reminders/run";
 import { pushFromEnv } from "@/features/push/webpush";
 import { runWaitlist } from "@/features/waitlist/run";
 import { runOwnerNotices } from "@/features/owner-notices/run";
+import { generateMonth } from "@/features/owner-notices/generate";
+import { runNoticeMonth } from "@/features/owner-notices/month-run";
 import { runBirthdays } from "@/features/clients/birthday-run";
 import { runPackageNudges } from "@/features/wallet/package-nudge";
 import { runRetention } from "@/features/retention/run";
@@ -26,6 +28,7 @@ import { anthropicSupportModel } from "@/features/suporte-ia/agent";
 import { getTicketAgentSince } from "@/features/support/contact";
 import { supportMessaging } from "@/features/support/messaging";
 import { adminIds } from "@/features/admin/access";
+import { todayStr } from "@/lib/dates";
 import { log as jlog, errCode } from "@/lib/log";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { runMetaSync } from "@/features/messaging/meta-sync";
@@ -48,6 +51,7 @@ import { isNotNull } from "drizzle-orm";
 const QUEUE = "send-reminders";
 const PUSH_QUEUE = "push-pendencias";
 const NOTICES_QUEUE = "owner-notices";
+const NOTICE_MONTH_QUEUE = "notice-month";
 const WAITLIST_QUEUE = "waitlist-offers";
 const RETENTION_QUEUE = "retention";
 const ADMIN_DIGEST_QUEUE = "admin-digest";
@@ -105,6 +109,16 @@ async function main() {
     if (!push) return log({ level: "warn", msg: "owner_notices_skipped", reason: "VAPID não configurado" });
     const r = await runOwnerNotices(push);
     if (r.kinds.length || r.failed) log({ level: r.failed ? "warn" : "info", msg: "owner_notices_run", ...r });
+  });
+  // Frases do mês dos avisos: uma geração para todos os estabelecimentos, que o dono aprova no Admin
+  await boss.createQueue(NOTICE_MONTH_QUEUE);
+  await boss.schedule(NOTICE_MONTH_QUEUE, "0 13 * * *"); // 10:00 BRT
+  await boss.work(NOTICE_MONTH_QUEUE, async () => {
+    // Sem a chave, nem reserva: cada tentativa gasta uma das três gerações do mês
+    if (!process.env.ANTHROPIC_API_KEY)
+      return log({ level: "warn", msg: "notice_month_skipped", reason: "ANTHROPIC_API_KEY não configurada" });
+    const r = await runNoticeMonth({ today: todayStr(), generate: generateMonth, notify: notifyOwner });
+    if (r !== "idle") log({ level: r === "failed" ? "warn" : "info", msg: "notice_month_run", result: r });
   });
   // Abriu horário que serve para alguém da lista de espera: push (o sino mostra por conta própria). Idempotente por horário.
   await boss.createQueue(WAITLIST_QUEUE);

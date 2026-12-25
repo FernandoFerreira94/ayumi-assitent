@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { useWeather } from "@/components/brand/useWeather";
+import { Contador } from "@/components/ui/Contador";
+import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
+import { seguirVidro } from "@/components/ui/seguirVidro";
+import { useGlass } from "@/features/glass/useGlass";
 import { setValuesHidden, useValuesHidden } from "@/features/finance/hide-values";
 import { formatBRL } from "@/lib/dates";
 import { nowLine, outfitFor, weatherLine } from "@/features/owner-notices/weather";
@@ -19,6 +23,7 @@ const GAP_MS = 9000;
 const FIRST_MS = 700;
 
 const MASKED = "R$ •••••";
+const BRL = { style: "currency", currency: "BRL" } as const;
 
 /** Fala com números, horas e valores em destaque (split com grupo mantém os trechos que casam nos ímpares). */
 function Spoken({ text }: { text: string }) {
@@ -47,6 +52,8 @@ export function DayHero({
   facts?: MascotFacts;
 }) {
   const weather = useWeather();
+  const glass = useGlass();
+  const mascotBox = useRef<HTMLDivElement>(null);
   const hidden = useValuesHidden() !== false;
   const sky = isToday && weather ? [nowLine(weather.now), weatherLine(weather.today)] : [];
   const money = moneyLines(
@@ -80,43 +87,82 @@ export function DayHero({
   // i começa em 1 na primeira fala: o resumo do dia
   const line = lines[(Math.max(i, 1) - 1) % lines.length];
 
+  const mascot = (
+    <button
+      type="button"
+      aria-label={shown ? "Ver a próxima fala da Bolha" : "Ouvir a Bolha"}
+      onClick={() => {
+        setHop((n) => n + 1);
+        setI((n) => n + 1);
+        setShown(true);
+      }}
+      className="grid size-21 shrink-0 place-items-center rounded-full"
+    >
+      {/* key muda a cada toque: remonta e a animação de pulo roda de novo */}
+      <span key={hop} className={hop ? "mascot-hop" : "mascot-float"}>
+        <Mascot
+          size={80}
+          mood="neutral"
+          weather={isToday && weather ? outfitFor(weather.now) : undefined}
+          idle
+        />
+      </span>
+    </button>
+  );
+  // Balão por cima dos ganhos, saindo da Bolha; some sozinho ou ao toque
+  const bubble = (
+    <div aria-live="polite" className="pointer-events-none absolute inset-y-0 left-[88px] right-0 flex items-center">
+      {shown ? (
+        <SpeechBubble key={i} onClick={() => setShown(false)} label={`${line} Toque para fechar.`}>
+          {line === undefined ? null : <Spoken text={line} />}
+        </SpeechBubble>
+      ) : null}
+    </div>
+  );
+
+  // Em vidro, os ganhos ficam presos no topo do celular e a Bolha rola com a página: duas peças irmãs, uma sobre a outra
+  if (glass && receivedCents !== null && forecastCents !== null) {
+    return (
+      <div className="topo-vidro">
+        <div ref={mascotBox} className="topo-bolha">
+          {mascot}
+          {bubble}
+        </div>
+        <StickyEarnings mascot={mascotBox} isToday={isToday} receivedCents={receivedCents} forecastCents={forecastCents} />
+      </div>
+    );
+  }
+
   return (
     <div className="relative mb-3 flex items-center gap-3">
-      <button
-        type="button"
-        aria-label={shown ? "Ver a próxima fala da Bolha" : "Ouvir a Bolha"}
-        onClick={() => {
-          setHop((n) => n + 1);
-          setI((n) => n + 1);
-          setShown(true);
-        }}
-        className="grid size-21 shrink-0 place-items-center rounded-full"
-      >
-        {/* key muda a cada toque: remonta e a animação de pulo roda de novo */}
-        <span key={hop} className={hop ? "mascot-hop" : "mascot-float"}>
-          <Mascot
-            size={80}
-            mood="neutral"
-            weather={isToday && weather ? outfitFor(weather.now) : undefined}
-            idle
-          />
-        </span>
-      </button>
-
+      {mascot}
       {receivedCents !== null && forecastCents !== null ? (
         <DayEarnings isToday={isToday} receivedCents={receivedCents} forecastCents={forecastCents} />
       ) : (
         <div className="min-h-21 flex-1" />
       )}
+      {bubble}
+    </div>
+  );
+}
 
-      {/* Balão por cima dos ganhos, saindo da Bolha; some sozinho ou ao toque */}
-      <div aria-live="polite" className="pointer-events-none absolute inset-y-0 left-[88px] right-0 flex items-center">
-        {shown ? (
-          <SpeechBubble key={i} onClick={() => setShown(false)} label={`${line} Toque para fechar.`}>
-            {line === undefined ? null : <Spoken text={line} />}
-          </SpeechBubble>
-        ) : null}
-      </div>
+type Earnings = { isToday: boolean; receivedCents: number; forecastCents: number };
+
+/** Ganhos em vidro: quando a Bolha sai pela borda de cima, o cartão preso ocupa a largura toda. */
+function StickyEarnings({ mascot, ...earnings }: Earnings & { mascot: React.RefObject<HTMLDivElement | null> }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = mascot.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setWide(!e.isIntersecting && e.boundingClientRect.top < 0));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [mascot]);
+  useEffect(() => seguirVidro(box.current), [wide]);
+  return (
+    <div ref={box} className="topo-ganhos" data-largo={wide || undefined}>
+      <DayEarnings {...earnings} glass />
     </div>
   );
 }
@@ -126,11 +172,8 @@ function DayEarnings({
   isToday,
   receivedCents,
   forecastCents,
-}: {
-  isToday: boolean;
-  receivedCents: number;
-  forecastCents: number;
-}) {
+  glass = false,
+}: Earnings & { glass?: boolean }) {
   const hidden = useValuesHidden();
   const masked = hidden !== false;
   const missing = Math.max(forecastCents - receivedCents, 0);
@@ -142,8 +185,10 @@ function DayEarnings({
   return (
     <section
       aria-label={isToday ? "Ganhos de hoje" : "Ganhos do dia"}
+      data-glass-host={glass ? "" : undefined}
       className="glass flex min-h-21 min-w-0 flex-1 items-center gap-3 rounded-3xl py-2.5 pl-3 pr-1"
     >
+      {glass ? <GlassFill kind="clear" parado /> : null}
       <div className="relative grid size-14 shrink-0 place-items-center">
         <svg viewBox="0 0 56 56" className="size-14 -rotate-90" aria-hidden="true">
           <circle cx="28" cy="28" r={R} fill="none" stroke="var(--soft)" strokeWidth="7" />
@@ -170,7 +215,13 @@ function DayEarnings({
           {isToday ? "Recebido hoje" : "Recebido no dia"}
         </p>
         <p className="truncate text-lg font-bold tabular-nums" data-money>
-          {money(receivedCents)}
+          {masked ? (
+            MASKED
+          ) : (
+            <Contador value={receivedCents / 100} format={BRL}>
+              {formatBRL(receivedCents)}
+            </Contador>
+          )}
         </p>
         {forecastCents === 0 ? (
           <p className="truncate text-xs font-semibold text-muted">Nada previsto ainda</p>

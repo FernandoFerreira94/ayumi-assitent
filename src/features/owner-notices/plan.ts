@@ -20,6 +20,11 @@ export type DayInput = {
 };
 
 export const LATE_MIN = 19 * 60;
+/** A partir daqui o fim do expediente dá boa noite. */
+export const NIGHT_MIN = 18 * 60;
+const NOON = 12 * 60;
+/** Só há "Bom dia": o resumo da manhã nunca espera passar das 11h nem sai depois do meio-dia. */
+const MORNING_LATEST = 11 * 60;
 const END_WINDOW = 3 * 60;
 
 export const isDayOff = (d: { hours: unknown; appts: readonly unknown[]; fullDayBlock: boolean }) =>
@@ -36,14 +41,11 @@ export function dueNotices(d: DayInput): { kind: NoticeKind; tomorrow: boolean }
   const m = d.nowMin;
   // Folga não manda aviso: o sistema só fala quando há trabalho no dia
   if (!isDayOff(d) && d.hours) {
-    if (d.appts.length) {
-      const first = Math.min(...d.appts.map((a) => a.start));
-      // Duas horas antes da primeira cliente (se ela chega cedo, o aviso sai mais cedo também)
-      if (m >= first - 120 && m < first) out.push({ kind: "morning", tomorrow: false });
-    } else {
-      const from = Math.max(7 * 60, d.hours.opens - 60);
-      if (m >= from && m < d.hours.closes) out.push({ kind: "morning", tomorrow: false });
-    }
+    const first = Math.min(...d.appts.map((a) => a.start));
+    // Duas horas antes da primeira cliente; com a agenda livre, uma hora antes de abrir (nunca antes das 7h)
+    const wanted = d.appts.length ? first - 120 : Math.max(7 * 60, d.hours.opens - 60);
+    const until = Math.min(d.appts.length ? first : d.hours.closes, NOON);
+    if (m >= Math.min(wanted, MORNING_LATEST) && m < until) out.push({ kind: "morning", tomorrow: false });
     const end = dayEndMin(d)!;
     if (end < 24 * 60 && m >= end && m < end + END_WINDOW) out.push({ kind: "day_end", tomorrow: false });
   }

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { AdminBlock, adminRow, adminRows } from "@/features/admin/ui/AdminBlock";
 import { phoneLabel } from "@/lib/phone";
 import { releaseHumanConversation } from "../admin-actions";
 import type { HumanConversation } from "../human-conversations";
@@ -35,12 +36,13 @@ export function HumanConversations({ items }: { items: HumanConversation[] }) {
   }
 
   return (
-    <section aria-label="Conversas com você" className="mb-5 rounded-2xl bg-surface p-4">
-      <h2 className="font-bold">Conversas com você</h2>
-      <p className="text-sm font-semibold text-muted">A Bubbly não responde estas conversas até o horário indicado.</p>
-      <ul className="mt-3 divide-y divide-line">
+    <AdminBlock id="conversas" title="Conversas com você" icon="user" tint="orange">
+      <p className="border-b border-line px-4 py-3 text-sm font-semibold text-muted">
+        A Bubbly não responde estas conversas até o horário indicado.
+      </p>
+      <ul className={adminRows}>
         {visible.map((c) => (
-          <li key={c.phone} className="grid gap-2 py-3">
+          <li key={c.phone} className={`grid gap-2 ${adminRow}`}>
             <p className="font-bold">{phoneLabel(c.phone)}</p>
             <p className="text-sm font-semibold text-muted">Bubbly calada até {until.format(new Date(c.humanUntil))}</p>
             <div className="flex flex-wrap gap-2">
@@ -65,6 +67,6 @@ export function HumanConversations({ items }: { items: HumanConversation[] }) {
           </li>
         ))}
       </ul>
-    </section>
+    </AdminBlock>
   );
 }

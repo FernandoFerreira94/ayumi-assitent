@@ -6,6 +6,7 @@ import { MultiSelect } from "@/components/ui/MultiSelect";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
+import { AccountEmail } from "./AccountEmail";
 import { saveSalon } from "./actions";
 import { maskPhone } from "@/lib/phone";
 import { SEGMENTS, type Segment } from "./schema";
@@ -14,8 +15,11 @@ const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-s
 
 /** Meu perfil: quem é a pessoa, o estabelecimento (nome e telefone comercial) e os segmentos em que atua. */
 export function SalonForm({
+  email,
   initial,
 }: {
+  /** E-mail do login, só para mostrar */
+  email: string;
   initial: {
     name: string;
     ownerName: string;
@@ -53,6 +57,7 @@ export function SalonForm({
             aria-invalid={field === "ownerName"}
           />
         </label>
+        <AccountEmail email={email} />
       </section>
 
       <section aria-label="Seu estabelecimento" className="glass grid gap-3 rounded-[1.75rem] p-5">

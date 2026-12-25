@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { TabLabel, TabMark, TabsLens } from "@/components/ui/TabsLens";
+import { useGlass } from "@/features/glass/useGlass";
 
+const glassTab = "min-h-11 flex-1 px-2 text-sm md:text-base";
 const tab =
   "min-h-11 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm md:text-base";
 
@@ -30,6 +33,7 @@ export function PlansTabs({
 }) {
   const tabs = own ? OWN_TABS : TABS;
   const [view, setView] = useState<PlansTab>(initial);
+  const glass = useGlass();
   function pick(id: PlansTab) {
     setView(id);
     // Voltar/recarregar mantém a aba, sem navegação
@@ -40,7 +44,13 @@ export function PlansTabs({
   }
   return (
     <>
-      <div role="tablist" aria-label="Planos" className="glass mb-3 flex gap-1 rounded-full p-1">
+      <div
+        role="tablist"
+        aria-label="Planos"
+        data-glass-host={glass || undefined}
+        className={glass ? "abas-vidro relative isolate mb-3 flex" : "glass mb-3 flex gap-1 rounded-full p-1"}
+      >
+        <TabsLens value={view} />
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -50,9 +60,10 @@ export function PlansTabs({
             aria-controls={`painel-${t.id}`}
             aria-selected={view === t.id}
             onClick={() => pick(t.id)}
-            className={tab}
+            className={glass ? glassTab : tab}
           >
-            {t.label}
+            <TabMark on={view === t.id} />
+            <TabLabel>{t.label}</TabLabel>
           </button>
         ))}
       </div>

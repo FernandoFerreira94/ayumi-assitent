@@ -25,6 +25,10 @@ export type AdminAction =
   | "ticket_agent_off"
   | "view_notices"
   | "view_unclear"
+  | "view_month_phrases"
+  | "month_phrases_approved"
+  | "month_phrases_edited"
+  | "month_phrases_regenerated"
   | "unclear_labeled"
   | "view_feedback"
   | "notice_created"
@@ -32,6 +36,7 @@ export type AdminAction =
   | "sessions_revoked"
   | "courtesy_granted"
   | "test_plan_set"
+  | "account_plan_set"
   | "support_phone_changed"
   | "support_wa_pair"
   | "support_wa_disconnect"
@@ -68,12 +73,17 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   view_notices: "Abriu avisos",
   view_unclear: "Abriu respostas não entendidas",
   unclear_labeled: "Rotulou respostas não entendidas",
+  view_month_phrases: "Abriu as frases do mês",
+  month_phrases_approved: "Aprovou as frases do mês",
+  month_phrases_edited: "Editou uma frase do mês",
+  month_phrases_regenerated: "Gerou as frases do mês",
   view_feedback: "Abriu o feedback do lançamento",
   notice_created: "Publicou um aviso",
   notice_ended: "Encerrou um aviso",
   sessions_revoked: "Encerrou outras sessões",
   courtesy_granted: "Concedeu cortesia",
   test_plan_set: "Mudou o plano de teste de uma conta",
+  account_plan_set: "Mudou o plano de uma conta",
   support_phone_changed: "Trocou o WhatsApp do suporte",
   support_wa_pair: "Gerou código para conectar o WhatsApp do suporte",
   support_wa_disconnect: "Desconectou o WhatsApp do suporte",

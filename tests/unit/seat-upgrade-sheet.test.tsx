@@ -1,12 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-const setFree = vi.hoisted(() => vi.fn());
-vi.mock("@/features/billing/free-plan-action", () => ({ setFreePlanAction: setFree }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
-vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
 
 // O aparelho já reconhecido, menos quando o teste diz que não
 const device = vi.hoisted(() => ({ settled: true }));
@@ -24,7 +17,7 @@ window.matchMedia ??= ((q: string) =>
   ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
 
 const sheet = (o: Partial<Parameters<typeof SeatUpgradeSheet>[0]> = {}) => {
-  const props = { open: true, onOpenChange: vi.fn(), limit: 1, billingOn: false, canManage: true, onUpgraded: vi.fn(), ...o };
+  const props = { open: true, onOpenChange: vi.fn(), limit: 1, billingOn: false, canManage: true, ...o };
   render(<SeatUpgradeSheet {...props} />);
   return props;
 };
@@ -36,14 +29,12 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("folha de equipe sem vaga", () => {
-  it("Individual (1 vaga), cobrança desligada: muda para o Empresa de graça e repete o cadastro", async () => {
-    setFree.mockResolvedValueOnce({ ok: true, data: undefined });
-    const p = sheet();
-    expect(screen.getByText("Para ter equipe, mude para o Empresa")).toBeInTheDocument();
-    expect(screen.getByText(/Grátis até 31\/12/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Mudar para Empresa" }));
-    await waitFor(() => expect(p.onUpgraded).toHaveBeenCalled());
-    expect(setFree).toHaveBeenCalledWith({ kind: "empresa" });
+  it("Individual (1 vaga), cobrança desligada: só informa e leva ao suporte, sem trocar de plano", () => {
+    sheet();
+    expect(screen.getByText("Equipe é do plano Empresa")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Mudar/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /pagamento/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", "/ajustes/suporte");
   });
 
   it("Individual com a cobrança ligada: o Empresa ainda não se vende", () => {
@@ -53,7 +44,6 @@ describe("folha de equipe sem vaga", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mudar/ })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain("R$");
-    expect(setFree).not.toHaveBeenCalled();
   });
 
   it("Empresa 2 a 3 cheio: equipe completa e a próxima faixa, pela página de pagamento", () => {
@@ -64,6 +54,13 @@ describe("folha de equipe sem vaga", () => {
       "href",
       "/assinar?plano=empresa_4_6&ia=0&periodo=m",
     );
+  });
+
+  it("Empresa cheio em cortesia ou sem pagamento aberto: suporte, sem preço nem /assinar", () => {
+    sheet({ limit: 3 });
+    expect(screen.getByText("Sua equipe está completa")).toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/ajustes/suporte"]);
+    expect(document.body.textContent).not.toContain("R$");
   });
 
   for (const ua of ["Mozilla/5.0 (iPhone) BubblyApp/0.1", "Mozilla/5.0 (Linux; Android 15) BubblyApp/0.1"]) {
@@ -78,10 +75,11 @@ describe("folha de equipe sem vaga", () => {
       });
     }
 
-    it(`app ${name} sem cobrança: a troca grátis segue, sem preço`, () => {
+    it(`app ${name} sem cobrança: só o suporte, sem troca nem preço`, () => {
       vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(ua);
       sheet();
-      expect(screen.getByRole("button", { name: "Mudar para Empresa" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", "/ajustes/suporte");
+      expect(screen.queryByRole("button", { name: /Mudar/ })).toBeNull();
       expect(document.body.textContent).not.toMatch(/R\$|cartão|Grátis até/);
     });
   }
@@ -100,9 +98,9 @@ describe("folha de equipe sem vaga", () => {
     expect(screen.getByRole("link", { name: "Falar com o suporte" })).toHaveAttribute("href", "/ajustes/suporte");
   });
 
-  it("gerente: pede para a dona mudar o plano, sem botão de troca", () => {
+  it("gerente: pede para a dona falar com o suporte, sem botão de troca", () => {
     sheet({ canManage: false });
-    expect(screen.getByText("Peça para a dona da conta mudar o plano.")).toBeInTheDocument();
+    expect(screen.getByText("Peça para a dona da conta falar com o suporte.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mudar para Empresa" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /pagamento|Mudar/ })).not.toBeInTheDocument();
   });

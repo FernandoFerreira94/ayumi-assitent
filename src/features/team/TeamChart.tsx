@@ -1,39 +1,35 @@
 const W = 320;
-const H = 130;
-const PAD = 12;
+const H = 96;
+const TOP = 16;
+const BAR = 26;
 
-/** Atendimentos por mês (linha cheia na cor de quem atende) contra a média da equipe (tracejada). SVG nativo. */
-export function TeamChart({
-  values,
-  average,
-  color,
-  labels,
-}: {
-  values: number[];
-  average: number[];
-  color: string;
-  labels: string[];
-}) {
-  const max = Math.max(1, ...values, ...average);
-  const x = (i: number) => PAD + (i * (W - 2 * PAD)) / Math.max(1, values.length - 1);
-  const y = (v: number) => H - PAD / 2 - (v / max) * (H - 2 * PAD);
-  const line = (series: number[]) =>
-    series.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+/** Atendimentos por mês: 6 barras na cor de quem atende, o mês atual cheio e com o número. SVG nativo. */
+export function TeamChart({ values, color, labels }: { values: number[]; color: string; labels: string[] }) {
+  const max = Math.max(1, ...values);
+  const step = W / Math.max(1, values.length);
   const summary = values.map((v, i) => `${labels[i]} ${v}`).join(", ");
   return (
     <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label={`Atendimentos por mês: ${summary}`} className="mx-auto w-full max-w-md">
-      <path d={line(average)} fill="none" stroke="var(--muted)" strokeWidth="2" strokeDasharray="5 5" opacity=".55" />
-      <path d={line(values)} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-      {values.map((v, i) => (
-        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 4.5 : 3} fill={color}>
-          <title>{`${labels[i]}: ${v}`}</title>
-        </circle>
-      ))}
-      {labels.map((label, i) => (
-        <text key={i} x={x(i)} y={H + 14} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--muted)">
-          {label}
-        </text>
-      ))}
+      {values.map((v, i) => {
+        const last = i === values.length - 1;
+        const height = Math.max(3, (v / max) * (H - TOP));
+        const x = step * i + (step - BAR) / 2;
+        return (
+          <g key={i}>
+            <rect x={x} y={H - height} width={BAR} height={height} rx="6" fill={color} opacity={last ? 1 : 0.3}>
+              <title>{`${labels[i]}: ${v}`}</title>
+            </rect>
+            {last ? (
+              <text x={x + BAR / 2} y={H - height - 5} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--fg)">
+                {v}
+              </text>
+            ) : null}
+            <text x={x + BAR / 2} y={H + 14} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--muted)">
+              {labels[i]}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }

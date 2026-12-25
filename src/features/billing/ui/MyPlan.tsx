@@ -99,7 +99,8 @@ export function MyPlan({ view, iosStore, native, checkoutOpen = false, paidUntil
 
 /**
  * Meu plano (prancha meu plano e pacotes, variação A): o plano de agora no topo e uma lista curta dos planos, com o
- * detalhe numa folha. Só informa: sem cobrança o topo diz o plano da conta; com ela, é o `PlanCard`.
+ * detalhe numa folha. Só informa: nenhuma troca é feita aqui. Sem cobrança o topo diz o plano da conta; com ela, é o
+ * `PlanCard`.
  */
 function PlanList({ view, checkoutOpen, chargeOn }: { view: PlanView; checkoutOpen: boolean; chargeOn: string | null }) {
   const [interval, setInterval] = useState<BillingInterval>("month");

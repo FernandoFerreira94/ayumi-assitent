@@ -33,8 +33,12 @@ test("lista de espera: aviso no sino, Agendar, salvar e a linha some da ficha", 
   }
 
   await page.goto("/clientes");
-  await page.getByRole("button", { name: /^Notificações/ }).click();
   const sino = page.getByRole("dialog", { name: "Notificações" });
+  // O sino provisório troca pelo definitivo quando os avisos chegam: o toque dado no meio da troca se perde
+  await expect(async () => {
+    await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
+    await expect(sino).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await expect(sino.getByText(/^Abriu /).first()).toBeVisible();
   await sino.getByRole("button", { name: "Agendar" }).first().click();
 

@@ -101,6 +101,7 @@ export const ERROR_MESSAGES = {
   BILLING_ALREADY_ACTIVE: "Você já tem uma assinatura ativa. Veja os detalhes em Ajustes > Plano.",
   BILLING_PLAN_UNAVAILABLE: "Esse plano ainda não está disponível para assinar.",
   BILLING_OFFER_USED: "Você já usou essa oferta.",
+  ADMIN_PLAN_TEAM: "Essa conta tem mais de uma pessoa ativa na equipe. Desative as outras antes de voltar ao Individual.",
   BILLING_SEATS_FULL: "Seu plano não tem vaga para mais uma pessoa. Confira em Meu plano.",
   BILLING_SEATS_PENDING:
     "Há um pagamento em andamento para um plano com menos vagas, então não dá para adicionar mais gente. Se desistiu dele, escolha outra faixa na página de pagamento ou espere 24 horas.",
@@ -133,6 +134,12 @@ export const ERROR_MESSAGES = {
   TOO_SOON: "Você já pediu esta semana. Dá para pedir de novo em alguns dias.",
   NO_LOGIN: "Esse profissional ainda não entrou no app. Convide primeiro e depois peça os clientes.",
   SHARING_STOPPED: "O compartilhamento foi desligado em Meu perfil, por quem atende. O pedido não é enviado.",
+  PHRASE_REJECTED: "Essa frase não pode ser usada.",
+  PHRASE_STALE: "Essa frase mudou desde que a tela abriu. Atualize e tente de novo.",
+  NOTICE_AI_OFF: "A IA não está configurada no servidor (falta a ANTHROPIC_API_KEY). Nada mudou.",
+  NOTICE_MONTH_LIMIT: "Este mês já usou todas as gerações. Dá para editar as frases à mão.",
+  NOTICE_MONTH_BUSY: "Já tem uma geração em andamento. Espere alguns minutos.",
+  NOTICE_GENERATE_FAILED: "A IA não respondeu agora. As frases e a aprovação que já existiam continuam valendo.",
   UNKNOWN: "Algo deu errado do nosso lado. Tente de novo em instantes.",
 } as const;
 

@@ -10,6 +10,7 @@ import { cancelOutcome, type WalletPolicy } from "@/features/wallet/rules";
 import { formatTime, todayStr } from "@/lib/dates";
 import { clientActions, type ChangeFacts, type ClientActions } from "./change-rules";
 import { deviceIdentity } from "./identity";
+import { loadPublicTeam } from "./offers";
 import { matchClients } from "./otp";
 import { tenantBySlug } from "./public";
 
@@ -17,6 +18,8 @@ export type NextAppointment = {
   date: string;
   time: string;
   service: string;
+  /** Com quem é; null quando o estabelecimento é de uma pessoa só */
+  professional: string | null;
   durationMin: number;
   priceCents: number;
   state: "confirmed" | "pending" | "awaiting" | "paying" | "asked_reschedule" | "asked_cancel";
@@ -173,12 +176,13 @@ const depositAtRisk = (row: NextRow, policy: WalletPolicy, now: Date) =>
   }).retained;
 
 /** O que do horário vai para o navegador: nenhum id e nenhum dos fatos usados nas regras. */
-function toNextAppointment(row: NextRow, policy: WalletPolicy, now: Date): NextAppointment {
+function toNextAppointment(row: NextRow, professional: string | null, policy: WalletPolicy, now: Date): NextAppointment {
   const state = stateOf(row);
   return {
     date: todayStr(row.startsAt),
     time: formatTime(row.startsAt),
     service: row.service,
+    professional,
     durationMin: Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000),
     priceCents: row.priceCents,
     state,
@@ -206,6 +210,8 @@ export async function loadClientHome(
     const { client } = await matchClients(tx, dev.phone);
     if (!client) return null;
     const next = await findNext(tx, t.id, client.id, now);
+    const team = next ? await loadPublicTeam(tx) : null;
+    const professional = team?.pros.find((p) => p.id === next?.professionalId)?.name ?? null;
     const done = and(eq(appointments.clientId, client.id), eq(appointments.status, "done"));
     const visits = await tx
       .select({ startsAt: appointments.startsAt, service: services.name, serviceId: appointments.serviceId, priceCents: appointments.priceCents })
@@ -217,7 +223,7 @@ export async function loadClientHome(
     const [{ n }] = await tx.select({ n: count() }).from(appointments).where(done);
     return {
       firstName: client.name.trim().split(/\s+/)[0] ?? client.name,
-      next: next ? toNextAppointment(next, await getWalletSettings(tx), now) : null,
+      next: next ? toNextAppointment(next, professional, await getWalletSettings(tx), now) : null,
       address: t.address || null,
       visits: visits.map((v) => ({ date: todayStr(v.startsAt), service: v.service, serviceId: v.serviceId, priceCents: v.priceCents })),
       total: n,

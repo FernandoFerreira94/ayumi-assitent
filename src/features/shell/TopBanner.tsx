@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { FaixaVidro } from "@/components/ui/FaixaVidro";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
 import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
 
 type Tone = "info" | "warn" | "stop";
@@ -19,6 +22,7 @@ export function TopBanner({
   href,
   tone = "info",
   iosStore,
+  icon,
 }: {
   text: string;
   cta: string | null;
@@ -26,10 +30,36 @@ export function TopBanner({
   href?: string;
   tone?: Tone;
   iosStore?: boolean;
+  /** Com ícone, a faixa vira vidro flutuante para quem tem a chave. */
+  icon?: IconName;
 }) {
   // No app da loja nada convida a pagar. Para pagar, só o navegador, e só depois de saber que é ele
   const native = useNativeShell(iosStore);
   const pay = useSettled() && !native;
+  const glass = useGlass();
+  const to = href ?? (pay ? "/assinar" : "/ajustes/plano");
+  const label = href || pay ? cta : "Ver plano";
+  if (glass && icon) {
+    return (
+      <FaixaVidro
+        vaga="app"
+        icon={
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-on-primary">
+            <Icon name={icon} size={20} />
+          </span>
+        }
+        action={
+          cta ? (
+            <Link href={to} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-5 text-on-primary">
+              {label}
+            </Link>
+          ) : null
+        }
+      >
+        {text}
+      </FaixaVidro>
+    );
+  }
   return (
     <div
       role={tone === "stop" ? "alert" : "status"}
@@ -37,8 +67,8 @@ export function TopBanner({
     >
       <span>{text}</span>
       {cta ? (
-        <Link href={href ?? (pay ? "/assinar" : "/ajustes/plano")} className={TONES[tone].link}>
-          {href || pay ? cta : "Ver plano"}
+        <Link href={to} className={TONES[tone].link}>
+          {label}
         </Link>
       ) : null}
     </div>

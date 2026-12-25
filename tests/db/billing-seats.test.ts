@@ -13,12 +13,11 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-/** Limite de pessoas pelo plano e troca grátis enquanto a cobrança está desligada. */
+/** Limite de pessoas pelo plano. */
 d("vagas pelo plano (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
   let db: typeof import("@/db/client");
   let team: typeof import("@/features/team/core");
-  let setFreePlanAction: typeof import("@/features/billing/free-plan-action").setFreePlanAction;
   let T: string;
 
   const add = (name: string) => db.withTenant(T, (tx) => team.createProfessional(tx, T, { name }));
@@ -38,7 +37,6 @@ d("vagas pelo plano (Postgres real)", () => {
     assertTestDatabase();
     db = await import("@/db/client");
     team = await import("@/features/team/core");
-    ({ setFreePlanAction } = await import("@/features/billing/free-plan-action"));
     admin = postgres(url!, { max: 1, onnotice: () => {} });
   });
   beforeEach(async () => {
@@ -92,27 +90,6 @@ d("vagas pelo plano (Postgres real)", () => {
     expect(await activeCount()).toBe(4);
   });
 
-  it("troca grátis: com a cobrança desligada, vira Empresa", async () => {
-    await pros(1);
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: true });
-    expect(await planOf()).toBe("empresa");
-  });
-
-  it("cobrança ligada: não troca de graça; em cortesia, troca", async () => {
-    vi.stubEnv("BILLING_ENABLED", "true");
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
-    expect(await planOf()).toBe("individual");
-    vi.stubEnv("BILLING_COURTESY_EMAILS", "vagas@teste.local");
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: true });
-    expect(await planOf()).toBe("empresa");
-  });
-
-  it("com assinatura vigente não troca de graça: o plano segue o que é pago", async () => {
-    await subscribe("individual");
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
-    expect(await planOf()).toBe("individual");
-  });
-
   const pendingLink = (plan: string, status = "pending", mp: string | null = "pre-pend") =>
     admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id)
           values (${T}, ${plan}, 'month', ${status}, 3990, ${mp})`;
@@ -138,32 +115,5 @@ d("vagas pelo plano (Postgres real)", () => {
     await pros(1);
     await pendingLink("individual");
     expect(await add("Bia")).toEqual({ ok: false, code: "BILLING_SEATS_FULL", field: "1" });
-  });
-
-  describe("cadastro do pagamento aberto e Empresa fora de venda", () => {
-    beforeEach(() => {
-      vi.stubEnv("BILLING_CHECKOUT_ENABLED", "true");
-    });
-
-    it("não há ida grátis para o Empresa", async () => {
-      expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
-      expect(await planOf()).toBe("individual");
-    });
-
-    it("conta de teste também não troca", async () => {
-      vi.stubEnv("BILLING_CHECKOUT_ENABLED", "");
-      await admin`update tenants set billing_test = true where id = ${T}`;
-      expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
-      expect(await planOf()).toBe("individual");
-    });
-  });
-
-  it("só existe a ida para o Empresa; a gerente não troca", async () => {
-    await setPlan("empresa");
-    for (const kind of ["individual", "ouro"])
-      expect(await setFreePlanAction({ kind })).toMatchObject({ ok: false, code: "VALIDATION" });
-    session.role = "admin";
-    expect(await setFreePlanAction({ kind: "empresa" })).toMatchObject({ ok: false, code: "FORBIDDEN" });
-    expect(await planOf()).toBe("empresa");
   });
 });

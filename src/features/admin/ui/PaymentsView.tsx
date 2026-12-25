@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import type { PaymentMethod, PaymentRow, PaymentStatus } from "../types";
 import { fmtDate, formatBRL, METHOD_LABEL, PAY_STATUS } from "./format";
 import { PaymentBadge } from "./StatusBadge";
 import { adminFigure } from "./styles";
+import { AdminBlock, AdminBlockBody, adminRow, adminRows } from "./AdminBlock";
 
 const MethodIcon = ({ m }: { m: PaymentMethod }) => (
   <Icon name={m === "pix" ? "coins" : "wallet"} size={16} className="text-muted" />
@@ -16,7 +16,7 @@ const select =
   "min-h-11 w-full rounded-2xl border-[1.5px] border-line bg-surface px-3 text-base font-semibold focus:border-primary focus:outline-none";
 
 /** Pagamentos do mês com filtro de situação e forma. Tabela no desktop, cartões no celular. */
-export function PaymentsView({ payments }: { payments: PaymentRow[] }) {
+export function PaymentsView({ payments, exportHref }: { payments: PaymentRow[]; exportHref: string }) {
   const [status, setStatus] = useState<PaymentStatus | "">("");
   const [method, setMethod] = useState<PaymentMethod | "">("");
   const list = useMemo(
@@ -25,8 +25,18 @@ export function PaymentsView({ payments }: { payments: PaymentRow[] }) {
   );
 
   return (
-    <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-2 sm:max-w-md">
+    <AdminBlock
+      id="pagamentos"
+      title="Pagamentos"
+      icon="list"
+      tint="lavender"
+      aside={
+        <a href={exportHref} download className="btn-glass flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm font-bold">
+          <Icon name="download" size={18} /> Exportar CSV
+        </a>
+      }
+    >
+      <AdminBlockBody className="grid-cols-2 sm:max-w-md">
         <label>
           <span className="sr-only">Situação</span>
           <select value={status} onChange={(e) => setStatus(e.target.value as PaymentStatus | "")} className={select}>
@@ -46,19 +56,19 @@ export function PaymentsView({ payments }: { payments: PaymentRow[] }) {
             <option value="pix">Pix</option>
           </select>
         </label>
-      </div>
+      </AdminBlockBody>
 
-      <p className="text-sm font-semibold text-muted" aria-live="polite">
+      <p className="border-t border-line px-4 py-2 text-sm font-semibold text-muted" aria-live="polite">
         {list.length} {list.length === 1 ? "pagamento" : "pagamentos"}
       </p>
 
       {!list.length ? (
-        <EmptyState icon="wallet" title="Nenhum pagamento" description="Neste mês, com estes filtros, não há pagamentos." />
+        <p className="border-t border-line p-4 font-semibold text-muted">Nenhum pagamento</p>
       ) : (
         <>
-          <ul className="grid gap-2 lg:hidden">
+          <ul className={`border-t border-line lg:hidden ${adminRows}`}>
             {list.map((p) => (
-              <li key={p.paymentId} className="grid gap-1 rounded-2xl border border-line bg-surface p-4">
+              <li key={p.paymentId} className={`grid grid-cols-1 gap-1 ${adminRow}`}>
                 <span className="flex items-center justify-between gap-2">
                   <span className="truncate font-bold">{p.salonName}</span>
                   <PaymentBadge status={p.status} />
@@ -78,7 +88,7 @@ export function PaymentsView({ payments }: { payments: PaymentRow[] }) {
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-hidden rounded-3xl border border-line bg-surface lg:block">
+          <div className="hidden overflow-x-auto border-t border-line lg:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-line bg-bg text-xs font-bold uppercase tracking-wide text-muted">
                 <tr>
@@ -117,6 +127,6 @@ export function PaymentsView({ payments }: { payments: PaymentRow[] }) {
           </div>
         </>
       )}
-    </div>
+    </AdminBlock>
   );
 }

@@ -16,6 +16,7 @@ import { loadMascotFacts } from "@/features/dashboard/mascot-facts";
 import { loadDrawer } from "@/features/dashboard/drawer";
 import { NextDrawer } from "@/features/dashboard/NextDrawer";
 import { BoxSkeleton, DeskKpis, DeskNext, DeskSide, DeskWeek } from "@/features/dashboard/Desk";
+import { glassEnabled } from "@/features/glass/flag";
 import { PlatformNotices } from "@/features/support/ui/PlatformNotices";
 import { addDays, dayRange, formatDayTitle, greeting, isDateStr, todayStr } from "@/lib/dates";
 import { requireTenant } from "@/lib/tenant";
@@ -66,6 +67,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
     : null;
   const p = { tenantId, date, professionalId, seeMoney };
   // Com mais de 3 profissionais a agenda precisa da largura toda: a coluna lateral desce
+  // Em vidro, os ganhos do dia ficam presos no topo do celular: sem caixas em volta, prendem na página inteira
+  const vidro = glassEnabled(userId);
   const manyColumns = scope.choices.length > 3;
 
   return (
@@ -91,8 +94,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
         </Link>
       ) : null}
 
-      <div className="md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4">
-        <div className="md:col-span-2 md:[&>div]:mb-0 lg:col-span-1">
+      <div className={`${vidro ? "contents " : ""}md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4`}>
+        <div className={`${vidro ? "contents md:block " : ""}md:col-span-2 md:[&>div]:mb-0 lg:col-span-1`}>
           <DayHero
             briefing={dayBriefing(rows, new Date(), date === today)}
             isToday={date === today}
@@ -160,15 +163,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
       </div>
       {drawer ? (
         // key: trocar o filtro do Painel reabre a gaveta já na profissional escolhida
-        <NextDrawer
-          key={drawer.team?.initial ?? "one"}
-          next={drawer.next}
-          later={drawer.later}
-          tomorrow={drawer.tomorrow}
-          isToday={date === today}
-          count={drawer.count}
-          team={drawer.team}
-        />
+        <NextDrawer key={drawer.initial ?? "one"} data={drawer} isToday={date === today} />
       ) : null}
     </PageShell>
   );

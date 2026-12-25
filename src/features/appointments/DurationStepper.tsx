@@ -1,5 +1,7 @@
 "use client";
 
+import { Duracao, Quantidade } from "@/components/ui/Quantidade";
+import { useGlass } from "@/features/glass/useGlass";
 import { formatDuration } from "@/features/services/catalog";
 import { DURATION_MAX, DURATION_MIN, stepDuration } from "./duration";
 
@@ -13,11 +15,22 @@ export function DurationStepper({
   changed: boolean;
   onChange: (min: number | null) => void;
 }) {
+  const glass = useGlass();
   return (
     <div className="grid gap-1 pb-1">
       <span id="bk-duracao" className="text-xs font-bold uppercase tracking-wide text-muted">
         Duração
       </span>
+      {glass ? (
+        <Quantidade
+          labelledBy="bk-duracao"
+          texto={formatDuration(minutes)}
+          menos={{ label: "Diminuir 15 minutos", disabled: minutes <= DURATION_MIN, onClick: () => onChange(stepDuration(minutes, -1)) }}
+          mais={{ label: "Aumentar 15 minutos", disabled: minutes >= DURATION_MAX, onClick: () => onChange(stepDuration(minutes, 1)) }}
+        >
+          <Duracao minutes={minutes} />
+        </Quantidade>
+      ) : (
       <div
         role="group"
         aria-labelledby="bk-duracao"
@@ -45,6 +58,7 @@ export function DurationStepper({
           +
         </button>
       </div>
+      )}
       {changed ? (
         <button
           type="button"

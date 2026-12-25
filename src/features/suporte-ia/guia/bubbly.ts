@@ -95,7 +95,7 @@ export const bubbly: readonly Ficha[] = [
     passos: [
       "Abra o menu e toque em “Meu plano” (grupo Conta).",
       "Em “Seu plano agora”, veja o plano da conta. Em “Período”, escolha Mensal ou Anual.",
-      "Mudar de plano ou de período é feito na página de pagamento do site do Bubbly, quando ela estiver aberta. Enquanto não abre, toque em “Ajustes”, “Ajuda e suporte”, “Abrir chamado”.",
+      "Toque em “Individual” ou “Empresa” para ver o que cada plano inclui. Mudar de plano ou de período é feito na página de pagamento do site do Bubbly, quando ela estiver aberta. Enquanto não abre, toque em “Ajustes”, “Ajuda e suporte”, “Abrir chamado”.",
       "Para o adicional, veja “Agenda automática” na lista.",
     ],
     duvidas: [
