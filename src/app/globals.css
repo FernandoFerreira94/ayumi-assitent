@@ -4832,3 +4832,266 @@ html[data-select] .tabbar {
     backdrop-filter: none;
   }
 }
+
+/* Liquid Glass: Painel (só com a chave da conta) */
+/* Faixas do alto: presas no topo, uma abaixo da outra; o vão em volta deixa o toque passar */
+.faixa-lugar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding: max(12px, calc(env(safe-area-inset-top) - var(--faixa-net, 0px))) 12px 0;
+  pointer-events: none;
+}
+.faixa-lugar[data-vaga="app"] {
+  top: var(--faixa-net, 0px);
+  z-index: 29;
+}
+.faixa-vidro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 640px;
+  min-height: 64px;
+  margin-inline: auto;
+  padding: 10px 12px;
+  border-radius: 28px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  pointer-events: auto;
+}
+
+/* Bolha e ganhos: irmãos sobrepostos; no celular os ganhos ficam presos no topo e a Bolha rola com a página */
+.topo-vidro {
+  position: relative;
+}
+.topo-bolha {
+  position: absolute;
+  inset: 0;
+  z-index: 21;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.topo-bolha > button {
+  pointer-events: auto;
+}
+.topo-ganhos {
+  display: flex;
+  margin-left: 96px;
+}
+.topo-ganhos > section {
+  position: relative;
+}
+@media (max-width: 767.98px) {
+  .topo-vidro {
+    display: contents;
+  }
+  .topo-bolha {
+    position: relative;
+    inset: auto;
+    height: 84px;
+    margin-bottom: -84px;
+  }
+  .topo-ganhos {
+    position: sticky;
+    top: max(calc(env(safe-area-inset-top) + 4px), calc(var(--faixa-net, 0px) + var(--faixa-app, 0px) + 8px));
+    z-index: 20;
+    margin-bottom: 12px;
+    transition: margin-left 0.35s var(--ease);
+  }
+  .topo-ganhos[data-largo] {
+    margin-left: 0;
+  }
+}
+
+/* Dias: um cartão só, com o mês que abre em volta da semana */
+.dias-vidro {
+  --dia: 46px;
+  padding: 10px 10px 8px;
+  border-radius: 28px;
+}
+.dias-botao {
+  min-width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: var(--primary-text);
+}
+.dias-vidro .dias-botao {
+  color: var(--fg);
+}
+.dias-letras {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 2px 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.dias-vidro .wk-scroll {
+  padding: 0;
+}
+.dias-vidro .wk-week,
+.dias-grade {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-auto-rows: var(--dia);
+  gap: 0;
+  padding: 0;
+}
+.dias-vidro .wk-d {
+  position: relative;
+  align-content: center;
+  gap: 0;
+  min-height: 0;
+  height: var(--dia);
+  padding: 0;
+}
+.dias-vidro .wk-d small {
+  display: none;
+}
+.dias-vidro .wk-d b {
+  width: 40px;
+  height: 40px;
+  transition: color 0.25s var(--ease);
+}
+.dias-vidro .wk-d > :is(i, .wk-dots) {
+  position: absolute;
+  bottom: 7px;
+}
+.dias-vidro .wk-d[data-outside] b {
+  color: #a9a3c2;
+}
+.dias-vidro .wk-d[aria-current="date"] b {
+  background: none;
+  box-shadow: none;
+  color: var(--on-primary);
+}
+.dias-vidro .wk-d[aria-current="date"][data-has] > i {
+  background: var(--on-primary);
+}
+.dias-pilula {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: calc(100% / 7);
+  height: var(--dia);
+  transform: translate(calc(var(--col) * 100%), calc(var(--row) * 100%));
+  transition: transform 0.42s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+.dias-pilula > span {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: background-color 0.25s var(--ease);
+}
+.dias-pilula[data-hoje] > span {
+  background: var(--rose);
+}
+.dias-mes {
+  height: calc(var(--linhas) * var(--dia));
+  overflow: clip;
+  touch-action: pan-y;
+  transition: height 0.25s var(--ease);
+  animation: dias-abre 0.42s var(--ease);
+}
+.dias-mes > .dias-grade {
+  animation: dias-sobe 0.42s var(--ease);
+}
+.dias-mes[data-fechando] {
+  animation: dias-fecha 0.32s var(--ease) forwards;
+}
+.dias-mes[data-fechando] > .dias-grade {
+  animation: dias-desce 0.32s var(--ease) forwards;
+}
+@keyframes dias-abre {
+  from {
+    height: var(--dia);
+  }
+}
+@keyframes dias-sobe {
+  from {
+    transform: translateY(calc(var(--linha) * var(--dia) * -1));
+  }
+}
+@keyframes dias-fecha {
+  to {
+    height: var(--dia);
+  }
+}
+@keyframes dias-desce {
+  to {
+    transform: translateY(calc(var(--linha) * var(--dia) * -1));
+  }
+}
+
+/* Avisos: a pilha mostra as bordas dos que estão atrás */
+.avisos-pilha {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 8px;
+}
+.avisos-pilha[data-atras="1"] {
+  padding-bottom: 8px;
+}
+.avisos-pilha[data-atras="2"] {
+  padding-bottom: 16px;
+}
+.avisos-pilha[data-atras]::before,
+.avisos-pilha[data-atras="2"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 16px 0;
+  height: 48px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+}
+.avisos-pilha[data-atras="2"]::before {
+  bottom: 8px;
+}
+.avisos-pilha[data-atras="2"]::after {
+  inset-inline: 32px;
+  z-index: -2;
+  background: color-mix(in srgb, var(--primary) 32%, var(--surface));
+}
+.aviso-vidro {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 4px 12px 14px;
+  border-radius: 24px;
+}
+
+/* Meta do mês: tubo com líquido */
+.meta-tubo {
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  box-shadow: inset 0 1px 3px rgb(40 24 110 / 0.18);
+}
+.meta-liquido {
+  height: 18px;
+  border-radius: 999px;
+  transition: width 0.5s var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .topo-ganhos,
+  .dias-pilula,
+  .dias-mes,
+  .meta-liquido {
+    transition: none;
+  }
+  .dias-mes,
+  .dias-mes > .dias-grade {
+    animation: none;
+  }
+}

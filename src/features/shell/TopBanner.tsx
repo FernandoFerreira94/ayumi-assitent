@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { FaixaVidro } from "@/components/ui/FaixaVidro";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
 import { useIosStoreApp } from "@/features/install/useNativeShell";
 
 type Tone = "info" | "warn" | "stop";
@@ -19,15 +22,41 @@ export function TopBanner({
   href = "/ajustes/plano",
   tone = "info",
   iosStore,
+  icon,
 }: {
   text: string;
   cta: string | null;
   href?: string;
   tone?: Tone;
   iosStore?: boolean;
+  /** Com ícone, a faixa vira vidro flutuante para quem tem a chave. */
+  icon?: IconName;
 }) {
   // No app do iPhone o link não convida a assinar nem a reativar
   const ios = useIosStoreApp(iosStore);
+  const glass = useGlass();
+  const label = ios ? "Ver plano" : cta;
+  if (glass && icon) {
+    return (
+      <FaixaVidro
+        vaga="app"
+        icon={
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-on-primary">
+            <Icon name={icon} size={20} />
+          </span>
+        }
+        action={
+          cta ? (
+            <Link href={href} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-5 text-on-primary">
+              {label}
+            </Link>
+          ) : null
+        }
+      >
+        {text}
+      </FaixaVidro>
+    );
+  }
   return (
     <div
       role={tone === "stop" ? "alert" : "status"}
@@ -36,7 +65,7 @@ export function TopBanner({
       <span>{text}</span>
       {cta ? (
         <Link href={href} className={TONES[tone].link}>
-          {ios ? "Ver plano" : cta}
+          {label}
         </Link>
       ) : null}
     </div>

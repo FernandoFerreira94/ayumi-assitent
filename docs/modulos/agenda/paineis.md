@@ -9,6 +9,7 @@ Parte da ficha [Agenda](../agenda.md).
 - Dados: `features/dashboard/data.ts` → `loadDashboard` com `cache()` do React (as caixas chamam separado, o banco é lido uma vez por pedido). Regras puras em `dashboard/rules.ts` (testes em `tests/unit/dashboard-rules.test.ts`). Cada caixa tem esqueleto (Suspense) e erro com "Tentar de novo" (`DeskError`).
 - Com **meta do mês** definida (ver [financeiro.md](../financeiro.md)), a barra de meta substitui a barra do cartão do mês em `PeriodCards` (`dashboard/data.goal`). Valores respeitam o olhinho (`useValuesHidden`); a Semana mostra só contagem (é componente do servidor).
 - `WeekStrip` ganhou `ResizeObserver`: se a largura muda depois de pintar, volta para a semana escolhida.
+- **Vidro (25/12, só com a chave):** `WeekStrip` do Painel vira `DiasVidro` (semana que abre no mês, regras em `dias.ts`); os dois usam `WeekScroller`, e o Calendário não muda. Ganhos do dia presos no topo do celular (`StickyEarnings` em `DayHero`; por isso as duas caixas em volta viram `contents` em `agenda/page.tsx`). Avisos do topo: `support/ui/AvisosPilha`. Desenho: `docs/superpowers/specs/2026-12-25-liquid-glass-painel-design.md`.
 
 ## Gaveta dos Próximos no celular
 

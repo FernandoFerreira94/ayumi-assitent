@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { Vidro } from "@/components/ui/Vidro";
 import { refreshAgenda } from "./actions";
 
 /**
  * Botão "Atualizar" pequeno (Calendário e Painel): traz agora os eventos do Google/iPhone e recarrega os dados
- * da tela, sem recarregar a página. O ícone gira enquanto carrega; o toque pega 44px mesmo com o ícone pequeno.
+ * da tela, sem recarregar a página. `vidro`: botão redondo de vidro (dias do Painel). O ícone gira enquanto carrega; o toque pega 44px mesmo com o ícone pequeno.
  */
-export function RefreshButton({ className = "" }: { className?: string }) {
+export function RefreshButton({ className = "", vidro = false }: { className?: string; vidro?: boolean }) {
   const router = useRouter();
   const [syncing, setSyncing] = useState(false);
   const [pending, start] = useTransition();
@@ -28,6 +29,9 @@ export function RefreshButton({ className = "" }: { className?: string }) {
     start(() => router.refresh());
   };
 
+  const icon = (
+    <Icon name="refresh" size={vidro ? 18 : 16} className={busy ? "animate-spin motion-reduce:[animation-duration:3s]" : undefined} />
+  );
   return (
     <button
       type="button"
@@ -35,15 +39,21 @@ export function RefreshButton({ className = "" }: { className?: string }) {
       disabled={busy}
       aria-busy={busy}
       aria-label={busy ? "Atualizando a agenda" : "Atualizar a agenda"}
-      className={`grid size-11 shrink-0 place-items-center rounded-full text-primary-text transition-opacity active:opacity-60 disabled:opacity-100 ${className}`}
+      data-glass-host={vidro ? "" : undefined}
+      className={
+        vidro
+          ? `vidro vidro-claro dias-botao ${className}`
+          : `grid size-11 shrink-0 place-items-center rounded-full text-primary-text transition-opacity active:opacity-60 disabled:opacity-100 ${className}`
+      }
     >
-      <span className="btn-glass grid size-8 place-items-center rounded-full">
-        <Icon
-          name="refresh"
-          size={16}
-          className={busy ? "animate-spin motion-reduce:[animation-duration:3s]" : undefined}
-        />
-      </span>
+      {vidro ? (
+        <>
+          <Vidro />
+          {icon}
+        </>
+      ) : (
+        <span className="btn-glass grid size-8 place-items-center rounded-full">{icon}</span>
+      )}
     </button>
   );
 }

@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { FEEDBACK_MOOD } from "@/components/brand/moods";
+import { FaixaVidro } from "@/components/ui/FaixaVidro";
+import { useGlass } from "@/features/glass/useGlass";
 
 const subscribe = (cb: () => void) => {
   window.addEventListener("online", cb);
@@ -19,7 +21,23 @@ export function OfflineBanner() {
     () => navigator.onLine,
     () => true,
   );
+  const glass = useGlass();
   if (online) return null;
+  if (glass) {
+    return (
+      <FaixaVidro
+        vaga="net"
+        icon={
+          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-wait-bg">
+            <Mascot mood={FEEDBACK_MOOD.warning} size={30} />
+          </span>
+        }
+      >
+        <span className="block">Você está sem internet</span>
+        <span className="block font-semibold">Mostrando o que foi salvo.</span>
+      </FaixaVidro>
+    );
+  }
   return (
     <div
       role="status"

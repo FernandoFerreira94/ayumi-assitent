@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { setGlass } from "@/features/glass/useGlass";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -82,6 +83,14 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
     expect(screen.getByRole("button", { name: "Começar de novo" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Falar com o suporte" })).toBeInTheDocument();
     expect(text()).not.toMatch(FORBIDDEN);
+  });
+
+  it("faixa do teste em vidro: Ver plano", () => {
+    iosApp();
+    setGlass(true);
+    render(<TopBanner text="Seu teste grátis acaba hoje." cta="Assinar" icon="hourglass" />);
+    expect(screen.getByRole("link", { name: "Ver plano" })).toHaveAttribute("href", "/ajustes/plano");
+    act(() => setGlass(false));
   });
 
   it("faixa do topo: Ver plano", () => {
