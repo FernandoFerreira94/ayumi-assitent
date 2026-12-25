@@ -41,7 +41,7 @@
 
 **Pronto quando:** as 11 telas usam só `AdminBlock`, conferidas em 375, 820 e 1440 px; tipos, lint, testes e e2e do admin passam.
 
-## Fase 2: Liquid Glass (aprovada em 24/12, não implementada)
+## Fase 2: Liquid Glass (aprovada em 24/12; CSS e abas implementados, ver o plano `2026-12-24-admin-vidro.md`)
 - Os blocos valem nos dois temas. O vidro aparece só na conta WebCode até o dono validar; o tema atual continua sendo o padrão.
 - Depende da biblioteca de vidro e da chave por conta, que ainda não estão no projeto (rollout em etapas; administração é a última).
 - Onde entra: Tabs nos filtros de Chamados; Chips em Assinantes e Respostas; Button Group no seletor de mês; Search e Pagination (acima de 20) em Assinantes; Select no plano de teste; Dialog ao desconectar o WhatsApp; Action Button ao salvar, publicar e aprovar; Toast nas confirmações.

@@ -86,7 +86,7 @@ export function AdminNav({ supportUnread = 0 }: { supportUnread?: number }) {
       </nav>
       <nav
         aria-label="Painel do dono"
-        className="sticky top-0 z-10 flex border-b border-line bg-surface pb-2 pl-1 pt-[max(env(safe-area-inset-top),8px)] md:hidden"
+        className="admin-strip sticky top-0 z-10 flex border-b border-line bg-surface pb-2 pl-1 pt-[max(env(safe-area-inset-top),8px)] md:hidden"
       >
         {/* No celular não há menu lateral: esta é a única saída do /admin de volta ao app. */}
         <Link

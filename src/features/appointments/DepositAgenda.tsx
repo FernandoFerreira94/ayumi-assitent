@@ -5,7 +5,7 @@ import { Drawer } from "vaul";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { SummaryCard, type SummaryTone } from "@/components/ui/SummaryCard";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Dot } from "@/features/team/Dot";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
 import { useIsWide } from "@/lib/use-media";
@@ -439,15 +439,17 @@ export function DepositAgenda({
           <Drawer.Content
             className={sheetClass(
               side,
-              "fixed inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-              "sheet z-50",
+              "fixed inset-x-0 bottom-0 mx-auto max-h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none",
+              // O miolo rola: atendimento com pedido de remarcar e sinal passa da altura do celular
+              "sheet z-50 flex flex-col",
             )}
           >
             <SidePanelClose />
-            <Drawer.Title className="pb-1 text-xl font-bold">{detail?.clientName ?? "Agendamento"}</Drawer.Title>
-            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
+            <Drawer.Title className="px-5 pb-1 pr-14 text-xl font-bold md:px-0">{detail?.clientName ?? "Agendamento"}</Drawer.Title>
+            <Drawer.Description className="px-5 pb-4 text-sm font-semibold text-muted md:px-0">
               {detail ? `${dayHeading(todayStr(detail.startsAt), now)} · ${formatTime(detail.startsAt)}` : ""}
             </Drawer.Description>
+            <div className={SHEET_SCROLL}>
             {detail ? (
               <ul className="grid gap-2">
                 <AppointmentCard
@@ -470,6 +472,7 @@ export function DepositAgenda({
                 />
               </ul>
             ) : null}
+            </div>
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>

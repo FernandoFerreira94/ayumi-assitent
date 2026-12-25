@@ -3,6 +3,7 @@ import type { NextAppointment as Next } from "@/features/public-booking/home";
 import { mapsUrl } from "@/features/salon/address";
 import { formatBRL } from "@/lib/dates";
 import { dayMonth, shortWhen, weekdayShort, whatsappLink } from "./dates";
+import { Surface, useLinkGlass } from "./LinkGlass";
 
 export type ChangeKind = "reschedule" | "swap" | "cancel";
 
@@ -29,10 +30,11 @@ function stateLabel({ state, asked }: Next): string {
 
 /** Uma ação da grade: botão (abre folha) ou link para fora (WhatsApp, mapa). */
 function Action({ icon, label, ...to }: { icon: IconName; label: string } & ({ href: string } | { onClick: () => void; disabled: boolean })) {
+  const glass = useLinkGlass();
   const cls = `flex min-h-11 flex-col items-center gap-1.5 rounded-2xl text-center text-xs font-bold leading-tight disabled:opacity-60 ${focusRing}`;
   const body = (
     <>
-      <span aria-hidden="true" className="grid size-12 place-items-center rounded-2xl bg-soft text-primary-text">
+      <span aria-hidden="true" className={glass ? "text-primary-text" : "grid size-12 place-items-center rounded-2xl bg-soft text-primary-text"}>
         <Icon name={icon} size={22} />
       </span>
       {label}
@@ -63,6 +65,7 @@ export function NextAppointment({
   busy: boolean;
   onChange: (kind: ChangeKind) => void;
 }) {
+  const glass = useLinkGlass();
   const { actions } = next;
   const when = shortWhen(next.date, next.time);
   const day = weekdayShort(next.date);
@@ -100,7 +103,10 @@ export function NextAppointment({
         <p className="text-sm font-semibold text-muted">Seu horário atual continua reservado até o salão responder.</p>
       ) : null}
       {items.length ? (
-        <div className="grid auto-cols-fr grid-flow-col items-start gap-1.5">{items}</div>
+        <div {...(glass ? { "data-glass-host": "", className: "link-acoes" } : { className: "grid auto-cols-fr grid-flow-col items-start gap-1.5" })}>
+          {glass ? <Surface /> : null}
+          {items}
+        </div>
       ) : null}
       {actions.cancel ? (
         <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-sm font-semibold text-muted">

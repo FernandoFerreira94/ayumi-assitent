@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { use } from "react";
+import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { EditAppointmentSheet } from "@/features/appointments/EditAppointmentSheet";
 import { useValuesHidden } from "@/features/finance/hide-values";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
 import { leftLabel, progressPct } from "./day-line";
+import { DrawerGlass } from "./drawer-glass";
 import type { NextInfo } from "./next";
 import { appointmentHref, untilLabel } from "./rules";
 import { NEXT_STATUS } from "./ui";
@@ -33,7 +36,10 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
   const status = NEXT_STATUS[next.status];
   const progress = current && now ? progressPct(next.startsAt, next.endsAt, now) : null;
   const notes = [next.clientNotes, next.appointmentNotes].filter(Boolean).join(" · ");
-  const tile = "btn-glass action-tile next-tile";
+  // Com vidro, Conversa, Remarcar e Ficha viram um corpo só com divisórias. Só as classes mudam: os botões não
+  // remontam (a folha aberta por um deles continua quando o vidro sai)
+  const glass = use(DrawerGlass);
+  const tile = glass ? "action-tile next-ac" : "btn-glass action-tile next-tile";
 
   return (
     <section aria-label={title} className="next-hero">
@@ -91,12 +97,23 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
         </p>
       ) : null}
       {current ? (
-        <Link href={appointmentHref(next.startsAt, next.appointmentId, todayStr())} className="btn-tint next-primary">
+        <Link
+          href={appointmentHref(next.startsAt, next.appointmentId, todayStr())}
+          data-glass-host={glass || undefined}
+          className={glass ? "next-primary is-vidro" : "btn-tint next-primary"}
+        >
+          {glass ? <GlassFill kind="action" /> : null}
           <Icon name="checkCircle" size={18} />
           Concluir
         </Link>
       ) : null}
-      <div className="mt-3.5 grid grid-cols-3 gap-2">
+      <div
+        role={glass ? "group" : undefined}
+        aria-label={glass ? "Ações do atendimento" : undefined}
+        data-glass-host={glass || undefined}
+        className={glass ? "next-grupo" : "mt-3.5 grid grid-cols-3 gap-2"}
+      >
+        {glass ? <GlassFill kind="clear" /> : null}
         <ChatSheet clientId={next.clientId} clientName={next.clientName} phone={next.phone} triggerClassName={`${tile} is-chat`}>
           <ChatGlyph />
           Conversa

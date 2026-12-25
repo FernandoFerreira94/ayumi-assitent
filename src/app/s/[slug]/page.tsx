@@ -3,10 +3,12 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
+import { linkGlass } from "@/features/public-booking/glass";
 import { loadClientHome } from "@/features/public-booking/home";
 import { deviceCookieName } from "@/features/public-booking/identity";
 import { loadPublicPage } from "@/features/public-booking/public";
 import { BookingFlow } from "./BookingFlow";
+import { LinkGlassProvider } from "./LinkGlass";
 import { parsePreselect } from "./preselect";
 
 // Mesma leitura para a página e para o título: `cache` faz uma consulta só por pedido
@@ -41,20 +43,22 @@ async function Body({
   if (!page) notFound();
   // O token do aparelho lembrado fica só no servidor: o cliente recebe apenas o resumo (`home`)
   const token = (await cookies()).get(deviceCookieName(slug))?.value;
-  const home = token ? await loadClientHome(slug, token, new Date()) : null;
+  const [home, glass] = await Promise.all([token ? loadClientHome(slug, token, new Date()) : null, linkGlass(page.tenantId)]);
   const preselect = parsePreselect(await searchParams);
   // O id do estabelecimento fica no servidor: o cliente só recebe o que a tela precisa
   return (
-    <BookingFlow
-      slug={slug}
-      salon={page.name}
-      contactPhone={page.contactPhone}
-      windowDays={page.windowDays}
-      waitlistOn={page.waitlistOn}
-      services={page.services}
-      info={page.info}
-      home={home}
-      preselect={preselect}
-    />
+    <LinkGlassProvider value={glass}>
+      <BookingFlow
+        slug={slug}
+        salon={page.name}
+        contactPhone={page.contactPhone}
+        windowDays={page.windowDays}
+        waitlistOn={page.waitlistOn}
+        services={page.services}
+        info={page.info}
+        home={home}
+        preselect={preselect}
+      />
+    </LinkGlassProvider>
   );
 }
