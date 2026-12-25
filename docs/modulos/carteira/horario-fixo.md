@@ -20,7 +20,7 @@ Spec: `docs/superpowers/arquivo/specs/2026-12-13-horario-fixo-design.md`. Códig
   1. Pacote acabou: o horário fixo continua, o dono recebe um push para renovar e os próximos entram "a pagar" no preço normal.
   2. Cada horário usa 1 sessão (`pickSession`). Renovado o pacote do mesmo cliente, os futuros da série sem pacote e sem nada pago ganham a sessão.
   3. Bloqueio, fora do expediente ou ocupado: não marca e avisa uma vez (Escolher outro ou Pular). Feriado só mostra "Confira" na prévia; o robô marca.
-  4. Sem sinal. Lembrete de 24h e menu 1/2/3 seguem normais.
+  4. Sem sinal. Lembrete de 24h com o pedido de confirmação segue normal.
   5. Uma única mensagem de WhatsApp ao cliente ao criar, com as datas. O robô não manda mensagem de agendamento.
   6. Mexer em um dia só não muda a série; dia cancelado não é recriado.
   7. Encerrar pergunta se cancela os futuros já marcados (padrão sim, sem aviso ao cliente).

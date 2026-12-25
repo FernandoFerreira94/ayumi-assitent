@@ -354,7 +354,7 @@ function Ring({ on, total }: { on: number; total: number }) {
 
 /** Prévia de uma linha (texto do app ou da dona, com as chaves preenchidas). */
 function rowPreview(key: MessageKey, s: MessageSettings, salon: SalonMessageOpts): string {
-  if (key === "replies") return "Quando ele responde 1, 2 ou 3";
+  if (key === "replies") return "Quando ele confirma, quer remarcar ou cancelar";
   return previewFor(key, templateOf(key, s) ?? fallbackOf(key), salon, false).split("\n")[0];
 }
 

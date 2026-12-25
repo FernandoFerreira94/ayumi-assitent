@@ -78,7 +78,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     expect(sent[0].text).toMatch(/🗺️ http\S+\/mapa\//);
     expect(sent[0].text).not.toContain("📍");
     expect(sent[0].text).not.toContain("Ana");
-    expect(sent[0].text).not.toContain("1 - Confirmado");
+    expect(sent[0].text).not.toContain("Pode me confirmar?");
     // Modelo "remarcacao": nome, data nova e hora nova
     expect(port.notices).toHaveLength(1);
     expect(port.notices[0]).toMatchObject({ kind: "remarcacao", vars: { nome: "Ana", hora: "15:30" } });
@@ -219,7 +219,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     expect(sent).toHaveLength(0);
   });
 
-  it("horário novo já na janela do 1º aviso: vai com 1/2/3 e conta como o 1º aviso", async () => {
+  it("horário novo já na janela do 1º aviso: pede a confirmação e conta como o 1º aviso", async () => {
     const soon = new Date(Date.now() + 5 * 3600_000);
     soon.setUTCMinutes(0, 0, 0);
     const id = await insert(new Date(soon.getTime() + 24 * 3600_000).toISOString());
@@ -227,7 +227,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
     const local = new Date(soon.getTime() - 3 * 3600_000).toISOString();
     expect((await edit(id, local.slice(0, 10), local.slice(11, 16))).ok).toBe(true);
     expect(await flush(id)).toBe("sent");
-    expect(sent[0].text).toContain("1 - Confirmado");
+    expect(sent[0].text).toContain("Pode me confirmar?");
     expect((await row(id)).reminder_sent_at).not.toBeNull();
   });
 
@@ -241,7 +241,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
       return { notice, result: notice === "now" ? await flush(id, port, now) : null };
     };
 
-    it("novo horário dentro da janela: sai uma só mensagem, a de remarcação com 1/2/3, e o lembrete não repete", async () => {
+    it("novo horário dentro da janela: sai uma só mensagem, a de remarcação com o pedido de confirmação, e o lembrete não repete", async () => {
       await admin`update tenants set first_reminder = true, reminder_hours = 24 where id = ${T}`;
       const id = await insert("2030-05-01T13:00:00Z");
       const now = new Date("2030-04-30T20:00:00Z"); // 17:00 em Brasília; horário novo às 15:00 do dia seguinte
@@ -249,7 +249,7 @@ d("aviso de remarcação no WhatsApp (Postgres real)", () => {
       expect(r).toEqual({ notice: "now", result: "sent" });
       expect(sent).toHaveLength(1);
       expect(sent[0].text).toContain("foi remarcado");
-      expect(sent[0].text).toMatch(/1 - /);
+      expect(sent[0].text).toMatch(/Se precisar remarcar ou cancelar/);
       expect((await row(id)).reminder_sent_at).not.toBeNull();
       expect((await reminders(id))[0].n).toBe(1);
       // O worker de lembretes não encontra o horário como devido: reminder_sent_at já está preenchido

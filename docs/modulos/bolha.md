@@ -60,14 +60,14 @@ Para ser direto: **não existe tela de aprovação/liberação** (nem na `main`,
 
 ## Mensagens editáveis
 
-Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Voltar ao texto original" e partes automáticas travadas com cadeado (link de pagamento, opções 1/2/3). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
+Todas em **Ajustes > Mensagens** (`/ajustes/mensagens`, `reminders/MessagesCenter.tsx`), com prévia, "Voltar ao texto original" e partes automáticas travadas com cadeado (link de pagamento, pedido de confirmação). Variáveis: `{nome}`, `{servico}`, `{dia}`, `{hora}`, `{valor}`, `{sinal}`, `{estabelecimento}`, `{endereco}`, `{mapa}`.
 
 - **Ao agendar:** Agendamento (diz "agendado", nunca "confirmado").
 - **Lembretes:** 1º aviso (padrão 24 h antes), 2º aviso (padrão 3 h antes), Sinal pendente (no lugar do lembrete quando falta o sinal).
 - **Mudanças no horário:** Remarcação, Cancelamento ("Ao cancelar").
 - **Respostas da cliente:** Confirmado, Reagendar, Cancelar (editadas dentro do 1º e do 2º aviso).
 - **Não editáveis:** recibo de sinal recebido, Pix copia e cola, resposta ao SAIR/VOLTAR, "Anotado: …" do dia de preferência.
-- Os textos de lembrete terminam com "Pode me confirmar?" e as opções **1 - Confirmado, 2 - Reagendar, 3 - Cancelar**, sempre (é por elas que a resposta é entendida). Quem já confirmou ou tem sinal pendente recebe só o texto, sem opções.
+- Os textos de lembrete terminam sempre com "Pode me confirmar?" e "Se precisar remarcar ou cancelar, é só me dizer por aqui.", sem menu numerado. Quem já confirmou ou tem sinal pendente recebe só o texto.
 
 Na Bolha da Bubbly (Parte B), os textos são fixos no código; a dona de salão não edita.
 
@@ -96,8 +96,8 @@ Na Bolha da Bubbly (Parte B), os textos são fixos no código; a dona de salão 
 
 ### 1. Confirmação (lembrete, No ar)
 
-1. O worker manda o 1º aviso (padrão 24 h antes; só até 2 h antes do horário) com "Pode me confirmar?" e as opções 1/2/3.
-2. A cliente responde "1" (ou "confirmo", "pode ser", "ok"). Número sozinho vale pela regra, sem IA; texto livre é lido pelo Haiku.
+1. O worker manda o 1º aviso (padrão 24 h antes; só até 2 h antes do horário) com "Pode me confirmar?".
+2. A cliente responde do jeito dela ("vou sim", "confirmo", "ok"), e o Haiku lê. O número sozinho segue valendo pela regra (aviso antigo com menu).
 3. Com certeza ≥ 0,9, o horário vira **confirmado** e a cliente recebe o agradecimento. A dona recebe o aviso "confirmou o horário" no sino e no push.
 4. Sem resposta, o 2º aviso sai (padrão 3 h antes, nunca de madrugada). Se continuar sem resposta, 60 min depois do 2º aviso a dona recebe "não respondeu".
 5. Quem já confirmou recebe só o lembrete, sem pergunta.
@@ -262,11 +262,10 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | Parte | Status |
 |---|---|
 | IA lê respostas ao lembrete (Haiku), confirma sozinha, registra pedido de remarcar/cancelar | **No ar** |
-| Opções 1/2/3 no fim dos lembretes (número lido sem IA) | **No ar** |
 | Dia de preferência e horários sugeridos em Pendências | **No ar** |
 | Central de mensagens editáveis, sino e push | **No ar** |
 | IA lê comprovante do sinal | **No ar** |
-| "Haiku lê todas as respostas, sem menu 1/2/3" (#299) | **Substituído**: a decisão de 03/12 manteve o menu 1/2/3 |
+| Lembrete sem menu 1/2/3, resposta em linguagem natural (24/12) | **No ar** |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
 | Bolha da Bubbly atendendo de verdade | **Pendente**: conectar o chip em Admin > Suporte, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
 | Agenda automática (IA marca, remarca e cancela sozinha) | **Planejado, não está no código** (só a coluna `addon_agenda_automatica` no Empresa) |

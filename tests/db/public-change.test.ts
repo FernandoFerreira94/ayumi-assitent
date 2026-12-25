@@ -245,12 +245,12 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
     }
   });
 
-  it("horário novo já na janela do 1º lembrete: o aviso não pede 1/2/3 e vale como o 1º aviso", async () => {
+  it("horário novo já na janela do 1º lembrete: o aviso não pede confirmação e vale como o 1º aviso", async () => {
     await admin`update tenants set reminder_hours = 72 where id = ${A}`;
     const id = await insert();
     expect((await resched("14:00")).ok).toBe(true);
     expect(sent).toHaveLength(1);
-    expect(sent[0].text).not.toMatch(/1 - /);
+    expect(sent[0].text).not.toMatch(/Se precisar remarcar ou cancelar/);
     expect(await row(id)).toMatchObject({ status: "confirmed", reminder_sent_at: NOW });
   });
 
@@ -324,7 +324,7 @@ d("link do cliente: remarcar, trocar serviço e pedir cancelamento (Postgres rea
       reschedule_notice_at: null,
     });
     expect(sent).toHaveLength(1);
-    expect(sent[0].text).toMatch(/1 - /);
+    expect(sent[0].text).toMatch(/Se precisar remarcar ou cancelar/);
     expect(pushes).toEqual([expect.objectContaining({ title: "Maria remarcou pelo link" })]);
   });
 

@@ -57,10 +57,10 @@ export const OFF_CONSEQUENCE: Record<MessageKey, string> = {
   reschedule: "O cliente não fica sabendo pelo WhatsApp quando você muda o dia ou o horário.",
   cancel: "O cliente não recebe aviso quando você cancela, mesmo com “Avisar o cliente” ligado.",
   replies:
-    "Quando o cliente responder 1, 2 ou 3, o app entende e avisa você, mas ele não recebe nenhuma resposta automática.",
+    "Quando o cliente responder ao aviso, o app entende e avisa você, mas ele não recebe nenhuma resposta automática.",
 };
 
-/** Abas das respostas, na ordem das opções do aviso (1 Confirmado, 2 Reagendar, 3 Cancelar). */
+/** Respostas do app, uma por pedido que o cliente pode fazer ao responder o aviso. */
 export const REPLY_TABS: {
   kind: ReplyKind;
   label: string;
@@ -127,7 +127,7 @@ export function whenLabel(key: MessageKey, s: MessageSettings): string {
     case "cancel":
       return "Sai ao cancelar com “Avisar o cliente” ligado";
     case "replies":
-      return "Só quando ele responde 1, 2 ou 3 ao aviso";
+      return "Só quando ele responde ao aviso";
   }
 }
 

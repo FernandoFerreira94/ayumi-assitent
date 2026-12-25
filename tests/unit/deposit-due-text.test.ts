@@ -9,7 +9,7 @@ const a = { client: "Maria Silva", service: "Esmaltação", startsAt: start };
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
 describe("aviso de sinal pendente (no lugar do lembrete)", () => {
-  it("diz que está só reservado, quanto falta e manda o link novo, sem 'Passando para lembrar' e sem 1/2/3", () => {
+  it("diz que está só reservado, quanto falta e manda o link novo, sem 'Passando para lembrar' e sem pedir confirmação", () => {
     const t = depositDueText({ ...a, deposit: { cents: 3000, payUrl: "https://app.teste/p/abc" } }, eve);
     expect(sp(t)).toBe(
       [
@@ -20,7 +20,7 @@ describe("aviso de sinal pendente (no lugar do lembrete)", () => {
         "O horário confirma sozinho quando o pagamento cair.",
       ].join("\n"),
     );
-    expect(t).not.toMatch(/Passando para lembrar|Responda com o número|1 - Confirmado/);
+    expect(t).not.toMatch(/Passando para lembrar|Pode me confirmar|Se precisar remarcar/);
   });
   it("sem Mercado Pago vai a chave Pix e o pedido do comprovante; sem chave, avisa que manda como pagar", () => {
     expect(depositDueText({ ...a, deposit: { cents: 3000, pixKey: "salao@pix.com" } }, eve)).toMatch(
