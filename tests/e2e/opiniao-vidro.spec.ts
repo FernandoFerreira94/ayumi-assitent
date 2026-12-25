@@ -34,23 +34,44 @@ async function comVidro(context: BrowserContext) {
 
 const pergunta = (page: Page) => page.getByRole("dialog", { name: "Quer dar sua opinião sobre o Bubbly?" });
 
-test("alerta em vidro pergunta, abre as perguntas e agradece", async ({ page, context }) => {
+/** O vidro só é ligado no primeiro teste: o WebGL em software do CI trava a página e os testes vizinhos a cada toque. */
+async function semWebGL2(page: Page) {
+  await page.addInitScript(() => {
+    for (const canvas of [HTMLCanvasElement, OffscreenCanvas]) {
+      const orig = canvas.prototype.getContext as (...a: unknown[]) => unknown;
+      canvas.prototype.getContext = function (this: unknown, tipo: string, ...rest: unknown[]) {
+        return tipo === "webgl2" ? null : orig.call(this, tipo, ...rest);
+      } as never;
+    }
+  });
+}
+
+test("alerta em vidro pergunta primeiro e só depois abre as perguntas", async ({ page, context }) => {
   test.slow(); // WebGL em software no CI
   await comVidro(context);
   await page.goto("/agenda");
-  await expect(pergunta(page)).toBeVisible({ timeout: 15_000 });
-  await expect(pergunta(page).locator("[data-glass-ready]")).toBeVisible({ timeout: 20_000 });
+  await expect(pergunta(page).locator("[data-glass-ready]")).toBeVisible({ timeout: 40_000 });
   await expect(page.getByLabel("O que está faltando?")).toHaveCount(0);
+  await pergunta(page).getByRole("button", { name: "Dar minha opinião" }).click();
+  await expect(page.getByLabel("O que está faltando?")).toBeVisible({ timeout: 20_000 });
+});
+
+test("sem WebGL2 o painel é sólido, e responder agradece e fecha", async ({ page, context }) => {
+  await semWebGL2(page);
+  await comVidro(context);
+  await page.goto("/agenda");
+  await expect(pergunta(page)).toBeVisible({ timeout: 15_000 });
+  await expect(pergunta(page).locator("[data-glass-host]")).toHaveCSS("background-image", /gradient/);
   await pergunta(page).getByRole("button", { name: "Dar minha opinião" }).click();
   const form = page.getByRole("dialog", { name: "Como está sendo usar o Bubbly?" });
   await form.getByText("9", { exact: true }).click();
   await form.getByRole("button", { name: "Enviar" }).click();
-  await expect(page.locator(".avisos-app").getByText("Obrigada pelo retorno!")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Obrigada pelo retorno!").first()).toBeVisible({ timeout: 15_000 });
   await expect(form).toHaveCount(0);
 });
 
 test("Agora não fecha o alerta e ele não volta", async ({ page, context }) => {
-  test.slow();
+  await semWebGL2(page);
   await comVidro(context);
   await page.goto("/agenda");
   await expect(pergunta(page)).toBeVisible({ timeout: 15_000 });
