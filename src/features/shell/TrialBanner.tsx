@@ -7,5 +7,5 @@ export function TrialBanner({ trialEndsAt, lastDay, iosStore }: { trialEndsAt: D
   const text = lastDay
     ? "Seu teste grátis acaba hoje."
     : `Seu teste grátis acaba em ${daysLeft} ${daysLeft === 1 ? "dia" : "dias"}.`;
-  return <TopBanner text={text} cta="Assinar" iosStore={iosStore} />;
+  return <TopBanner text={text} cta="Assinar" icon="hourglass" iosStore={iosStore} />;
 }

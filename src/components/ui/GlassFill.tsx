@@ -3,7 +3,7 @@
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 
-const GlassLayer = lazy(() => import("@/components/liquid-glass/glass-layer").then((m) => ({ default: m.GlassLayer })));
+const GlassLayer = lazy(() => import("./vidro-motor").then((m) => ({ default: m.GlassLayer })));
 
 /** Vidro claro da prancha: quase branco, com o contorno lavanda que o separa do fundo. */
 const CLEAR = {
@@ -34,16 +34,26 @@ export function useSurfaceGlass() {
 /**
  * Vidro por baixo do conteúdo: primeiro filho de um elemento com data-glass-host, que mantém o fundo do CSS
  * até o motor desenhar (e para sempre sem WebGL2). Sem a chave, nada é baixado.
+ * `parado`: cartão, que não incha quando se toca num botão dentro dele e desfoca o texto que passa por trás.
+ * `slack`: folga para baixo de um cartão que cresce (o motor não refaz a tela a cada quadro).
  * Sem puxar (`pull`): o dedo que arrasta é da gaveta e da rolagem. Dentro de um <dialog>, só ele é refratado.
  */
-export function GlassFill({ kind }: { kind: "clear" | "action" }) {
+export function GlassFill({
+  kind,
+  parado = false,
+  slack,
+}: {
+  kind: "clear" | "action";
+  parado?: boolean;
+  slack?: { y: number; fixedWidth: true };
+}) {
   if (!useSurfaceGlass()) return null;
   return (
     <Suspense fallback={null}>
       {kind === "clear" ? (
-        <GlassLayer material="clear" tint={0.85} optics={CLEAR} backdrop="dialog" pull={false} />
+        <GlassLayer material="clear" tint={0.85} optics={CLEAR} blur={parado ? 6 : 0} slack={slack} swell={!parado} backdrop="dialog" pull={false} />
       ) : (
-        <GlassLayer material="tinted" backdrop="dialog" pull={false} />
+        <GlassLayer material="tinted" swell={!parado} backdrop="dialog" pull={false} />
       )}
     </Suspense>
   );

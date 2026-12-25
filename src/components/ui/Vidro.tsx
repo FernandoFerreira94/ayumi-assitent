@@ -2,7 +2,7 @@
 
 import { lazy, Suspense } from "react";
 
-const GlassLayer = lazy(() => import("@/components/liquid-glass/glass-layer").then((m) => ({ default: m.GlassLayer })));
+const GlassLayer = lazy(() => import("./vidro-motor").then((m) => ({ default: m.GlassLayer })));
 
 /**
  * Corpo de vidro de um botão ou grupo: primeiro filho de um elemento com `data-glass-host` e a classe `vidro`.

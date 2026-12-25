@@ -1,6 +1,8 @@
+import { Contador } from "@/components/ui/Contador";
 import { formatBRL } from "@/lib/dates";
 import type { GoalProgress } from "./goal";
 import { GoalSheet } from "./GoalSheet";
+import { GoalTube } from "./GoalTube";
 
 /** "R$ 5.000" (sem centavos quando redondo): a meta é um número de cabeça, não de extrato. */
 const reais = (c: number) => formatBRL(c).replace(/,00$/, "");
@@ -27,25 +29,13 @@ export function GoalBar({
     <div className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-xs font-bold text-muted">
         <span>
-          {progress.reached ? "Meta de " : `${progress.pct}% de `}
+          {progress.reached ? "Meta de " : <><Contador value={progress.pct}>{progress.pct}</Contador>% de </>}
           <span data-money>{money(goalCents)}</span>
           {progress.reached ? " batida" : ""}
         </span>
         <GoalSheet goalCents={goalCents} />
       </div>
-      <div
-        role="progressbar"
-        aria-label="Meta do mês"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={progress.pct}
-        className="h-1.5 overflow-hidden rounded-full bg-soft"
-      >
-        <div
-          className="h-full rounded-full transition-[width] duration-500"
-          style={{ width: `${progress.pct}%`, background: progress.reached ? "var(--ok)" : "var(--primary)" }}
-        />
-      </div>
+      <GoalTube pct={progress.pct} reached={progress.reached} />
       {progress.reached ? null : (
         <p className="truncate text-xs font-semibold text-muted">
           Faltam <span data-money>{money(progress.missingCents)}</span>

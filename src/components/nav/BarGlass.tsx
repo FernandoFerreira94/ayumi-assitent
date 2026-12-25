@@ -1,6 +1,6 @@
 "use client";
 
-import { GlassLayer } from "@/components/liquid-glass/glass-layer";
+import { GlassLayer } from "@/components/ui/vidro-motor";
 
 /** Vidro da barra de baixo e do botão +, com os valores da opção 2 aprovada. Primeiro filho do host. */
 export default function BarGlass({ part }: { part: "bar" | "plus" }) {
