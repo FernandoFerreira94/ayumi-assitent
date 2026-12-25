@@ -50,3 +50,9 @@ Regras 1 a 7, venda e robô em [carteira/horario-fixo.md](../carteira/horario-fi
 - **Robô:** fila `fixed-slots`, 00:20 BRT, marca as próximas 4 semanas pelo mesmo `insertAppointment` (trava, pacote, conflito, bloqueio) e sincroniza o Google Agenda depois do commit. Mudou o worker: Redeploy de web e worker.
 - **Telas:** `listDay` traz a série ativa; a linha do dia mostra "↻ fixo" e o cartão traz `FixedActions` (Mudar o horário fixo, vale para os próximos; Encerrar horário fixo).
 - **Regras da série:** bloqueio, fora do expediente ou ocupado não marca e avisa uma vez; sem sinal; cancelar um dia não o recria; encerrar pergunta se cancela os futuros (padrão sim).
+
+## Liquid Glass (só com a chave)
+- `AgendarGlass`: um botão só, no rodapé de `NewAppointmentSheet`, montado ao lado do formulário e da Bolha (não sai do lugar). O formulário esconde o Agendar dele (`ownSubmit={false}`) e avisa por `onFooter` quando é a vez do botão.
+- `book()` devolve o resultado salvo e não o mostra: sem vidro, `land` na hora; com vidro, `land` atrás da onda. Erro aparece direto, sem onda.
+- Pausa e "Avisar agora?" chamam `onSubmit` como sempre; `start(fd)` aciona o botão. Se o vidro ainda não carregou, aquele agendamento segue na tela de hoje até o fim (`glassRun`).
+- `ReservedAsk` vira folha solta no celular; no computador segue no painel lateral.
