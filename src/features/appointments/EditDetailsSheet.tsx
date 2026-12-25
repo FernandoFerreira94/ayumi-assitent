@@ -5,6 +5,8 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
+import { Duracao, Quantidade } from "@/components/ui/Quantidade";
+import { useGlass } from "@/features/glass/useGlass";
 import { LetterPicker } from "@/components/ui/LetterPicker";
 import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import { timeOptions } from "@/lib/time-grid";
@@ -56,6 +58,7 @@ export function EditDetailsSheet({
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const first = clientName.split(/\s+/)[0];
   const [open, setOpen] = useState(false);
+  const glass = useGlass();
   const [data, setData] = useState<Details | null>(null);
   const [loadError, setLoadError] = useState<ErrorCode | null>(null);
   const [duration, setDuration] = useState(60);
@@ -449,7 +452,21 @@ export function EditDetailsSheet({
                     </div>
                   ) : null}
                   <div className="flex min-h-14 items-center gap-3 px-4" role="group" aria-label="Duração">
-                    <span className="w-24 shrink-0 text-base font-semibold text-muted">Duração</span>
+                    <span className={`${glass ? "" : "w-24 "}shrink-0 text-base font-semibold text-muted`}>Duração</span>
+                    {glass ? (
+                      <>
+                        <span className="min-w-0 flex-1 whitespace-nowrap text-right text-sm font-semibold text-muted">até {endTime(time, duration)}</span>
+                        <Quantidade
+                          className="is-curta"
+                          texto={formatDuration(duration)}
+                          menos={{ label: "Diminuir 15 minutos", disabled: duration <= DURATION_MIN, onClick: () => setDuration(stepDuration(duration, -1)) }}
+                          mais={{ label: "Aumentar 15 minutos", disabled: duration >= DURATION_MAX, onClick: () => setDuration(stepDuration(duration, 1)) }}
+                        >
+                          <Duracao minutes={duration} />
+                        </Quantidade>
+                      </>
+                    ) : (
+                      <>
                     <span className="min-w-0 flex-1 text-base font-bold tabular-nums">
                       {formatDuration(duration)}
                       <span className="text-sm font-semibold text-muted"> · até {endTime(time, duration)}</span>
@@ -472,6 +489,8 @@ export function EditDetailsSheet({
                     >
                       +
                     </button>
+                      </>
+                    )}
                   </div>
                   {catalogMin != null && duration !== catalogMin ? (
                     <button

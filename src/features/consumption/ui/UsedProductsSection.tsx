@@ -3,7 +3,10 @@
 import { useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Contador } from "@/components/ui/Contador";
 import { Icon } from "@/components/ui/Icon";
+import { Quantidade } from "@/components/ui/Quantidade";
+import { useGlass } from "@/features/glass/useGlass";
 import type { SyncResult } from "@/features/google/sync";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
@@ -36,6 +39,7 @@ export function ConcludeWithProductsSheet({
   children: React.ReactNode;
 }) {
   const side = useSheetSide();
+  const glass = useGlass();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const [open, setOpen] = useState(false);
   const [catalog, setCatalog] = useState<PickProduct[] | null>(null);
@@ -163,6 +167,18 @@ export function ConcludeWithProductsSheet({
                         ) : (
                           <span className="text-sm font-bold text-muted">Uso do salão</span>
                         )}
+                        {glass ? (
+                          // Muitos produtos: só o CSS, para a folha não rolar pesada
+                          <Quantidade
+                            className="is-curta"
+                            motor={items.length <= 4}
+                            texto={String(i.qty)}
+                            menos={{ label: "Menos um", disabled: i.qty <= 1, onClick: () => patch(i.productId, { qty: i.qty - 1 }) }}
+                            mais={{ label: "Mais um", disabled: i.qty >= 99, onClick: () => patch(i.productId, { qty: i.qty + 1 }) }}
+                          >
+                            <Contador value={i.qty}>{i.qty}</Contador>
+                          </Quantidade>
+                        ) : (
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -186,6 +202,7 @@ export function ConcludeWithProductsSheet({
                             +
                           </button>
                         </div>
+                        )}
                       </div>
                       {low ? (
                         <p className="text-sm font-semibold text-wait">

@@ -23,6 +23,7 @@ Parte da ficha [Agenda](../agenda.md).
 - Roda no worker (fila `auto-done`, a cada 5 min, `auto-done-run.runAutoDone`) e ao abrir `/agenda` e `/calendario` (`concludePastOnOpen`, falha não derruba a tela).
 - Coluna `appointments.auto_done_at` (migration 0064): cartão mostra "Concluído pelo sistema"; qualquer `setStatus` ou remarcação zera.
 - `AppointmentCard` mostra todas as ações sem "Mais" (01/12): Confirmar/Concluir grande; blocos WhatsApp, Editar e Remarcar (texto preto, ícone colorido, classe `.action-tile`); grupo "Se não acontecer" (ou "Trocar status" no concluído) com Faltou e Cancelar. Remarcar um concluído anula a baixa automática e o retorno (`editAppointment`). Teste: `tests/db/auto-done.test.ts`.
+- **Em vidro (só com a chave):** as cinco ações ficam em um corpo só (`.grupo-vidro`, sem "Se não acontecer" nem "Trocar status"); o motor liga só dentro da folha (`inSheet`). Cancelar pergunta na `Folhinha`. Serviço do Remarcar = `SelectBusca`. Calendário mês/ano: "Hoje" entre as setas (`CalendarBar.onToday`) e `TodayFab` não aparece. E2E: `vidro-atendimento.spec.ts` (conta `e2e-vidro-atende`).
 
 ## Editar pelo cartão
 
