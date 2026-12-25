@@ -23,7 +23,7 @@ const PAIR_MESSAGE = {
 } as const;
 
 /**
- * Sheet para quem só entra pelo Google criar uma senha (e poder desconectar o Google sem perder o acesso).
+ * Sheet para quem só entra por Google ou Apple criar uma senha (e poder desconectar sem perder o acesso).
  * O campo oculto de e-mail faz o iPhone salvar a senha no Chaves com o login certo.
  */
 export function CreatePasswordSheet({
@@ -83,10 +83,10 @@ export function CreatePasswordSheet({
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             {email ? (
               <>
-                Depois, para entrar sem o Google, use <strong className="text-fg">{email}</strong> e esta senha.
+                Depois, para entrar com e-mail e senha, use <strong className="text-fg">{email}</strong> e esta senha.
               </>
             ) : (
-              "Depois, para entrar sem o Google, use seu e-mail e esta senha."
+              "Depois, para entrar com e-mail e senha, use seu e-mail e esta senha."
             )}
           </Drawer.Description>
           <form action={action} className="grid gap-3">

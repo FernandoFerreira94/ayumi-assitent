@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { RoletaHora, type RoletaRef } from "@/components/ui/RoletaHora";
+import { useGlass } from "@/features/glass/useGlass";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { PackageCard } from "@/features/wallet/ClientWallet";
@@ -257,6 +259,8 @@ function Pick({
 }) {
   const [date, setDate] = useState(onDate);
   const [time, setTime] = useState(slot.rule.time);
+  const glass = useGlass();
+  const roleta = useRef<RoletaRef>(null);
   const { rows } = usePreview({
     clientId,
     serviceIds: slot.serviceIds,
@@ -285,17 +289,20 @@ function Pick({
           onChange={(e) => e.target.value && setDate(e.target.value)}
           className={field}
         />
-        <input
-          type="time"
-          aria-label="Novo horário"
-          value={time}
-          onChange={(e) => e.target.value && setTime(e.target.value.slice(0, 5))}
-          className={field}
-        />
+        {glass ? null : (
+          <input
+            type="time"
+            aria-label="Novo horário"
+            value={time}
+            onChange={(e) => e.target.value && setTime(e.target.value.slice(0, 5))}
+            className={field}
+          />
+        )}
       </div>
+      {glass ? <RoletaHora ref={roleta} inicio={slot.rule.time} /> : null}
       <button
         type="button"
-        onClick={() => onPick({ date, time })}
+        onClick={async () => onPick({ date, time: (await roleta.current?.horario()) ?? time })}
         disabled={pending}
         className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
       >

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { lazy, Suspense, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
@@ -25,6 +25,11 @@ import { DESK_QUERY, useClientSelection, useDeepLink } from "./ClientsDesk";
 import { ClientFixedCard } from "@/features/fixed-slots/ClientFixedCard";
 import { HistorySheet } from "./HistorySheet";
 import { CheckMark, useBulk } from "./BulkSelect";
+import { Icon } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
+
+const ClientMenu = lazy(() => import("./ClientGlass").then((m) => ({ default: m.ClientMenu })));
+const HoldDelete = lazy(() => import("./ClientGlass").then((m) => ({ default: m.HoldDelete })));
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 /** Largura de cada botão revelado. */
@@ -421,6 +426,7 @@ export function DeleteSheet({
 }) {
   const side = useSheetSide();
   const [busy, setBusy] = useState(false);
+  const glass = useGlass();
 
   async function confirm() {
     setBusy(true);
@@ -460,6 +466,11 @@ export function DeleteSheet({
             &quot;Cliente removida&quot; no financeiro. Não dá para desfazer.
           </Drawer.Description>
           <div className="grid gap-2">
+            {glass ? (
+              <Suspense fallback={<div className="skel h-13 rounded-2xl" />}>
+                <HoldDelete busy={busy} onConfirm={() => void confirm()} />
+              </Suspense>
+            ) : (
             <button
               type="button"
               onClick={() => void confirm()}
@@ -470,6 +481,7 @@ export function DeleteSheet({
               {busy ? <span className="spin" aria-hidden="true" /> : null}
               {busy ? "Excluindo…" : "Excluir cliente"}
             </button>
+            )}
             <button
               type="button"
               onClick={() => onOpenChange(false)}
@@ -619,6 +631,8 @@ export function ClientCardContent({
   onDelete: () => void;
 }) {
   const { data, failed, retry: load } = card;
+  const glass = useGlass();
+  const [history, setHistory] = useState(false);
   // O pedido do aviso vale uma vez: fica guardado aqui e sai do contexto
   const { link, consume } = useDeepLink();
   const [asked] = useState(() => (link?.clientId === client.id ? link : null));
@@ -815,13 +829,31 @@ export function ClientCardContent({
             <ChatGlyph />
             Conversar
           </ChatSheet>
-          <HistorySheet
-            clientId={client.id}
-            clientName={client.name}
-            nested={nested}
-            triggerClassName={`btn-glass w-full ${action}`}
-          />
+          {glass ? (
+            <>
+              {/* Enquanto o vidro carrega, o botão já ocupa o lugar */}
+              <Suspense
+                fallback={
+                  <span aria-hidden="true" className={`btn-glass w-full ${action}`}>
+                    <Icon name="more" size={18} />
+                    Mais
+                  </span>
+                }
+              >
+                <ClientMenu onHistory={() => setHistory(true)} onEdit={onEdit} onDelete={onDelete} />
+              </Suspense>
+              <HistorySheet clientId={client.id} clientName={client.name} nested={nested} open={history} onOpenChange={setHistory} />
+            </>
+          ) : (
+            <HistorySheet
+              clientId={client.id}
+              clientName={client.name}
+              nested={nested}
+              triggerClassName={`btn-glass w-full ${action}`}
+            />
+          )}
         </div>
+        {glass ? null : (
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onEdit} className={`btn-glass ${action}`}>
             Editar
@@ -830,6 +862,7 @@ export function ClientCardContent({
             Excluir
           </button>
         </div>
+        )}
       </div>
     </>
   );

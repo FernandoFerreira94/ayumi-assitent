@@ -44,6 +44,9 @@ Atualizado em 07/12/2026 (main em #384).
 - Testes: `tests/e2e/clientes.spec.ts`, `tests/e2e/retorno.spec.ts`, `tests/db/contacts.test.ts`.
 - **Tour da página** (`PageTourGate id="clientes"`): alvos `data-tour="cli-trazer"` (Importar/Novo) e `cli-busca`. Não abre em link com `q`, `f`, `p`, `c` ou `trazer`; parâmetro novo que abra folha ou filtro entra no `quiet`. E2e: `tour-paginas.spec.ts`.
 
+## Em vidro (só com a chave)
+- Ficha: Histórico, Editar e Excluir no menu "Mais" (`ClientGlass.ClientMenu`); `HistorySheet` aceita `open`/`onOpenChange` sem botão próprio. Excluir = segurar cerca de 1 s ou tocar duas vezes (`HoldDelete`). Lista de espera e Pendências usam `ui/ChipVidro`. E2E: `vidro-clientes.spec.ts` (conta `e2e-vidro-clientes`).
+
 ## Exclusão (LGPD, 13/11)
 - `clients/core.deleteClientRow`: sem agendamento apaga; com histórico **anonimiza** (`name = "Cliente removida"`, `phone_e164 = anon:<id>`, sem e-mail/observações, conversa apagada, `anonymized_at`). Atendimentos ficam para o financeiro.
 - `searchClients` esconde anonimizadas (lista e seletores). A porta da Evolution recusa telefone que não seja `+dígitos`, então ninguém recebe mensagem para `anon:`.

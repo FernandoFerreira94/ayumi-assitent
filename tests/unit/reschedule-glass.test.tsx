@@ -81,8 +81,9 @@ describe("pedido de remarcar em vidro", () => {
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Outro" }));
     fireEvent.click(await screen.findByRole("button", { name: "girar" }));
+    // Espera a roleta parar antes de adicionar
     fireEvent.click(btn("Adicionar"));
-    expect(btn(/15:30/)).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: /15:30/ })).toHaveAttribute("aria-pressed", "true");
     expect(btn("Perguntar ao cliente (1)")).toBeInTheDocument();
   });
 
@@ -91,7 +92,7 @@ describe("pedido de remarcar em vidro", () => {
     fireEvent.click(await screen.findByRole("button", { name: /11:45/ }));
     fireEvent.click(btn("Outro"));
     fireEvent.click(btn("Adicionar"));
-    expect(btn(/^Aceitar/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^Aceitar/ })).toBeInTheDocument();
     no(/^Perguntar/);
   });
 

@@ -42,10 +42,14 @@ export function Folhinha({
     };
     posicionar();
     foco();
-    // Tocou enquanto a gaveta ainda subia: acompanha o botão até ele parar
-    const fim = performance.now() + 700;
+    // Tocou enquanto a gaveta ainda subia: acompanha o botão até ele ficar 0,7 s parado
+    let fim = performance.now() + 700;
+    let onde = botao.getBoundingClientRect().top;
     let quadro = requestAnimationFrame(function seguir() {
       posicionar();
+      const agora = botao.getBoundingClientRect().top;
+      if (agora !== onde) fim = performance.now() + 700;
+      onde = agora;
       if (performance.now() < fim) quadro = requestAnimationFrame(seguir);
     });
     window.addEventListener("scroll", posicionar, true);

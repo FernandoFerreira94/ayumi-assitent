@@ -27,12 +27,15 @@ const STEPS = ["Conferindo se o horário está livre", "Salvando na agenda", "Pr
 /** A Bolha por cima de tudo: concentrada anotando enquanto agenda, depois o resultado. */
 export function BookingOverlay({
   booking,
+  glass = false,
   onDone,
   onRetry,
   onPickAnother,
   onClose,
 }: {
   booking: Booking;
+  /** O botão principal é o de vidro, no rodapé de quem abriu: aqui ficam só o aviso e a saída secundária. */
+  glass?: boolean;
   /** Agendamento salvo: fecha a folha e pisca o horário na agenda. */
   onDone: (id: string) => void;
   onRetry: () => void;
@@ -44,7 +47,7 @@ export function BookingOverlay({
   return (
     <div
       // No resultado com aviso são dois botões: o respiro é curto para caber num iPhone sem rolar
-      className={`flex min-h-full flex-col items-center gap-2.5 px-6 pb-[max(env(safe-area-inset-bottom),24px)] text-center ${
+      className={`flex ${glass ? "min-h-0 flex-1 overflow-y-auto" : "min-h-full"} flex-col items-center gap-2.5 px-6 pb-[max(env(safe-area-inset-bottom),24px)] text-center ${
         result ? "justify-start pt-6" : "justify-center pt-10"
       }`}
     >
@@ -71,14 +74,16 @@ export function BookingOverlay({
                 <b className="text-[15px]">{booking.service}</b>
                 <span className="font-semibold text-muted">Lembrete programado no WhatsApp.</span>
               </div>
-              <button
-                type="button"
-                autoFocus
-                onClick={() => onDone(result.id)}
-                className="btn-tint min-h-13 rounded-full px-5 font-bold"
-              >
-                Ver na agenda
-              </button>
+              {glass ? null : (
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => onDone(result.id)}
+                  className="btn-tint min-h-13 rounded-full px-5 font-bold"
+                >
+                  Ver na agenda
+                </button>
+              )}
             </>
           ) : result.kind === "warn" ? (
             <>
@@ -89,34 +94,42 @@ export function BookingOverlay({
               </p>
               <Link
                 href="/ajustes/whatsapp"
-                autoFocus
+                autoFocus={!glass}
                 onClick={() => onDone(result.id)}
-                className="btn-tint flex min-h-13 items-center justify-center rounded-full px-5 font-bold"
+                className={`${glass ? "vidro vidro-claro" : "btn-tint"} flex min-h-13 items-center justify-center rounded-full px-5 font-bold`}
               >
                 Reconectar WhatsApp
               </Link>
-              <button
-                type="button"
-                onClick={() => onDone(result.id)}
-                className="btn-glass min-h-12 rounded-full px-5 font-bold"
-              >
-                Fechar
-              </button>
+              {glass ? null : (
+                <button
+                  type="button"
+                  onClick={() => onDone(result.id)}
+                  className="btn-glass min-h-12 rounded-full px-5 font-bold"
+                >
+                  Fechar
+                </button>
+              )}
             </>
           ) : (
             <>
               <p className="rounded-2xl bg-fail-bg px-4 py-3 text-left text-sm font-semibold text-fail">
                 {failText(result.code)}
               </p>
+              {glass ? null : (
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={result.code === "SLOT_TAKEN" ? onPickAnother : onRetry}
+                  className="btn-tint min-h-13 rounded-full px-5 font-bold"
+                >
+                  {result.code === "SLOT_TAKEN" ? "Escolher outro horário" : "Tentar de novo"}
+                </button>
+              )}
               <button
                 type="button"
-                autoFocus
-                onClick={result.code === "SLOT_TAKEN" ? onPickAnother : onRetry}
-                className="btn-tint min-h-13 rounded-full px-5 font-bold"
+                onClick={onClose}
+                className={`${glass ? "text-primary-text" : "btn-glass"} min-h-12 rounded-full px-5 font-bold`}
               >
-                {result.code === "SLOT_TAKEN" ? "Escolher outro horário" : "Tentar de novo"}
-              </button>
-              <button type="button" onClick={onClose} className="btn-glass min-h-12 rounded-full px-5 font-bold">
                 Fechar
               </button>
             </>

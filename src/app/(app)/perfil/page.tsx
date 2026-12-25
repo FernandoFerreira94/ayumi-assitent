@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { TileTitle } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
+import { hasPassword } from "@/features/auth/has-password";
+import { PasswordSettings } from "@/features/auth/PasswordRow";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { ProfilePlanCard } from "@/features/billing/ui/ProfilePlanCard";
@@ -32,7 +34,8 @@ export const metadata: Metadata = { title: "Meu perfil" };
  * conta e a mascote, sem controle que recusa.
  */
 export default async function PerfilPage() {
-  const { tenantId, role, professionalId, userEmail } = await requireTenant();
+  const { tenantId, userId, role, professionalId, userEmail } = await requireTenant();
+  const withPassword = await hasPassword(userId);
   if (!canEditSalon(role)) {
     // Só a profissional de salão com equipe tem o que compartilhar
     const share =
@@ -49,6 +52,7 @@ export default async function PerfilPage() {
               Você
             </TileTitle>
             <AccountEmail email={userEmail} />
+            <PasswordSettings email={userEmail} hasPassword={withPassword} />
           </section>
           <MascotPicker />
           {share ? (
@@ -95,6 +99,7 @@ export default async function PerfilPage() {
         <MascotPicker />
         <SalonForm
           email={userEmail}
+          hasPassword={withPassword}
           initial={{
             name: t?.name ?? "",
             ownerName: t?.ownerName ?? "",

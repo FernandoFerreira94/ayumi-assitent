@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const setPassword = vi.fn();
-vi.mock("@/lib/auth", () => ({ auth: { api: { setPassword: (...a: unknown[]) => setPassword(...a) } } }));
+const getSession = vi.fn(async () => ({ user: { email: "ana@example.com", name: "Ana" } }));
+const sendEmail = vi.fn(async (mail: { subject: string }) => Boolean(mail));
+vi.mock("@/lib/auth", () => ({
+  auth: { api: { setPassword: (...a: unknown[]) => setPassword(...a), getSession: () => getSession() } },
+}));
+vi.mock("@/lib/email", () => ({ sendEmail }));
 vi.mock("@/lib/tenant", () => {
   const t = async () => ({ tenantId: "t", userId: "u", userName: "U", role: "owner", professionalId: null });
   return { requireTenant: t, requireWritableTenant: t };
@@ -52,5 +57,34 @@ describe("createPassword (senha fraca)", () => {
     for (const weak of ["senha-boa-1", "SenhaBoa123", "Senha-boa-x"]) {
       expect(await createPassword(null, form(weak))).toMatchObject({ ok: false, field: "password" });
     }
+  });
+});
+
+describe("createPassword (aviso por e-mail)", () => {
+  beforeEach(() => {
+    setPassword.mockReset();
+    sendEmail.mockClear();
+  });
+
+  it("avisa quando cria a senha", async () => {
+    setPassword.mockResolvedValue({ status: true });
+    await createPassword(null, form("Senha-boa-1"));
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail.mock.calls[0]![0]).toMatchObject({
+      to: "ana@example.com",
+      subject: "Sua conta Bubbly agora tem senha",
+    });
+  });
+
+  it("senha que já existia não manda aviso", async () => {
+    setPassword.mockRejectedValue({ body: { code: "PASSWORD_ALREADY_SET" } });
+    await createPassword(null, form("Senha-boa-1"));
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("falha no aviso não derruba a criação", async () => {
+    setPassword.mockResolvedValue({ status: true });
+    getSession.mockRejectedValueOnce(new Error("db"));
+    expect(await createPassword(null, form("Senha-boa-1"))).toMatchObject({ ok: true });
   });
 });
