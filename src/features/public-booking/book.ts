@@ -23,10 +23,10 @@ import { hasPgCode } from "@/lib/pg-error";
 import { matchClients, realDeps, type OtpDeps } from "./otp";
 import { deviceIdentity } from "./identity";
 import { hashTicket } from "./otp-rules";
-import { HOLD_MINUTES, payAmount, payOptions, type PublicPay } from "./pay-rules";
+import { asksDeposit, HOLD_MINUTES, payAmount, payOptions, type PublicPay } from "./pay-rules";
 import { tenantBySlug } from "./public";
-import { canChargeOnline, loadAnySlots, loadPublicTeam, prosFor } from "./offers";
-import { payOnlineFor } from "./settings";
+import { loadAnySlots, loadPublicTeam, prosFor } from "./offers";
+import { salonPayWay, servicePayWay } from "./pay-way";
 
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
   /** Depois do commit: confirmação à cliente e aviso à dona. Troca de teste; em produção é `notifyBooked`. */
@@ -241,17 +241,19 @@ export async function bookPublic(
       const phone = await phoneFor(tx, t.id, input, now);
       const svc = await linkService(tx, input.serviceId);
       const [cfg] = await tx
-        .select({ needsOk: tenants.publicNeedsOk, pct: tenants.depositPct })
+        .select({ needsOk: tenants.publicNeedsOk, pct: tenants.depositPct, deposit: tenants.publicDeposit })
         .from(tenants)
         .where(eq(tenants.id, t.id));
       // Como pagar: fora das opções do serviço, sem nenhuma opção = sinal sem pagamento online (WhatsApp); senão pedido inválido
       const pay = input.pay ?? "local";
       const team = await loadPublicTeam(tx);
-      const salonOnline = await payOnlineFor(tx, t.id);
-      const options = payOptions(
-        { depositRequired: svc.deposit },
-        { needsOk: !!cfg?.needsOk, payFull: t.payFull, payOnline: team ? await canChargeOnline(tx, svc, salonOnline) : salonOnline },
+      const salonWay = await salonPayWay(tx, t.id);
+      const way = team ? await servicePayWay(tx, svc, salonWay) : salonWay;
+      const depositRequired = asksDeposit(
+        { depositRequired: svc.deposit, priceCents: svc.priceCents },
+        { deposit: !!cfg?.deposit, pct: cfg?.pct ?? 30, way },
       );
+      const options = payOptions({ depositRequired }, { needsOk: !!cfg?.needsOk, payFull: t.payFull, way });
       if (!options.length) return abort("NEEDS_WHATSAPP");
       if (!options.includes(pay)) return abort("VALIDATION", "pay");
       const today = todayStr(now);

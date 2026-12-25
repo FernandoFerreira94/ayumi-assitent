@@ -2,7 +2,6 @@ import "server-only";
 import type { Tx } from "@/db/client";
 import { listDay } from "@/features/appointments/core";
 import { loadTeamFreeSlots } from "@/features/hours/team-slots";
-import { receiverOf } from "@/features/payments/receiver";
 import { effectiveFor, whoDoes, type ServiceLite } from "@/features/services/by-professional";
 import { loadServiceTeam } from "@/features/services/team-core";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
@@ -26,15 +25,6 @@ export function prosFor(service: ServiceLite, { pros, links }: Team): ProOffer[]
       name: p.name,
       ...effectiveFor(service, links.find((l) => l.serviceId === service.id && l.professionalId === p.id)),
     }));
-}
-
-/**
- * O link pode cobrar este serviço pelo Mercado Pago? Serviço próprio de quem aluga e recebe no Pix dele não passa
- * pela conta do estabelecimento (`receiverOf`).
- */
-export async function canChargeOnline(tx: Tx, service: { ownerProfessionalId: string | null }, payOnline: boolean): Promise<boolean> {
-  if (!payOnline || !service.ownerProfessionalId) return payOnline;
-  return (await receiverOf(tx, service.ownerProfessionalId)).payee === "salon";
 }
 
 export type AnyDay = { date: string; times: string[]; who: Record<string, string> };
