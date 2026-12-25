@@ -1,17 +1,19 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
-import { expect, PAGE_TOUR_IDS, test } from "./fixtures";
+import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
+import { umPorVez } from "./vidro-vez";
 
-// Conta com o vidro só deste arquivo e uma por projeto: tudo roda ao mesmo tempo (ids no playwright.config.ts)
-const conta = () => `e2e-opiniao-${test.info().project.name}`;
+const test = base.extend(umPorVez);
+
+// Conta com a chave do vidro, a mesma do vidro-remarcacao.spec: nunca rodam juntos (umPorVez)
+const CONTA = "e2e-vidro";
 test.describe.configure({ mode: "serial" });
 
 /** Conta nova a cada teste, com 8 dias de estúdio (o alerta só aparece com 7 ou mais). */
 async function comVidro(context: BrowserContext) {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-  const CONTA = conta();
   const token = randomUUID().replace(/-/g, "");
   await sql`delete from tenants where id in (select tenant_id from memberships where user_id = ${CONTA})`;
   await sql`insert into "user" (id, name, email, "emailVerified")

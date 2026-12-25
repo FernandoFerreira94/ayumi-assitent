@@ -35,7 +35,7 @@ export default defineConfig({
     {
       name: "desktop",
       // A página pública /s/<nome> (agendamento-online, link-acoes) também roda em tela larga
-      testMatch: /(largura|agendamento-online|link-acoes|tour-paginas|historico-horario|vidro|opiniao)\.spec\.ts/,
+      testMatch: /(largura|agendamento-online|link-acoes|tour-paginas|historico-horario|vidro)\.spec\.ts/,
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 900 },
@@ -50,8 +50,8 @@ export default defineConfig({
     // DATABASE_URL do processo vence o .env.local: o servidor de teste usa o mesmo banco _test dos testes
     env: {
       ALLOWED_EMAILS: "novo@e2e.test,sem-acesso@e2e.test",
-      // Contas que veem o Liquid Glass (glassEnabled), separadas para não disputar o e2e-admin
-      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-opiniao-iphone-15,e2e-opiniao-desktop",
+      // e2e-vidro: conta que vê o Liquid Glass (glassEnabled), separada para não disputar o e2e-admin; e2e-vidro-link: dona do link de agendamento em vidro
+      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-vidro-link",
       DATABASE_URL: process.env.DATABASE_URL ?? "",
       // WhatsApp falso do link público: o código de confirmação cai neste arquivo (só vale com o banco local _test)
       E2E: "1",
