@@ -1,5 +1,7 @@
 "use client";
 
+import { Duracao, Quantidade } from "@/components/ui/Quantidade";
+import { useGlass } from "@/features/glass/useGlass";
 import { useActionState, useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
@@ -67,6 +69,7 @@ export function ServiceForm({
   onDuplicate: (s: CatalogService) => void;
   onDelete: (s: CatalogService) => void;
 }) {
+  const glass = useGlass();
   const [d, setD] = useState<Draft>(() =>
     service ? { ...service, price: maskMoney(String(service.priceCents)) } : blank(preset),
   );
@@ -164,6 +167,17 @@ export function ServiceForm({
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
         <div className={`${label} min-w-0`}>
           <span id="svc-dur">Duração</span>
+          {glass ? (
+            <Quantidade
+              labelledBy="svc-dur"
+              className="normal-case tracking-normal"
+              texto={formatDuration(d.durationMin)}
+              menos={{ label: "Diminuir 15 minutos", disabled: d.durationMin <= 15, onClick: () => set("durationMin", Math.max(15, d.durationMin - 15)) }}
+              mais={{ label: "Aumentar 15 minutos", disabled: d.durationMin >= 480, onClick: () => set("durationMin", Math.min(480, d.durationMin + 15)) }}
+            >
+              <Duracao minutes={d.durationMin} />
+            </Quantidade>
+          ) : (
           <div
             role="group"
             aria-labelledby="svc-dur"
@@ -194,6 +208,7 @@ export function ServiceForm({
               +
             </button>
           </div>
+          )}
         </div>
         <label className={`${label} min-w-0`}>
           Preço

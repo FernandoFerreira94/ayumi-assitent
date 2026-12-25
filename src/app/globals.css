@@ -5259,3 +5259,167 @@ html[data-select] .tabbar {
     animation: none;
   }
 }
+
+/* ===== Liquid Glass: atendimento ===== */
+.grupo-vidro {
+  width: 100%;
+}
+.grupo-vidro .is-highlight {
+  color: var(--primary-text);
+}
+.grupo-vidro button svg[data-ticks] {
+  color: inherit;
+}
+.grupo-vidro button svg[data-ticks="read"] {
+  color: var(--read);
+}
+.grupo-vidro button svg[data-ticks="fail"] {
+  color: var(--fail);
+}
+
+/* Pergunta curta que nasce do botão (Cancelar): o canto de baixo fica em cima dele */
+.folhinha {
+  position: absolute;
+  inset: auto 0 58px auto;
+  margin: 0;
+  overflow: visible;
+  color: var(--fg);
+  z-index: 5;
+  isolation: isolate;
+  width: min(340px, 100vw - 24px);
+  padding: 12px;
+  border: 1px solid rgb(23 20 43 / 0.1);
+  border-radius: 26px;
+  background: rgb(255 255 255 / 0.96);
+  box-shadow: 0 18px 44px rgb(40 24 110 / 0.24);
+  animation: folhinha 0.32s var(--ease);
+}
+@keyframes folhinha {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* Menos, número e mais em uma peça só */
+.quantidade {
+  width: 100%;
+  min-height: 52px;
+  gap: 0;
+  padding: 3px;
+  border-radius: 999px;
+}
+.quantidade.is-curta {
+  width: auto;
+  flex-shrink: 0;
+}
+.quantidade button {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: var(--primary-text);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+}
+.quantidade button:disabled {
+  opacity: 0.4;
+}
+.quantidade button:focus-visible,
+.topo-setas button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.quantidade-valor {
+  position: relative;
+  flex: 1;
+  min-width: 36px;
+  padding-inline: 4px;
+  text-align: center;
+  color: var(--fg);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Lista com busca (entra só com opacidade: mover mudaria a altura rolável da folha enquanto ela abre) */
+.select-campo {
+  width: 100%;
+  min-height: 52px;
+  padding-inline: 16px;
+  gap: 12px;
+  border-radius: 18px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.select-painel {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(100% + 6px);
+  z-index: 5;
+  isolation: isolate;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid rgb(23 20 43 / 0.1);
+  border-radius: 24px;
+  background: rgb(255 255 255 / 0.97);
+  box-shadow: 0 18px 44px rgb(40 24 110 / 0.24);
+  scroll-margin-bottom: 20px;
+  animation: select-painel 0.24s var(--ease);
+}
+@keyframes select-painel {
+  from {
+    opacity: 0;
+  }
+}
+.select-lista {
+  max-height: 232px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.select-lista li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 16px;
+  cursor: pointer;
+}
+.select-lista li[data-ativo] {
+  background: var(--soft);
+}
+.select-lista li svg {
+  color: var(--primary-text);
+}
+
+/* Topo do Calendário: voltar e "Hoje" entre as setas */
+.topo-voltar {
+  gap: 4px;
+  color: var(--primary-text);
+}
+.topo-setas {
+  gap: 0;
+  border-radius: 999px;
+}
+.topo-setas button {
+  position: relative;
+}
+.topo-setas button + button::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  width: 1px;
+  height: 20px;
+  background: rgb(23 20 43 / 0.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .folhinha,
+  .select-painel {
+    animation: none;
+  }
+}
