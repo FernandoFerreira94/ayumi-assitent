@@ -15,7 +15,7 @@ import { runRecurringExpenses } from "@/features/finance/recurring-run";
 import { runFixedSlots } from "@/features/fixed-slots/run";
 import { runAgendaChangePush } from "@/features/appointment-history/push-run";
 import { collectDigest, notifyAdmins } from "@/features/admin/alerts";
-import { digestAlert, supportWaAlert } from "@/features/admin/alerts-text";
+import { digestAlert, gupshupAlert, supportWaAlert, type GupshupAlert } from "@/features/admin/alerts-text";
 import { notifyOwner } from "@/features/admin/notify-owner";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { createSupportWatch } from "@/features/suporte-ia/watch";
@@ -32,6 +32,9 @@ import { todayStr } from "@/lib/dates";
 import { log as jlog, errCode } from "@/lib/log";
 import { adminFromEnv } from "@/features/messaging/evolution-admin";
 import { runMetaSync } from "@/features/messaging/meta-sync";
+import { gupshupWalletBalance, runGupshupSync } from "@/features/messaging/gupshup-sync";
+import { createWalletWatch, tokenAlert } from "@/features/messaging/gupshup-watch";
+import { partnerTokenExpiry } from "@/features/messaging/gupshup-token";
 import { adminForTenant } from "@/features/messaging/provider";
 import { ensureWebhook } from "@/features/whatsapp/webhook";
 import { getDb } from "@/db/client";
@@ -65,6 +68,8 @@ const WA_ALERTS_QUEUE = "wa-alerts";
 const BIRTHDAYS_QUEUE = "birthdays";
 const PACKAGE_NUDGES_QUEUE = "package-nudges";
 const META_SYNC_QUEUE = "whatsapp-meta-sync";
+const GUPSHUP_SYNC_QUEUE = "whatsapp-gupshup-sync";
+const GUPSHUP_TOKEN_QUEUE = "whatsapp-gupshup-token";
 const SUPPORT_WATCH_QUEUE = "support-wa-watch";
 const AGENDA_CHANGES_QUEUE = "agenda-changes";
 const TICKET_OUTBOX_QUEUE = "support-ticket-outbox";
@@ -80,10 +85,41 @@ const log = ({
   [k: string]: unknown;
 }) => jlog(level, msg, rest);
 
-/** Rotinas de WhatsApp rodam se a Evolution estiver configurada ou a Meta ligada; cada salão sem porta é pulado. */
+/** Rotinas de WhatsApp rodam com a Evolution configurada ou a Meta ou a Gupshup ligadas; salão sem porta é pulado. */
 function whatsappConfigured(): boolean {
   const evolution = !!process.env.EVOLUTION_URL && !!process.env.EVOLUTION_API_KEY;
-  return evolution || process.env.WHATSAPP_META_ENABLED === "1";
+  return evolution || process.env.WHATSAPP_META_ENABLED === "1" || process.env.WHATSAPP_GUPSHUP_ENABLED === "1";
+}
+
+async function alertGupshup(a: GupshupAlert): Promise<boolean> {
+  const { ntfy, pushed } = await notifyOwner(gupshupAlert(a), { tags: "rotating_light", priority: "high" });
+  log({ level: ntfy || pushed ? "info" : "error", msg: "gupshup_alert", kind: a.kind, ntfy, pushed });
+  return ntfy || pushed;
+}
+
+/** Com a chave desligada não há job: a agenda gravada no pg-boss por uma ligação anterior é apagada. */
+async function scheduleGupshup(boss: PgBoss) {
+  if (process.env.WHATSAPP_GUPSHUP_ENABLED !== "1") {
+    for (const queue of [GUPSHUP_SYNC_QUEUE, GUPSHUP_TOKEN_QUEUE]) await boss.unschedule(queue).catch(() => undefined);
+    return;
+  }
+  // Conferência dos salões e, havendo algum conectado, o saldo da carteira
+  const checkWallet = createWalletWatch({ balance: () => gupshupWalletBalance(new Date()), notify: alertGupshup });
+  await boss.createQueue(GUPSHUP_SYNC_QUEUE);
+  await boss.schedule(GUPSHUP_SYNC_QUEUE, "45 * * * *");
+  await boss.work(GUPSHUP_SYNC_QUEUE, async () => {
+    const r = await runGupshupSync(pushFromEnv(), new Date());
+    if (!r.checked) return;
+    log({ level: r.failed ? "warn" : "info", msg: "gupshup_sync_run", ...r });
+    await checkWallet(new Date());
+  });
+  // O token geral é trocado à mão: avisa antes de vencer
+  await boss.createQueue(GUPSHUP_TOKEN_QUEUE);
+  await boss.schedule(GUPSHUP_TOKEN_QUEUE, "0 12 * * *"); // 09:00 BRT
+  await boss.work(GUPSHUP_TOKEN_QUEUE, async () => {
+    const alert = tokenAlert(partnerTokenExpiry(), new Date());
+    if (alert) await alertGupshup(alert);
+  });
 }
 
 async function main() {
@@ -226,6 +262,7 @@ async function main() {
     const r = await runMetaSync(pushFromEnv(), new Date());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "meta_sync_run", ...r });
   });
+  await scheduleGupshup(boss);
   // Número de suporte da Bubbly desconectado: avisa o dono (ntfy + push), porque a IA para de responder em silêncio
   const evolution = adminFromEnv();
   if (evolution) {
