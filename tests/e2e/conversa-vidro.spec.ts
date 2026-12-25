@@ -11,8 +11,8 @@ import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
 
-// Conta com a chave do vidro só deste arquivo (ADMIN_USER_IDS em playwright.config.ts)
-const CONTA = "e2e-vidro-conversa";
+// Conta com a chave do vidro, a mesma do vidro-ajustes: a fila (umPorVez) nunca roda dois testes de vidro juntos
+const CONTA = "e2e-vidro-ajustes";
 test.describe.configure({ mode: "serial" });
 
 /** Primeiro dia útil depois de hoje: no domingo a grade do Quando? ficaria vazia. */
