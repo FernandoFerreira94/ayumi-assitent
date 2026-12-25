@@ -99,7 +99,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `package-nudges` | 10:00 BRT | aviso de saldo do pacote (só com a chave ligada) |
 | `whatsapp-meta-sync` | de hora em hora | confere modelos e quedas do WhatsApp oficial (só `WHATSAPP_META_ENABLED`) |
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
-| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90), falha de envio > 30 dias |
+| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90), falha de envio > 30 dias, `whatsapp_gupshup_ids` > 90 dias |
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
 | `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`); com o número fora do ar esperam na fila |
 | `support-ticket-agent` | 1 min | investiga os chamados novos e guarda a sugestão para o dono aprovar (`chamados/agente/runs`); só com o agente ligado; precisa `ANTHROPIC_API_KEY` no worker |

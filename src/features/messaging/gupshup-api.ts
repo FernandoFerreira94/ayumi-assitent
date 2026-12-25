@@ -1,7 +1,7 @@
 import { SEND_TIMEOUT_MS } from "./evolution";
 
 // Host único: o token nunca pode ir para outro servidor.
-const GUPSHUP_HOST = "partner.gupshup.io";
+export const GUPSHUP_HOST = "partner.gupshup.io";
 
 /**
  * Erro da Partner API. A mensagem só tem método, caminho sem query e códigos: o corpo da resposta ecoa o que enviamos
