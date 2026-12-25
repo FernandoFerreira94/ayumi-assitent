@@ -429,3 +429,11 @@ export const saveWalletSettings = (tx: Tx, tenantId: string, s: WalletSettings) 
       cardFeeBps: s.cardFeeBps,
     })
     .where(eq(tenants.id, tenantId));
+
+/** Só a chave Pix (tela de Agendamento online), sem reenviar as regras de Pagamentos. */
+export const savePixKey = (tx: Tx, tenantId: string, pixKey: string) =>
+  tx.update(tenants).set({ pixKey }).where(eq(tenants.id, tenantId));
+
+/** Só o percentual do sinal. O banco aceita de 5 a 100. */
+export const saveDepositPct = (tx: Tx, tenantId: string, depositPct: number) =>
+  tx.update(tenants).set({ depositPct }).where(eq(tenants.id, tenantId));

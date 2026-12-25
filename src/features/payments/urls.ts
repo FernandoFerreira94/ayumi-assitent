@@ -5,5 +5,7 @@ export const isMpFlash = (v: unknown): v is MpFlash => v === "ok" || v === "erro
 const base = () => (process.env.BETTER_AUTH_URL ?? "").replace(/\/$/, "");
 
 export const mpRedirectUri = () => (base() ? `${base()}/api/payments/mercadopago/callback` : null);
-export const settingsUrl = (mp: MpFlash) => `${base()}/pagamentos?aba=configurar&mp=${mp}`;
+/** De onde a pessoa saiu para conectar: "link" = Agendamento online; qualquer outra coisa = Pagamentos. */
+export const settingsUrl = (mp: MpFlash, from?: string) =>
+  from === "link" ? `${base()}/ajustes/agendamento?mp=${mp}` : `${base()}/pagamentos?aba=configurar&mp=${mp}`;
 export const payLinkUrl = (token: string) => `${base()}/p/${token}`;
