@@ -148,6 +148,7 @@ test("Calendário: Hoje fica entre as setas e volta ao mês de hoje", async ({ p
 });
 
 test("com o motor ligado, as ações viram vidro e respondem ao toque", async ({ page, context }) => {
+  test.setTimeout(120_000); // WebGL em software no CI: cada toque espera a página
   await estudio(context);
   const acoes = await abrir(page);
   await expect(page.locator(".grupo-vidro[data-glass-ready]")).toBeVisible({ timeout: 30_000 });

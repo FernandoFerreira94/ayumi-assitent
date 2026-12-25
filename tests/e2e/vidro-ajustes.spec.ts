@@ -183,6 +183,7 @@ test("cadastro: o botão mostra o salvo, sem aviso no topo; promoção ganha o s
 });
 
 test("com o motor ligado: sair da conta pergunta no meio da tela", async ({ page, context }, info) => {
+  test.setTimeout(120_000); // WebGL em software no CI: cada toque espera a página
   await estudio(context);
   await page.goto("/");
   const sair = page.getByRole("button", { name: "Sair da conta" });
