@@ -128,7 +128,6 @@ d("link público: escolher o profissional (Postgres real)", () => {
     await admin`update professionals set payout_method = 'pix', payout_details = 'leo@pix.com' where id = ${leo}`;
     expect(await book({ professionalId: bia, pay: "deposit" })).toMatchObject({ ok: true });
     expect(await appts()).toMatchObject([{ deposit_requested_cents: 6000 }]);
-    expect((await loadPublicPage("studio-time", NOW))!.services.find((s) => s.id === own)!.payOptions).toEqual(["local"]);
-    expect(await book({ serviceId: own, professionalId: leo, pay: "full" })).toMatchObject({ ok: false, code: "VALIDATION" });
+    expect((await loadPublicPage("studio-time", NOW))!.services.find((s) => s.id === own)).toMatchObject({ way: "pix", payOptions: ["local", "full"] });
   });
 });

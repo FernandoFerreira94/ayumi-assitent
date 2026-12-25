@@ -21,3 +21,9 @@ export function slugProblem(slug: string): "formato" | "reservado" | null {
   if (!FORMAT.test(slug)) return "formato";
   return RESERVED_SLUGS.includes(slug) ? "reservado" : null;
 }
+
+/** Endereço sugerido pelo nome do estabelecimento (até 30, sem hífen no fim); null = curto ou reservado. */
+export function suggestSlug(name: string): string | null {
+  const slug = normalizeSlug(name).slice(0, 30).replace(/-+$/, "");
+  return slugProblem(slug) ? null : slug;
+}

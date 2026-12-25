@@ -11,6 +11,8 @@ import { formatTime, todayStr } from "@/lib/dates";
 import { clientActions, type ChangeFacts, type ClientActions } from "./change-rules";
 import { deviceIdentity } from "./identity";
 import { loadPublicTeam } from "./offers";
+import type { PixCharge } from "./pay-rules";
+import { appointmentPayWay, pixChargeFor } from "./pay-way";
 import { matchClients } from "./otp";
 import { tenantBySlug } from "./public";
 
@@ -27,6 +29,8 @@ export type NextAppointment = {
   actions: ClientActions;
   /** Centavos que ficariam com o salão se cancelasse agora; 0 = sem aviso */
   depositAtRisk: number;
+  /** Reserva esperando o Pix próprio, dentro do prazo: o código do que falta, para pagar de novo */
+  pix: PixCharge | null;
 };
 
 export type ClientHome = {
@@ -57,6 +61,9 @@ export type NextRow = {
   cancelAskedAt: Date | null;
   /** Quanto a sessão do pacote cobre: está em `facts.paidCents`, mas não é dinheiro */
   coverCents: number;
+  /** Reserva do link esperando pagamento e o pedido: só o servidor usa */
+  holdUntil: Date | null;
+  depositRequestedCents: number | null;
   facts: ChangeFacts;
 };
 
@@ -135,6 +142,8 @@ export async function findNext(tx: Tx, tenantId: string, clientId: string, now: 
   return {
     ...next,
     status,
+    holdUntil,
+    depositRequestedCents,
     facts: {
       status,
       awaitingOwner,
@@ -176,7 +185,13 @@ const depositAtRisk = (row: NextRow, policy: WalletPolicy, now: Date) =>
   }).retained;
 
 /** O que do horário vai para o navegador: nenhum id e nenhum dos fatos usados nas regras. */
-function toNextAppointment(row: NextRow, professional: string | null, policy: WalletPolicy, now: Date): NextAppointment {
+function toNextAppointment(
+  row: NextRow,
+  professional: string | null,
+  policy: WalletPolicy,
+  now: Date,
+  pix: PixCharge | null,
+): NextAppointment {
   const state = stateOf(row);
   return {
     date: todayStr(row.startsAt),
@@ -189,7 +204,16 @@ function toNextAppointment(row: NextRow, professional: string | null, policy: Wa
     asked: state === "asked_reschedule" && row.prefDate ? { date: row.prefDate, time: row.prefTime } : null,
     actions: clientActions(row.facts, now),
     depositAtRisk: depositAtRisk(row, policy, now),
+    pix,
   };
+}
+
+/** Só na reserva por Pix ainda no prazo; a do Mercado Pago se paga pelo link da cobrança. */
+async function pendingPix(tx: Tx, tenantId: string, row: NextRow, now: Date): Promise<PixCharge | null> {
+  if (stateOf(row) !== "paying" || !row.holdUntil || row.holdUntil <= now) return null;
+  const { way, receiver } = await appointmentPayWay(tx, tenantId, row.professionalId);
+  if (way !== "pix") return null;
+  return pixChargeFor(receiver, (row.depositRequestedCents ?? 0) - row.facts.paidCents, row.holdUntil);
 }
 
 /**
@@ -223,7 +247,9 @@ export async function loadClientHome(
     const [{ n }] = await tx.select({ n: count() }).from(appointments).where(done);
     return {
       firstName: client.name.trim().split(/\s+/)[0] ?? client.name,
-      next: next ? toNextAppointment(next, professional, await getWalletSettings(tx), now) : null,
+      next: next
+        ? toNextAppointment(next, professional, await getWalletSettings(tx), now, await pendingPix(tx, t.id, next, now))
+        : null,
       address: t.address || null,
       visits: visits.map((v) => ({ date: todayStr(v.startsAt), service: v.service, serviceId: v.serviceId, priceCents: v.priceCents })),
       total: n,

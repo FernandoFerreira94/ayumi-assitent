@@ -156,4 +156,54 @@ d("agendamento online: leitura pública e ajustes (Postgres real)", () => {
     }
     expect(await loadPublicPage("studio-ana", EARLY)).not.toBeNull();
   });
+
+  describe("meio de receber e sinal geral", () => {
+    let salonPayWay: typeof import("@/features/public-booking/pay-way").salonPayWay;
+    beforeAll(async () => {
+      ({ salonPayWay } = await import("@/features/public-booking/pay-way"));
+      await save(A);
+    });
+    afterAll(async () => {
+      await admin`delete from payment_accounts where tenant_id = ${A}`;
+      await admin`update tenants set deposit_mode = 'pix_key', pix_key = null, public_deposit = false where id = ${A}`;
+    });
+    const way = () => withTenant(A, (tx) => salonPayWay(tx, A));
+    const mode = (m: string, key: string | null) => admin`update tenants set deposit_mode = ${m}, pix_key = ${key} where id = ${A}`;
+    const account = async (status: string) => {
+      await admin`delete from payment_accounts where tenant_id = ${A}`;
+      await admin`insert into payment_accounts (tenant_id,mp_user_id,access_token,live_mode,expires_at,status)
+        values (${A},'555','x',false,${new Date(EARLY.getTime() + 9e9)},${status})`;
+    };
+
+    it("Pix com chave reconhecida; chave vazia ou ilegível não recebe", async () => {
+      await mode("pix_key", "ana@studio.com");
+      expect(await way()).toBe("pix");
+      await mode("pix_key", "minha chave");
+      expect(await way()).toBeNull();
+      await mode("pix_key", null);
+      expect(await way()).toBeNull();
+    });
+
+    it("Mercado Pago em uso e ativo vence a chave; caído sem chave não sobra meio", async () => {
+      await account("active");
+      await mode("mercadopago", "ana@studio.com");
+      expect(await way()).toBe("mercadopago");
+      await account("revoked");
+      expect(await way()).toBe("pix");
+      await mode("mercadopago", null);
+      expect(await way()).toBeNull();
+      await admin`update tenants set public_deposit = true where id = ${A}`;
+      const page = await loadPublicPage("studio-ana", EARLY);
+      expect(page!.services.find((s) => s.id === svcShown)).toMatchObject({ payOptions: ["local"], needsDeposit: false, way: null });
+    });
+
+    it("sinal geral: todo serviço pede sinal, mas a lista de espera segue a marca do serviço", async () => {
+      await mode("pix_key", "ana@studio.com");
+      await admin`update tenants set public_deposit = true, deposit_pct = 30 where id = ${A}`;
+      const page = await loadPublicPage("studio-ana", EARLY);
+      expect(page!.services.find((s) => s.id === svcShown)).toMatchObject({ payOptions: ["deposit"], needsDeposit: true, way: "pix", waitlist: true });
+      expect(page!.services.find((s) => s.id === svcDeposit)).toMatchObject({ payOptions: ["deposit"], waitlist: false });
+    });
+  });
+
 });

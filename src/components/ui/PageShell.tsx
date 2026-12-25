@@ -40,7 +40,7 @@ export function PageShell({
           {back ? <BackButton fallback={backHref} /> : <HeaderMenu />}
         </div>
         <div className="flex min-w-0 flex-col text-center leading-tight md:flex-1 md:text-left">
-          <h1 className="truncate text-[17px] font-bold md:text-2xl">{title}</h1>
+          <h1 className={`text-[17px] font-bold md:text-2xl ${subtitle ? "truncate" : "line-clamp-2 md:line-clamp-1"}`}>{title}</h1>
           {subtitle ? <p className="truncate text-xs font-semibold text-muted md:text-sm">{subtitle}</p> : null}
         </div>
         <div className="flex items-center justify-end gap-2">

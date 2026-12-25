@@ -1,9 +1,9 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, services, tenants } from "@/db/schema";
-import { payAmount, payOptions, type PublicPay } from "./pay-rules";
-import { canChargeOnline, loadAnySlots, loadPublicTeam, prosFor, type ProOffer } from "./offers";
-import { payOnlineFor } from "./settings";
+import { asksDeposit, payAmount, payOptions, type PayWay, type PublicPay } from "./pay-rules";
+import { loadAnySlots, loadPublicTeam, prosFor, type ProOffer } from "./offers";
+import { salonPayWay, servicePayWay } from "./pay-way";
 import { getHours, getHoursOfEach } from "@/features/hours/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import { addDays, isDateStr, todayStr } from "@/lib/dates";
@@ -15,7 +15,12 @@ export type PublicService = {
   name: string;
   durationMin: number;
   priceCents: number;
+  /** Pede sinal: pela marca do serviço ou pelo sinal geral */
   needsDeposit: boolean;
+  /** Por onde o link receberia este serviço; null = não há como cobrar */
+  way: PayWay | null;
+  /** Entra na lista de espera pelo link (o serviço não tem a marca de sinal) */
+  waitlist: boolean;
   /** Como a cliente pode pagar; vazio = pede sinal e não há pagamento online (só "Chame no WhatsApp"). */
   payOptions: PublicPay[];
   /** Sinal em centavos (preço × % do estabelecimento) */
@@ -75,15 +80,18 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
   const t = await tenantBySlug(slug);
   if (!t) return null;
   const { list, week } = await withTenant(t.id, async (tx) => {
-    const payOnline = await payOnlineFor(tx, t.id);
-    const [{ pct }] = await tx.select({ pct: tenants.depositPct }).from(tenants).where(eq(tenants.id, t.id));
+    const salonWay = await salonPayWay(tx, t.id);
+    const [{ pct, deposit }] = await tx
+      .select({ pct: tenants.depositPct, deposit: tenants.publicDeposit })
+      .from(tenants)
+      .where(eq(tenants.id, t.id));
     const rows = await tx
       .select({
         id: services.id,
         name: services.name,
         durationMin: services.durationMin,
         priceCents: services.priceCents,
-        needsDeposit: services.depositRequired,
+        depositRequired: services.depositRequired,
         assignAll: services.assignAll,
         ownerProfessionalId: services.ownerProfessionalId,
       })
@@ -92,15 +100,17 @@ export async function loadPublicPage(slug: string, now: Date): Promise<PublicPag
       .orderBy(services.position, services.name);
     const team = await loadPublicTeam(tx);
     const list: PublicService[] = [];
-    for (const { assignAll, ownerProfessionalId, ...s } of rows) {
+    for (const { assignAll, ownerProfessionalId, depositRequired, ...s } of rows) {
       const pros = team ? prosFor({ ...s, assignAll, ownerProfessionalId }, team) : [];
       if (team && !pros.length) continue; // ninguém da equipe faz
+      const way = team ? await servicePayWay(tx, { ownerProfessionalId }, salonWay) : salonWay;
+      const needsDeposit = asksDeposit({ depositRequired, priceCents: s.priceCents }, { deposit, pct, way });
       list.push({
         ...s,
-        payOptions: payOptions(
-          { depositRequired: s.needsDeposit },
-          { needsOk: t.needsOk, payFull: t.payFull, payOnline: team ? await canChargeOnline(tx, { ownerProfessionalId }, payOnline) : payOnline },
-        ),
+        needsDeposit,
+        way,
+        waitlist: !depositRequired,
+        payOptions: payOptions({ depositRequired: needsDeposit }, { needsOk: t.needsOk, payFull: t.payFull, way }),
         depositCents: payAmount("deposit", s.priceCents, pct),
         pros: pros.map((p) => ({ ...p, depositCents: payAmount("deposit", p.priceCents, pct) })),
       });
@@ -167,9 +177,9 @@ export async function loadPublicSlots(
     if (team ? !pros.length || (professionalId && !pro) : professionalId) return null;
     // Serviço com sinal só agenda quando o link consegue cobrar (senão: "Chame no WhatsApp")
     if (svc.deposit) {
-      const salonOnline = await payOnlineFor(tx, t.id);
-      const payOnline = team ? await canChargeOnline(tx, svc, salonOnline) : salonOnline;
-      if (!payOptions({ depositRequired: true }, { needsOk: t.needsOk, payFull: t.payFull, payOnline }).length) return null;
+      const salonWay = await salonPayWay(tx, t.id);
+      const way = team ? await servicePayWay(tx, svc, salonWay) : salonWay;
+      if (!payOptions({ depositRequired: true }, { needsOk: t.needsOk, payFull: t.payFull, way }).length) return null;
     }
     // Nunca antes de hoje, nunca além da janela do estabelecimento
     const today = todayStr(now);

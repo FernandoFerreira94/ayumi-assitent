@@ -8,7 +8,7 @@ import { loadClientHome } from "@/features/public-booking/home";
 import { deviceCookieName } from "@/features/public-booking/identity";
 import { loadPublicPage } from "@/features/public-booking/public";
 import { BookingFlow } from "./BookingFlow";
-import { LinkGlassProvider } from "./LinkGlass";
+import { LinkGlassProvider } from "@/features/public-booking/LinkGlass";
 import { parsePreselect } from "./preselect";
 
 // Mesma leitura para a página e para o título: `cache` faz uma consulta só por pedido

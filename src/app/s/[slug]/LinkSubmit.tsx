@@ -2,7 +2,7 @@
 
 import { type ButtonHTMLAttributes, type ReactNode, type Ref } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
-import { LinkButton, useLinkGlass } from "./LinkGlass";
+import { LinkButton, useLinkGlass } from "@/features/public-booking/LinkGlass";
 
 /** Botão de enviar do link: o SubmitButton de sempre ou, no vidro, o mesmo contrato com o botão de vidro. */
 export function LinkSubmit({

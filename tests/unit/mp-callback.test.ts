@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const connectAccount = vi.fn();
 const exchangeCode = vi.fn();
 const cookieDelete = vi.fn();
+let from = "";
 
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: () => ({ value: "verifier" }), delete: cookieDelete }),
+  cookies: async () => ({ get: (n: string) => ({ value: n === "mp_from" ? from : "verifier" }), delete: cookieDelete }),
 }));
 vi.mock("@/db/client", () => ({ withTenant: (_t: string, fn: (tx: unknown) => unknown) => fn("tx") }));
 vi.mock("@/lib/tenant", () => {
@@ -30,6 +31,7 @@ describe("volta do Mercado Pago (callback do OAuth)", () => {
     process.env.BETTER_AUTH_URL = BASE;
     connectAccount.mockReset();
     exchangeCode.mockReset();
+    from = "";
   });
 
   it("conectou: grava a conta já como forma do sinal e abre Pagamentos > Configurar com ?mp=ok", async () => {
@@ -51,5 +53,14 @@ describe("volta do Mercado Pago (callback do OAuth)", () => {
     exchangeCode.mockRejectedValue(new Error("boom"));
     expect((await call("code=abc&state=ok-state")).headers.get("location")).toContain("mp=erro");
     expect(connectAccount).not.toHaveBeenCalled();
+  });
+
+  it("quem saiu de Agendamento online volta para lá; outro valor no cookie é ignorado", async () => {
+    exchangeCode.mockResolvedValue({ accessToken: "x" });
+    from = "link";
+    expect((await call("code=abc&state=ok-state")).headers.get("location")).toBe(`${BASE}/ajustes/agendamento?mp=ok`);
+    expect((await call("error=access_denied&state=ok-state")).headers.get("location")).toBe(`${BASE}/ajustes/agendamento?mp=cancelado`);
+    from = "https://mal.example";
+    expect((await call("code=abc&state=ok-state")).headers.get("location")).toBe(`${BASE}/pagamentos?aba=configurar&mp=ok`);
   });
 });

@@ -103,7 +103,7 @@ d("agendamento online: pagar adiantado pelo link (Postgres real)", () => {
   });
 
   it("local (padrão): confirmado, sem reserva nem cobrança", async () => {
-    expect(await book()).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
+    expect(await book()).toEqual({ ok: true, data: { status: "confirmed", payUrl: null, pix: null } });
     const [a] = await admin`select public_hold_until from appointments`;
     expect(a.public_hold_until).toBeNull();
     expect(await admin`select 1 from payments_online`).toHaveLength(0);

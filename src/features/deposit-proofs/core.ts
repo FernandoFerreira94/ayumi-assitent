@@ -16,6 +16,7 @@ import type { NoticeScope } from "@/features/push/recipients";
 import { slotLabel } from "@/features/reminders/text";
 import { appointmentPaidCents, paidCentsSql } from "@/features/wallet/core";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
+import { pixHoldUntil } from "@/features/public-booking/pay-rules";
 import { formatBRL } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode } from "@/lib/log";
@@ -446,7 +447,13 @@ export async function requestDifference(
     if (!p || p.status !== "short" || p.amountCents == null) return fail("NOT_FOUND");
     const paid = await appointmentPaidCents(tx, p.appointmentId);
     const [a] = await tx
-      .select({ requested: appointments.depositRequestedCents, phone: clients.phoneE164, out: clients.optedOutAt })
+      .select({
+        requested: appointments.depositRequestedCents,
+        startsAt: appointments.startsAt,
+        holdUntil: appointments.publicHoldUntil,
+        phone: clients.phoneE164,
+        out: clients.optedOutAt,
+      })
       .from(appointments)
       .innerJoin(clients, eq(clients.id, appointments.clientId))
       .where(eq(appointments.id, p.appointmentId));
@@ -458,6 +465,10 @@ export async function requestDifference(
     const r = await setPayment(tx, p.appointmentId, payment, null);
     if (!r.ok) return r;
     const code = pixCopyPaste({ key: t?.pixKey, name: t?.name, city: t?.city, cents: left });
+    // Reserva do link ainda de pé: o prazo do Pix recomeça para o cliente pagar o que falta (nunca encurta)
+    const renewed = a.holdUntil ? pixHoldUntil(a.startsAt, now) : null;
+    if (renewed && renewed > a.holdUntil!)
+      await tx.update(appointments).set({ publicHoldUntil: renewed }).where(eq(appointments.id, p.appointmentId));
     await resolve(tx, id, "diff_requested", now);
     return ok({
       phone: a.phone,

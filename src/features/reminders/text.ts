@@ -107,6 +107,8 @@ export type MessageData = {
     full?: boolean;
     /** O link sai só nesse dia (agendado): a mensagem avisa quando chega, sem Pix nem link */
     laterAt?: Date | null;
+    /** Reserva do link público pagando no Pix: até quando o horário fica guardado */
+    holdUntil?: Date | null;
   } | null;
   /** Horário já confirmado: o aviso de sinal não diz "ainda não foi confirmado" nem ameaça liberar o horário */
   confirmed?: boolean;
@@ -219,6 +221,7 @@ export function depositLines(
   copyPaste = false,
   payUrl?: string | null,
   full = false,
+  holdUntil?: Date | null,
 ): string {
   const ask = `Para confirmar, falta só o ${depositWord(full).noun} de ${formatBRL(cents)}.`;
   if (payUrl)
@@ -234,6 +237,7 @@ export function depositLines(
     pix && copyPaste ? "O Pix copia e cola vai na próxima mensagem." : null,
     // Sem chave nada se promete: o worker manda a forma de pagar sozinho quando ela existir (pay-instructions)
     pix ? "Pode me mandar o comprovante por aqui 😊" : null,
+    holdUntil ? `O horário fica guardado até ${formatTime(holdUntil)}.` : null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -274,7 +278,7 @@ export function bookingText(a: MessageData, now: Date, salon: SalonMessageOpts =
   const base = withSession(salon.template?.trim() || (pending ? DEFAULT_BOOKING_DEPOSIT : DEFAULT_BOOKING), a);
   const d = a.deposit;
   const template = pending
-    ? `${base}\n\n${d!.laterAt ? depositLaterLines(d!.cents, d!.laterAt, now, d!.full) : depositLines(d!.cents, d!.pixKey, d!.copyPaste, d!.payUrl, d!.full)}`
+    ? `${base}\n\n${d!.laterAt ? depositLaterLines(d!.cents, d!.laterAt, now, d!.full) : depositLines(d!.cents, d!.pixKey, d!.copyPaste, d!.payUrl, d!.full, d!.holdUntil)}`
     : a.paid?.cents
       ? `${base}\n\n${paidLine(a.paid)}`
       : base;

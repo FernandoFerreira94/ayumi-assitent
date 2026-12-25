@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { bookPublic, joinWaitlistPublic } from "@/features/public-booking/book";
+import type { PixCharge } from "@/features/public-booking/pay-rules";
 import {
   loadChangeSlots,
   loadSwapOptions,
@@ -110,7 +111,9 @@ const bookSchema = z.object({
   pay: z.enum(["local", "deposit", "full"]).optional(),
 });
 
-export async function bookAction(raw: unknown): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation"; payUrl: string | null }>> {
+export async function bookAction(
+  raw: unknown,
+): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation"; payUrl: string | null; pix: PixCharge | null }>> {
   const p = bookSchema.safeParse(raw);
   if (!p.success) return fail("VALIDATION");
   const { slug, ...input } = p.data;

@@ -63,6 +63,7 @@ d("agendamento online: início do cliente (Postgres real)", () => {
         asked: null,
         actions: { reschedule: "now", swap: "now", cancel: true },
         depositAtRisk: 0,
+        pix: null,
       },
       address: null,
       visits: [
@@ -102,6 +103,7 @@ d("agendamento online: início do cliente (Postgres real)", () => {
       "date",
       "depositAtRisk",
       "durationMin",
+      "pix",
       "priceCents",
       "professional",
       "service",
@@ -242,4 +244,26 @@ d("agendamento online: início do cliente (Postgres real)", () => {
     expect(await loadClientHome("studio-ana", t2, NOW)).toBeNull();
     expect(await loadClientHome("nao-existe", token, NOW)).toBeNull();
   });
+
+  it("reserva por Pix traz o código do que falta; no Mercado Pago ou vencida, não", async () => {
+    await admin`update tenants set deposit_mode = 'pix_key', pix_key = 'pix@studio.com' where id = ${A}`;
+    await appt("pending_confirmation", "2030-05-20T10:00:00-03:00", svc1, 10000);
+    const until = new Date(NOW.getTime() + 3_600_000);
+    await admin`update appointments set deposit_requested_cents = 3000, public_hold_until = ${until}`;
+    await admin`insert into client_ledger (tenant_id,client_id,appointment_id,kind,amount_cents,method)
+      select ${A}, ${client}, id, 'payment', 1000, 'pix' from appointments`;
+    const home = await loadClientHome("studio-ana", token, NOW);
+    expect(home!.next).toMatchObject({ state: "paying", pix: { amountCents: 2000, until: until.toISOString() } });
+    expect(home!.next!.pix!.code).toContain("pix@studio.com");
+
+    expect((await loadClientHome("studio-ana", token, new Date(until.getTime() + 1000)))!.next!.pix).toBeNull();
+
+    await admin`update tenants set deposit_mode = 'mercadopago' where id = ${A}`;
+    await admin`insert into payment_accounts (tenant_id,mp_user_id,access_token,live_mode,expires_at)
+      values (${A},'h1','x',false,${new Date(NOW.getTime() + 9e9)})`;
+    expect((await loadClientHome("studio-ana", token, NOW))!.next).toMatchObject({ state: "paying", pix: null });
+    await admin`delete from payment_accounts`;
+    await admin`update tenants set deposit_mode = 'pix_key', pix_key = null where id = ${A}`;
+  });
+
 });

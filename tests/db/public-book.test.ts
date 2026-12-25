@@ -85,7 +85,7 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
     expect(await ticketUsed(loserTicket)).toBe(false);
     expect(await clientCount()).toBe(1);
     expect((await book(loserTicket, { time: "09:00" })).ok).toBe(false);
-    expect(await book(loserTicket, { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
+    expect(await book(loserTicket, { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed", payUrl: null, pix: null } });
     expect(await count()).toBe(2);
   });
 
@@ -172,9 +172,9 @@ d("agendamento online: confirmar e entrar na lista (Postgres real)", () => {
 
   it("com confirmação ligada fica pending_confirmation; sem ela, confirmed", async () => {
     await admin`update tenants set public_needs_ok = true where id = ${A}`;
-    expect(await book(await ticketFor("+5511911110007"))).toEqual({ ok: true, data: { status: "pending_confirmation", payUrl: null } });
+    expect(await book(await ticketFor("+5511911110007"))).toEqual({ ok: true, data: { status: "pending_confirmation", payUrl: null, pix: null } });
     await admin`update tenants set public_needs_ok = false where id = ${A}`;
-    expect(await book(await ticketFor("+5511911110008"), { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed", payUrl: null } });
+    expect(await book(await ticketFor("+5511911110008"), { time: "11:00" })).toEqual({ ok: true, data: { status: "confirmed", payUrl: null, pix: null } });
     const rows = await admin`select status from appointments order by starts_at`;
     expect(rows.map((r) => r.status)).toEqual(["pending_confirmation", "confirmed"]);
     expect(booked).toHaveLength(2);
