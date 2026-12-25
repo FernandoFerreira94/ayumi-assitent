@@ -47,3 +47,6 @@ Migration 0082.
 - Leitura `team/setup-checklist-server.teamSetupState(actor)` (difere da assinatura do plano, `teamSetupState(tx)`: `memberships`, plano e Google são lidos fora da transação do salão, regra I1). Gerente e profissional nem consultam; salão individual para antes do Google/WhatsApp.
 - Tela: `TeamSetupCard` ("Monte sua equipe", N de 7, próximo em destaque, cada passo abre a tela certa) via `TeamSetupSlot` no Painel (hoje, só dona) e no topo de `/equipe`. Primeiro acesso, passo Salão: "Você trabalha sozinha ou com equipe?" (opcional; sem resposta nada é gravado; `saveOnboardingSalon` campo `team` = `solo` | `team`).
 - Testes: `tests/unit/setup-checklist.test.ts`, `tests/unit/team-setup-card.test.tsx`, `tests/unit/entry-salon-team.test.tsx`, `tests/db/setup-checklist.test.ts`, `tests/db/migration-0082.test.ts` (banco descartável `assist_mig0082_test`).
+
+## Em vidro
+- Código do convite com uma casa por número; o sexto já confere e o errado limpa o campo. A chave é a de quem abre o convite (`glassEnabled` da conta logada): a prévia pública não devolve o estabelecimento, então por enquanto só aparece com `LIQUID_GLASS=all`.

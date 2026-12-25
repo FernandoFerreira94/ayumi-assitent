@@ -18,3 +18,6 @@ Parte da ficha [Carteira](../carteira.md).
 - Pago do atendimento agora = `appointmentPaidCents` (pagamentos + crédito usado − o que saiu); concluir dá baixa só do que falta disso.
 - **Ficha da cliente** (`ClientWallet`, dentro de `ClientCardContent`): "Crédito no salão", extrato (`rules.walletStatement`, só o que mexe no crédito) e **Devolver** (`refundCreditAction` → `refundCredit`, `refund` sem atendimento, no máximo o crédito, com `lockTenant`). Some quando nunca houve crédito.
 - WhatsApp: a cliente "cancelar" vira `reschedule_requested` (não cancela), então não mexe na carteira.
+
+## Em vidro (só com a chave)
+- Sinal sugerido, prazo e validade do pacote abrem `ui/SelectCurto` (mesmo `name` no formulário que o `<select>` de sempre).

@@ -3,8 +3,10 @@
 import { useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { useGlass } from "@/features/glass/useGlass";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Deslize } from "@/components/ui/Deslize";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { applyServicePrice, type RepriceInfo } from "./actions";
@@ -36,6 +38,7 @@ export function RepriceSheet({
   onClose: () => void;
 }) {
   const side = useSheetSide();
+  const glass = useGlass();
   const [open, setOpen] = useState(true);
   const [step, setStep] = useState<1 | 2>(1);
   const [warn, setWarn] = useState(false);
@@ -47,21 +50,23 @@ export function RepriceSheet({
     onClose();
   }
 
-  function confirm() {
-    start(async () => {
-      const res = await applyServicePrice(serviceId, info.eligible.map((e) => e.id), warn).catch(() => null);
-      if (!res?.ok) {
-        notify.error(res && !res.ok ? res.code : "UNKNOWN", confirm);
-        return;
-      }
-      const { changed, notified } = res.data;
-      notify.success(
-        changed === 1 ? "1 horário com o preço novo" : `${changed} horários com o preço novo`,
-        notified ? `${notified} ${notified === 1 ? "cliente avisado" : "clientes avisados"}` : undefined,
-      );
-      close();
-    });
+  /** Devolve se deu certo. */
+  async function apply() {
+    const res = await applyServicePrice(serviceId, info.eligible.map((e) => e.id), warn).catch(() => null);
+    if (!res?.ok) {
+      // No vidro a tentativa nova é deslizar de novo
+      notify.error(res && !res.ok ? res.code : "UNKNOWN", glass ? undefined : confirm);
+      return false;
+    }
+    const { changed, notified } = res.data;
+    notify.success(
+      changed === 1 ? "1 horário com o preço novo" : `${changed} horários com o preço novo`,
+      notified ? `${notified} ${notified === 1 ? "cliente avisado" : "clientes avisados"}` : undefined,
+    );
+    close();
+    return true;
   }
+  const confirm = () => start(async () => void (await apply()));
 
   return (
     <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
@@ -112,9 +117,15 @@ export function RepriceSheet({
                   <span className="text-sm font-bold">Avisar esses clientes pelo WhatsApp</span>
                   <Switch checked={warn} onChange={setWarn} label="Avisar esses clientes pelo WhatsApp" />
                 </div>
-                <SubmitButton type="button" pending={pending} pendingLabel="Aplicando…" className="rounded-full" onClick={confirm}>
-                  Confirmar
-                </SubmitButton>
+                {glass ? (
+                  <Deslize andamento="Aplicando" pronto="Aplicado" onConfirm={apply}>
+                    Deslize para aplicar
+                  </Deslize>
+                ) : (
+                  <SubmitButton type="button" pending={pending} pendingLabel="Aplicando…" className="rounded-full" onClick={confirm}>
+                    Confirmar
+                  </SubmitButton>
+                )}
               </>
             )}
           </div>

@@ -10,7 +10,8 @@ const expect = baseExpect.configure({ timeout: 30_000 });
 // Link /s/<nome> em Liquid Glass: ligado só quando o dono do estabelecimento tem a chave (ADMIN_USER_IDS no playwright.config).
 const OWNER = "e2e-vidro-link";
 // Cada pessoa tem um estabelecimento só (memberships_user_unique): um teste por vez
-test.describe.configure({ mode: "default" });
+// WebGL em software no CI: o caminho inteiro leva uns 25 s lá, perto demais do limite de 30 s
+test.describe.configure({ mode: "default", timeout: 120_000 });
 // WebGL em software no CI: o fluxo inteiro chega perto dos 30 s padrão
 test.beforeEach(() => test.slow());
 let sql: ReturnType<typeof postgres>;

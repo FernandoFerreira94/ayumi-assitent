@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { maskPhone, toE164 } from "@/lib/phone";
@@ -60,10 +61,11 @@ export function NewClientSheet({
       } else notify.error("UNKNOWN");
     }
   }
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
     const res = await createClient(prev, fd);
     if (res.ok) {
-      notify.success("Cliente cadastrado");
+      await salvo("Cliente cadastrado");
       setOpen(false);
       setName("");
       setPhone("");
@@ -141,7 +143,9 @@ export function NewClientSheet({
             <PhoneField phone={phone} setPhone={setPhone} err={err} />
             <InstagramField key={formKey} err={err} />
             <BirthdayField key={formKey} err={err} />
-            <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
+            <SaveButton pendingLabel="Salvando…" glassLabel="Salvar cliente" savedLabel="Cliente salvo" salvar={salvar}>
+              Salvar
+            </SaveButton>
           </form>
         </Drawer.Content>
       </Drawer.Portal>

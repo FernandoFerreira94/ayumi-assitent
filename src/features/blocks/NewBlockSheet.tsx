@@ -5,7 +5,8 @@ import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { DateField } from "@/components/ui/DateField";
 import { DayRangePicker, type PickedRange } from "@/components/ui/DayRangePicker";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import { Dot } from "@/features/team/Dot";
 import type { Day } from "@/features/hours/slots";
@@ -70,6 +71,7 @@ export function NewBlockSheet({
     setOpen(next);
   }
 
+  const { salvar, salvo } = useSalvo();
   function send(fd: FormData) {
     start(async () => {
       setError(null);
@@ -78,7 +80,7 @@ export function NewBlockSheet({
         if (res.ok) {
           const from = String(fd.get("date"));
           const days = daysBetween(from, String(fd.get("endDate") ?? from));
-          notify.success(
+          await salvo(
             fd.get("mode") !== "days" ? "Horário bloqueado" : days === 1 ? "Dia bloqueado" : `${days} dias bloqueados`,
           );
           setOpen(false);
@@ -265,7 +267,13 @@ export function NewBlockSheet({
                         : messageFor(error.code)}
                     </p>
                   ) : null}
-                  <SubmitButton pending={pending} disabled={mode === "days" && !picked} pendingLabel="Bloqueando…">
+                  <SaveButton
+                    pending={pending}
+                    disabled={mode === "days" && !picked}
+                    pendingLabel="Bloqueando…"
+                    savedLabel="Bloqueado"
+                    salvar={salvar}
+                  >
                     {mode === "hours"
                       ? "Bloquear"
                       : mode === "day"
@@ -273,7 +281,7 @@ export function NewBlockSheet({
                         : picked
                           ? `Bloquear ${daysLabel(picked.days)}`
                           : "Escolha os dias"}
-                  </SubmitButton>
+                  </SaveButton>
                 </fieldset>
               </div>
             </form>

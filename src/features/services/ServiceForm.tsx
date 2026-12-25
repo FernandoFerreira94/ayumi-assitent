@@ -2,8 +2,9 @@
 
 import { Duracao, Quantidade } from "@/components/ui/Quantidade";
 import { useGlass } from "@/features/glass/useGlass";
-import { useActionState, useState } from "react";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { lazy, Suspense, useActionState, useState } from "react";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
@@ -18,9 +19,12 @@ import {
   nameTaken,
   RETURN_MAX_DAYS,
   RETURN_OPTIONS,
+  isServiceColor,
   SERVICE_COLORS,
   type CatalogService,
 } from "./catalog";
+
+const CoresVidro = lazy(() => import("@/components/ui/CoresVidro").then((m) => ({ default: m.CoresVidro })));
 
 const label = "grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted";
 const field =
@@ -85,13 +89,14 @@ export function ServiceForm({
   // Preço mudou e há horários marcados que podem ganhar o valor novo: a folha decide antes de fechar este formulário
   const [reprice, setReprice] = useState<{ info: RepriceInfo; priceCents: number } | null>(null);
 
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ reprice: RepriceInfo }> | null, fd: FormData) => {
     const res = await saveService(prev, fd);
     if (res.ok) {
       const changed =
         service && (service.durationMin !== d.durationMin || maskMoney(String(service.priceCents)) !== d.price);
-      if (service) notify.success("Salvo", changed ? "Vale para os próximos agendamentos" : undefined);
-      else notify.success("Serviço criado", `${d.name.trim()} · ${formatDuration(d.durationMin)} · R$ ${d.price}`);
+      if (service) await salvo("Salvo", changed ? "Vale para os próximos agendamentos" : undefined);
+      else await salvo("Serviço criado", `${d.name.trim()} · ${formatDuration(d.durationMin)} · R$ ${d.price}`);
       if (service && res.data.reprice.eligible.length > 0)
         setReprice({ info: res.data.reprice, priceCents: parseMoney(d.price) ?? 0 });
       else onSaved();
@@ -210,7 +215,7 @@ export function ServiceForm({
           </div>
           )}
         </div>
-        <label className={`${label} min-w-0`}>
+        <label className={`${label} min-w-0 ${glass ? "campo-nu" : ""}`}>
           Preço
           <span className="flex min-h-12 min-w-0 items-center rounded-2xl border-[1.5px] border-line bg-surface pl-3.5 text-base font-semibold normal-case tracking-normal text-fg focus-within:border-primary has-aria-invalid:border-fail">
             R$
@@ -352,22 +357,28 @@ export function ServiceForm({
 
       <div className={label}>
         <span id="svc-color">Cor no calendário</span>
-        <div role="group" aria-labelledby="svc-color" className="flex flex-wrap gap-2">
-          {Object.entries(SERVICE_COLORS).map(([k, name]) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={d.color === k}
-              aria-label={name}
-              onClick={() => set("color", k)}
-              style={{
-                background: `var(--svc-${k})`,
-                boxShadow: d.color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
-              }}
-              className="h-11 w-11 rounded-full border-[3px] border-surface"
-            />
-          ))}
-        </div>
+        {glass ? (
+          <Suspense fallback={<div className="h-11" />}>
+            <CoresVidro label="Cor no calendário" value={isServiceColor(d.color) ? d.color : null} onChange={(c) => set("color", c)} />
+          </Suspense>
+        ) : (
+          <div role="group" aria-labelledby="svc-color" className="flex flex-wrap gap-2">
+            {Object.entries(SERVICE_COLORS).map(([k, name]) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={d.color === k}
+                aria-label={name}
+                onClick={() => set("color", k)}
+                style={{
+                  background: `var(--svc-${k})`,
+                  boxShadow: d.color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
+                }}
+                className="h-11 w-11 rounded-full border-[3px] border-surface"
+              />
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-2 normal-case tracking-normal">
           <span className="font-semibold">Prévia</span>
           <div
@@ -416,9 +427,15 @@ export function ServiceForm({
       {/* Receita só de serviço já criado: precisa do id para ligar os produtos */}
       {service && !service.ownerProfessionalId ? <RecipeSection serviceId={service.id} /> : null}
 
-      <SubmitButton pendingLabel="Salvando…" className="rounded-full">
+      <SaveButton
+        pendingLabel="Salvando…"
+        glassLabel={service ? "Salvar serviço" : undefined}
+        savedLabel={service ? "Serviço salvo" : "Serviço criado"}
+        salvar={salvar}
+        className="rounded-full"
+      >
         {service ? "Salvar" : "Criar serviço"}
-      </SubmitButton>
+      </SaveButton>
 
       {service ? (
         <div className="-mt-3 grid grid-cols-2 gap-2">

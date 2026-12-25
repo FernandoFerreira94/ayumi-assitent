@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
 import { confirmInvite, requestInviteCode } from "@/features/team/actions";
 import { EmailMismatch, InviteLeave } from "./InviteConfirm";
+
+const loadCode = () => import("@/components/liquid-glass/glass-code-input");
+const GlassCodeInput = lazy(loadCode);
 
 const RESEND_SECONDS = 59; // mostra 0:59 ao enviar; com o toque de reenviar já passou ~1 s
 
@@ -15,6 +18,8 @@ type Props = {
   /** Só para a tela de "e-mail diferente" quando o convite é para outro e-mail. */
   expected?: string | null;
   current?: string;
+  /** Conta com a chave do vidro: uma casa por número, e o último já confere. */
+  glass?: boolean;
 };
 
 function clock(s: number) {
@@ -22,7 +27,7 @@ function clock(s: number) {
 }
 
 /** "Confirma que é você": a Bubbly manda o código só depois do toque; entra na equipe com os 6 dígitos. */
-export function InviteCode({ token, contacts, expected, current }: Props) {
+export function InviteCode({ token, contacts, expected, current, glass = false }: Props) {
   const [sent, setSent] = useState(false);
   const [pending, setPending] = useState(false);
   const [code, setCode] = useState("");
@@ -44,6 +49,8 @@ export function InviteCode({ token, contacts, expected, current }: Props) {
   }
 
   async function send() {
+    // Baixa as casas antes de elas aparecerem: trocar o campo com a pessoa digitando tiraria o foco
+    if (glass) loadCode().catch(() => {});
     setPending(true);
     setError(null);
     try {
@@ -60,14 +67,16 @@ export function InviteCode({ token, contacts, expected, current }: Props) {
     setPending(false);
   }
 
-  async function enter() {
-    if (!/^\d{6}$/.test(code)) return setError(ERROR_MESSAGES.INVITE_CODE_REQUIRED);
+  async function enter(full = code) {
+    if (!/^\d{6}$/.test(full)) return setError(ERROR_MESSAGES.INVITE_CODE_REQUIRED);
     setPending(true);
     setError(null);
     try {
-      const res = await confirmInvite(token, code);
+      const res = await confirmInvite(token, full);
       if (res.ok) return window.location.replace("/agenda");
       fail(res.code);
+      // O último número já confere: com o errado na tela, apagar um e corrigir seria outra tentativa
+      if (glass) setCode("");
     } catch {
       setError(ERROR_MESSAGES.NETWORK);
     }
@@ -85,6 +94,25 @@ export function InviteCode({ token, contacts, expected, current }: Props) {
       </div>
     );
 
+  const field = (
+    <label className="grid gap-1 text-center text-sm font-bold text-muted">
+      Código de 6 dígitos
+      <input
+        value={code}
+        onChange={(e) => {
+          const next = e.target.value.replace(/\D/g, "").slice(0, 6);
+          setCode(next);
+          // Vidro ainda carregando (código colado ou preenchido pelo celular): confere do mesmo jeito
+          if (glass && next.length === 6 && next !== code) void enter(next);
+        }}
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        className="min-h-12 rounded-2xl border border-line bg-surface px-4 text-center text-2xl font-bold tracking-[0.4em] text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      />
+    </label>
+  );
+
   return (
     <div className="grid gap-3">
       <p className="text-center text-base font-semibold text-muted">
@@ -97,18 +125,25 @@ export function InviteCode({ token, contacts, expected, current }: Props) {
       ) : null}
       {sent ? (
         <>
-          <label className="grid gap-1 text-center text-sm font-bold text-muted">
-            Código de 6 dígitos
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              className="min-h-12 rounded-2xl border border-line bg-surface px-4 text-center text-2xl font-bold tracking-[0.4em] text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            />
-          </label>
-          <SubmitButton type="button" onClick={enter} pending={pending} pendingLabel="Entrando…">
+          {glass ? (
+            <Suspense fallback={field}>
+              <div className="grid gap-2 text-center text-sm font-bold text-muted">
+                <span aria-hidden="true">Código de 6 dígitos</span>
+                <GlassCodeInput
+                  aria-label="Código de 6 dígitos"
+                  value={code}
+                  onValueChange={setCode}
+                  onComplete={(full) => void enter(full)}
+                  disabled={pending}
+                  tint={0.86}
+                  className="link-codigo"
+                />
+              </div>
+            </Suspense>
+          ) : (
+            field
+          )}
+          <SubmitButton type="button" onClick={() => void enter()} pending={pending} pendingLabel="Entrando…">
             Entrar na equipe
           </SubmitButton>
           <button

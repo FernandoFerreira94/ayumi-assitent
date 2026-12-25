@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Pergunta } from "@/components/ui/Pergunta";
+import { useGlass } from "@/features/glass/useGlass";
 import { unlinkWidgetOnSignOut } from "@/features/native/widget";
 import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
@@ -27,9 +29,15 @@ export async function signOutAndReload(): Promise<boolean> {
 export function SignOutButton() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const glass = useGlass();
+  async function leave() {
+    setBusy(true);
+    if (!(await signOutAndReload())) setBusy(false);
+  }
 
-  if (!asking) {
+  if (!asking || glass) {
     return (
+      <>
       <button
         type="button"
         onClick={() => setAsking(true)}
@@ -49,6 +57,18 @@ export function SignOutButton() {
         </svg>
         Sair da conta
       </button>
+      {asking ? (
+        <Pergunta
+          titulo="Sair da conta?"
+          texto="Para voltar, você entra de novo com o Google ou o e-mail."
+          acao="Sair"
+          ocupado={busy}
+          ocupadoLabel="Saindo…"
+          onConfirm={() => void leave()}
+          onClose={() => setAsking(false)}
+        />
+      ) : null}
+      </>
     );
   }
 
@@ -74,10 +94,7 @@ export function SignOutButton() {
         <button
           type="button"
           disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            if (!(await signOutAndReload())) setBusy(false);
-          }}
+          onClick={() => void leave()}
           className="min-h-11 flex-1 rounded-full bg-fail font-bold text-white disabled:opacity-60"
         >
           {busy ? "Saindo…" : "Sair"}

@@ -37,6 +37,8 @@ import {
   type PickedSession,
 } from "@/features/wallet/session-use";
 import { inScope, scopeNames } from "@/features/wallet/offer-scope";
+import { SeloOferta } from "@/components/ui/SeloOferta";
+import { useGlass } from "@/features/glass/useGlass";
 import { bestPromotion } from "@/features/wallet/promotion-rules";
 import { loadBirthdayGift } from "@/features/clients/birthday-actions";
 import { giftOffCents, type Gift } from "@/features/clients/birthday-gift-rules";
@@ -1238,6 +1240,9 @@ function ClientStep({
   );
 }
 
+/** Mais ofertas que isso na lista, e o selo que corre vira barulho: volta a linha de texto. */
+const MAX_SELOS = 2;
+
 /** Passo 2: serviços em cartões (vários, na ordem do toque), com valor e duração. */
 export function ServiceStep({
   headRef,
@@ -1270,6 +1275,9 @@ export function ServiceStep({
   onChange: (ids: string[]) => void;
 }) {
   const full = value.length >= MAX_SERVICES;
+  const offerOf = (s: ServiceOption) =>
+    packages.some((k) => k.serviceIds.includes(s.id)) ? null : bestPromotion(promos, [{ id: s.id, priceCents: s.priceCents }]);
+  const badges = useGlass() && services.filter(offerOf).length <= MAX_SELOS;
   return (
     <div>
       <Heading headRef={headRef} title="Qual serviço?" hint={`Pode escolher mais de um (até ${MAX_SERVICES})`} />
@@ -1280,10 +1288,11 @@ export function ServiceStep({
         {services.map((s) => {
           const on = value.includes(s.id);
           const pkg = packages.find((k) => k.serviceIds.includes(s.id));
-          const offer = pkg ? null : bestPromotion(promos, [{ id: s.id, priceCents: s.priceCents }]);
+          const offer = offerOf(s);
+          const left = offer && offer.promo.left !== null ? ` · restam ${offer.promo.left} de ${offer.promo.maxClients}` : "";
           const sale = pkg || !offerTo || pendingServiceIds.includes(s.id) ? null : offerForService(offers, s.id);
           return (
-            <li key={s.id} className="min-w-0">
+            <li key={s.id} className={`min-w-0 ${offer && badges ? "relative mt-2" : ""}`}>
               <button
                 type="button"
                 aria-pressed={on}
@@ -1311,17 +1320,17 @@ export function ServiceStep({
                 </span>
                 <span className="grid min-w-0 flex-1">
                   <span className="truncate text-base">{s.label}</span>
-                  <span className="text-xs font-semibold text-muted">{formatDuration(s.durationMin)}</span>
+                  <span className="text-xs font-semibold text-muted">{formatDuration(s.durationMin)}{badges ? left : ""}</span>
                   {pkg ? (
                     <span className="truncate text-xs font-semibold text-primary">
                       {pkg.pending ? "Pacote aguardando pagamento" : "Pacote ativo"} · {pkg.name} ·{" "}
                       {sessionsAvailable(pkg)} {sessionsAvailable(pkg) === 1 ? "sessão" : "sessões"}
                     </span>
                   ) : null}
-                  {offer ? (
+                  {offer && !badges ? (
                     <span className="truncate text-xs font-semibold text-primary">
                       Promoção −{offer.promo.label}
-                      {offer.promo.left !== null ? ` · restam ${offer.promo.left} de ${offer.promo.maxClients}` : ""}
+                      {left}
                     </span>
                   ) : null}
                 </span>
@@ -1329,6 +1338,7 @@ export function ServiceStep({
                   {offer ? <s className="text-xs font-semibold text-muted">{formatBRL(s.priceCents)}</s> : null}
                   {formatBRL(offer ? s.priceCents - offer.offCents : s.priceCents)}
                 </span>
+                {offer && badges ? <SeloOferta>{`Promoção −${offer.promo.label}`}</SeloOferta> : null}
               </button>
               {sale && offerTo ? (
                 <button
