@@ -230,10 +230,10 @@ function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdm
   if (!account) return null;
   const evo = adminFromEnv(env);
   const token = () => appToken(t.id, new Date(), { env });
-  const build = (value: string | null) =>
+  const build = (getToken: () => Promise<string | null>) =>
     gupshupAdmin({
       appId: account.appId,
-      token: value,
+      token: getToken,
       // A linha fica: o app_id é necessário para reconectar
       markOff: () =>
         withTenant(t.id, async (tx) => {
@@ -248,11 +248,11 @@ function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdm
     // Desconectado ou ligação pela metade: nem pede token
     state: async () => {
       if (account.disconnectedAt) return "close";
-      return account.connectedAt ? build(await token()).state() : "connecting";
+      return account.connectedAt ? build(token).state() : "connecting";
     },
-    number: async () => (account.disconnectedAt ? null : build(await token()).number()),
+    number: async () => (account.disconnectedAt ? null : build(token).number()),
     // Sem conta ou sem token geral (null) o salão ainda precisa poder ser desconectado
-    disconnect: async () => build(await token().catch(noTokenToCancel)).disconnect(),
+    disconnect: async () => build(() => token().catch(noTokenToCancel)).disconnect(),
   };
 }
 

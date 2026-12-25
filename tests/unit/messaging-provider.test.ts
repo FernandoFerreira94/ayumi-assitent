@@ -119,8 +119,8 @@ describe("salão gupshup", () => {
   describe("desconectar quando o token do app falha", () => {
     const env = { GUPSHUP_PARTNER_TOKEN: "geral" } as unknown as NodeJS.ProcessEnv;
     const json = (status: number) => async () => new Response(JSON.stringify({ message: "+5511999990001" }), { status });
-    const disconnect = async (answer: () => Promise<Response>, e: NodeJS.ProcessEnv = env) => {
-      const f = vi.fn<typeof fetch>(() => answer());
+    const disconnect = async (answer: (url: string) => Promise<Response>, e: NodeJS.ProcessEnv = env) => {
+      const f = vi.fn<typeof fetch>((url) => answer(String(url)));
       vi.stubGlobal("fetch", f);
       const log = vi.spyOn(console, "log").mockImplementation(() => {});
       try {
@@ -160,6 +160,24 @@ describe("salão gupshup", () => {
       expect(error!.message).not.toMatch(/999990001|geral/);
       expect(urls).toEqual([tokenUrl]);
       expect(db.updates).toEqual([]);
+    });
+
+    // Exclusão e limpeza de conta engolem o erro e apagam os dados: a sessão antiga não pode sobrar na Evolution
+    const withEvo = { ...evoEnv, GUPSHUP_PARTNER_TOKEN: "geral" } as unknown as NodeJS.ProcessEnv;
+    const oldInstance = ["http://evo.local/instance/logout/velha", "http://evo.local/instance/delete/velha"];
+
+    it.each([500, 401])("%i no token: a instância antiga sai mesmo assim; lança e não marca desligado", async (status) => {
+      const { error, urls } = await disconnect(json(status), withEvo);
+      expect(error).toBeInstanceOf(WhatsAppAdminError);
+      expect(urls).toEqual([...oldInstance, tokenUrl]);
+      expect(db.updates).toEqual([]);
+    });
+
+    it("token ok: limpa a instância antiga uma vez só, cancela a inscrição e marca desligado", async () => {
+      const { error, urls } = await disconnect(async () => new Response(JSON.stringify({ token: "sk_app" })), withEvo);
+      expect(error).toBeNull();
+      expect(urls).toEqual([...oldInstance, tokenUrl, "https://partner.gupshup.io/partner/app/app-1/subscription"]);
+      expect(db.updates.at(-1)).toMatchObject({ disconnectReason: "OWNER" });
     });
 
     it("lock_timeout: erro de administração, sem rede, e o salão continua conectado", async () => {

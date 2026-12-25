@@ -19,7 +19,7 @@ function mk(respond: (url: string) => Response | Error, o: { token?: string | nu
   const admin = gupshupAdmin(
     {
       appId: "app-1",
-      token: o.token === undefined ? "sk_app" : o.token,
+      token: async () => (o.token === undefined ? "sk_app" : o.token),
       markOff,
       legacyEvolution: o.legacy && { admin: o.legacy, instance: "velha" },
     },

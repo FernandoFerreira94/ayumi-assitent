@@ -4,8 +4,8 @@ import type { TenantWaAdmin } from "./provider";
 
 type Config = {
   appId: string;
-  /** Token do app; null = não há como falar com a Gupshup. */
-  token: string | null;
+  /** Pede o token do app só quando for usar; null = não há como falar com a Gupshup. */
+  token: () => Promise<string | null>;
   /** Marca o salão como desconectado (injetado: este arquivo não conhece o banco). */
   markOff: () => Promise<void>;
   /** Salão que veio do QR code e ainda tem a instância antiga na Evolution: sai junto ao desconectar. */
@@ -26,10 +26,11 @@ export function gupshupAdmin(cfg: Config, fetchImpl: typeof fetch = fetch): Tena
 
   return {
     async state(): Promise<WaState> {
+      const token = await cfg.token();
       // Sem token não há o que responder: quem chama mostra "não conferido", nunca um estado inventado
-      if (!cfg.token) throw new WhatsAppAdminError("gupshup_no_token");
+      if (!token) throw new WhatsAppAdminError("gupshup_no_token");
       try {
-        const reply = await call<{ healthy?: string }>("GET", "/health", cfg.token);
+        const reply = await call<{ healthy?: string }>("GET", "/health", token);
         return reply?.healthy === "true" ? "open" : "connecting";
       } catch (e) {
         if (!(e instanceof GupshupError)) throw e;
@@ -37,9 +38,10 @@ export function gupshupAdmin(cfg: Config, fetchImpl: typeof fetch = fetch): Tena
       }
     },
     async number(): Promise<string | null> {
-      if (!cfg.token) return null;
+      const token = await cfg.token();
+      if (!token) return null;
       try {
-        const reply = await call<{ phone?: unknown; wabaInfo?: { phone?: unknown } }>("GET", "/waba/info", cfg.token);
+        const reply = await call<{ phone?: unknown; wabaInfo?: { phone?: unknown } }>("GET", "/waba/info", token);
         const digits = String(reply?.wabaInfo?.phone ?? reply?.phone ?? "").replace(/\D/g, "");
         return digits ? `+${digits}` : null;
       } catch (e) {
@@ -54,9 +56,11 @@ export function gupshupAdmin(cfg: Config, fetchImpl: typeof fetch = fetch): Tena
         await admin.logout(instance).catch(() => undefined);
         await admin.remove(instance).catch(() => undefined);
       }
-      if (cfg.token) {
+      // Só depois da limpeza: exclusão de conta engole a falha do token e apaga o salão, sem outra chance
+      const token = await cfg.token();
+      if (token) {
         try {
-          await call("DELETE", "/subscription", cfg.token);
+          await call("DELETE", "/subscription", token);
         } catch (e) {
           if (!(e instanceof GupshupError)) throw e;
           if (!ALREADY_GONE.has(e.status)) throw new WhatsAppAdminError(e.message);
