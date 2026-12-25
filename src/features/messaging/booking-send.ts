@@ -23,6 +23,7 @@ import { nextSendable } from "@/features/reminders/quiet";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { mpEnabled } from "@/features/payments/accounts";
 import { receiverOf } from "@/features/payments/receiver";
+import { appointmentPayWay } from "@/features/public-booking/pay-way";
 import { openCharge } from "@/features/payments/charges";
 import { payLinkUrl } from "@/features/payments/urls";
 import { payRetryAt, setPayState } from "./pay-state";
@@ -127,6 +128,7 @@ function composeBooking(
         payUrl: pay.payUrl,
         full: isFullRequest(a.depositRequestedCents, a.owedCents),
         laterAt: pay.laterAt ?? null,
+        holdUntil: a.holdUntil,
       }
     : null;
   // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens
@@ -198,8 +200,10 @@ async function deliverBooking(
 ): Promise<Outcome> {
   try {
     const { t, a, receiver } = await loadBooking(tenantId, appointmentId);
-    // Reserva do link esperando o pagamento: a cliente já está na página de pagamento; a mensagem sai quando pagar
-    if (a?.holdUntil) return { r: "skipped", code: "NOT_ALLOWED" };
+    // Reserva do link no Mercado Pago: a cliente já está na página de pagamento; a mensagem sai quando pagar.
+    // No Pix próprio ela sai já: leva a chave, o código e o prazo, e é por ela que o comprovante volta
+    if (a?.holdUntil && (await withTenant(tenantId, (tx) => appointmentPayWay(tx, tenantId, a.professionalId))).way !== "pix")
+      return { r: "skipped", code: "NOT_ALLOWED" };
     // Só pelo WhatsApp do próprio estúdio: sem WhatsApp conectado, não envia
     const wa = await loadWaTenant(getDb(), tenantId);
     const port = wa ? await messagingForTenant(wa) : null;
@@ -232,7 +236,7 @@ async function deliverBooking(
     // Sinal pelo Mercado Pago: link da página de pagamento (o horário confirma sozinho). Sem conta ativa ou sem
     // tempo para o Pix (menos de 30 min), cai no Pix próprio como antes
     const charge =
-      left && !laterAt && receiver?.mode === "mercadopago" && mpEnabled()
+      left && !laterAt && !a.holdUntil && receiver?.mode === "mercadopago" && mpEnabled()
         ? await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now)).catch((e) => {
             console.error(JSON.stringify({ level: "warn", msg: "booking_charge_failed", ...errCode(e) }));
             return null;

@@ -8,6 +8,7 @@ import { lockTenant } from "@/features/blocks/core";
 import { loadFreeSlots } from "@/features/hours/free";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { openCharge } from "@/features/payments/charges";
+import { appointmentPaidCents } from "@/features/wallet/core";
 import { payLinkUrl } from "@/features/payments/urls";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { publicBookingText, publicBookingUrl } from "@/features/notifications/core";
@@ -23,10 +24,10 @@ import { hasPgCode } from "@/lib/pg-error";
 import { matchClients, realDeps, type OtpDeps } from "./otp";
 import { deviceIdentity } from "./identity";
 import { hashTicket } from "./otp-rules";
-import { asksDeposit, HOLD_MINUTES, payAmount, payOptions, type PublicPay } from "./pay-rules";
+import { asksDeposit, HOLD_MINUTES, payAmount, payOptions, pixHoldUntil, type PixCharge, type PublicPay } from "./pay-rules";
 import { tenantBySlug } from "./public";
 import { loadAnySlots, loadPublicTeam, prosFor } from "./offers";
-import { salonPayWay, servicePayWay } from "./pay-way";
+import { appointmentPayWay, pixChargeFor, salonPayWay, servicePayWay } from "./pay-way";
 
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
   /** Depois do commit: confirmação à cliente e aviso à dona. Troca de teste; em produção é `notifyBooked`. */
@@ -230,7 +231,7 @@ export async function bookPublic(
   },
   now: Date,
   deps: BookDeps = realBookDeps,
-): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation"; payUrl: string | null }>> {
+): Promise<ActionResult<{ status: "confirmed" | "pending_confirmation"; payUrl: string | null; pix: PixCharge | null }>> {
   return guarded("public_book_failed", async () => {
     if (!isDateStr(input.date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) return fail("VALIDATION");
     if (input.birthday && !validBirthday(input.birthday)) return fail("VALIDATION", "birthday");
@@ -283,24 +284,43 @@ export async function bookPublic(
         .where(eq(appointments.id, ins.data.id));
       // Quem marcou sozinha sai da lista de espera desse serviço (como quando a dona agenda pela lista)
       await markBookedForService(tx, client.id, input.serviceId, ins.data.id);
-      if (!paying) return { id: ins.data.id, status, payUrl: null };
-      // Pagamento adiantado: horário reservado por 30 min; o link do pagamento nasce aqui e vale no máximo até o fim da reserva
-      const holdUntil = new Date(now.getTime() + HOLD_MINUTES * 60_000);
-      const [appt] = await tx.select({ price: appointments.priceCents }).from(appointments).where(eq(appointments.id, ins.data.id));
+      if (!paying) return { id: ins.data.id, status, payUrl: null, pix: null };
+      const [appt] = await tx
+        .select({ price: appointments.priceCents, startsAt: appointments.startsAt, professionalId: appointments.professionalId })
+        .from(appointments)
+        .where(eq(appointments.id, ins.data.id));
+      // O meio é o de agora, de quem atende: a tela pode ter sido aberta antes de a pessoa trocar
+      const real = await appointmentPayWay(tx, t.id, appt.professionalId);
+      // Pagamento adiantado: o horário fica reservado (Mercado Pago 30 min; Pix próprio até 2 h, esperando o comprovante)
+      const holdUntil =
+        real.way === "pix" ? pixHoldUntil(appt.startsAt, now) : new Date(now.getTime() + HOLD_MINUTES * 60_000);
+      if (!holdUntil) return abort("VALIDATION", "pay");
+      const requested = payAmount(pay, appt.price, cfg?.pct ?? 30);
       await tx
         .update(appointments)
-        .set({ depositRequestedCents: payAmount(pay, appt.price, cfg?.pct ?? 30), publicHoldUntil: holdUntil })
+        .set({ depositRequestedCents: requested, publicHoldUntil: holdUntil })
         .where(eq(appointments.id, ins.data.id));
+      if (real.way === "pix") {
+        const left = requested - (await appointmentPaidCents(tx, ins.data.id));
+        // O crédito do cliente (usado ao marcar) já cobre o pedido: não há o que pagar nem o que esperar
+        if (requested > 0 && left <= 0) {
+          await tx.update(appointments).set({ status: "confirmed", publicHoldUntil: null }).where(eq(appointments.id, ins.data.id));
+          return { id: ins.data.id, status: "confirmed" as const, payUrl: null, pix: null };
+        }
+        const pix = pixChargeFor(real.receiver, left, holdUntil);
+        if (!pix) return abort("PAY_LINK_OFF");
+        return { id: ins.data.id, status, payUrl: null, pix };
+      }
       const charge = await openCharge(tx, ins.data.id, now, { maxExpiry: holdUntil });
       if (!charge) return abort("PAY_LINK_OFF");
-      return { id: ins.data.id, status, payUrl: payLinkUrl(charge.linkToken) };
+      return { id: ins.data.id, status, payUrl: payLinkUrl(charge.linkToken), pix: null };
     }, CLIENT_LINK);
     try {
       await deps.afterBooked(t.id, done.id, now);
     } catch (e) {
       log("warn", "public_book_after_failed", errCode(e));
     }
-    return ok({ status: done.status, payUrl: done.payUrl });
+    return ok({ status: done.status, payUrl: done.payUrl, pix: done.pix });
   });
 }
 
