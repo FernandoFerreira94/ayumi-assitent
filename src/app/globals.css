@@ -4403,6 +4403,12 @@ html[data-select] .tabbar {
   z-index: 1;
 }
 
+/* Liquid Glass: alerta de opinião. O fundo só escurece: o desfoque é do vidro */
+.opiniao-vidro::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* Liquid Glass: avisos (só com a chave da conta) */
 .avisos-app {
   color: var(--fg);
