@@ -2,7 +2,8 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { Drawer } from "vaul";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
@@ -133,10 +134,7 @@ export function ProductSheet({
                   key={product?.id ?? "novo"}
                   product={product}
                   categories={categories}
-                  onSaved={(isNew) => {
-                    notify.success(isNew ? "Produto cadastrado" : "Produto salvo");
-                    onClose();
-                  }}
+                  onSaved={onClose}
                 />
               ) : null}
               {product ? (
@@ -178,7 +176,7 @@ function ProductForm({
 }: {
   product: ProductRow | null;
   categories: string[];
-  onSaved: (isNew: boolean) => void;
+  onSaved: () => void;
 }) {
   // Campos controlados: o form da ação reinicia os não controlados, e um erro apagaria o que foi digitado
   const [name, setName] = useState(product?.name ?? "");
@@ -191,10 +189,13 @@ function ProductForm({
   const [useKind, setUseKind] = useState<UseKind>(product?.useKind ?? "sale");
   const [price, setPrice] = useState(centsText(product?.priceCents ?? null));
   const [cost, setCost] = useState(centsText(product?.costCents ?? null));
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
     const res = await saveProductAction(prev, fd);
-    if (res.ok) onSaved(!product);
-    else if (res.code !== "VALIDATION") notify.error(res.code);
+    if (res.ok) {
+      await salvo(product ? "Produto salvo" : "Produto cadastrado");
+      onSaved();
+    } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
   }, null);
   const err = state && !state.ok ? state : null;
@@ -357,7 +358,14 @@ function ProductForm({
           {FIELD_ERRORS[err.field ?? ""] ?? messageFor("VALIDATION")}
         </p>
       ) : null}
-      <SubmitButton pendingLabel="Salvando…">{product ? "Salvar" : "Cadastrar"}</SubmitButton>
+      <SaveButton
+        pendingLabel="Salvando…"
+        glassLabel={product ? "Salvar produto" : "Cadastrar produto"}
+        savedLabel={product ? "Produto salvo" : "Produto cadastrado"}
+        salvar={salvar}
+      >
+        {product ? "Salvar" : "Cadastrar"}
+      </SaveButton>
     </form>
   );
 }

@@ -58,4 +58,19 @@ describe("tela do código do convite", () => {
     expect(screen.getByRole("button", { name: "Continuar" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Código de 6 dígitos")).toBeNull();
   });
+
+  it("em vidro: o 6º número já confere, e o código errado limpa o campo", async () => {
+    confirmInvite.mockResolvedValueOnce({ ok: false, code: "INVITE_CODE_WRONG" });
+    render(<InviteCode token="t" contacts={contacts} glass />);
+    fireEvent.click(screen.getByRole("button", { name: "Enviar código" }));
+    // Espera as casas de vidro: o campo de hoje fica no lugar até elas carregarem
+    await waitFor(() => expect(document.querySelector(".link-codigo input")).not.toBeNull());
+    const campo = screen.getByLabelText("Código de 6 dígitos");
+    fireEvent.change(campo, { target: { value: "12345" } });
+    expect(confirmInvite).not.toHaveBeenCalled();
+    fireEvent.change(campo, { target: { value: "123456" } });
+    await waitFor(() => expect(confirmInvite).toHaveBeenCalledWith("t", "123456"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(ERROR_MESSAGES.INVITE_CODE_WRONG);
+    expect(campo).toHaveValue("");
+  });
 });

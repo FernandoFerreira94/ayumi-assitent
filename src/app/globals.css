@@ -5391,3 +5391,8 @@ html[data-select] .tabbar {
   background: transparent;
   box-shadow: none;
 }
+.selo-oferta {
+  width: 104px;
+  background: var(--primary);
+  color: var(--on-primary);
+}

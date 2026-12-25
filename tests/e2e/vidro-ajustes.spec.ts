@@ -49,6 +49,7 @@ async function estudio(context: BrowserContext) {
   await context.addCookies([
     { name: "better-auth.session_token", value: encodeURIComponent(`${token}.${sig}`), domain: "localhost", path: "/" },
   ]);
+  return id as string;
 }
 
 /** Primeiro toque depois de abrir a página: pode chegar antes de ela ficar interativa, então repete até `alvo` aparecer. */
@@ -152,6 +153,33 @@ test("preço novo nos marcados: soltar antes volta, deslizar até o fim aplica",
   await page.waitForTimeout(800);
   await arrasta(1);
   await expect(page.getByText("1 horário com o preço novo")).toBeVisible();
+});
+
+test("cadastro: o botão mostra o salvo, sem aviso no topo; promoção ganha o selo no Agendar", async ({ page, context }) => {
+  await semWebGL2(context);
+  const tenant = await estudio(context);
+  await page.goto("/clientes");
+  const folha = page.getByRole("dialog", { name: "Novo cliente" });
+  await abre(page.getByRole("button", { name: "Novo cliente" }).first(), folha);
+  const salvar = folha.getByRole("button", { name: "Salvar cliente" });
+  await folha.getByRole("textbox", { name: "Nome" }).fill("Carla Dias");
+  await salvar.click();
+  await expect(salvar).toHaveAttribute("data-state", "success");
+  await expect(folha).toHaveCount(0);
+  await expect(page.getByText("Cliente cadastrado")).toHaveCount(0);
+  await expect(page.getByText("Carla Dias").first()).toBeVisible();
+
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`insert into promotions (tenant_id, discount_kind, discount_value, service_ids, max_clients)
+    select ${tenant}, 'pct', 20, array_agg(id), 30 from services where tenant_id = ${tenant} and name = 'Unha em gel'`;
+  await sql.end();
+  await page.goto("/calendario");
+  const agendar = page.getByRole("dialog", { name: "Novo agendamento" });
+  await abre(page.getByRole("button", { name: /^(Agendar|Novo agendamento)$/ }).first(), agendar);
+  await agendar.getByRole("button", { name: /Maria Souza/ }).last().click();
+  await expect(agendar.getByRole("button", { name: /Unha em gel.*Promoção −20%/ })).toBeVisible();
+  await expect(agendar.locator(".selo-oferta")).toHaveCount(1);
+  await semRolagemLateral(page);
 });
 
 test("com o motor ligado: sair da conta pergunta no meio da tela", async ({ page, context }, info) => {

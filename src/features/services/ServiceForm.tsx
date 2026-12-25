@@ -3,7 +3,8 @@
 import { Duracao, Quantidade } from "@/components/ui/Quantidade";
 import { useGlass } from "@/features/glass/useGlass";
 import { lazy, Suspense, useActionState, useState } from "react";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
@@ -88,13 +89,14 @@ export function ServiceForm({
   // Preço mudou e há horários marcados que podem ganhar o valor novo: a folha decide antes de fechar este formulário
   const [reprice, setReprice] = useState<{ info: RepriceInfo; priceCents: number } | null>(null);
 
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ reprice: RepriceInfo }> | null, fd: FormData) => {
     const res = await saveService(prev, fd);
     if (res.ok) {
       const changed =
         service && (service.durationMin !== d.durationMin || maskMoney(String(service.priceCents)) !== d.price);
-      if (service) notify.success("Salvo", changed ? "Vale para os próximos agendamentos" : undefined);
-      else notify.success("Serviço criado", `${d.name.trim()} · ${formatDuration(d.durationMin)} · R$ ${d.price}`);
+      if (service) await salvo("Salvo", changed ? "Vale para os próximos agendamentos" : undefined);
+      else await salvo("Serviço criado", `${d.name.trim()} · ${formatDuration(d.durationMin)} · R$ ${d.price}`);
       if (service && res.data.reprice.eligible.length > 0)
         setReprice({ info: res.data.reprice, priceCents: parseMoney(d.price) ?? 0 });
       else onSaved();
@@ -425,9 +427,15 @@ export function ServiceForm({
       {/* Receita só de serviço já criado: precisa do id para ligar os produtos */}
       {service && !service.ownerProfessionalId ? <RecipeSection serviceId={service.id} /> : null}
 
-      <SubmitButton pendingLabel="Salvando…" className="rounded-full">
+      <SaveButton
+        pendingLabel="Salvando…"
+        glassLabel={service ? "Salvar serviço" : undefined}
+        savedLabel={service ? "Serviço salvo" : "Serviço criado"}
+        salvar={salvar}
+        className="rounded-full"
+      >
         {service ? "Salvar" : "Criar serviço"}
-      </SubmitButton>
+      </SaveButton>
 
       {service ? (
         <div className="-mt-3 grid grid-cols-2 gap-2">

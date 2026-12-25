@@ -19,3 +19,8 @@
 ## Regras
 - Fechar período com total zero continua botão: não mexe em dinheiro.
 - Ficam para a etapa 5: campo de vidro no login e na entrada, e perguntas do site (telas sem conta).
+
+## Parte 2
+1. **Salvar cadastros** (cliente, serviço, despesa, produto, bloqueio): o botão mostra o andamento e o "salvo", e a folha fecha cerca de 1 s depois, sem aviso no topo. Falhou: o aviso fica e o botão convida a tentar de novo.
+2. **Promoção no Agendar:** selo no canto do serviço, só com até duas ofertas na lista; mais que isso, a linha de texto de hoje.
+3. **Código do convite:** uma casa por número. Ver a ressalva da chave em `docs/modulos/equipe/convite-e-acesso.md`.
