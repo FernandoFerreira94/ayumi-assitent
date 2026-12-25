@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { whatsappGupshupAccounts, whatsappGupshupIds } from "@/db/schema";
+import { tenants, whatsappGupshupAccounts, whatsappGupshupIds } from "@/db/schema";
 import { readToken } from "@/features/google/token-crypto";
 
 /** Cabeçalhos que a inscrição do webhook manda a Gupshup repetir em cada evento. */
@@ -15,22 +15,30 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const same = (a: string, b: string) =>
   timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
 
-/** Confere o segredo antes de o corpo ser lido. Conta desconectada vale: entrega atrasada ainda acerta o saldo. */
-export async function authGupshup(headers: Headers): Promise<{ tenantId: string; appId: string } | null> {
+/**
+ * Confere o segredo antes de o corpo ser lido. Conta desconectada ou salão que trocou de provedor vale: entrega atrasada
+ * ainda acerta o saldo (`provider` diz à rota se o que chega deve ser tratado).
+ */
+export async function authGupshup(headers: Headers): Promise<{ tenantId: string; appId: string; provider: string } | null> {
   const tenantId = headers.get(SALON_HEADER) ?? "";
   const given = headers.get(SECRET_HEADER) ?? "";
   const [account] = UUID.test(tenantId)
     ? await withTenant(tenantId, (tx) =>
         tx
-          .select({ appId: whatsappGupshupAccounts.appId, webhookSecret: whatsappGupshupAccounts.webhookSecret })
+          .select({
+            appId: whatsappGupshupAccounts.appId,
+            webhookSecret: whatsappGupshupAccounts.webhookSecret,
+            provider: tenants.whatsappProvider,
+          })
           .from(whatsappGupshupAccounts)
+          .innerJoin(tenants, eq(tenants.id, whatsappGupshupAccounts.tenantId))
           .where(eq(whatsappGupshupAccounts.tenantId, tenantId)),
       )
     : [];
   const secret = account ? await readToken(account.webhookSecret).catch(() => null) : null;
   // Compara mesmo sem segredo: a resposta não conta qual conferência falhou
   const match = same(given, secret ?? "");
-  return account && secret && match ? { tenantId, appId: account.appId } : null;
+  return account && secret && match ? { tenantId, appId: account.appId, provider: account.provider } : null;
 }
 
 type Obj = Record<string, unknown>;

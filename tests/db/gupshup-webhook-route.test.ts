@@ -48,7 +48,10 @@ d("webhook da Gupshup (Postgres real, sem rede)", () => {
     process.env.WHATSAPP_GUPSHUP_ENABLED = "1";
     await admin`truncate tenants cascade`;
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
   afterAll(async () => {
     for (const [k, v] of Object.entries(before))
       if (v === undefined) delete process.env[k];
@@ -80,6 +83,22 @@ d("webhook da Gupshup (Postgres real, sem rede)", () => {
         'sent', ${new Date(Date.now() - HOUR / 2)})`;
     await admin`insert into wa_usage (tenant_id, kind, units, franchise, status, external_id)
       values (${s.id}, 'notice', 1, 1200, 'sent', ${gsId})`;
+  };
+
+  /** Horários com lembrete aberto, cada um daqui a tantos dias. */
+  const openReminders = async (s: Salon, ...daysAhead: number[]) => {
+    const [{ id: service }] = await admin`insert into services (tenant_id, name, duration_min, price_cents)
+      values (${s.id}, 'Gel', 60, 10000) returning id`;
+    const ids: string[] = [];
+    for (const days of daysAhead) {
+      const start = new Date(Date.now() + days * 24 * HOUR);
+      const [{ id }] = await admin`insert into appointments
+        (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status, reminder_sent_at)
+        values (${s.id}, ${s.client}, ${service}, ${start}, ${new Date(start.getTime() + HOUR)}, 10000,
+          'pending_confirmation', ${new Date(Date.now() - HOUR)}) returning id`;
+      ids.push(id as string);
+    }
+    return ids;
   };
 
   const envelope = (s: { appId: string; wabaId: string; pn: string }, value: object, field = "messages") => ({
@@ -157,19 +176,8 @@ d("webhook da Gupshup (Postgres real, sem rede)", () => {
 
   it("entrega pelo gs_id e '1' citando o wamid confirmam o horário daquele lembrete, não o outro", async () => {
     const a = await salon("a");
-    const [{ id: service }] = await admin`insert into services (tenant_id, name, duration_min, price_cents)
-      values (${a.id}, 'Gel', 60, 10000) returning id`;
-    const appointment = async (daysAhead: number) => {
-      const start = new Date(Date.now() + daysAhead * 24 * HOUR);
-      const [{ id }] = await admin`insert into appointments
-        (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status, reminder_sent_at)
-        values (${a.id}, ${a.client}, ${service}, ${start}, ${new Date(start.getTime() + HOUR)}, 10000,
-          'pending_confirmation', ${new Date(Date.now() - HOUR)}) returning id`;
-      return id as string;
-    };
     // O citado é o horário mais distante: escolher "o próximo" confirmaria o errado
-    const later = await appointment(3);
-    const sooner = await appointment(2);
+    const [later, sooner] = await openReminders(a, 3, 2);
     await sentNotice(a, "gs-1", later);
     await sentNotice(a, "gs-2", sooner);
 
@@ -254,5 +262,71 @@ d("webhook da Gupshup (Postgres real, sem rede)", () => {
 
     expect((await conversation(a))[0].delivery).toBe("failed");
     expect(await rowsOfUsage(a)).toEqual([{ external_id: "gs-1", status: "released" }]);
+  });
+
+  it("salão que voltou para a Evolution não trata o que chega; a falha atrasada ainda devolve o saldo", async () => {
+    const a = await salon("a");
+    await sentNotice(a, "gs-1");
+    await admin`update tenants set whatsapp_provider = 'evolution', whatsapp_instance = 'studio-a' where id = ${a.id}`;
+    // Com a Evolution configurada, tratar o "SAIR" mandaria a resposta automática pelo outro número
+    vi.stubEnv("EVOLUTION_URL", "http://evolution.invalid");
+    vi.stubEnv("EVOLUTION_API_KEY", "chave-falsa");
+    const sent = await conversation(a);
+
+    await post(a, envelope(a, text("wamid.in", "SAIR")));
+
+    expect(await conversation(a)).toEqual(sent);
+    expect((await admin`select opted_out_at from clients where id = ${a.client}`)[0].opted_out_at).toBeNull();
+    expect(fetchFake).not.toHaveBeenCalled();
+
+    await post(a, envelope(a, status({ gs_id: "gs-1", status: "failed" })));
+
+    expect((await conversation(a))[0].delivery).toBe("failed");
+    expect(await rowsOfUsage(a)).toEqual([{ external_id: "gs-1", status: "released" }]);
+  });
+
+  it("citação do wamid do salão B não é traduzida no salão A", async () => {
+    const a = await salon("a");
+    const b = await salon("b");
+    await post(b, envelope(b, status({ id: "wamid.b", gs_id: "gs-b", status: "sent" })));
+    // A tem um lembrete com o mesmo gs_id: uma tradução vazada o confirmaria
+    const [first, second] = await openReminders(a, 3, 2);
+    await sentNotice(a, "gs-b", first);
+    await sentNotice(a, "gs-a", second);
+
+    await post(a, envelope(a, text("wamid.reply", "1", "wamid.b")));
+
+    const after = await admin`select status from appointments where tenant_id = ${a.id}`;
+    expect(after.map((r) => r.status)).toEqual(["pending_confirmation", "pending_confirmation"]);
+  });
+
+  it("o mesmo wamid vale em dois salões e o aviso repetido não falha", async () => {
+    const a = await salon("a");
+    const b = await salon("b");
+    const event = (s: Salon, gsId: string) => envelope(s, status({ id: "wamid.1", gs_id: gsId, status: "delivered" }));
+
+    await post(a, event(a, "gs-a"));
+    await post(b, event(b, "gs-b"));
+    await post(a, event(a, "gs-a"));
+
+    const pairs = await admin`select tenant_id, gs_id from whatsapp_gupshup_ids where wamid = 'wamid.1' order by gs_id`;
+    expect(pairs).toEqual([
+      { tenant_id: a.id, gs_id: "gs-a" },
+      { tenant_id: b.id, gs_id: "gs-b" },
+    ]);
+  });
+
+  it("'failed' de envio que só tem linha no saldo (sem mensagem) devolve uma vez", async () => {
+    const a = await salon("a");
+    await admin`insert into wa_usage (tenant_id, kind, units, franchise, status, external_id)
+      values (${a.id}, 'notice', 1, 1200, 'sent', 'gs-solto')`;
+    const start = await remaining(a);
+    const event = envelope(a, status({ gs_id: "gs-solto", status: "failed" }));
+
+    await post(a, event);
+    await post(a, event);
+
+    expect(await remaining(a)).toBe(start + 1);
+    expect(await rowsOfUsage(a)).toEqual([{ external_id: "gs-solto", status: "released" }]);
   });
 });

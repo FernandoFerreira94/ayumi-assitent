@@ -35,8 +35,10 @@ export async function POST(req: Request) {
 
     await saveIdPairs(tenantId, idPairs(body));
     const { inbound, deliveries } = await parseMetaWebhook(body, async () => tenantId);
+    // Salão que saiu da Gupshup não trata o que chega (responderia por outro número); as entregas seguem valendo
+    const received = salon.provider === "gupshup" ? inbound : [];
     // A citação vem com o wamid; a mensagem citada foi gravada com o gs_id
-    for (const msg of inbound)
+    for (const msg of received)
       if (msg.quotedId) msg.quotedId = (await gsIdOf(tenantId, msg.quotedId)) ?? msg.quotedId;
 
     const events = parseMetaEvents(body);
@@ -46,7 +48,7 @@ export async function POST(req: Request) {
     }
     if (deliveries.length) await applyDeliveries(deliveries);
     let handled = 0;
-    for (const msg of inbound) {
+    for (const msg of received) {
       const r = await handleInbound(msg, {
         portFor: async (id) => {
           const t = await loadWaTenant(getDb(), id);

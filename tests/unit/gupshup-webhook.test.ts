@@ -13,7 +13,10 @@ const m = vi.hoisted(() => ({
 
 /** Transação falsa: cada consulta devolve a próxima lista de `m.rows`; inserts ficam em `m.saved`. */
 const tx = {
-  select: () => ({ from: () => ({ where: async () => m.rows.shift() ?? [] }) }),
+  select: () => {
+    const where = async () => m.rows.shift() ?? [];
+    return { from: () => ({ where, innerJoin: () => ({ where }) }) };
+  },
   insert: () => ({ values: (v: unknown) => ({ onConflictDoNothing: async () => void m.saved.push(v) }) }),
 };
 vi.mock("@/db/client", () => ({ getDb: () => ({}), withTenant: (...a: unknown[]) => m.withTenant(...a) }));
@@ -92,7 +95,7 @@ describe("ids da Gupshup no webhook", () => {
 });
 
 const headers = (salon = SALON, secret = "segredo") => ({ [SALON_HEADER]: salon, [SECRET_HEADER]: secret });
-const account = { appId: "app-1", wabaId: "waba-1", webhookSecret: "segredo" };
+const account = { appId: "app-1", wabaId: "waba-1", webhookSecret: "segredo", provider: "gupshup" };
 
 const reset = () => {
   m.rows = [[account]];
@@ -107,7 +110,7 @@ describe("authGupshup", () => {
   beforeEach(reset);
 
   it("segredo certo devolve o salão e o app", async () => {
-    expect(await authGupshup(new Headers(headers()))).toEqual({ tenantId: SALON, appId: "app-1" });
+    expect(await authGupshup(new Headers(headers()))).toEqual({ tenantId: SALON, appId: "app-1", provider: "gupshup" });
   });
 
   it.each([
@@ -179,6 +182,18 @@ describe("/api/whatsapp/gupshup/webhook", () => {
     m.rows = [[account], [{ gsId: "gs-1" }]];
     expect((await post(text({ context: { id: "wamid.1" } }))).status).toBe(200);
     expect(m.handleInbound.mock.calls[0][0]).toMatchObject({ tenantId: SALON, quotedId: "gs-1", text: "1" });
+  });
+
+  it("salão em outro provedor: mensagem recebida não é tratada; a entrega continua valendo", async () => {
+    m.rows = [[{ ...account, provider: "evolution" }]];
+    const body = wrap({
+      messages: [{ from: "5511988887777", id: "wamid.in", type: "text", text: { body: "1" } }],
+      statuses: [{ id: "wamid.1", gs_id: "gs-1", status: "failed" }],
+    });
+    expect((await post(body)).status).toBe(200);
+    expect(m.handleInbound).not.toHaveBeenCalled();
+    expect(m.saved).toHaveLength(1);
+    expect(m.applyDeliveries).toHaveBeenCalledTimes(1);
   });
 
   it("citação sem tradução segue como veio", async () => {
