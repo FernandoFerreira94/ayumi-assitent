@@ -18,7 +18,7 @@ import { ChangeSheets, type DoneTone } from "./ChangeSheets";
 import { ClientHomeCard } from "./ClientHomeCard";
 import { DayLabel } from "./DayLabel";
 import { dayMonth, monthLong, weekdayShort, whatsappLink, when, WEEKDAYS } from "./dates";
-import { Choice, CodeField, LinkButton, LinkField, loadCodeField, MultiChoice, Steps, sweepTo, useLinkGlass } from "./LinkGlass";
+import { Choice, CodeField, LinkButton, LinkField, loadCodeField, MultiChoice, Steps, sweepTo, useLinkGlass } from "@/features/public-booking/LinkGlass";
 import { LinkSubmit } from "./LinkSubmit";
 import type { ChangeKind } from "./NextAppointment";
 import { asksPayment, PayStep } from "./PayStep";

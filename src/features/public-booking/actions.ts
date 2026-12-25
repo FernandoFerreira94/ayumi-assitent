@@ -9,6 +9,7 @@ import { appointments, clients, services, tenants } from "@/db/schema";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { whatsappState } from "@/features/shell/status";
+import { formatTime, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
@@ -134,10 +135,18 @@ const WHEN = new Intl.DateTimeFormat("pt-BR", {
   hourCycle: "h23",
 });
 
+function dayLabel(at: Date) {
+  const date = todayStr(at);
+  const weekday = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][new Date(`${date}T12:00:00Z`).getUTCDay()];
+  return `${weekday}, ${date.slice(8, 10)}/${date.slice(5, 7)} às ${formatTime(at)}`;
+}
+
 export type ApproveInfo = {
   client: string;
   service: string;
   whenLabel: string;
+  /** "Sáb, 26/12 às 14:00", para o destaque no vidro */
+  dayLabel: string;
   priceCents: number;
   suggestedDepositCents: number;
 };
@@ -170,6 +179,7 @@ export async function approveInfoAction(id: string): Promise<ApproveInfo | null>
         client: r.client,
         service: r.service,
         whenLabel: when,
+        dayLabel: dayLabel(r.startsAt),
         priceCents: r.price,
         suggestedDepositCents: Math.min(r.price, Math.round((r.price * r.pct) / 100)),
       };

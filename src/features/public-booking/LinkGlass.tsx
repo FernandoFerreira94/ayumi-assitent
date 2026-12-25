@@ -81,7 +81,7 @@ export function LinkField({ className, ...rest }: InputHTMLAttributes<HTMLInputE
   );
 }
 
-type Option<T extends string> = { value: T; label: ReactNode };
+type Option<T extends string> = { value: T; label: ReactNode; disabled?: boolean };
 
 /** Uma escolha entre várias. No vidro, uma só lente no grupo corre até a opção tocada (uma por opção pesaria no celular). */
 export function Choice<T extends string>({
@@ -109,7 +109,7 @@ export function Choice<T extends string>({
             key={o.value}
             type="button"
             aria-pressed={o.value === value}
-            disabled={disabled}
+            disabled={disabled || o.disabled}
             onClick={() => onPick(o.value)}
             className={layout === "days" ? `${chip} flex-none flex-col gap-0 py-1 leading-tight` : chip}
           >
@@ -125,11 +125,12 @@ export function Choice<T extends string>({
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step || disabled) return;
     e.preventDefault();
-    const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')];
+    const free = options.filter((o) => !o.disabled);
     const at = radios.indexOf(e.target as HTMLElement);
     const next = (at + step + radios.length) % radios.length;
     radios[next]?.focus();
-    onPick(options[next].value);
+    onPick(free[next].value);
   }
   const group = (
     <div role="radiogroup" aria-label={label} data-glass-host="" onKeyDown={onKeyDown} className={`link-escolha link-escolha-${layout}`}>
@@ -143,7 +144,7 @@ export function Choice<T extends string>({
           role="radio"
           aria-checked={o.value === value}
           tabIndex={i === active ? 0 : -1}
-          disabled={disabled}
+          disabled={disabled || o.disabled}
           onClick={() => onPick(o.value)}
           className="link-opcao"
         >

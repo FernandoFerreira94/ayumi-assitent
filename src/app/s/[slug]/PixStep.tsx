@@ -6,7 +6,7 @@ import { Icon, TileTitle } from "@/components/ui/Icon";
 import type { PixCharge } from "@/features/public-booking/pay-rules";
 import { formatBRL, formatTime } from "@/lib/dates";
 import { whatsappLink } from "./dates";
-import { LinkButton } from "./LinkGlass";
+import { LinkButton, useLinkGlass } from "@/features/public-booking/LinkGlass";
 
 const button = (primary: boolean) =>
   `${primary ? "btn-tint" : "btn-glass"} flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl px-5 font-bold`;
@@ -39,6 +39,7 @@ export function PixStep({
   full: boolean;
 }) {
   const expired = useExpired(pix.until);
+  const glass = useLinkGlass();
   const [copy, setCopy] = useState<"idle" | "ok" | "failed">("idle");
   const talk = whatsappLink(contactPhone, `Oi! Segue o comprovante do Pix do meu horário: ${when}.`);
   const copied = copy === "ok";
@@ -54,8 +55,9 @@ export function PixStep({
     }
   }
 
+  // No vidro, o que o botão desenha além dele é cortado na borda do cartão: senão o celular alarga a página
   return (
-    <section className="glass grid gap-3 rounded-[1.75rem] p-4">
+    <section className={`glass grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[1.75rem] p-4${glass ? " overflow-x-clip" : ""}`}>
       <TileTitle icon="hourglass" tint="orange" as="h2">
         {full ? "Falta o pagamento" : "Falta o sinal"}
       </TileTitle>

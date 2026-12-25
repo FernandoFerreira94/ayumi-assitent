@@ -8,10 +8,13 @@ import { IconTile } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import { messageFor } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
+import { useGlass } from "@/features/glass/useGlass";
 import { payoutNeedsSetup } from "@/features/payments/payout";
 import { PayoutChip, usePayout } from "@/features/payments/ui/PayoutChip";
+import { Folha } from "./online/sheets";
 import { approveInfoAction, approvePublicBookingAction, type ApproveInfo } from "./actions";
 import type { ApprovePay } from "./approval";
+import { Choice as GlassChoice, LinkButton, LinkField, LinkGlassProvider } from "./LinkGlass";
 
 type Choice = "none" | "deposit" | "full";
 
@@ -41,6 +44,7 @@ export function ApproveSheet({
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const payout = usePayout(!open);
+  const glass = useGlass();
 
   useEffect(() => {
     if (!open || !appointmentId) return;
@@ -80,6 +84,81 @@ export function ApproveSheet({
     onOpenChange(false);
     onApproved(res.data.messaged);
   }
+
+  const recusar = () => {
+    onOpenChange(false);
+    onRefuse();
+  };
+
+  if (glass)
+    return (
+      <LinkGlassProvider value>
+        <Folha
+          aberta={open}
+          fecha={() => !busy && onOpenChange(false)}
+          titulo={info ? `${info.client} quer marcar` : "Pedido pelo link"}
+          rodape={
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
+              <LinkButton glass="min-h-13" disabled={busy} onClick={recusar}>
+                Recusar
+              </LinkButton>
+              <LinkButton tone="primary" glass="min-h-13" disabled={!canApprove} aria-busy={busy} onClick={() => void approve()}>
+                {busy ? <span className="spin" aria-hidden="true" /> : null}
+                <span>{busy ? "Aprovando…" : choice === "none" ? "Aprovar" : "Aprovar e cobrar"}</span>
+              </LinkButton>
+            </div>
+          }
+        >
+          {!loaded ? (
+            <p className="flex items-center gap-2 py-4 font-semibold text-muted" role="status">
+              <span className="spin" aria-hidden="true" /> Carregando…
+            </p>
+          ) : !info ? (
+            <p className="py-4 font-semibold text-muted">Esse pedido já foi decidido.</p>
+          ) : (
+            <>
+              <div className="ao-aviso">
+                <p className="text-lg font-bold">{info.dayLabel}</p>
+                <p className="font-semibold text-muted">
+                  {info.service} · {formatBRL(info.priceCents)}
+                </p>
+              </div>
+              <p className="font-bold">Cobrar antes?</p>
+              <GlassChoice
+                label="Cobrar antes?"
+                value={choice}
+                onPick={(v) => !busy && setChoice(v)}
+                options={[
+                  { value: "none", label: "Não" },
+                  { value: "deposit", label: "Sinal", disabled: payOff },
+                  { value: "full", label: "Tudo", disabled: payOff },
+                ]}
+              />
+              {choice === "deposit" ? (
+                <label className="grid grid-cols-[minmax(0,1fr)] gap-1.5 font-bold">
+                  Valor do sinal
+                  <LinkField
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={raw ? `R$ ${raw}` : ""}
+                    onChange={(e) => setRaw(maskMoney(e.target.value))}
+                    placeholder="R$ 0,00"
+                    aria-label="Valor do sinal em reais"
+                    aria-invalid={!depositOk}
+                  />
+                </label>
+              ) : null}
+              {choice === "deposit" && !depositOk ? (
+                <p className="text-sm font-semibold text-fail" role="alert">
+                  Informe um sinal de R$ 0,01 até {formatBRL(info.priceCents)}.
+                </p>
+              ) : null}
+              {choice !== "none" || payOff ? <PayoutChip payout={payout} /> : null}
+            </>
+          )}
+        </Folha>
+      </LinkGlassProvider>
+    );
 
   const options: { value: Choice; title: string; hint?: string; amount?: string }[] = info
     ? [

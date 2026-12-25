@@ -3,7 +3,7 @@ import type { NextAppointment as Next } from "@/features/public-booking/home";
 import { mapsUrl } from "@/features/salon/address";
 import { formatBRL } from "@/lib/dates";
 import { dayMonth, shortWhen, weekdayShort, whatsappLink } from "./dates";
-import { Surface, useLinkGlass } from "./LinkGlass";
+import { Surface, useLinkGlass } from "@/features/public-booking/LinkGlass";
 import { PixStep } from "./PixStep";
 
 export type ChangeKind = "reschedule" | "swap" | "cancel";

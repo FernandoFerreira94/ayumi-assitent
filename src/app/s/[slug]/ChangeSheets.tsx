@@ -9,7 +9,7 @@ import { messageFor, type ActionResult } from "@/lib/errors";
 import { loadChangeSlotsAction, loadSwapOptionsAction, requestCancelAction, rescheduleAction, swapServiceAction } from "./actions";
 import { DayLabel } from "./DayLabel";
 import { shortWhen, whatsappLink } from "./dates";
-import { Choice, LinkButton } from "./LinkGlass";
+import { Choice, LinkButton } from "@/features/public-booking/LinkGlass";
 import type { ChangeKind } from "./NextAppointment";
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";

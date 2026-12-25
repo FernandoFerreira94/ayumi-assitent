@@ -29,7 +29,7 @@ export type PublicSettings = {
   payOnline: boolean;
   /** Entradas da fila ainda esperando horário */
   waitlistCount: number;
-  services: { id: string; name: string; durationMin: number; visible: boolean; depositRequired: boolean }[];
+  services: { id: string; name: string; durationMin: number; priceCents: number; visible: boolean; depositRequired: boolean }[];
 };
 
 /** Mercado Pago ligado nos ajustes (`deposit_mode`) e conta conectada ativa: o link pode cobrar sinal ou o total. */
@@ -69,6 +69,7 @@ export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<Publ
       id: services.id,
       name: services.name,
       durationMin: services.durationMin,
+      priceCents: services.priceCents,
       visible: services.publicVisible,
       depositRequired: services.depositRequired,
     })
