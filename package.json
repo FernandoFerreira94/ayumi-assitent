@@ -20,6 +20,7 @@
     "icons": "tsx --require ./scripts/ignore-css.cjs scripts/icons.tsx",
     "icons:app": "tsx --require ./scripts/ignore-css.cjs scripts/app-icons.tsx",
     "site:3d": "node scripts/site-3d.mjs",
+    "site:vidro": "node scripts/site-vidro.mjs",
     "site:paginas": "node scripts/site-paginas.mjs",
     "site:conferir": "node scripts/site-conferir.mjs",
     "site:mascots": "tsx --require ./scripts/ignore-css.cjs scripts/site-mascots.tsx",
