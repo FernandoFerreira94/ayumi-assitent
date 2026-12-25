@@ -93,13 +93,15 @@ test("excluir só depois de segurar; soltar antes desiste", async ({ page, conte
 
   await botao.hover();
   await page.mouse.down();
-  await expect(page.getByText("Cliente excluída")).toBeVisible();
+  // O aviso também é lido em voz alta por um texto escondido: olha só o da tela
+  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Cliente excluída")).toBeVisible();
   await page.mouse.up();
   await expect(folha).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Maria Souza/ })).toHaveCount(0);
 });
 
 test("lista de espera em pílulas de vidro", async ({ page, context }) => {
+  await semWebGL2(context);
   await estudio(context);
   await ficha(page);
   await page.getByRole("button", { name: "Colocar na lista" }).click();
@@ -108,7 +110,18 @@ test("lista de espera em pílulas de vidro", async ({ page, context }) => {
   await folha.getByRole("button", { name: "Ter", exact: true }).click();
   await expect(folha.getByRole("button", { name: "Ter", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(folha.getByRole("button", { name: "Qualquer dia" })).toHaveAttribute("aria-pressed", "false");
-  await expect(folha.locator(".chip-vidro[data-glass-ready]").first()).toBeVisible({ timeout: 30_000 });
   await folha.getByRole("button", { name: "Colocar na lista" }).click();
-  await expect(page.getByText("Maria entrou na lista de espera")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Maria entrou na lista de espera")).toBeVisible();
+});
+
+test("com o motor ligado, as pílulas viram vidro e respondem ao toque", async ({ page, context }) => {
+  test.setTimeout(120_000); // WebGL em software no CI: cada toque espera a página
+  await estudio(context);
+  await ficha(page);
+  await page.getByRole("button", { name: "Colocar na lista" }).click();
+  const folha = page.getByRole("dialog", { name: "Lista de espera" });
+  await expect(folha.locator(".chip-vidro[data-glass-ready]").first()).toBeVisible({ timeout: 40_000 });
+  const ter = folha.getByRole("button", { name: "Ter", exact: true });
+  await ter.click({ timeout: 40_000 });
+  await expect(ter).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
 });

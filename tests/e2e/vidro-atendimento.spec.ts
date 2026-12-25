@@ -108,7 +108,7 @@ test("remarcar acha o serviço pela busca e a duração anda de 15 em 15", async
   await expect(folha.getByRole("listbox", { name: "Serviço" })).toHaveCount(0);
   await expect(folha.getByRole("button", { name: /^Serviço Unha em gel/ })).toBeFocused();
   await folha.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Agendamento atualizado")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Agendamento atualizado")).toBeVisible();
 
   await page.getByRole("group", { name: "Ações do atendimento" }).getByRole("button", { name: "Editar" }).click();
   const duracao = page.getByRole("group", { name: "Duração" });

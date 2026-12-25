@@ -54,13 +54,14 @@ const semRolagemLateral = (page: Page) =>
   expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 /** Abre o agendar no dia de teste e para onde pedir. */
-async function agendar(page: Page, o: { hora?: string; ateQuando?: boolean }) {
+async function agendar(page: Page, { motor = false, ...o }: { hora?: string; ateQuando?: boolean; motor?: boolean }) {
   await page.goto(`/calendario?d=${DIA}`);
-  // O toque pode chegar antes de a página responder
+  // O toque pode chegar antes de a página responder; com o motor em software (CI), cada tentativa demora mais
+  const lento = motor ? 5 : 1;
   await expect(async () => {
-    await page.getByRole("button", { name: "Agendar", exact: true }).first().click({ timeout: 1000 });
-    await expect(page.getByRole("heading", { name: "Para quem?" })).toBeVisible({ timeout: 2000 });
-  }).toPass({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Agendar", exact: true }).first().click({ timeout: 1000 * lento });
+    await expect(page.getByRole("heading", { name: "Para quem?" })).toBeVisible({ timeout: 2000 * lento });
+  }).toPass({ timeout: motor ? 45_000 : 20_000 });
   return preencheAgendar(page, { cliente: /Maria Souza/, servicos: [/Unha em gel/], ...o });
 }
 const botao = (page: Page) => page.locator(".agendar-vidro");
@@ -120,7 +121,7 @@ test("horário reservado: folha solta com X; Outro dia recolhe ao escolher", asy
 test("com o motor ligado: a onda passa e revela o resultado", async ({ page, context }) => {
   test.setTimeout(120_000);
   await estudio(context);
-  await agendar(page, { hora: "14:00" });
+  await agendar(page, { hora: "14:00", motor: true });
   await expect(page.locator(".agendar-vidro[data-glass-ready]")).toBeVisible({ timeout: 30_000 });
   await botao(page).click();
   await expect(page.getByRole("heading", { name: /^Agendado/ })).toBeVisible({ timeout: 40_000 });
