@@ -204,6 +204,25 @@ describe("salão gupshup", () => {
     });
   });
 
+  it("chave desligada: estado indisponível e sem número, sem chamar a Gupshup", async () => {
+    db.account = { appId: "app-1", appToken: "sk_app", appTokenExpiresAt: new Date(Date.now() + 20 * 3_600_000) };
+    const f = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ healthy: "true", phone: "5511999990001" })));
+    vi.stubGlobal("fetch", f);
+    try {
+      for (const flag of [undefined, "0"]) {
+        const env = { GUPSHUP_PARTNER_TOKEN: "geral", WHATSAPP_GUPSHUP_ENABLED: flag } as unknown as NodeJS.ProcessEnv;
+        for (const t of [gupshup(), gupshup({ disconnectedAt: new Date() })]) {
+          const a = adminForTenant(t, env)!;
+          await expect(a.state()).rejects.toBeInstanceOf(WhatsAppAdminError);
+          expect(await a.number()).toBeNull();
+        }
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+
   it("administração: sem conta é null; desconectado responde close sem chamar ninguém", async () => {
     expect(adminForTenant(gupshup(null), on)).toBeNull();
     const f = vi.fn();

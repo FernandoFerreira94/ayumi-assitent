@@ -51,6 +51,8 @@ export async function gupshupCall<T>(c: Call, fetchImpl: typeof fetch = fetch): 
       method: c.method,
       headers,
       body,
+      // Um 307/308 reenviaria telefone e texto a outro host: redirecionar vira falha de rede
+      redirect: "error",
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
   } catch (e) {

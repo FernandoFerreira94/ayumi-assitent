@@ -26,6 +26,12 @@ describe("gupshupCall", () => {
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("não segue redirecionamento: um 307/308 reenviaria telefone e texto a outro host", async () => {
+    const f = fake(json({}));
+    await gupshupCall({ method: "POST", path: "/x", token: "t", json: { to: "1" } }, as(f));
+    expect(f.mock.calls[0][1].redirect).toBe("error");
+  });
+
   it("json e query; sem corpo não há Content-Type", async () => {
     const a = fake(json({}));
     await gupshupCall({ method: "PUT", path: "/x", token: "t", json: { a: 1 } }, as(a));

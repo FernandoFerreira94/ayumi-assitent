@@ -1,5 +1,5 @@
 import { TEMPLATE_VARS, type Notice, type TemplateKey } from "./notice";
-import { MessagingRejectedError, type MessagingPort } from "./port";
+import { MessagingRejectedError, MessagingTransientError, type MessagingPort } from "./port";
 import { TEMPLATES, templateName } from "./templates";
 
 // Regra comum do WhatsApp oficial (janela de 24h e modelo): o provedor fornece só o transporte.
@@ -53,6 +53,16 @@ export function officialPort(transport: OfficialTransport, rules: OfficialRules)
     });
   }
 
+  /** A foto sobe antes da mensagem: se o upload falha, nada saiu e o salão não é cobrado. */
+  async function uploadJpeg(base64: string) {
+    try {
+      return await transport.uploadJpeg(base64);
+    } catch (e) {
+      if (e instanceof MessagingTransientError) throw new MessagingTransientError(e.message, true);
+      throw e;
+    }
+  }
+
   const sendFreeText = (toE164: string, text: string) => post(toE164, { type: "text", text: { body: text } });
 
   return {
@@ -65,7 +75,7 @@ export function officialPort(transport: OfficialTransport, rules: OfficialRules)
       assertE164(toE164);
       // Foto é texto livre para a Meta: com a janela fechada nem sobe a mídia
       if (!(await rules.windowOpen(toE164))) throw new MessagingRejectedError("window_closed");
-      const id = await transport.uploadJpeg(base64);
+      const id = await uploadJpeg(base64);
       return post(toE164, { type: "image", image: { id, ...(caption ? { caption } : {}) } });
     },
     async sendNotice(toE164, notice) {

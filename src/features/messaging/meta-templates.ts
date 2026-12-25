@@ -39,8 +39,8 @@ export function templatePayload(k: TemplateKey) {
 /** Código da Meta para "já existe um modelo com esse nome": o estado dele chega pelo `syncTemplates`. */
 const ALREADY_EXISTS = 2388024;
 
-/** Sem `rejectedReason`, o motivo já gravado fica como está. */
-type Row = { key: TemplateKey; status: string; category: string | null; rejectedReason?: string | null };
+/** Sem `category` ou `rejectedReason`, o que já está gravado fica como está. */
+type Row = { key: TemplateKey; status: string; category?: string | null; rejectedReason?: string | null };
 
 /** Os modelos ficam em `whatsapp_meta_templates` nos dois provedores oficiais. */
 export async function saveTemplate(tenantId: string, row: Row): Promise<void> {

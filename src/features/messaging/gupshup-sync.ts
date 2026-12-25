@@ -29,7 +29,7 @@ const connectedSalons = (): Promise<Salon[]> =>
 async function withAppToken<T>(salon: Salon, now: Date, fetchImpl: typeof fetch | undefined, request: (token: string) => Promise<T>) {
   try {
     const token = await appToken(salon.tenantId, now, { fetchImpl });
-    if (!token) throw new Error("gupshup_no_token");
+    if (!token) throw new GupshupTokenError("gupshup_no_token");
     return await request(token);
   } catch (e) {
     if (e instanceof GupshupError && e.status === 401)
@@ -74,7 +74,7 @@ export async function runGupshupSync(
       run.failed++;
       // A mensagem da Gupshup só tem método, caminho e códigos; a dos outros erros pode trazer dado pessoal
       const detail = e instanceof GupshupError || e instanceof GupshupTokenError ? { call: e.message } : errCode(e);
-      log("warn", "gupshup_sync_failed", detail);
+      log("warn", "gupshup_sync_failed", { tenantId: salon.tenantId, ...detail });
     }
   }
   return run;

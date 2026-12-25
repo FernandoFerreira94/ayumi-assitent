@@ -45,6 +45,23 @@ describe("Meta (WhatsApp Cloud API)", () => {
     await expect(mk(f, false).sendText(to, "oi")).rejects.toThrow("window_closed");
     expect(f).not.toHaveBeenCalled();
   });
+  const media = () => ({ ok: true, status: 200, json: async () => ({ id: "m-1" }) }) as unknown as Response;
+  const notSentOf = (f: ReturnType<typeof vi.fn>) =>
+    mk(f).sendImage!(to, "eA==", "").then(
+      () => Promise.reject(new Error("esperava erro")),
+      (e: MessagingTransientError) => e.notSent,
+    );
+  it.each([
+    ["rede", () => vi.fn().mockRejectedValue(new TypeError("fetch failed"))],
+    ["500", () => vi.fn().mockResolvedValue(fail(500))],
+  ])("falha temporária ao subir a foto (%s): nada saiu", async (_, f) => {
+    const fake = f();
+    expect(await notSentOf(fake)).toBe(true);
+    expect(fake).toHaveBeenCalledTimes(1);
+  });
+  it("falha no envio da foto, depois do upload: pode ter saído", async () => {
+    expect(await notSentOf(vi.fn().mockResolvedValueOnce(media()).mockResolvedValue(fail(500)))).toBe(false);
+  });
   it("sendNotice com janela aberta manda texto", async () => {
     const f = vi.fn().mockResolvedValue(ok());
     await mk(f).sendNotice(to, notice);

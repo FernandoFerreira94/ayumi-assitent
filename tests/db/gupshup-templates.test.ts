@@ -130,6 +130,34 @@ d("modelos na Gupshup (Postgres real, fetch falso)", () => {
     expect(a.templates_synced_at).not.toBeNull();
   });
 
+  const listed = (status: string, category?: string) => ({
+    elementName: "bubbly_cobranca",
+    languageCode: "pt_BR",
+    status,
+    category,
+  });
+  const sync = (templates: unknown[]) => gt.syncGupshupTemplates(T, app, fake(() => json({ status: "success", templates })));
+
+  it("item sem categoria não apaga a categoria gravada", async () => {
+    await admin`insert into whatsapp_meta_templates (tenant_id, key, status, category)
+      values (${T}, 'cobranca', 'PENDING', 'UTILITY')`;
+    await sync([listed("APPROVED")]);
+    expect(await rows()).toEqual([{ key: "cobranca", status: "APPROVED", category: "UTILITY", rejected_reason: null }]);
+  });
+
+  it.each([
+    ["antes", ["DELETED", "APPROVED"]],
+    ["depois", ["APPROVED", "DELETED"]],
+  ])("um apagado de mesmo nome listado %s não vence o ativo", async (_, statuses) => {
+    await sync(statuses.map((s) => listed(s, "UTILITY")));
+    expect(await rows()).toEqual([{ key: "cobranca", status: "APPROVED", category: "UTILITY", rejected_reason: null }]);
+  });
+
+  it("só apagado na lista: grava apagado", async () => {
+    await sync([listed("DELETED", "UTILITY")]);
+    expect(await rows()).toMatchObject([{ key: "cobranca", status: "DELETED" }]);
+  });
+
   it("lista que nunca acaba para num teto de páginas", async () => {
     const full = Array.from({ length: 100 }, (_, i) => ({ elementName: `outro_${i}`, status: "APPROVED", languageCode: "pt_BR" }));
     await gt.syncGupshupTemplates(T, app, fake(() => json({ status: "success", templates: full })));

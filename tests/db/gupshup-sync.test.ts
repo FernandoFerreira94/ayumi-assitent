@@ -125,6 +125,22 @@ d("conferência da Gupshup (Postgres real, fetch falso)", () => {
     expect(await account(second)).toMatchObject({ quality: "GREEN", templates_synced_at: expect.any(Date) });
   });
 
+  it("o log da falha leva o salão e o motivo, sem nome nem telefone", async () => {
+    const t = await salon(1, { storedToken: false });
+    reply();
+    setEnv("GUPSHUP_PARTNER_TOKEN", undefined);
+    try {
+      expect(await run()).toEqual({ checked: 1, failed: 1 });
+    } finally {
+      setEnv("GUPSHUP_PARTNER_TOKEN", ENV.GUPSHUP_PARTNER_TOKEN);
+    }
+    const lines = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
+    const line = lines.find((l) => l.includes("gupshup_sync_failed"))!;
+    expect(line).toContain(t);
+    expect(line).toContain("gupshup_no_token");
+    expect(line).not.toContain("Studio Lia");
+  });
+
   it("401: descarta o token do app e não desconecta", async () => {
     const t = await salon(1);
     reply(() => json({ status: "error" }, 401));

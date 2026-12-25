@@ -90,6 +90,29 @@ describe("envio pela Gupshup", () => {
     await expect(mk(f).port.sendImage!(to, "eA==", "")).rejects.toThrow("media_without_id");
     expect(f).toHaveBeenCalledTimes(1);
   });
+
+  const sendPhoto = async (...answers: (Response | Error)[]) => {
+    const f = vi.fn();
+    for (const a of answers) if (a instanceof Error) f.mockRejectedValueOnce(a);
+    else f.mockResolvedValueOnce(a);
+    return { e: await failure(mk(f).port.sendImage!(to, "eA==", "")), f };
+  };
+
+  it.each([
+    ["rede", new TypeError("fetch failed")],
+    ["500", json({}, 500)],
+    ["sem mediaId", json({})],
+  ])("falha temporária ao subir a foto (%s): nada saiu", async (_, res) => {
+    const { e, f } = await sendPhoto(res);
+    expect(e).toBeInstanceOf(MessagingTransientError);
+    expect(e.notSent).toBe(true);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha no envio da mensagem, depois do upload: pode ter saído", async () => {
+    const { e } = await sendPhoto(json({ mediaId: "m-1" }), json({}, 500));
+    expect(e.notSent).toBe(false);
+  });
 });
 
 describe("tradução dos erros", () => {

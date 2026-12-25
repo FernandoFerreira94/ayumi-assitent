@@ -92,6 +92,8 @@ type ListPage = { templates?: Listed[] } | null;
  * ele chega pelo webhook e não é apagado aqui.
  */
 export async function syncGupshupTemplates(tenantId: string, a: App, fetchImpl?: typeof fetch): Promise<void> {
+  // A lista pode trazer um apagado junto do ativo de mesmo nome, em qualquer ordem: o ativo vence
+  const alive = new Set<TemplateKey>();
   for (let pageNo = 1; pageNo <= MAX_PAGES; pageNo++) {
     const res = await gupshupCall<ListPage>(
       {
@@ -106,7 +108,10 @@ export async function syncGupshupTemplates(tenantId: string, a: App, fetchImpl?:
     for (const t of page) {
       const key = keyOfTemplate(t.elementName ?? "");
       if (!key || t.languageCode !== "pt_BR" || !t.status) continue;
-      await saveTemplate(tenantId, { key, status: t.status, category: t.category ?? null });
+      if (t.status !== GONE) alive.add(key);
+      else if (alive.has(key)) continue;
+      // Sem categoria no item, a gravada fica: apagá-la travaria o envio do modelo
+      await saveTemplate(tenantId, { key, status: t.status, category: t.category || undefined });
     }
     if (page.length < PAGE_SIZE) break;
   }

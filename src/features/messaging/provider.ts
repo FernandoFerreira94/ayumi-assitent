@@ -224,11 +224,15 @@ function noTokenToCancel(e: unknown): null {
   throw new WhatsAppAdminError(e instanceof GupshupTokenError ? e.message : "gupshup_token");
 }
 
-/** Administração do salão na Gupshup. A flag geral não é exigida (desconectar sempre pode). */
+/**
+ * Administração do salão na Gupshup. Com a chave geral desligada não há chamada para ler estado ou número;
+ * desconectar não exige a chave (sempre pode).
+ */
 function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin | null {
   const account = t.gupshup;
   if (!account) return null;
   const evo = adminFromEnv(env);
+  const enabled = env.WHATSAPP_GUPSHUP_ENABLED === "1";
   const token = () => appToken(t.id, new Date(), { env });
   const build = (getToken: () => Promise<string | null>) =>
     gupshupAdmin({
@@ -247,10 +251,12 @@ function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdm
   return {
     // Desconectado ou ligação pela metade: nem pede token
     state: async () => {
+      // Erro, não estado: quem chama lê como indisponível, não como queda
+      if (!enabled) throw new WhatsAppAdminError("gupshup_disabled");
       if (account.disconnectedAt) return "close";
       return account.connectedAt ? build(token).state() : "connecting";
     },
-    number: async () => (account.disconnectedAt ? null : build(token).number()),
+    number: async () => (!enabled || account.disconnectedAt ? null : build(token).number()),
     // Sem conta ou sem token geral (null) o salão ainda precisa poder ser desconectado
     disconnect: async () => build(() => token().catch(noTokenToCancel)).disconnect(),
   };
