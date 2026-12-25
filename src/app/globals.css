@@ -4722,3 +4722,107 @@ html[data-select] .tabbar {
 .link-etapas > div:first-child {
   background: color-mix(in srgb, var(--primary) 16%, transparent);
 }
+
+/* Liquid Glass no /admin: só com a chave da conta (`data-vidro` no AdminShell). O texto fica sobre branco. */
+.admin-bg:has([data-vidro]) {
+  background:
+    radial-gradient(75% 420px at 0 40px, rgba(164, 140, 255, 0.4), transparent 72%),
+    radial-gradient(65% 420px at 105% 380px, rgba(255, 159, 192, 0.3), transparent 72%),
+    radial-gradient(80% 460px at 0 900px, rgba(143, 195, 255, 0.3), transparent 72%),
+    var(--page);
+}
+[data-vidro] .admin-block {
+  border-color: #fff;
+  border-radius: 28px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--primary) 12%, transparent),
+    0 18px 38px -18px rgba(40, 24, 110, 0.35);
+}
+[data-vidro] .admin-block-head {
+  --t: var(--primary);
+  border-color: color-mix(in srgb, var(--t) 22%, #fff);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.1) 60%),
+    color-mix(in srgb, var(--t) 14%, #fff);
+  box-shadow: inset 0 1px 0 #fff;
+}
+[data-vidro] .admin-block-head[data-tint="green"] { --t: #25b864; }
+[data-vidro] .admin-block-head[data-tint="blue"] { --t: #3d7cf2; }
+[data-vidro] .admin-block-head[data-tint="pink"] { --t: #e5547f; }
+[data-vidro] .admin-block-head[data-tint="orange"] { --t: #f2923d; }
+[data-vidro] .admin-block-head[data-tint="red"] { --t: #e5484d; }
+[data-vidro] .admin-block-head[data-tint="teal"] { --t: #1fa9b8; }
+[data-vidro] .admin-block-head[data-tint="gray"] { --t: #8a84a3; }
+[data-vidro] .admin-strip {
+  top: max(env(safe-area-inset-top), 8px);
+  margin: max(env(safe-area-inset-top), 8px) 12px 0;
+  padding: 4px;
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  background: var(--glass-body);
+  box-shadow: var(--glass-rim), var(--glass-drop);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+[data-vidro] .admin-strip a {
+  border-radius: 999px;
+}
+[data-vidro] .admin-month {
+  margin: 12px 12px 4px;
+  padding: 3px;
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, #fff);
+  border-radius: 999px;
+  background: linear-gradient(#fff, color-mix(in srgb, var(--primary) 7%, #fff));
+  box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgba(40, 24, 110, 0.1);
+  justify-content: space-between;
+}
+[data-vidro] .admin-month :is(a, span[aria-hidden]) {
+  border: 0;
+  background: transparent;
+}
+[data-vidro] .admin-kpis {
+  margin: 0;
+  gap: 8px;
+  padding: 10px 12px 14px;
+}
+[data-vidro] .admin-kpi {
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--primary) 5%, #fff);
+}
+[data-vidro] .admin-chips > button {
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, #fff);
+  border-radius: 999px;
+  background: linear-gradient(#fff, color-mix(in srgb, var(--primary) 6%, #fff));
+  box-shadow: inset 0 1px 0 #fff, 0 2px 7px rgba(40, 24, 110, 0.08);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-vidro] .admin-chips > :is([aria-selected="true"], [aria-pressed="true"]) {
+  border-color: var(--primary);
+  background:
+    radial-gradient(90% 80% at 50% 0%, rgba(255, 255, 255, 0.32), transparent 62%),
+    var(--primary);
+  color: var(--on-primary);
+}
+[data-vidro] .admin-chips > :is([aria-selected="true"], [aria-pressed="true"])::before {
+  content: "✓";
+  content: "✓" / "";
+  margin-right: 5px;
+}
+[data-vidro] input:not([type="checkbox"], [type="radio"]) {
+  border-radius: 999px;
+  padding-inline-end: 16px;
+  box-shadow: inset 0 1px 3px rgba(40, 24, 110, 0.1), 0 1px 0 #fff;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .admin-bg:has([data-vidro]) {
+    background: var(--page);
+  }
+  [data-vidro] .admin-strip {
+    background: var(--surface);
+    border-color: var(--line);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

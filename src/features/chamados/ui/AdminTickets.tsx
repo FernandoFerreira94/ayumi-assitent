@@ -5,20 +5,10 @@ import { fmtShort } from "@/features/admin/ui/format";
 import { agoText } from "@/features/notifications/core";
 import { phoneLabel } from "@/lib/phone";
 import type { AdminTab, AdminTicket } from "../admin";
+import { AdminTicketTabs } from "./AdminTicketTabs";
+import { TABS, ticketsHref } from "./ticket-tabs";
 
-const TABS: { tab: AdminTab; label: string; empty: string }[] = [
-  { tab: "voce", label: "Precisa de você", empty: "Nenhum chamado esperando você." },
-  { tab: "cliente", label: "Com o cliente", empty: "Nenhum chamado esperando o cliente." },
-  { tab: "resolvidos", label: "Resolvidos", empty: "Nenhum chamado resolvido ainda." },
-];
-
-/** Endereço da fila, com a aba e (opcional) a folha de um chamado aberta. */
-export function ticketsHref(tab: AdminTab, number?: number): string {
-  const query = new URLSearchParams();
-  if (tab !== "voce") query.set("aba", tab);
-  if (number) query.set("chamado", String(number));
-  return `/admin/suporte${query.size ? `?${query}` : ""}`;
-}
+export { ticketsHref };
 
 /** Salão (ou o telefone de quem não tem conta) e o motivo, como na linha e na folha. */
 export function ticketContext(t: AdminTicket): string {
@@ -40,19 +30,7 @@ export function AdminTickets({
 }) {
   return (
     <AdminBlock id="chamados" title="Chamados" icon="chat" tint="green">
-      <nav aria-label="Situação dos chamados" className="flex gap-1 border-b border-line p-2">
-        {TABS.map((t) => (
-          <Link
-            key={t.tab}
-            href={ticketsHref(t.tab)}
-            scroll={false}
-            aria-current={t.tab === tab ? "page" : undefined}
-            className="flex min-h-11 flex-auto items-center justify-center rounded-xl px-2 text-center text-[13px] font-bold leading-tight text-muted aria-[current=page]:bg-primary aria-[current=page]:text-white"
-          >
-            {t.tab === "voce" && needsTeam ? `${t.label} ${needsTeam}` : t.label}
-          </Link>
-        ))}
-      </nav>
+      <AdminTicketTabs current={tab} needsTeam={needsTeam} />
       {tickets.length === 0 ? (
         <p className="p-6 text-center font-semibold text-muted">
           {TABS.find((t) => t.tab === tab)!.empty}

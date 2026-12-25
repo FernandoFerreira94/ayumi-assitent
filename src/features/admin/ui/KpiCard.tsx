@@ -4,7 +4,7 @@ import { HIGHLIGHT, type Highlight } from "./styles";
 
 /** Indicadores lado a lado dentro de um `AdminBlock`. As linhas são bordas das células: a que sobra fica branca. */
 export function KpiGrid({ className = "", children }: { className?: string; children: ReactNode }) {
-  return <div className={`-ml-px -mt-px grid grid-cols-2 ${className}`}>{children}</div>;
+  return <div className={`admin-kpis -ml-px -mt-px grid grid-cols-2 ${className}`}>{children}</div>;
 }
 
 /**
@@ -25,7 +25,7 @@ export function KpiCard({
   tone?: Highlight;
 }) {
   return (
-    <div className="grid min-w-0 content-start gap-1 border-l border-t border-line p-4">
+    <div className="admin-kpi grid min-w-0 content-start gap-1 border-l border-t border-line p-4">
       <p className="text-sm font-bold text-muted">{label}</p>
       <p className={`font-brand text-[22px] leading-tight tracking-[-0.01em] tabular-nums sm:text-[28px] xl:text-2xl ${HIGHLIGHT[tone]}`}>{value}</p>
       {note ? (

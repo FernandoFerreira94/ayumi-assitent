@@ -1,5 +1,8 @@
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { countNeedsTeam } from "@/features/chamados/admin";
+import { GlassSync } from "@/features/glass/GlassSync";
+import { glassEnabled } from "@/features/glass/flag";
+import { requireAdmin } from "../guard";
 import { AdminNav } from "./AdminNav";
 
 /** Casca das telas do painel (menu + título com o quadradinho da tela). Use só depois do requireAdmin, para não revelar o painel. */
@@ -16,8 +19,11 @@ export async function AdminShell({
   tint?: Tint;
   children: React.ReactNode;
 }) {
+  // Vidro só com a chave da conta (hoje, a do dono). Sem ela, `data-vidro` não existe e o visual é o de sempre.
+  const glass = glassEnabled((await requireAdmin()).userId);
   return (
-    <div className="md:flex">
+    <div data-vidro={glass || undefined} className="md:flex">
+      <GlassSync on={glass} />
       <AdminNav supportUnread={await countNeedsTeam().catch(() => 0)} />
       <main className="mx-auto w-full min-w-0 max-w-[1200px] flex-1 px-4 pb-10 pt-4 md:px-8 md:pt-8">
         <header className="flex items-center gap-3 pb-5">

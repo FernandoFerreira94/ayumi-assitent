@@ -11,7 +11,7 @@ export function MonthNav({ basePath, month, now }: { basePath: string; month: st
   const prev = shiftMonth(month, -1);
   const next = shiftMonth(month, 1);
   return (
-    <nav aria-label="Mês" className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 md:justify-start">
+    <nav aria-label="Mês" className="admin-month flex items-center justify-between gap-2 border-b border-line px-3 py-2 md:justify-start">
       <Link href={`${basePath}?mes=${prev}`} aria-label={`Mês anterior, ${fmtMonthLong(prev)}`} className={arrow}>
         <span className="rotate-90"><Icon name="arrowDown" size={18} /></span>
       </Link>

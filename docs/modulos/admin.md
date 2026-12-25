@@ -21,7 +21,7 @@ Atualizado em 07/12/2026 (main em #384).
 - Cada assunto de qualquer tela do `/admin` fica em um `ui/AdminBlock.tsx` (ícone, `h2`, dica, `aside`, rodapé; borda e fim visível). Itens internos são linhas (`adminRows`/`adminRow`), nunca cartão dentro de cartão; indicadores são células `KpiGrid`/`KpiCard` dentro de um bloco. Fundo liso `.admin-bg`.
 - Linha com texto que corta (`truncate`) dentro de `grid` precisa de `grid-cols-1`, senão alarga o bloco no celular.
 - Menu do celular (`AdminNav`) rola sozinho até a tela aberta; o voltar fica fixo.
-- Liquid Glass no admin: aprovado em prancha, ainda não implementado (só conta WebCode, depende da biblioteca). Desenho em `docs/superpowers/specs/2026-12-24-admin-blocos-design.md`.
+- **Liquid Glass (só quem tem a chave, `glassEnabled`):** `AdminShell` marca `data-vidro` e liga o `GlassSync`; o visual é CSS preso a `[data-vidro]` (fim do `globals.css`) sobre os ganchos `admin-block`, `admin-strip`, `admin-month`, `admin-kpis`, `admin-chips`. Abas de Chamados usam `chamados/ui/AdminTicketTabs.tsx` (gota). Fora por ora: Select, Dialog, Action Button e Pagination (componentes ainda não estão no projeto).
 
 ## Telas e dados
 - Contrato das linhas: `features/admin/types.ts` (camelCase das views do plano). Contas puras e testadas: `metrics.ts` (`summarize`, `delinquencyBuckets`, `upcomingDue`, `receivedInMonth`, `trialConversion`, `healthLevel`, `cancellations`, `trialsEnding`), `filters.ts` (abas, busca sem acento, ordem), `csv.ts` (`;`, BOM, CRLF, anti-fórmula), `month.ts` (`?mes=` com zod; inválido ou futuro = mês atual em UTC-3).
