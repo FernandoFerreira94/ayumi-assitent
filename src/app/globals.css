@@ -5423,3 +5423,82 @@ html[data-select] .tabbar {
     animation: none;
   }
 }
+
+/* ===== Liquid Glass: clientes ===== */
+.chip-vidro {
+  min-height: 44px;
+  max-width: 100%;
+  flex-shrink: 0;
+  padding-inline: 16px;
+  gap: 6px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.chip-vidro:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.menu-mais,
+.segurar-excluir {
+  width: 100%;
+  height: 52px;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.segurar-excluir {
+  color: var(--fail);
+}
+.segurar-excluir > span[aria-hidden] {
+  border-radius: inherit;
+}
+
+/* ===== Liquid Glass: agendar ===== */
+/* O vidro tinge com esta cor; o verde entra quando a onda passa */
+.agendar-vidro {
+  background: var(--primary);
+  color: var(--on-primary);
+  transition: background-color 0.3s var(--ease);
+}
+.agendar-vidro[data-state="success"] {
+  background: var(--ok);
+}
+
+/* Calendário de "Outro dia": a folga em volta guarda a sombra dentro do recorte que recolhe */
+.calendario-vidro {
+  position: relative;
+  isolation: isolate;
+  margin: 8px 6px 20px;
+  background: rgb(255 255 255 / 0.9);
+  box-shadow: 0 8px 18px rgb(40 24 110 / 0.14);
+}
+
+/* Pergunta curta: folha solta das bordas */
+.folha-solta {
+  isolation: isolate;
+  margin-inline: 8px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  padding-bottom: 20px;
+  border-radius: 32px;
+  background: rgb(255 255 255 / 0.94);
+  box-shadow: 0 18px 44px rgb(40 24 110 / 0.24);
+}
+.folha-solta::after {
+  display: none;
+}
+.folha-solta h2 {
+  padding-right: 52px;
+}
+.folha-solta-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(23 20 43 / 0.08);
+  color: var(--fg);
+}

@@ -5,6 +5,8 @@ import { Drawer } from "vaul";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
+import { ChipVidro } from "@/components/ui/ChipVidro";
+import { useGlass } from "@/features/glass/useGlass";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { firstName } from "@/lib/names";
 import { addToWaitlistAction } from "./actions";
@@ -21,6 +23,21 @@ function SectionTitle({ icon, tint, children, top = false }: { icon: IconName; t
     <TileTitle icon={icon} tint={tint} className={`pb-2 text-base ${top ? "pt-4" : ""}`}>
       {children}
     </TileTitle>
+  );
+}
+
+/** Pílula de hoje; com a chave, a de vidro. */
+function Chip({ on, onClick, motor, children }: { on: boolean; onClick: () => void; motor?: boolean; children: string }) {
+  if (useGlass())
+    return (
+      <ChipVidro on={on} onClick={onClick} motor={motor}>
+        {children}
+      </ChipVidro>
+    );
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className={chip}>
+      {children}
+    </button>
   );
 }
 
@@ -120,15 +137,15 @@ export function WaitlistSheet({
                 {serviceChoices.length ? (
                   <div role="group" aria-label="Serviço" className="flex flex-wrap gap-2 pb-4">
                     {serviceChoices.map((sv) => (
-                      <button
+                      <Chip
                         key={sv.id}
-                        type="button"
-                        aria-pressed={picked.includes(sv.id)}
+                        on={picked.includes(sv.id)}
                         onClick={() => setPicked(toggle(picked, sv.id))}
-                        className={chip}
+                        // Catálogo grande: só o CSS, para a folha rolar leve
+                        motor={serviceChoices.length <= 14}
                       >
                         {sv.name}
-                      </button>
+                      </Chip>
                     ))}
                   </div>
                 ) : (
@@ -139,26 +156,26 @@ export function WaitlistSheet({
             <SectionTitle icon="calendar" tint="blue">Dias</SectionTitle>
             <div role="group" aria-label="Dias" className="flex flex-wrap gap-2">
               {DAYS.map((label, i) => (
-                <button key={label} type="button" aria-pressed={weekdays.includes(i)} onClick={() => setWeekdays(toggle(weekdays, i))} className={chip}>
+                <Chip key={label} on={weekdays.includes(i)} onClick={() => setWeekdays(toggle(weekdays, i))}>
                   {label}
-                </button>
+                </Chip>
               ))}
-              <button type="button" aria-pressed={weekdays.length === 0} onClick={() => setWeekdays([])} className={chip}>
+              <Chip on={weekdays.length === 0} onClick={() => setWeekdays([])}>
                 Qualquer dia
-              </button>
+              </Chip>
             </div>
             <SectionTitle icon="clock" tint="orange" top>
               Turno
             </SectionTitle>
             <div role="group" aria-label="Turno" className="flex flex-wrap gap-2">
               {SHIFTS.map((s) => (
-                <button key={s} type="button" aria-pressed={shifts.includes(s)} onClick={() => setShifts(toggle(shifts, s))} className={chip}>
+                <Chip key={s} on={shifts.includes(s)} onClick={() => setShifts(toggle(shifts, s))}>
                   {SHIFT_LABEL[s]}
-                </button>
+                </Chip>
               ))}
-              <button type="button" aria-pressed={shifts.length === 0} onClick={() => setShifts([])} className={chip}>
+              <Chip on={shifts.length === 0} onClick={() => setShifts([])}>
                 Qualquer turno
-              </button>
+              </Chip>
             </div>
             <p className="pt-4 text-sm font-semibold text-muted">
               Vale {WAITLIST_DAYS} dias. Quando abrir um horário que sirva, você recebe um aviso. Nada é enviado para o cliente.

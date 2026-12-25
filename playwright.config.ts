@@ -35,7 +35,7 @@ export default defineConfig({
     {
       name: "desktop",
       // A página pública /s/<nome> (agendamento-online, link-acoes) também roda em tela larga
-      testMatch: /(largura|agendamento-online|link-acoes|tour-paginas|historico-horario|vidro|vidro-painel|vidro-atendimento|vidro-agendamento)\.spec\.ts/,
+      testMatch: /(largura|agendamento-online|link-acoes|tour-paginas|historico-horario|vidro|vidro-painel|vidro-atendimento|vidro-clientes|vidro-agendar|vidro-agendamento)\.spec\.ts/,
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 900 },
@@ -50,8 +50,8 @@ export default defineConfig({
     // DATABASE_URL do processo vence o .env.local: o servidor de teste usa o mesmo banco _test dos testes
     env: {
       ALLOWED_EMAILS: "novo@e2e.test,sem-acesso@e2e.test",
-      // e2e-vidro: conta que vê o Liquid Glass (glassEnabled), separada para não disputar o e2e-admin; e2e-vidro-link: dona do link de agendamento em vidro; e2e-admin-gaveta: gaveta dos Próximos; e2e-vidro-painel: Painel; e2e-vidro-atende: atendimento; e2e-vidro-agendamento: Ajustes > Agendamento online
-      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-vidro-link,e2e-admin-gaveta,e2e-vidro-painel,e2e-vidro-atende,e2e-vidro-agendamento",
+      // e2e-vidro: conta que vê o Liquid Glass (glassEnabled), separada para não disputar o e2e-admin; e2e-vidro-link: dona do link de agendamento em vidro; e2e-admin-gaveta: gaveta dos Próximos; e2e-vidro-painel: Painel; e2e-vidro-atende: atendimento; e2e-vidro-clientes: clientes, espera e pendências; e2e-vidro-agendar: agendar; e2e-vidro-agendamento: Ajustes > Agendamento online
+      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-vidro-link,e2e-admin-gaveta,e2e-vidro-painel,e2e-vidro-atende,e2e-vidro-clientes,e2e-vidro-agendar,e2e-vidro-agendamento",
       DATABASE_URL: process.env.DATABASE_URL ?? "",
       // WhatsApp falso do link público: o código de confirmação cai neste arquivo (só vale com o banco local _test)
       E2E: "1",

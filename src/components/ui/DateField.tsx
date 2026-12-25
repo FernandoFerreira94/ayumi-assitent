@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { addDays, formatMonthYear, formatShortDate } from "@/lib/dates";
 
@@ -53,8 +54,11 @@ export function DateField({
   ahead?: boolean;
 }) {
   const id = useId();
+  const glass = useSurfaceGlass();
   const [value, setValue] = useState(defaultValue || today);
   const [open, setOpen] = useState(false);
+  /** O vidro fica até o calendário terminar de recolher. */
+  const [showing, setShowing] = useState(false);
   const [month, setMonth] = useState(value.slice(0, 7));
   const near = addDays(today, ahead ? 1 : -1);
   const other = value !== today && value !== near;
@@ -103,10 +107,12 @@ export function DateField({
       <div
         id={`${id}-cal`}
         inert={!open}
+        onTransitionEnd={(e) => e.target === e.currentTarget && setShowing(open)}
         className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="mt-2 rounded-3xl bg-bg p-3">
+          <div data-glass-host={glass ? "" : undefined} className={`rounded-3xl p-3 ${glass ? "calendario-vidro" : "mt-2 bg-bg"}`}>
+            {glass && (open || showing) ? <GlassFill kind="clear" parado /> : null}
             <div className="mb-2 flex items-center justify-between">
               <button
                 type="button"
