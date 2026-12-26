@@ -1,7 +1,7 @@
 /**
  * Mascotes do Bubbly (a Bolha é o padrão de todo mundo; login e ícone da tela de início são sempre dela):
  * cada um troca as cores do app (mascot-themes.css), o corpo da Bolha (MascotBodies.tsx) e a abertura.
- * O rosto é o mesmo em todos, então humores, reações e acessórios de data valem para todos.
+ * O rosto é o mesmo em todos, menos nos 6 de Rostos.tsx; humores, reações e acessórios de data valem para todos.
  * Pranchas: "Temas do Mimo" (bichos de 10/11) e "Mascotes masculinos" (pessoas e bichos de 02/12).
  * Cada pessoa escolhe o seu em Meu perfil (memberships.mascot), separado por categoria (group).
  */
@@ -29,6 +29,8 @@ export const MASCOTS = [
   { id: "tubarao", name: "Tubarão", tag: "Tubarão sorridente, azul-oceano", primary: "#0369A1", group: "animais" },
   { id: "polvo", name: "Polvo", tag: "Polvo multitarefa, bordô", primary: "#9F1239", group: "animais" },
   { id: "gorila", name: "Gorila", tag: "Gorila gente boa, grafite", primary: "#3F3F46", group: "animais" },
+  { id: "capivara", name: "Capivara", tag: "Capivara com laranja na cabeça, cacau", primary: "#6F4E37", group: "animais" },
+  { id: "papagaio", name: "Papagaio", tag: "Papagaio tagarela, verde-limão", primary: "#3F7D0A", group: "animais" },
   { id: "abobora", name: "Abóbora", tag: "Laranja e preto", primary: "#F26B1D", group: "animais" },
 ] as const;
 
@@ -69,6 +71,8 @@ export const MASCOT_EMOJI: Record<MascotKind, string> = {
   tubarao: "🦈",
   polvo: "🐙",
   gorila: "🦍",
+  capivara: "🦫",
+  papagaio: "🦜",
 };
 
 /**
