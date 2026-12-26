@@ -6,7 +6,7 @@ import { useGlass } from "@/features/glass/useGlass";
 const GlassLayer = lazy(() => import("./vidro-motor").then((m) => ({ default: m.GlassLayer })));
 
 /** Vidro claro da prancha: quase branco, com o contorno lavanda que o separa do fundo. */
-const CLEAR = {
+export const CLEAR = {
   shadow: 0.35,
   inner: 0.2,
   reflection: 0.2,

@@ -36,6 +36,7 @@ type Sheet = { kind: "service"; service?: CatalogService; preset?: { name?: stri
 export function ServicesCatalog({
   services,
   startWithNew,
+  startQuery = "",
   readOnly = false,
   showRevenue = true,
   team,
@@ -43,6 +44,8 @@ export function ServicesCatalog({
 }: {
   services: CatalogService[];
   startWithNew: boolean;
+  /** Nome que a lupa mandou (`?q=`): a lista já abre filtrada. */
+  startQuery?: string;
   /** Profissional só visualiza: sem criar, editar nem reordenar (o servidor também barra). */
   readOnly?: boolean;
   /** Receita do mês (dinheiro do salão): só a dona (`canSeeMoney`); o servidor nem manda o valor. */
@@ -63,7 +66,13 @@ export function ServicesCatalog({
     setList(services);
   }
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(startQuery);
+  const [asked, setAsked] = useState(startQuery);
+  // A lupa pode mandar outro nome com a tela já aberta
+  if (asked !== startQuery) {
+    setAsked(startQuery);
+    setQuery(startQuery);
+  }
   // Vagas manda para cá com ?novo=1 para criar o primeiro serviço: a folha já nasce aberta
   const [sheet, setSheet] = useState<Sheet | null>(startWithNew && !readOnly ? { kind: "service" } : null);
   const [open, setOpen] = useState(startWithNew && !readOnly);

@@ -5448,6 +5448,32 @@ html[data-select] .tabbar {
   }
 }
 
+/* Lupa em vidro (prancha 13): o campo é da biblioteca; aqui só a letra e o alvo de toque do Bubbly */
+.busca-vidro {
+  color: var(--fg);
+}
+.busca-vidro input {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 600;
+}
+.busca-vidro [data-glass-pick] {
+  height: 44px;
+  padding-inline: 12px 14px;
+  font-weight: 700;
+}
+.busca-vidro :is([data-highlighted], [data-glass-pick]) {
+  background: var(--soft);
+}
+.busca-vidro [data-glass-item] {
+  min-height: 52px;
+}
+.busca-vidro .px-4.py-6 {
+  opacity: 1;
+}
+
+
 /* ===== Liquid Glass: clientes ===== */
 .chip-vidro {
   min-height: 44px;
