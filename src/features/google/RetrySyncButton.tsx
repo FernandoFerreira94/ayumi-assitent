@@ -3,12 +3,13 @@
 import { useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { retrySync } from "./actions";
+import { orOffline } from "@/lib/or-offline";
 
 export function RetrySyncButton({ id }: { id: string }) {
   const [pending, start] = useTransition();
   function run() {
     start(async () => {
-      const res = await retrySync(id);
+      const res = await orOffline(retrySync(id));
       if (res.ok) notify.success("Enviado ao Google Agenda");
       else notify.error(res.code, run);
     });

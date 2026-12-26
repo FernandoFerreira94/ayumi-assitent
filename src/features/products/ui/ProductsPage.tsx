@@ -11,6 +11,7 @@ import { ProductSheet } from "./ProductSheet";
 import { ProductsTable } from "./ProductsTable";
 import { StockMoveSheet, type SheetKind } from "./StockMoveSheet";
 import { SuggestionsSheet } from "./SuggestionsSheet";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 export type ProductsTab = "produtos" | "estoque";
 type Filter = "all" | "sale" | "internal";
@@ -29,7 +30,7 @@ const TINTS: Tint[] = ["pink", "lavender", "teal", "orange", "blue", "green"];
 const tabClass =
   "min-h-11 flex-1 rounded-full px-2 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 const chipClass =
-  "btn-glass inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-base font-bold aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha btn-glass inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-base font-bold aria-pressed:bg-primary aria-pressed:text-on-primary";
 const card = "glass grid min-w-0 grid-cols-1 rounded-[1.75rem] px-3 py-1.5";
 
 /** Revenda inclui "os dois"; uso no salão também. */
@@ -164,22 +165,29 @@ export function ProductsPage({
 
       {month && products.length ? <MonthCard data={month} /> : null}
 
-      <div role="tablist" aria-label="Produtos e estoque" className="glass mb-3 flex gap-1 rounded-full p-1">
+      <Abas
+        papel="tablist"
+        label="Produtos e estoque"
+        value={tab}
+        antes="glass mb-3 flex gap-1 rounded-full p-1"
+        className="mb-3 flex"
+      >
         {TABS.map((t) => (
-          <button
+          <Aba
             key={t.id}
-            type="button"
+            on={tab === t.id}
             role="tab"
             id={`tab-${t.id}`}
             aria-controls={`painel-${t.id}`}
             aria-selected={tab === t.id}
             onClick={() => pickTab(t.id)}
-            className={tabClass}
+            antes={tabClass}
+            className="flex-1 px-2 text-base"
           >
             {t.label}
-          </button>
+          </Aba>
         ))}
-      </div>
+      </Abas>
 
       {products.length === 0 ? (
         <EmptyState

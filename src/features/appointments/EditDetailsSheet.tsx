@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { CampoDia } from "@/components/ui/CampoDia";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -24,6 +25,7 @@ import { showRescheduleNotice } from "./reschedule-notice";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
 import { warnSync } from "./sync-warning";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Details = Extract<Awaited<ReturnType<typeof loadAppointmentDetails>>, { ok: true }>["data"];
 
@@ -426,16 +428,15 @@ export function EditDetailsSheet({
 
                 <Group title="Quando">
                   {data.status !== "done" ? (
-                    <div className="flex min-h-14 items-center gap-3 px-4">
-                      <span className="w-24 shrink-0 text-base font-semibold text-muted">Dia</span>
-                      <input
-                        type="date"
+                    <div className={`flex min-h-14 items-center gap-3 px-4 ${glass ? "flex-wrap gap-y-0 py-1.5" : ""}`}>
+                      <span className={`${glass ? "" : "w-24 "}shrink-0 text-base font-semibold text-muted`}>Dia</span>
+                      <CampoDia
+                        ariaLabel="Dia"
                         required
                         value={day}
-                        onChange={(e) => e.target.value && setDay(e.target.value)}
-                        aria-label="Dia"
-                        aria-invalid={error === "SLOT_TAKEN" || undefined}
-                        className="min-w-0 flex-1 bg-transparent text-base font-bold"
+                        onChange={(d) => d && setDay(d)}
+                        invalid={error === "SLOT_TAKEN"}
+                        className={`min-w-0 flex-1 bg-transparent text-base font-bold ${glass ? "min-h-11" : ""}`}
                       />
                       <select
                         required
@@ -514,7 +515,13 @@ export function EditDetailsSheet({
                   />
                   {openRow === "discount" && !data.packaged ? (
                     <div className="grid gap-2 px-4 pb-4">
-                      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Tipo de desconto">
+                      <Abas
+                        papel="group"
+                        label="Tipo de desconto"
+                        value={kind}
+                        antes="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1"
+                        className="grid grid-cols-3"
+                      >
                         {(
                           [
                             ["", "Sem"],
@@ -522,20 +529,21 @@ export function EditDetailsSheet({
                             ["brl", "Em R$"],
                           ] as const
                         ).map(([k, label]) => (
-                          <button
+                          <Aba
                             key={label}
-                            type="button"
+                            on={kind === k}
                             aria-pressed={kind === k}
                             onClick={() => {
                               setKind(k);
                               setDiscountRaw("");
                             }}
-                            className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                            antes="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                            className="text-sm"
                           >
                             {label}
-                          </button>
+                          </Aba>
                         ))}
-                      </div>
+                      </Abas>
                       {kind ? (
                         <input
                           inputMode="numeric"
@@ -620,24 +628,31 @@ export function EditDetailsSheet({
                           : "Fica na ficha dele para usar no próximo agendamento ou devolver depois."}
                       </span>
                     </p>
-                    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1" role="group" aria-label="O que fazer com a diferença">
+                    <Abas
+                      papel="group"
+                      label="O que fazer com a diferença"
+                      value={String(refundNow)}
+                      antes="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1"
+                      className="grid grid-cols-2"
+                    >
                       {(
                         [
                           [false, "Deixar como crédito"],
                           [true, "Devolver agora"],
                         ] as const
                       ).map(([v, label]) => (
-                        <button
+                        <Aba
                           key={label}
-                          type="button"
+                          on={refundNow === v}
                           aria-pressed={refundNow === v}
                           onClick={() => setRefundNow(v)}
-                          className="min-h-11 rounded-xl text-sm font-bold text-fg aria-pressed:bg-surface aria-pressed:text-ok aria-pressed:shadow-sm"
+                          antes="min-h-11 rounded-xl text-sm font-bold text-fg aria-pressed:bg-surface aria-pressed:text-ok aria-pressed:shadow-sm"
+                          className="px-1 text-sm"
                         >
                           {label}
-                        </button>
+                        </Aba>
                       ))}
-                    </div>
+                    </Abas>
                   </section>
                 ) : null}
                 {effect && diffCents > 0 ? (

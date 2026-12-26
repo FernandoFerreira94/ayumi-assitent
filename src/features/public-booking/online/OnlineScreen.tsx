@@ -6,7 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { disconnectMercadoPagoAction, savePixKeyAction, setAcceptCardAction, setDepositModeAction, setDepositPctAction } from "@/features/payments/actions";
 import { MpGuideSheet } from "@/features/payments/ui/MpGuideSheet";
 import type { MpFlash } from "@/features/payments/urls";
-import { messageFor, type ActionResult, type ErrorCode } from "@/lib/errors";
+import { type ActionResult, type ErrorCode } from "@/lib/errors";
 import { togglePublicBookingAction, turnOnPublicBookingAction, updatePublicSettingsAction } from "../actions";
 import type { OnlineView } from "../online-view";
 import type { PayWay } from "../pay-rules";
@@ -40,7 +40,7 @@ function useAutoSave(server: OnlineView) {
     setPending((n) => n - 1);
     if (!res?.ok) {
       setOver((o) => ({ ...o, ...before }));
-      notify.problem(messageFor(res && !res.ok ? res.code : "NETWORK"));
+      notify.error(res && !res.ok ? res.code : "NETWORK");
       return res?.code ?? ("NETWORK" as ErrorCode);
     }
     notify.success(...done);

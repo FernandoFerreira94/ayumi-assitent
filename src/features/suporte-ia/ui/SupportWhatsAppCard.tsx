@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useGlass } from "@/features/glass/useGlass";
+import { Pergunta } from "@/components/ui/Pergunta";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
@@ -16,6 +18,7 @@ import {
 } from "../admin-actions";
 import type { SupportWa } from "../connection";
 import { supportWaLabel } from "../wa-label";
+import { orOffline } from "@/lib/or-offline";
 
 export type SupportWaInitial = (SupportWa | { missing: "evolution" }) & { ticketAgentOn: boolean };
 
@@ -30,6 +33,7 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
   const [wa, setWa] = useState<SupportWaInitial>(initial);
   const [pairing, setPairing] = useState<{ code: string; qr: string | null } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const glass = useGlass();
   const [pending, start] = useTransition();
   const [ticketAgentOn, setTicketAgentOn] = useState(initial.ticketAgentOn);
   const [savingAgent, startAgent] = useTransition();
@@ -82,7 +86,7 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
 
   function disconnect() {
     start(async () => {
-      const res = await disconnectSupportWhatsapp();
+      const res = await orOffline(disconnectSupportWhatsapp());
       if (!res.ok) {
         notify.error(res.code, disconnect);
         return;
@@ -95,7 +99,7 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
 
   function toggleAgent(on: boolean) {
     start(async () => {
-      const res = await setSupportAgent(on);
+      const res = await orOffline(setSupportAgent(on));
       if (!res.ok) {
         notify.error(res.code);
         return;
@@ -151,7 +155,7 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
         </div>
       ) : null}
 
-      {!missing && !confirming ? (
+      {!missing && (!confirming || glass) ? (
         <div className="flex flex-wrap gap-2">
           {!connected ? (
             <button type="button" className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold" onClick={generate} disabled={pending} aria-busy={pending}>
@@ -165,7 +169,18 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
         </div>
       ) : null}
 
-      {confirming ? (
+      {confirming && glass ? (
+        <Pergunta
+          titulo="Desconectar o WhatsApp do suporte?"
+          texto="A IA de suporte para de responder até você conectar de novo."
+          acao="Desconectar"
+          ocupado={pending}
+          ocupadoLabel="Desconectando…"
+          onConfirm={disconnect}
+          onClose={() => setConfirming(false)}
+        />
+      ) : null}
+      {confirming && !glass ? (
         <div className="grid gap-2" role="alertdialog" aria-label="Desconectar o WhatsApp do suporte?">
           <p className="text-sm font-semibold text-muted">
             A IA de suporte para de responder até você conectar de novo.

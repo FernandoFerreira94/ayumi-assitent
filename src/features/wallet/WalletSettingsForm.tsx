@@ -1,7 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useState, type ReactNode } from "react";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { SelectCurto } from "@/components/ui/SelectCurto";
@@ -12,6 +13,7 @@ import { saveWalletSettingsAction } from "./actions";
 import type { WalletSettings } from "./core";
 import { normalizePixKey } from "./pix-brcode";
 import { cardFeePctText, maskPercentInput } from "./rules";
+import { orOffline } from "@/lib/or-offline";
 
 // 16px: abaixo disso o iPhone dá zoom ao tocar no campo
 const sel = "min-h-11 rounded-full border border-line bg-white px-3 text-base font-semibold";
@@ -52,10 +54,11 @@ export function WalletSettingsForm({
   const [validDays, setValidDays] = useState(settings.packageValidDays);
   const [notice, setNotice] = useState(settings.cancelNoticeHours);
   const [cardFee, setCardFee] = useState(cardFeePctText(settings.cardFeeBps));
+  const { salvar, salvo } = useSalvo();
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await saveWalletSettingsAction(prev, fd);
+    const res = await orOffline(saveWalletSettingsAction(prev, fd));
     if (res.ok) {
-      notify.success("Pagamentos salvos");
+      await salvo("Pagamentos salvos");
       onSaved?.();
     }
     else if (res.code !== "VALIDATION") notify.error(res.code);
@@ -223,9 +226,9 @@ export function WalletSettingsForm({
           Confira o campo destacado.
         </p>
       ) : null}
-      <SubmitButton pending={pending} pendingLabel="Salvando…">
+      <SaveButton pending={pending} pendingLabel="Salvando…" savedLabel="Pagamentos salvos" salvar={salvar}>
         Salvar pagamentos
-      </SubmitButton>
+      </SaveButton>
     </form>
   );
 }

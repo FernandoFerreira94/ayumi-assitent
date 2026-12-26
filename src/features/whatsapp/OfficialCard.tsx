@@ -11,6 +11,7 @@ import { Sheet } from "./Sheet";
 import type { SignupResult } from "./embedded-signup";
 import { connectOfficial, disconnectOfficial } from "./meta-actions";
 import type { OfficialView } from "./official";
+import { orOffline } from "@/lib/or-offline";
 
 const STOPPED =
   "O Bubbly não envia nada até ter saldo. As mensagens das clientes continuam chegando, e você pode responder pelo app do WhatsApp no celular.";
@@ -54,7 +55,7 @@ export function OfficialCard({
       return;
     }
     start(async () => {
-      const r = await connectOfficial(result);
+      const r = await orOffline(connectOfficial(result));
       setSheet(null);
       clearAddress();
       setFailure(r.ok ? null : messageFor(r.code));
@@ -64,7 +65,7 @@ export function OfficialCard({
 
   const disconnect = () =>
     start(async () => {
-      const r = await disconnectOfficial();
+      const r = await orOffline(disconnectOfficial());
       setSheet(null);
       setFailure(r.ok ? null : messageFor(r.code));
       if (r.ok) router.refresh();

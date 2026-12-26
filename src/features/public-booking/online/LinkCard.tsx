@@ -5,7 +5,6 @@ import { useSyncExternalStore } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
-import { ERROR_MESSAGES } from "@/lib/errors";
 import { LinkButton } from "../LinkGlass";
 import { Cartao } from "./sheets";
 
@@ -47,7 +46,7 @@ export function LinkCard({
       await navigator.clipboard.writeText(url());
       notify.success("Link copiado");
     } catch {
-      notify.problem(ERROR_MESSAGES.CLIPBOARD);
+      notify.error("CLIPBOARD");
     }
   }
 

@@ -11,7 +11,7 @@ import { firstDates, fixedLabel, PREVIEW_COUNT, type DateCheck, type FixedRule }
 export const primaryButton =
   "btn-tint flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60";
 export const choiceChip =
-  "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold text-primary-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold text-primary-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 /** Segunda primeiro, como na prancha: o número é o dia da semana (0 = domingo). */
 const DAYS = [

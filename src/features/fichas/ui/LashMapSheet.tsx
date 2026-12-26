@@ -11,7 +11,7 @@ import { clearDraft, setDraft } from "./draft";
 import { EyeMap } from "./EyeMap";
 
 const chip =
-  "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold transition-colors disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold transition-colors disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 const TECHNIQUES: { value: LashData["technique"]; label: string }[] = [
   { value: "fio_a_fio", label: "Fio a fio" },

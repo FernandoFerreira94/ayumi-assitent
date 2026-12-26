@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { createBlock, deleteBlock } from "./actions";
 import { daysLabel, periodText, type DayRange } from "./days";
+import { orOffline } from "@/lib/or-offline";
 
 type Props = {
   id: string;
@@ -26,7 +27,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
 
   function remove() {
     startT(async () => {
-      const res = await deleteBlock(id);
+      const res = await orOffline(deleteBlock(id));
       if (!res.ok) return void notify.error(res.code, remove);
       notify.undoable("Bloqueio removido", async () => {
         const fd = new FormData();
@@ -42,7 +43,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
         }
         if (reason) fd.set("reason", reason);
         if (professionalId) fd.set("professionalId", professionalId);
-        const back = await createBlock(null, fd);
+        const back = await orOffline(createBlock(null, fd));
         if (back.ok) notify.success("Bloqueio restaurado");
         else notify.error(back.code);
       });

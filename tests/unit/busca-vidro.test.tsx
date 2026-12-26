@@ -1,0 +1,75 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const push = vi.fn();
+const search = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: vi.fn() }));
+vi.mock("@/features/search/actions", () => ({ searchDataAction: search }));
+vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => <span /> }));
+
+import { BuscaVidro } from "@/features/search/BuscaVidro";
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+// Menos movimento: sem mola, o campo abre na hora
+window.matchMedia = ((q: string) => ({
+  matches: q.includes("reduced-motion"),
+  addEventListener() {},
+  removeEventListener() {},
+})) as unknown as typeof window.matchMedia;
+
+const onClose = vi.fn();
+const maria = { id: "c1", title: "Maria Souza", subtitle: "(11) 98765-4321", href: "/clientes?c=c1" };
+const type = async (text: string) => {
+  const box = screen.getByRole("combobox", { name: "Buscar no Bubbly" });
+  fireEvent.change(box, { target: { value: text } });
+  await act(() => new Promise((r) => setTimeout(r, 350)));
+  return box;
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  Element.prototype.scrollIntoView ??= vi.fn();
+  render(
+    <BuscaVidro onClose={onClose} closeButton={<button>Fechar</button>}>
+      <p>Mais usados</p>
+    </BuscaVidro>,
+  );
+});
+
+describe("lupa em vidro", () => {
+  it("junta clientes e telas, pergunta ao servidor uma vez por texto e abre a ficha", async () => {
+    search.mockResolvedValue({ ok: true, data: { clients: [maria], services: [] } });
+    expect(screen.getByText("Mais usados")).toBeInTheDocument();
+    await type("mari");
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Mais usados")).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: /Maria Souza/ }));
+    expect(onClose).toHaveBeenCalled();
+    expect(push).toHaveBeenCalledWith("/clientes?c=c1");
+  });
+
+  it("acha a tela pelo sinônimo e abre", async () => {
+    search.mockResolvedValue({ ok: true, data: { clients: [], services: [] } });
+    await type("zap");
+    fireEvent.click(screen.getAllByRole("option", { name: /WhatsApp/ })[0]);
+    expect(push).toHaveBeenCalledWith("/ajustes/whatsapp");
+  });
+
+  it("sem resultado oferece pedir ao suporte", async () => {
+    search.mockResolvedValue({ ok: true, data: { clients: [], services: [] } });
+    await type("nota fiscal");
+    expect(screen.getByRole("link", { name: "Pedir ao suporte" })).toHaveAttribute("href", "/ajustes/suporte?texto=nota%20fiscal");
+  });
+
+  it("servidor fora: diz que não deu, e não que não existe", async () => {
+    search.mockRejectedValue(new Error("rede"));
+    await type("maria");
+    expect(screen.getByText(/Não deu para procurar clientes e serviços/)).toBeInTheDocument();
+  });
+});

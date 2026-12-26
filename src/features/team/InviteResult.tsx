@@ -9,6 +9,7 @@ import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
 import { inviteDelivery, resendInvite, type InviteSendResult } from "./actions";
 import { field, primary, quiet } from "./styles";
+import { orOffline } from "@/lib/or-offline";
 
 /** Consulta a entrega por ~30 s: o WhatsApp confirma em segundos ou só quando o celular voltar. */
 const POLL_MS = 3_000;
@@ -45,7 +46,7 @@ export function InviteResult({
     if (result.status !== "sent" || result.channel === "email") return;
     let left = POLLS;
     const timer = setInterval(async () => {
-      const res = await inviteDelivery(result.inviteId);
+      const res = await orOffline(inviteDelivery(result.inviteId));
       if (res?.ok && res.data.delivery) setDelivery(res.data.delivery);
       if (--left <= 0 || (res?.ok && res.data.delivery === "read")) clearInterval(timer);
     }, POLL_MS);
@@ -55,7 +56,7 @@ export function InviteResult({
   async function resend() {
     setBusy(true);
     setError(null);
-    const res = await resendInvite(professionalId, number, result.channel);
+    const res = await orOffline(resendInvite(professionalId, number, result.channel));
     setBusy(false);
     if (!res.ok)
       return setError(res.code === "VALIDATION" ? "Confira o WhatsApp (com DDD)." : ERROR_MESSAGES[res.code as ErrorCode]);
@@ -180,7 +181,7 @@ export function ProInvite({
 
   async function send() {
     setBusy(true);
-    const res = await resendInvite(professionalId);
+    const res = await orOffline(resendInvite(professionalId));
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     setResult(res.data);

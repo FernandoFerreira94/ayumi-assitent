@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useGlass } from "@/features/glass/useGlass";
+import { DateRangeField } from "@/components/ui/DateRangeField";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -22,7 +24,7 @@ import type { PromotionView } from "./views";
 type Svc = { id: string; name: string; priceCents: number };
 
 const chip =
-  "inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-checked:border-primary aria-checked:bg-primary aria-checked:text-on-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-checked:border-primary aria-checked:bg-primary aria-checked:text-on-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 const field = "min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base";
 const pill = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold";
 
@@ -228,6 +230,7 @@ export function NewPromotionSheet({
   control?: { open: boolean; onOpenChange: (open: boolean) => void };
 }) {
   const side = useSheetSide();
+  const glass = useGlass();
   const [selfOpen, setSelfOpen] = useState(false);
   const open = control?.open ?? selfOpen;
   const setOpen = control?.onOpenChange ?? setSelfOpen;
@@ -533,6 +536,17 @@ export function NewPromotionSheet({
                         </label>
                       ) : null}
                     </div>
+                    {glass ? (
+                      <DateRangeField
+                        startLabel="Começa (opcional)"
+                        endLabel="Termina (opcional)"
+                        startsOn={startsOn}
+                        endsOn={endsOn}
+                        onStartsOn={setStartsOn}
+                        onEndsOn={setEndsOn}
+                        invalid={bad}
+                      />
+                    ) : (
                     <div className="grid grid-cols-2 gap-2">
                       <label className="grid min-w-0 gap-1.5">
                         <span className="text-sm font-bold">Começa (opcional)</span>
@@ -557,6 +571,7 @@ export function NewPromotionSheet({
                         />
                       </label>
                     </div>
+                    )}
                     <NameField value={name} onChange={setName} placeholder="Ex.: Natal" invalid={bad === "name"} />
                     {sentence ? (
                       <div className="grid gap-1 rounded-2xl bg-soft px-4 py-3">

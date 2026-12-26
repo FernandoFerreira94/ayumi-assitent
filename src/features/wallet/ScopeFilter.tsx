@@ -15,7 +15,7 @@ export function matchesScopeFilter(scope: Scope, value: ScopeFilterValue): boole
 }
 
 const chip =
-  "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-sm font-bold aria-pressed:border-primary aria-pressed:bg-soft aria-pressed:text-primary-text";
+  "escolha inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-sm font-bold aria-pressed:border-primary aria-pressed:bg-soft aria-pressed:text-primary-text";
 
 /** Filtro por profissional da lista de Planos (só a dona, com 2 ou mais profissionais). */
 export function ScopeFilter({

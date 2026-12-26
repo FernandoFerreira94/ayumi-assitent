@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useImperativeHandle, useRef, type Ref } from "react";
+import { lazy, useImperativeHandle, useRef, type Ref } from "react";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassDateReel = lazy(() =>
   import("@/components/liquid-glass/glass-date-reel").then((m) => ({ default: m.GlassDateReel })),
@@ -37,7 +38,20 @@ export function RoletaHora({ inicio, ref }: { inicio: string; ref: Ref<RoletaRef
     // A roleta gira com o dedo: sem o no-drag, a folha viria junto
     <div ref={caixa} data-vaul-no-drag="" className="grid gap-1 text-[13px] font-bold text-muted">
       <span>Horário</span>
-      <Suspense fallback={<div className="h-[216px]" aria-busy="true" />}>
+      <Reserva
+        fallback={<div className="h-[216px]" aria-busy="true" />}
+        failed={
+          <input
+            type="time"
+            aria-label="Horário"
+            defaultValue={inicio}
+            onChange={(e) => {
+              if (e.target.value) valor.current = e.target.value.slice(0, 5);
+            }}
+            className="min-h-11 rounded-xl border border-line bg-white px-3 text-base text-fg"
+          />
+        }
+      >
         <GlassDateReel
           mode="time"
           aria-label="Horário"
@@ -50,7 +64,7 @@ export function RoletaHora({ inicio, ref }: { inicio: string; ref: Ref<RoletaRef
             if (v) valor.current = v.slice(0, 5);
           }}
         />
-      </Suspense>
+      </Reserva>
     </div>
   );
 }

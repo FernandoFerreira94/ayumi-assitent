@@ -8,6 +8,7 @@ import { notify } from "@/components/feedback/toast";
 import { deleteClients, previewDeleteClients, type BulkDeletePreview, type BulkDeleteResult } from "./actions";
 import { BULK_DELETE_MAX } from "./schema";
 import type { ErrorCode } from "@/lib/errors";
+import { orOffline } from "@/lib/or-offline";
 
 /** Partes do tamanho que o servidor aceita por chamada (Selecionar todas pode passar disso). */
 const chunks = (ids: string[]) =>
@@ -18,7 +19,7 @@ const chunks = (ids: string[]) =>
 async function previewAll(ids: string[]): Promise<BulkDeletePreview | null> {
   const sum: BulkDeletePreview = { found: 0, anonymize: 0, future: 0 };
   for (const part of chunks(ids)) {
-    const r = await previewDeleteClients(part);
+    const r = await orOffline(previewDeleteClients(part));
     if (!r.ok) return null;
     sum.found += r.data.found;
     sum.anonymize += r.data.anonymize;

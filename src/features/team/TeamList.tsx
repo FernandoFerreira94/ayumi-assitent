@@ -29,6 +29,7 @@ import {
 import { field } from "./styles";
 import { TeamProfile } from "./TeamProfile";
 import { TeamRow, badgeOf } from "./TeamRow";
+import { orOffline } from "@/lib/or-offline";
 
 export type { TeamMember, MonthSummary, TeamRole } from "./ProfessionalSheet";
 
@@ -183,7 +184,7 @@ export function TeamList({
                       type="button"
                       className="min-h-11 rounded-full px-3 text-sm font-bold text-fail"
                       onClick={async () => {
-                        const res = await cancelInvite(i.id);
+                        const res = await orOffline(cancelInvite(i.id));
                         if (!res.ok) return notify.error(res.code);
                         router.refresh();
                       }}
@@ -346,7 +347,7 @@ function NewForm({
       setError("Informe o nome.");
       return null;
     }
-    const res = await addProfessional({ name });
+    const res = await orOffline(addProfessional({ name }));
     if (!res.ok) {
       if (res.code === "BILLING_SEATS_FULL") {
         setSeatLimit(Number(res.field) || 1);

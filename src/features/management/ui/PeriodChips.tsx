@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useGlass } from "@/features/glass/useGlass";
+import { DateRangeField } from "@/components/ui/DateRangeField";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { addDays, isDateStr } from "@/lib/dates";
 import { customParam, type PeriodKey } from "../period";
+import { Aba, AbaRotulo, Abas, useAbaClass } from "@/components/ui/Abas";
 
 const chip =
   "flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-4 text-sm font-bold aria-[current=page]:bg-surface aria-pressed:bg-surface aria-[current=page]:shadow-sm aria-pressed:shadow-sm";
+const glassChip = "flex-1 whitespace-nowrap px-2 text-sm";
 const field =
   "min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold text-fg outline-none focus:border-primary aria-invalid:border-fail";
 
@@ -37,29 +41,36 @@ export function PeriodChips({
   labels?: { current: string; previous: string };
 }) {
   const [open, setOpen] = useState(false);
+  const link = useAbaClass(chip, glassChip);
   return (
     <>
-      <nav aria-label="Período" className="flex gap-1 overflow-x-auto rounded-full bg-soft p-1">
+      <Abas papel="navigation" label="Período" value={current} antes="flex gap-1 overflow-x-auto rounded-full bg-soft p-1">
         <Link
           href={`${basePath}?p=atual`}
           scroll={false}
           aria-current={current === "atual" ? "page" : undefined}
-          className={chip}
+          className={link}
         >
-          {labels?.current ?? "Este mês"}
+          <AbaRotulo on={current === "atual"}>{labels?.current ?? "Este mês"}</AbaRotulo>
         </Link>
         <Link
           href={`${basePath}?p=anterior`}
           scroll={false}
           aria-current={current === "anterior" ? "page" : undefined}
-          className={chip}
+          className={link}
         >
-          {labels?.previous ?? "Mês passado"}
+          <AbaRotulo on={current === "anterior"}>{labels?.previous ?? "Mês passado"}</AbaRotulo>
         </Link>
-        <button type="button" aria-pressed={current === "custom"} onClick={() => setOpen(true)} className={chip}>
+        <Aba
+          on={current === "custom"}
+          aria-pressed={current === "custom"}
+          onClick={() => setOpen(true)}
+          antes={chip}
+          className={glassChip}
+        >
           {current === "custom" ? label : "Escolher…"}
-        </button>
-      </nav>
+        </Aba>
+      </Abas>
       {/* key: outro período carregado reabre a folha com as datas dele */}
       <PeriodSheet
         key={`${from}_${to}`}
@@ -88,6 +99,7 @@ function PeriodSheet({
 }) {
   const side = useSheetSide();
   const router = useRouter();
+  const glass = useGlass();
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
   const invalid = !isDateStr(from) || !isDateStr(to) || from > to;
@@ -118,6 +130,9 @@ function PeriodSheet({
             <Drawer.Description className="text-sm font-semibold text-muted">
               Os números entre as duas datas, as duas inclusive.
             </Drawer.Description>
+            {glass ? (
+              <DateRangeField startLabel="De" endLabel="Até" startsOn={from} endsOn={to} onStartsOn={setFrom} onEndsOn={setTo} required />
+            ) : (
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
                 De
@@ -135,6 +150,7 @@ function PeriodSheet({
                 />
               </label>
             </div>
+            )}
             {from > to ? (
               <p role="alert" className="text-sm font-semibold text-fail">
                 A data final vem depois da inicial.

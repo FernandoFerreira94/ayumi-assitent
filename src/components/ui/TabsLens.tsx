@@ -1,7 +1,8 @@
 "use client";
 
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, type ReactNode } from "react";
 import { useGlass } from "@/features/glass/useGlass";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassLens = lazy(() => import("@/components/liquid-glass/glass-lens").then((m) => ({ default: m.GlassLens })));
 
@@ -9,9 +10,9 @@ const GlassLens = lazy(() => import("@/components/liquid-glass/glass-lens").then
 export function TabsLens({ value }: { value: string }) {
   if (!useGlass()) return null;
   return (
-    <Suspense fallback={null}>
+    <Reserva fallback={null}>
       <GlassLens value={value} />
-    </Suspense>
+    </Reserva>
   );
 }
 

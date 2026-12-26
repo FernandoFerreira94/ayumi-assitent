@@ -64,6 +64,8 @@ test("Mais guarda Histórico, Editar e Excluir; Esc fecha só o menu", async ({ 
   await page.getByRole("menuitem", { name: "Histórico" }).click();
   const historico = page.getByRole("dialog", { name: "Histórico de Maria" });
   await expect(historico).toBeVisible();
+  // Folha recém-aberta só passa a ouvir o Esc dois quadros depois; antes disso ele fecharia a ficha
+  await historico.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.keyboard.press("Escape");
   await expect(historico).toHaveCount(0);
   await mais(page);
@@ -94,7 +96,7 @@ test("excluir só depois de segurar; soltar antes desiste", async ({ page, conte
   await botao.hover();
   await page.mouse.down();
   // O aviso também é lido em voz alta por um texto escondido: olha só o da tela
-  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Cliente excluída")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Cliente excluído")).toBeVisible();
   await page.mouse.up();
   await expect(folha).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Maria Souza/ })).toHaveCount(0);

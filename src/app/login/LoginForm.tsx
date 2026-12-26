@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import { Mascot, type MascotMood } from "@/components/brand/Mascot";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
@@ -22,6 +22,7 @@ import { CampoVidro } from "@/components/ui/CampoVidro";
 import { useGlass } from "@/features/glass/useGlass";
 import { LoginPanelBubbles } from "./LoginPanelBubbles";
 import { LOGIN_INPUT as input, PasswordInput } from "./PasswordInput";
+import { Reserva } from "@/components/ui/Reserva";
 
 const LembrarVidro = lazy(() => import("./LembrarVidro").then((m) => ({ default: m.LembrarVidro })));
 
@@ -275,7 +276,7 @@ export function LoginForm({
         if ((res.error.code ?? "").toUpperCase().includes("EMAIL_NOT_VERIFIED")) {
           go("check");
           setWait(RESEND_WAIT_S);
-          notify.info("Mandamos um link novo para confirmar seu e-mail.");
+          notify.info("Mandamos um link novo", "Abra o seu e-mail e confirme para entrar.");
           return;
         }
         return fail(authErrorText(res.error.code ?? res.error.message));
@@ -910,9 +911,9 @@ export function LoginForm({
               />
               <div className="-mt-1 flex items-center justify-between gap-2">
                 {glass ? (
-                  <Suspense fallback={lembrar}>
+                  <Reserva fallback={lembrar}>
                     <LembrarVidro checked={remember} onChange={setRemember} />
-                  </Suspense>
+                  </Reserva>
                 ) : (
                   lembrar
                 )}

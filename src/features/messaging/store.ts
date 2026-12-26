@@ -60,7 +60,17 @@ export type ConversationMessage = {
   body: string;
   intent: Intent | null;
   createdAt: string;
+  /** Áudio do cliente que dá para baixar do WhatsApp do salão (ver audio.ts). */
+  audio?: true;
 };
+
+/** Como o áudio recebido fica guardado: só o rótulo, o som continua no WhatsApp. */
+export const AUDIO_BODY = "[áudio]";
+
+/** Pela API oficial o código do arquivo não é guardado: lá o áudio não tem como ser baixado depois. */
+export const playableAudio = sql<boolean>`(${messages.direction} = 'in' and ${messages.body} = ${AUDIO_BODY}
+  and ${messages.externalId} is not null
+  and exists (select 1 from tenants t where t.id = ${messages.tenantId} and t.whatsapp_provider = 'evolution'))`;
 
 /** As últimas mensagens com a cliente, da mais antiga para a mais nova (como a tela mostra). */
 export async function listConversation(tx: Tx, clientId: string, limit = 80): Promise<ConversationMessage[]> {
@@ -72,13 +82,15 @@ export async function listConversation(tx: Tx, clientId: string, limit = 80): Pr
       body: messages.body,
       intent: messages.intent,
       createdAt: messages.createdAt,
+      audio: playableAudio,
     })
     .from(messages)
     .where(eq(messages.clientId, clientId))
     .orderBy(desc(messages.createdAt))
     .limit(limit);
-  return rows.reverse().map((r) => ({
+  return rows.reverse().map(({ audio, ...r }) => ({
     ...r,
+    ...(audio ? { audio: true as const } : {}),
     direction: r.direction as "out" | "in",
     kind: r.kind as MessageKind,
     intent: (r.intent as Intent | null) ?? null,

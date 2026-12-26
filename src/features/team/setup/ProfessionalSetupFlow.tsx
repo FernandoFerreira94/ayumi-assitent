@@ -217,7 +217,7 @@ export function ProfessionalSetupFlow({
                   setType(t);
                   setKey("");
                 }}
-                className={`min-h-11 rounded-full border-[1.5px] px-1 text-sm font-bold ${type === t ? "border-primary bg-soft text-primary-text" : "border-line bg-surface"}`}
+                className={`escolha min-h-11 rounded-full border-[1.5px] px-1 text-sm font-bold ${type === t ? "border-primary bg-soft text-primary-text" : "border-line bg-surface"}`}
               >
                 {PIX_LABEL[t]}
               </button>

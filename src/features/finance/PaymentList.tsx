@@ -5,10 +5,13 @@ import { Icon } from "@/components/ui/Icon";
 import { PaymentSheet } from "@/features/appointments/PaymentSheet";
 import { formatBRL, formatTime } from "@/lib/dates";
 import type { PaymentItem } from "./payments";
+import { Aba, Abas } from "@/components/ui/Abas";
+import { useGlass } from "@/features/glass/useGlass";
 
 const day = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
 const tab =
   "flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
+const glassTab = "flex-1 whitespace-nowrap px-3 text-base";
 
 /**
  * Lista do Financeiro: "Entrou no caixa" do mês, "A pagar" e "Adiantado" (pago antes ou sinal); tocar numa linha
@@ -30,6 +33,9 @@ export function PaymentList({
 }) {
   const [view, setView] = useState<"toPay" | "advance">("toPay");
   const list = view === "toPay" ? toPay : advance;
+  const glass = useGlass();
+  // Sobre a gota roxa o número herda o branco
+  const count = (on: boolean) => (glass && on ? "" : "text-muted");
 
   return (
     <>
@@ -48,20 +54,28 @@ export function PaymentList({
           <dd className="text-lg font-bold tabular-nums text-ok">{formatBRL(advanceCents)}</dd>
         </div>
       </dl>
-      <div role="tablist" aria-label="Pagamentos" className="flex gap-1 rounded-full bg-soft p-1">
-        <button type="button" role="tab" aria-selected={view === "toPay"} onClick={() => setView("toPay")} className={tab}>
-          A pagar <span className="text-muted">{toPay.length}</span>
-        </button>
-        <button
-          type="button"
+      <Abas papel="tablist" label="Pagamentos" value={view} antes="flex gap-1 rounded-full bg-soft p-1">
+        <Aba
+          on={view === "toPay"}
+          role="tab"
+          aria-selected={view === "toPay"}
+          onClick={() => setView("toPay")}
+          antes={tab}
+          className={glassTab}
+        >
+          A pagar <span className={count(view === "toPay")}>{toPay.length}</span>
+        </Aba>
+        <Aba
+          on={view === "advance"}
           role="tab"
           aria-selected={view === "advance"}
           onClick={() => setView("advance")}
-          className={tab}
+          antes={tab}
+          className={glassTab}
         >
-          Adiantado <span className="text-muted">{advance.length}</span>
-        </button>
-      </div>
+          Adiantado <span className={count(view === "advance")}>{advance.length}</span>
+        </Aba>
+      </Abas>
       {list.length === 0 ? (
         <p className="py-2 text-center text-sm font-semibold text-muted">
           {view === "toPay" ? "Ninguém com pagamento em aberto nesse mês." : "Nenhum pagamento adiantado nesse mês."}

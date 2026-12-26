@@ -6,6 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { phoneLabel } from "@/lib/phone";
 import { checkGoogleContacts, resolveGoogleChanges } from "./actions";
 import type { Warning } from "./google-sync-rules";
+import { orOffline } from "@/lib/or-offline";
 
 /** Checa no máximo 1 vez a cada 10 min por aba (a People API tem cota por minuto; a tela não espera a checagem). */
 export const CHECK_KEY = "bubbly:google-contacts-check";
@@ -57,7 +58,7 @@ export function GoogleChanges() {
 
   const resolve = (list: Warning[], accept: boolean) =>
     start(async () => {
-      const r = await resolveGoogleChanges(list.map((w) => choice(w, accept)));
+      const r = await orOffline(resolveGoogleChanges(list.map((w) => choice(w, accept))));
       if (!r.ok) {
         notify.warning("Não deu para salvar agora", "Tente de novo em instantes.");
         return;
@@ -79,7 +80,7 @@ export function GoogleChanges() {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">{n === 1 ? "1 contato mudou no Google" : `${n} contatos mudaram no Google`}</p>
-          {open ? null : <p className="text-sm text-muted">Você editou {n === 1 ? "essa cliente" : "essas clientes"} aqui</p>}
+          {open ? null : <p className="text-sm text-muted">Você editou {n === 1 ? "esse cliente" : "esses clientes"} aqui</p>}
         </div>
         <button
           type="button"

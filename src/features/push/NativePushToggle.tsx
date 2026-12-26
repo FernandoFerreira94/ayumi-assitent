@@ -57,7 +57,7 @@ export function NativePushToggle({ platform, ready }: { platform: NativePlatform
           return;
         }
         setState("on");
-        notify.success("Avisos ativados neste aparelho");
+        notify.success("Avisos ligados neste aparelho");
       } catch (e) {
         if (e instanceof PushDenied) {
           setState("denied");
@@ -79,7 +79,7 @@ export function NativePushToggle({ platform, ready }: { platform: NativePlatform
         }
         await unregisterNativePush();
         setState("off");
-        notify.success("Avisos desativados");
+        notify.success("Avisos desligados neste aparelho");
       } catch {
         notify.error("NETWORK", disable);
       }

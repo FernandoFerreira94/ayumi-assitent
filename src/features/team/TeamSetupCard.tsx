@@ -7,6 +7,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { dismissTeamSetup } from "./actions";
 import type { SetupStep } from "./setup-checklist";
+import { orOffline } from "@/lib/or-offline";
 
 const STEP: Record<SetupStep, { title: string; href: string; sub?: string }> = {
   add_professionals: { title: "Adicionar profissionais", href: "/equipe" },
@@ -38,7 +39,7 @@ export function TeamSetupCard({
 
   async function later() {
     setBusy(true);
-    const res = await dismissTeamSetup();
+    const res = await orOffline(dismissTeamSetup());
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     notify.success("Passo a passo guardado", "Você configura a equipe quando quiser em Ajustes › Equipe");

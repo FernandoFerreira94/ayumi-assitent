@@ -4368,14 +4368,22 @@ html[data-select] .tabbar {
   padding: 4px;
   gap: 4px;
 }
-.abas-vidro :is([role="tab"], a) {
+.abas-vidro :is([role="tab"], a, .aba-vidro) {
   position: relative;
   min-height: 44px;
   border-radius: 999px;
   color: var(--muted);
   font-weight: 700;
 }
-.abas-vidro:not([data-glass-traveling]) :is([aria-selected="true"], [aria-current="page"]) {
+.aba-vidro {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.abas-vidro:not([data-glass-traveling])
+  :is([aria-selected="true"], [aria-current="page"], [aria-checked="true"], [aria-pressed="true"]) {
   color: var(--on-primary);
 }
 .abas-marca {
@@ -5010,6 +5018,10 @@ html[data-select] .tabbar {
   top: var(--faixa-net, 0px);
   z-index: 29;
 }
+.faixa-lugar[data-vaga="uso"] {
+  top: calc(var(--faixa-net, 0px) + var(--faixa-app, 0px));
+  z-index: 28;
+}
 .faixa-vidro {
   display: flex;
   align-items: center;
@@ -5059,7 +5071,7 @@ html[data-select] .tabbar {
   }
   .topo-ganhos {
     position: sticky;
-    top: max(calc(env(safe-area-inset-top) + 4px), calc(var(--faixa-net, 0px) + var(--faixa-app, 0px) + 8px));
+    top: max(calc(env(safe-area-inset-top) + 4px), calc(var(--faixa-net, 0px) + var(--faixa-app, 0px) + var(--faixa-uso, 0px) + 8px));
     z-index: 20;
     margin-bottom: 12px;
     transition: margin-left 0.35s var(--ease);
@@ -5436,7 +5448,135 @@ html[data-select] .tabbar {
   }
 }
 
+/* Áudio do cliente na conversa (prancha 12, opção 1): botão, linha e tempo, do tamanho de um balão de duas linhas */
+.audio-balao {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 264px;
+  max-width: 100%;
+  min-height: 56px;
+  padding: 6px 12px 6px 6px;
+}
+.audio-tocar {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+}
+.audio-tocar > svg {
+  position: relative;
+  z-index: 1;
+}
+.audio-girando {
+  position: relative;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid rgb(255 255 255 / 0.35);
+  border-top-color: #fff;
+  border-radius: 999px;
+  animation: audio-gira 0.8s linear infinite;
+}
+@keyframes audio-gira {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* O dedo pega 44 px de altura; a linha tem 4 e as margens devolvem a altura ao balão */
+.audio-linha {
+  position: relative;
+  height: 44px;
+  margin-block: -14px -8px;
+  cursor: pointer;
+  touch-action: none;
+}
+.audio-linha::before,
+.audio-linha::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 20px;
+  height: 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+}
+.audio-linha::after {
+  background: var(--primary);
+  transform: scaleX(var(--p));
+  transform-origin: left;
+}
+.audio-linha > span {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  left: calc(var(--p) * (100% - 12px));
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .audio-girando {
+    animation-duration: 2.4s;
+  }
+}
+
+/* Busca dentro da tela: a moldura redonda já é o campo; sem isto a regra geral desenha outro retângulo por dentro */
+html[data-tema-vidro] label > input[type="search"].bg-transparent {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Lupa em vidro (prancha 13): o campo é da biblioteca; aqui só a letra e o alvo de toque do Bubbly */
+.busca-vidro {
+  color: var(--fg);
+}
+/* O campo é o vidro em volta: sem a caixa que os outros campos do app têm */
+/* No computador o cartão já nasce com a altura da lista: os resultados não saem para fora dele */
+.notif-panel:has(.busca-vidro) {
+  min-height: min(484px, 76dvh);
+}
+.busca-vidro input:not([type="hidden"]) {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: 600;
+}
+.busca-vidro [data-glass-host] > div:has(input:focus-visible) {
+  outline-color: var(--primary);
+}
+.busca-vidro [data-glass-pick] {
+  height: 44px;
+  padding-inline: 12px 14px;
+  font-weight: 700;
+}
+.busca-vidro :is([data-highlighted], [data-glass-pick]) {
+  background: var(--soft);
+}
+.busca-vidro [data-glass-item] {
+  min-height: 52px;
+}
+.busca-vidro .px-4.py-6 {
+  opacity: 1;
+}
+
+
 /* ===== Liquid Glass: clientes ===== */
+/* No menu do computador o "Ctrl K" não cabia e saía do botão; o atalho continua no title */
+html[data-tema-vidro] .sidenav-search .sidenav-kbd {
+  display: none;
+}
+/* A letra que fica no topo da lista do Agendar tem a cor da folha, não uma tarja branca */
+html[data-tema-vidro] .letra-fixa {
+  background: color-mix(in srgb, #f7f5fd 90%, transparent);
+}
 .chip-vidro {
   min-height: 44px;
   max-width: 100%;
@@ -5450,6 +5590,46 @@ html[data-select] .tabbar {
 .chip-vidro:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+/* Mesma cara para as pílulas de escolha do app inteiro (`.escolha`), só com a chave e só em CSS: há telas com dezenas delas.
+   Reservado e outros avisos usam a mesma pílula sem `aria-*`: ficam como estão. `.escolha-seca`: já tem visto ou não cabe. */
+html[data-tema-vidro] :is(a, label, [aria-pressed], [aria-checked], [aria-selected]).escolha {
+  min-height: 44px;
+  align-items: center;
+  border: 1px solid rgb(23 20 43 / 0.1);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.7);
+  box-shadow: none;
+  color: var(--fg);
+}
+html[data-tema-vidro]
+  .escolha:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-current], :has(:checked)) {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+html[data-tema-vidro]
+  .escolha:not(.escolha-seca):is(
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [aria-selected="true"],
+    [aria-current],
+    :has(:checked)
+  )::before {
+  content: "";
+  flex: none;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  background: currentColor;
+  mask: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>')
+    center / contain no-repeat;
+}
+/* Nos que já separam os filhos (gap), a margem do visto sobra */
+html[data-tema-vidro] .escolha:is(.gap-1, .gap-1\.5)::before {
+  margin-right: 0;
 }
 .menu-mais,
 .segurar-excluir {

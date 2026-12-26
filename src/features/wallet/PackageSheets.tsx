@@ -46,7 +46,7 @@ import { ShareTextPanel, ShareTextSheet } from "./ShareText";
 import type { TemplateView } from "./views";
 
 const chip =
-  "inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 const field = "min-h-12 w-full rounded-2xl border border-line bg-surface px-4 text-base";
 const sheet = (side: ReturnType<typeof useSheetSide>) =>
   sheetClass(

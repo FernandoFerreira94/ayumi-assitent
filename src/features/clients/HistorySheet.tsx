@@ -202,7 +202,7 @@ export function HistorySheet({
                   role="tab"
                   aria-selected={filter === f}
                   onClick={() => setFilter(f)}
-                  className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-sm font-bold text-muted transition-colors aria-selected:border-primary aria-selected:bg-primary aria-selected:text-on-primary"
+                  className="escolha min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-sm font-bold text-muted transition-colors aria-selected:border-primary aria-selected:bg-primary aria-selected:text-on-primary"
                 >
                   {HISTORY_FILTER_LABEL[f]}
                 </button>

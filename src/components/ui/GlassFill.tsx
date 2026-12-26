@@ -1,12 +1,13 @@
 "use client";
 
-import { lazy, Suspense, useSyncExternalStore } from "react";
+import { lazy, useSyncExternalStore } from "react";
 import { useGlass } from "@/features/glass/useGlass";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassLayer = lazy(() => import("./vidro-motor").then((m) => ({ default: m.GlassLayer })));
 
 /** Vidro claro da prancha: quase branco, com o contorno lavanda que o separa do fundo. */
-const CLEAR = {
+export const CLEAR = {
   shadow: 0.35,
   inner: 0.2,
   reflection: 0.2,
@@ -49,12 +50,12 @@ export function GlassFill({
 }) {
   if (!useSurfaceGlass()) return null;
   return (
-    <Suspense fallback={null}>
+    <Reserva fallback={null}>
       {kind === "clear" ? (
         <GlassLayer material="clear" tint={0.85} optics={CLEAR} blur={parado ? 6 : 0} slack={slack} swell={!parado} backdrop="dialog" pull={false} />
       ) : (
         <GlassLayer material="tinted" swell={!parado} backdrop="dialog" pull={false} />
       )}
-    </Suspense>
+    </Reserva>
   );
 }

@@ -11,6 +11,7 @@ import { ERROR_MESSAGES, messageFor, type ErrorCode } from "@/lib/errors";
 import { savePublicSettingsAction } from "./actions";
 import { normalizeSlug, slugProblem } from "./slug";
 import type { PublicSettings, PublicWindowDays } from "./settings";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 const WINDOWS: PublicWindowDays[] = [7, 14, 30];
 
@@ -27,19 +28,26 @@ function Segmented<T extends string | number | boolean>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-soft p-1">
+    <Abas
+      papel="group"
+      label={label}
+      value={String(value)}
+      antes="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-soft p-1"
+      className="grid auto-cols-fr grid-flow-col"
+    >
       {options.map((o) => (
-        <button
+        <Aba
           key={String(o.value)}
-          type="button"
+          on={value === o.value}
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className="min-h-11 rounded-xl px-3 text-sm font-bold text-muted aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm"
+          antes="min-h-11 rounded-xl px-3 text-sm font-bold text-muted aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm"
+          className="px-2 text-sm"
         >
           {o.text}
-        </button>
+        </Aba>
       ))}
-    </div>
+    </Abas>
   );
 }
 

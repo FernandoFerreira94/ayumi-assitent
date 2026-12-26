@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useGlass } from "@/features/glass/useGlass";
+import { Pergunta } from "@/components/ui/Pergunta";
 import { useEffect, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
@@ -42,6 +44,7 @@ export function DepositModeCard({
   const [card, setCard] = useState(initialCard);
   const [busy, setBusy] = useState<null | "mode" | "card" | "off">(null);
   const [confirming, setConfirming] = useState(false);
+  const glass = useGlass();
   const active = account?.status === "active";
   const [pixSheet, setPixSheet] = useState(false);
   const noPixKey = !settings.pixKey?.trim();
@@ -69,6 +72,13 @@ export function DepositModeCard({
     router.refresh();
     return true;
   }
+
+  const disconnect = () =>
+    void run("off", disconnectMercadoPagoAction, () => {
+      setConfirming(false);
+      setMode("pix_key");
+      notify.success("Mercado Pago desconectado");
+    });
 
   const choose = (next: Mode) => {
     if (busy) return;
@@ -169,7 +179,18 @@ export function DepositModeCard({
               {card ? "Pix ou cartão de crédito/débito, à vista." : "Só Pix na página de pagamento."}
             </p>
           </div>
-          {confirming ? (
+          {confirming && glass ? (
+            <Pergunta
+              titulo="Desconectar o Mercado Pago?"
+              texto="O sinal volta para o Pix próprio. Links já enviados deixam de funcionar."
+              acao="Desconectar"
+              ocupado={busy === "off"}
+              ocupadoLabel="Desconectando…"
+              onConfirm={disconnect}
+              onClose={() => setConfirming(false)}
+            />
+          ) : null}
+          {confirming && !glass ? (
             <div
               role="alertdialog"
               aria-label="Desconectar o Mercado Pago?"
@@ -196,13 +217,7 @@ export function DepositModeCard({
                   className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
                   disabled={busy === "off"}
                   aria-busy={busy === "off"}
-                  onClick={() =>
-                    void run("off", disconnectMercadoPagoAction, () => {
-                      setConfirming(false);
-                      setMode("pix_key");
-                      notify.success("Mercado Pago desconectado");
-                    })
-                  }
+                  onClick={disconnect}
                 >
                   {busy === "off" ? "Desconectando…" : "Desconectar"}
                 </button>

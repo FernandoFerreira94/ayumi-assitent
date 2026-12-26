@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
 import { buildShareBody, composeShareText, markKey, shareFooters, shareTitles, type ShareFormat } from "./share-text";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Day = { date: string; label: string; slots: string[] };
 
@@ -207,23 +208,26 @@ export function ShareSheet({
             </div>
 
             <div className="-mx-1 grid content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
-              <div
-                role="group"
-                aria-label="Formato do texto"
-                className="grid grid-cols-2 gap-1 rounded-full bg-white/60 p-1"
+              <Abas
+                papel="group"
+                label="Formato do texto"
+                value={format}
+                antes="grid grid-cols-2 gap-1 rounded-full bg-white/60 p-1"
+                className="grid grid-cols-2"
               >
                 {FORMATS.map(([value, name]) => (
-                  <button
+                  <Aba
                     key={value}
-                    type="button"
+                    on={format === value}
                     aria-pressed={format === value}
                     onClick={() => pickFormat(value)}
-                    className={`min-h-11 rounded-full px-3 text-sm font-bold ${format === value ? "btn-tint" : "text-muted"}`}
+                    antes={`min-h-11 rounded-full px-3 text-sm font-bold ${format === value ? "btn-tint" : "text-muted"}`}
+                    className="px-3 text-sm"
                   >
                     {name}
-                  </button>
+                  </Aba>
                 ))}
-              </div>
+              </Abas>
 
               <ul className="flex flex-wrap gap-2" aria-label="Dias que entram no texto">
                 {days.map((d) => {
@@ -237,7 +241,7 @@ export function ShareSheet({
                           setBody(null);
                           setOff((s) => toggleIn(s, d.date));
                         }}
-                        className={`flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold ${on ? "btn-tint" : "btn-glass text-muted"}`}
+                        className={`escolha escolha-seca flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold ${on ? "btn-tint" : "btn-glass text-muted"}`}
                       >
                         {on ? <Icon name="check" size={16} /> : null}
                         {d.label}
@@ -321,7 +325,7 @@ export function ShareSheet({
                                         setBody(null);
                                         setMarked((s) => toggleIn(s, key));
                                       }}
-                                      className={`min-h-11 rounded-full px-3 text-sm font-bold ${on ? "btn-tint" : "btn-glass"}`}
+                                      className={`escolha escolha-seca min-h-11 rounded-full px-3 text-sm font-bold ${on ? "btn-tint" : "btn-glass"}`}
                                     >
                                       {t}
                                     </button>

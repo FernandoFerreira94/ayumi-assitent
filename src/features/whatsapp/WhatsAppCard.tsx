@@ -17,6 +17,7 @@ import { pairingExpiresAt, pairingTimer, useNow, type PairingPhase } from "./pai
 import { messageFor } from "@/lib/errors";
 import type { GroupBrief } from "@/features/reminders/center";
 import { WhatsAppWarning, reviewedThisVisit } from "./WhatsAppWarning";
+import { orOffline } from "@/lib/or-offline";
 
 type View = "connected" | "disconnected" | "pairing" | "unavailable";
 
@@ -115,7 +116,7 @@ export function WhatsAppCard({
 
   function generate() {
     start(async () => {
-      const res = await startWhatsappPairing(phone);
+      const res = await orOffline(startWhatsappPairing(phone));
       if (!res.ok) {
         if (res.code === "VALIDATION") notify.error("VALIDATION");
         else notify.error(res.code, generate);
@@ -154,7 +155,7 @@ export function WhatsAppCard({
 
   function disconnect() {
     start(async () => {
-      const res = await disconnectWhatsapp();
+      const res = await orOffline(disconnectWhatsapp());
       if (!res.ok) {
         notify.error(res.code, disconnect);
         return;

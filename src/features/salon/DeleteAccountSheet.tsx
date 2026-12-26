@@ -24,7 +24,7 @@ export function DeleteAccountSheet({ variant = "link" }: { variant?: "link" | "r
     }
     await unlinkWidgetOnSignOut();
     await authClient.signOut().catch(() => undefined);
-    notify.success("Conta excluída. Seus dados foram apagados.");
+    notify.success("Conta excluída", "Seus dados foram apagados.");
     router.replace("/login");
     router.refresh();
     return true;

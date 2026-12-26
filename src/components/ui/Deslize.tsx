@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
+import { Reserva } from "@/components/ui/Reserva";
 
 const Slide = lazy(() =>
   // O motor primeiro: desliga a fusão entre vidros vizinhos antes de o kit desenhar
@@ -29,7 +30,7 @@ export function Deslize({
   return (
     // Sem o no-drag, a folha viria junto com o dedo
     <div data-vaul-no-drag="" className="min-h-14">
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         <Slide
           size="lg"
           disabled={disabled}
@@ -44,7 +45,7 @@ export function Deslize({
         >
           {children}
         </Slide>
-      </Suspense>
+      </Reserva>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 /** Peças de tela que o agendar (passos) e a folha de pagamento do pacote usam em comum. */
 
 export const chip =
-  "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
+  "escolha inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
 
 export function OptionSheet({
   open,

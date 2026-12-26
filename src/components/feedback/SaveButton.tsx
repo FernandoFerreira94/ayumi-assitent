@@ -1,9 +1,10 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 import { SubmitButton } from "./SubmitButton";
 import type { Salvar } from "./useSalvo";
+import { Reserva } from "@/components/ui/Reserva";
 
 const SaveGlass = lazy(() => import("./SaveGlass").then((m) => ({ default: m.SaveGlass })));
 
@@ -26,7 +27,7 @@ export function SaveButton({ glassLabel, savedLabel, salvar, ...plain }: SaveBut
   const today = <SubmitButton {...plain} />;
   if (!useGlass()) return today;
   return (
-    <Suspense fallback={today}>
+    <Reserva fallback={today}>
       <SaveGlass
         label={glassLabel ?? plain.children}
         pendingLabel={plain.pendingLabel}
@@ -35,6 +36,6 @@ export function SaveButton({ glassLabel, savedLabel, salvar, ...plain }: SaveBut
         pending={plain.pending}
         disabled={plain.disabled}
       />
-    </Suspense>
+    </Reserva>
   );
 }

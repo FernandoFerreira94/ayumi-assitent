@@ -11,6 +11,7 @@ import { maskPhone, toE164 } from "@/lib/phone";
 import { useDeviceContacts, ContactsDenied, pickDeviceContact } from "@/features/native/device-contacts";
 import { createClient } from "./actions";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
+import { orOffline } from "@/lib/or-offline";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 
@@ -63,7 +64,7 @@ export function NewClientSheet({
   }
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
-    const res = await createClient(prev, fd);
+    const res = await orOffline(createClient(prev, fd));
     if (res.ok) {
       await salvo("Cliente cadastrado");
       setOpen(false);

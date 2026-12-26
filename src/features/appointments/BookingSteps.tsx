@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { CampoDia } from "@/components/ui/CampoDia";
 import { useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Contador } from "@/components/ui/Contador";
@@ -77,6 +78,7 @@ import {
   planValue,
 } from "./package-pay";
 import type { PackageSalePlan } from "@/features/wallet/package-sale";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 /**
  * Agendar em passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → (Empresa, com 2+
@@ -1211,7 +1213,7 @@ function ClientStep({
         ) : (
           groups.map((g) => (
             <section key={g.letter} id={anchor(g.letter)} aria-label={g.letter} className="scroll-mt-2">
-              <h4 className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] py-1 text-xs font-bold text-primary-text backdrop-blur">
+              <h4 className="letra-fixa sticky top-0 z-10 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] py-1 text-xs font-bold text-primary-text backdrop-blur">
                 {g.letter}
               </h4>
               <ul className="divide-y divide-line">
@@ -1470,6 +1472,9 @@ function WhenStep({
 }) {
   const start = date < today ? date : today;
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
+  const glass = useGlass();
+  // Em vidro o dia abre um calendário: dentro de um <label>, tocar nele reabriria o campo
+  const Rotulo = glass ? "div" : "label";
   const [retry, setRetry] = useState(0);
   const [waitOpen, setWaitOpen] = useState(false);
   const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${professionalId}|${retry}`;
@@ -1540,16 +1545,15 @@ function WhenStep({
           </button>
         ))}
       </div>
-      <label className="mt-2 flex items-center gap-2 text-sm font-bold text-muted">
+      <Rotulo className={`mt-2 flex items-center gap-2 text-sm font-bold text-muted ${glass ? "flex-wrap gap-y-0" : ""}`}>
         Outro dia
-        <input
-          type="date"
-          aria-label="Dia"
+        <CampoDia
+          ariaLabel="Dia"
           value={date}
-          onChange={(e) => isDateStr(e.target.value) && onDate(e.target.value)}
+          onChange={(d) => isDateStr(d) && onDate(d)}
           className="min-h-11 rounded-full border border-line bg-surface px-3 text-base font-semibold text-fg"
         />
-      </label>
+      </Rotulo>
 
       <div className="pt-3" aria-live="polite" aria-busy={!ready && slots !== "error"}>
         {slots === "error" ? (
@@ -1618,7 +1622,7 @@ function WhenStep({
                         type="button"
                         aria-pressed={!custom && t === time}
                         onClick={() => onTime(t, true)}
-                        className={`${chip} px-0 tabular-nums`}
+                        className={`${chip} escolha-seca px-0 tabular-nums`}
                       >
                         {t}
                       </button>
@@ -2386,27 +2390,34 @@ function DiscountSheet({
         </div>
       }
     >
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Tipo de desconto">
+      <Abas
+        papel="group"
+        label="Tipo de desconto"
+        value={kind}
+        antes="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1"
+        className="grid grid-cols-2"
+      >
         {(
           [
             ["pct", "Em %"],
             ["brl", "Em R$"],
           ] as const
         ).map(([k, label]) => (
-          <button
+          <Aba
             key={k}
-            type="button"
+            on={kind === k}
             aria-pressed={kind === k}
             onClick={() => {
               setKind(k);
               setRaw("");
             }}
-            className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+            antes="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+            className="text-sm"
           >
             {label}
-          </button>
+          </Aba>
         ))}
-      </div>
+      </Abas>
       <input
         inputMode={kind === "pct" ? "numeric" : "decimal"}
         autoComplete="off"
@@ -2661,17 +2672,22 @@ function DepositSheet({
           {draft.choice === "request" && canScheduleLink && linkDays.length > 0 ? (
             <div className="grid gap-2 pt-4" role="group" aria-label="Quando mandar o link?">
               <p className="text-sm font-bold">Quando mandar o link?</p>
-              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1">
-                <button
-                  type="button"
+              <Abas
+                value={String(later)}
+                antes="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1"
+                className="grid grid-cols-2"
+              >
+                <Aba
+                  on={!later}
                   aria-pressed={!later}
                   onClick={() => setDraft({ ...draft, linkDate: "", linkTime: "" })}
-                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  antes="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  className="px-1 text-sm"
                 >
                   Agora
-                </button>
-                <button
-                  type="button"
+                </Aba>
+                <Aba
+                  on={later}
                   aria-pressed={later}
                   onClick={() =>
                     setDraft({
@@ -2680,11 +2696,12 @@ function DepositSheet({
                       linkTime: draft.linkTime || linkDays[0]!.hours[0]!,
                     })
                   }
-                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  antes="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  className="px-1 text-sm"
                 >
                   Escolher dia
-                </button>
-              </div>
+                </Aba>
+              </Abas>
               {later ? (
                 <>
                   <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Dia do link">
