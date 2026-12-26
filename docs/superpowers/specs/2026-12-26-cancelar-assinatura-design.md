@@ -54,3 +54,11 @@ As duas faixas maiores ficam abaixo de 40% só no mês do desconto.
 
 ## Critério de pronto
 Testes de cada caminho (aceitar, recusar, já usado, anual, falha do MP em cada passo, cobrança com desconto, estorno atrasado), telas em celular e desktop, e a prova do item 1 feita.
+
+## Prova no Mercado Pago de teste (26/12/2026, noite)
+
+Conta de teste confirmada (`test_user`), cartão de teste, sem dinheiro real.
+
+- Assinatura `21c8352398304263af3b3c44fffe5671`: cobrada 39,90 (aprovada), baixada para 33,91, pausada, mudança pausada recusada com 400, retomada. Ficou `authorized` em 33,91, uma só cobrança, próxima em 26/01/2027.
+- Assinatura `8decd051637b49348a7986d42d1bacf0`: início em 27/12 19:33, baixada para 33,91 e pausada antes de qualquer cobrança.
+- Falta: depois de 27/12 19:33, rodar `retomar` na segunda, `ler` e ver se há uma cobrança só, de 33,91, e a seguinte um mês depois. Só então juntar.
