@@ -111,8 +111,8 @@ test("horário reservado: folha solta com X; Outro dia recolhe ao escolher", asy
 
   await page.goto(`/calendario?d=${DIA}`);
   await page.getByRole("button", { name: "Bloquear" }).first().click();
-  // Terceiro botão do campo: diz "Outro dia", ou a própria data quando DIA não é hoje nem amanhã (sábado)
-  const outro = page.getByRole("group", { name: "Dia", exact: true }).getByRole("button").nth(2);
+  // O botão do calendário mostra "Outro dia" ou a data escolhida (no sábado o DIA é segunda): acha pelo que ele abre
+  const outro = page.getByRole("group", { name: "Dia" }).locator("button[aria-expanded]").first();
   await outro.click();
   await page.locator(".calendario-vidro").getByRole("button", { name: /^28,/ }).first().click();
   await expect(page.locator(".calendario-vidro").first()).not.toBeInViewport();
