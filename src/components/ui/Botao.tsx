@@ -85,21 +85,22 @@ function apertaTexto(host: HTMLElement, largura: number) {
   );
 }
 
-type Props<C extends ElementType> = { como?: C } & Omit<ComponentProps<C>, "como">;
+type Props<C extends ElementType> = { como?: C; acao?: boolean } & Omit<ComponentProps<C>, "como" | "acao">;
 
 /**
  * Botão do app. Sem a chave do vidro é o `<button>` (ou `como`) de sempre, com as mesmas classes. Com a chave:
  * - `btn-tint` vira o Action Button da prancha 1: a gota do lado leva o ícone, junta e gira enquanto a tela trabalha, e
  *   mostra o visto se o app avisou que deu certo. Num lugar estreito a gota não cabe e o ícone fica dentro.
  * - `btn-glass` ganha o corpo de vidro claro.
+ * - `acao` pede o Action Button para um botão principal que não usa a classe `btn-tint` no tema atual.
  * Em lista (um por linha) use o `<button>` comum: cada corpo de vidro é um desenho a mais.
  */
-export function Botao<C extends ElementType = "button">({ como, ...props }: Props<C>) {
+export function Botao<C extends ElementType = "button">({ como, acao = false, ...props }: Props<C>) {
   const Tag = (como ?? "button") as ElementType;
   const p = props as ComponentProps<"button">;
   const glass = useGlass();
   if (!glass) return <Tag {...p} />;
-  if (!/\bbtn-tint\b/.test(p.className ?? ""))
+  if (!acao && !/\bbtn-tint\b/.test(p.className ?? ""))
     return (
       <Tag {...p} data-glass-host="" className={`vidro-solto ${p.className ?? ""}`}>
         <Vidro />
@@ -110,7 +111,7 @@ export function Botao<C extends ElementType = "button">({ como, ...props }: Prop
 }
 
 /** O mesmo para um atalho (`<Link>`): serve também em tela montada no servidor, que não pode passar `como`. */
-export function BotaoLink(props: ComponentProps<typeof Link>) {
+export function BotaoLink(props: ComponentProps<typeof Link> & { acao?: boolean }) {
   return <Botao como={Link} {...props} />;
 }
 

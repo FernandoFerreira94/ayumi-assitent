@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { Botao, BotaoLink } from "@/components/ui/Botao";
@@ -49,9 +48,9 @@ export function PlanCard({
   // Teste ou sem plano: o convite a cadastrar o cartão, com o dia em que ele é cobrado
   const register = checkoutOpen ? (
     <>
-      <Link href={payHref()} className={primary}>
+      <BotaoLink acao href={payHref()} className={primary}>
         Cadastrar pagamento
-      </Link>
+      </BotaoLink>
       <p className="text-sm text-muted">
         {chargeOn
           ? `Já pode cadastrar o cartão: a primeira cobrança é só em ${chargeOn}.`
@@ -122,9 +121,9 @@ export function PlanCard({
             </span>
           </div>
           {checkoutOpen ? (
-            <Link href={payHref()} className={primary}>
+            <BotaoLink acao href={payHref()} className={primary}>
               Continuar
-            </Link>
+            </BotaoLink>
           ) : null}
         </div>
       );
@@ -188,9 +187,9 @@ export function PlanCard({
           {view.state === "canceled" && checkoutOpen ? (
             <>
               <p className="text-sm font-semibold text-muted">{resubscribeNote(chargeOn)}</p>
-              <Link href={previousPlanHref(view)} className={primary}>
+              <BotaoLink acao href={previousPlanHref(view)} className={primary}>
                 Assinar de novo
-              </Link>
+              </BotaoLink>
             </>
           ) : null}
           {view.state === "active" && !ending && checkoutOpen ? (

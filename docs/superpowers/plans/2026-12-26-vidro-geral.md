@@ -23,9 +23,9 @@ folha aberta dentro de folha; profissional sem acesso a bloqueio de outros; meno
 9, 11 e 12 ficaram prontas a tempo e vão com a 1ª publicação.
 
 - [x] 9. Button Group: lupa, sino e instalar numa peça só no topo.
-- [ ] 10. Gallery: arrastar o Painel de lado mostra a gota com o nome da próxima tela e, solta depois do limite, abre.
+- [x] 10. Gallery: arrastar o Painel de lado mostra a gota com o nome da próxima tela e, solta depois do limite, abre.
 - [x] 11. Control Tile nas Mensagens automáticas, com as cores de ícone de hoje.
 - [x] 12. Knob na comissão (o campo de digitar fica ao lado); Level em "Contei" do estoque (até 30 un.); Magnifier no comprovante.
-- [ ] 13. Photo Card no perfil da Equipe; Pin Pad no código do link do cliente (colar e preenchimento automático continuam).
-- [ ] 14. Navbar no topo do site no celular, só com `?vidro=1`.
+- [x] 13. Photo Card no perfil da Equipe; Pin Pad no código do link do cliente (colar e preenchimento automático continuam).
+- [x] 14. Navbar no topo do site no celular, só com `?vidro=1`.
 - [ ] 15. Rating e Like: guardam dado novo (migration), plano próprio.

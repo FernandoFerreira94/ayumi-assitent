@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { IconTile } from "@/components/ui/Icon";
 import { BotaoLink } from "@/components/ui/Botao";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
@@ -111,9 +110,9 @@ export function ReadOnlyCard({
           {checkoutOpen ? (
             <>
               <p className="text-center text-sm font-semibold text-muted">{resubscribeNote(chargeOn)}</p>
-              <Link href={previousPlanHref(view)} className={primary}>
+              <BotaoLink acao href={previousPlanHref(view)} className={primary}>
                 {fromTrial ? "Assinar" : "Reativar"}
-              </Link>
+              </BotaoLink>
             </>
           ) : null}
           <BotaoLink href="/agenda" className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">

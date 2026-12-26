@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { sheetClass, SHEET_SCROLL, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -153,9 +154,9 @@ export function ProfessionalSetupFlow({
   );
 
   const button = (label: string, onClick: () => void) => (
-    <button type="button" onClick={onClick} disabled={busy} aria-busy={busy} className={primary}>
+    <Botao acao type="button" onClick={onClick} disabled={busy} aria-busy={busy} className={primary}>
       {busy ? "Salvando…" : label}
-    </button>
+    </Botao>
   );
 
   const fixed: [string, string | null][] = [

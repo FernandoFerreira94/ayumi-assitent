@@ -1,5 +1,5 @@
 /*
- * Liquid Glass por baixo do HTML que já existe no site: a abertura, o selo do plano e as perguntas.
+ * Liquid Glass por baixo do HTML que já existe no site: a abertura, o selo do plano e as perguntas. No celular, o topo.
  * Vira site/public/js/vidro.js com `pnpm site:vidro`; só baixa com html.vidro (js/vidro-liga.js).
  */
 import { createRoot } from "react-dom/client";
@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { COHESION } from "@/components/liquid-glass/engine";
 import { GlassBadge } from "@/components/liquid-glass/glass-badge";
 import { followGlass, GlassLayer, GlassStyles } from "@/components/liquid-glass/glass-layer";
+import { lerTopo, Navbar } from "./navbar";
 import { textoDoSelo } from "./selo";
 
 // Os blocos das perguntas ficam perto um do outro: sem isto o motor junta todos num corpo só
@@ -42,9 +43,18 @@ function ligar() {
   const linha = plano?.querySelector(".eq .pm");
   if (linha) linha.textContent = selo.linha;
 
+  // O topo de hoje sai de vista só quando o de vidro entra (css/vidro.css); no computador nada muda
+  const topo = lerTopo(document);
+  const lugar = document.createElement("div");
+  if (topo) {
+    document.getElementById("top")!.before(lugar);
+    document.documentElement.classList.add("nv-on");
+  }
+
   createRoot(document.createElement("div")).render(
     <>
       <GlassStyles />
+      {topo ? createPortal(<Navbar topo={topo} opaco={opaco} />, lugar, "topo") : null}
       {opaco
         ? null
         : botoes.map((b, i) =>

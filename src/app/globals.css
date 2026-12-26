@@ -6375,3 +6375,77 @@ dialog[data-saindo] .notif-panel {
 .bloco-previa:not(.hidden) {
   display: block;
 }
+/* Arrastar o Painel de lado (`nav/PassaTela`): a gota da próxima tela vem da direita. --passa: 0 = fora, 1 = vale soltar */
+html[data-passa] body {
+  touch-action: pan-y pinch-zoom;
+}
+.passa-gota {
+  --passa: 0;
+  position: fixed;
+  z-index: 40;
+  right: 14px;
+  top: clamp(120px, var(--passa-y, 50vh), calc(100vh - 190px));
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 22px 10px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 10px 30px -12px rgba(40, 24, 110, 0.35);
+  color: var(--fg);
+  pointer-events: none;
+  /* Passou do limite, a gota ainda cede um pouco, sem fugir do dedo */
+  translate: calc((1 - min(var(--passa), 1)) * (100% + 28px) - max(var(--passa) - 1, 0) * 26px) -50%;
+}
+.passa-gota:not([data-fase]) {
+  visibility: hidden;
+}
+.passa-gota[data-fase="volta"] {
+  transition: translate 0.32s var(--ease);
+}
+.passa-icone {
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--primary-text);
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    scale 0.3s var(--ease);
+}
+.passa-icone svg {
+  width: 22px;
+  height: 22px;
+}
+.passa-gota:is([data-fase="solta"], [data-fase="abre"]) .passa-icone {
+  background: var(--primary);
+  color: var(--on-primary);
+  scale: 1.08;
+}
+.passa-texto {
+  display: grid;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.passa-texto small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.passa-texto b {
+  font-size: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .passa-gota {
+    translate: 0 -50%;
+    opacity: min(var(--passa), 1);
+  }
+  .passa-gota[data-fase="volta"] {
+    transition: opacity 0.2s;
+  }
+}

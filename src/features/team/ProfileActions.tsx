@@ -111,9 +111,9 @@ export function ProfileActions({
 
   if (!t.active)
     return owner ? null : (
-      <button type="button" onClick={onDeactivate} className={soft}>
+      <Botao type="button" onClick={onDeactivate} className={soft}>
         Reativar {first}
-      </button>
+      </Botao>
     );
 
   const plain = (

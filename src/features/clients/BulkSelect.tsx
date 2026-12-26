@@ -112,7 +112,7 @@ export function SelectButton() {
   const bulk = useBulk();
   if (!bulk || bulk.visibleIds.length === 0) return null;
   return (
-    <button
+    <Botao
       type="button"
       onClick={bulk.on ? bulk.stop : bulk.start}
       aria-pressed={bulk.on}
@@ -120,7 +120,7 @@ export function SelectButton() {
       className="btn-glass min-h-11 shrink-0 rounded-full px-4 text-base font-bold text-primary-text"
     >
       {bulk.on ? "Cancelar" : "Selecionar"}
-    </button>
+    </Botao>
   );
 }
 

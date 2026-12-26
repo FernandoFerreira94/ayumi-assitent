@@ -7,13 +7,14 @@ import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { canOpenPath } from "@/features/team/access";
 import type { Role } from "@/features/team/permissions";
 import { useGlass } from "@/features/glass/useGlass";
-import { useMediaQuery } from "@/lib/use-media";
+import { useIsWide, useMediaQuery } from "@/lib/use-media";
 import { isNavActive } from "./nav-items";
 import { Reserva } from "@/components/ui/Reserva";
 
 // Vidro só com a chave da conta: quem não tem não baixa o motor
 const BarGlass = lazy(() => import("./BarGlass"));
 const MaisAcoes = lazy(() => import("./MaisAcoes"));
+const PassaTela = lazy(() => import("./PassaTela"));
 
 const svg = (d: React.ReactNode, filled = false) => (
   <svg
@@ -128,6 +129,10 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
   const pill = useRef<HTMLDivElement>(null);
   const opaque = useMediaQuery("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
   const glass = useGlass() && !opaque;
+  const abas = TABS.filter((t) => canOpenPath(role, t.href));
+  // Só no Painel: no Calendário e em Clientes o dedo de lado já troca o período e abre as ações da linha
+  const largo = useIsWide();
+  const proxima = glass && !largo && pathname === "/agenda" ? abas[abas.findIndex((t) => t.href === "/agenda") + 1] : undefined;
   // Mede a aba atual e move a lente até ela (só transform/width, sem reflow da barra)
   useLayoutEffect(() => {
     const el = pill.current;
@@ -164,6 +169,11 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
 
   return (
     <nav className="tabbar" aria-label="Navegação">
+      {proxima ? (
+        <Reserva fallback={null}>
+          <PassaTela href={proxima.href} nome={proxima.label} icone={proxima.icon(false)} />
+        </Reserva>
+      ) : null}
       <div ref={pill} className="tab-pill" data-glass-host={glass || undefined}>
         {glass ? (
           <Reserva fallback={null}>
@@ -172,7 +182,7 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
         ) : null}
         <span className="tab-lens" aria-hidden="true" />
         <ul>
-          {TABS.filter((t) => canOpenPath(role, t.href)).map((t) => {
+          {abas.map((t) => {
             const on = isNavActive(pathname, t.href);
             return (
               <li key={t.href}>

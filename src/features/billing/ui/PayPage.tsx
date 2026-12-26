@@ -35,9 +35,9 @@ function Notice({
       <h1 className="text-balance text-3xl font-bold">{title}</h1>
       <div className="w-full font-semibold text-muted">{children}</div>
       {home ? (
-        <Link href="/agenda" className={primary}>
+        <BotaoLink acao href="/agenda" className={primary}>
           Ir para o Bubbly
-        </Link>
+        </BotaoLink>
       ) : null}
     </div>
   );

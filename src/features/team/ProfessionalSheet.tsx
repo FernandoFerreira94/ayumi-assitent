@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { lazy, useEffect, useId, useRef, useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { Girar } from "@/components/ui/Girar";
 import { Icon } from "@/components/ui/Icon";
@@ -654,9 +655,9 @@ export function ProfessionalSheet({
         <button type="button" onClick={onDone} className={quiet}>
           Cancelar
         </button>
-        <button type="button" disabled={busy} onClick={save} className={primary}>
+        <Botao acao type="button" disabled={busy} onClick={save} className={primary}>
           {busy ? "Salvando…" : "Salvar"}
-        </button>
+        </Botao>
       </div>
 
       <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
@@ -1023,14 +1024,15 @@ function ActiveSection({
             options={others.map((o) => ({ value: o.id, label: o.name }))}
             onChange={setTarget}
           />
-          <button
+          <Botao
+            acao
             type="button"
             disabled={busy || !target}
             className={primary}
             onClick={() => deactivate({ kind: "reassign", toProfessionalId: target })}
           >
             Passar e desativar
-          </button>
+          </Botao>
         </>
       ) : null}
       <button
@@ -1100,9 +1102,9 @@ export function InvitePanel({
       <p className="text-xs font-semibold text-muted">
         Vale 7 dias e só funciona uma vez. Mande só para a pessoa convidada.
       </p>
-      <a href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
+      <Botao como="a" acao href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
         Mandar pelo WhatsApp
-      </a>
+      </Botao>
       <button type="button" onClick={copy} className={quiet}>
         Copiar link
       </button>

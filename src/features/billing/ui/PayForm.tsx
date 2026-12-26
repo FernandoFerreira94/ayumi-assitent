@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { notify } from "@/components/feedback/toast";
-import { Botao } from "@/components/ui/Botao";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { Mascot } from "@/components/brand/Mascot";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
@@ -38,9 +37,9 @@ function TeamTooBig({ plan, team, onBack }: { plan: Plan; team: number; onBack: 
         Sua equipe tem {team} pessoas e o plano {plan.name} é para {seats === 1 ? "1 pessoa" : `até ${seats}`}. Nada foi
         cobrado e ninguém foi desativado.
       </p>
-      <Link href="/equipe" className={primary}>
+      <BotaoLink acao href="/equipe" className={primary}>
         Ver minha equipe
-      </Link>
+      </BotaoLink>
       <Botao type="button" onClick={onBack} className="btn-glass min-h-12 w-full rounded-2xl px-5 font-bold">
         Escolher outro plano
       </Botao>
@@ -204,9 +203,9 @@ export function PayForm({
         {warning ? <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-bold">{warning}</p> : null}
 
         {payerEmail === null ? (
-          <Link href={loginHref({ planId: plan.id, interval, autoAgenda })} className={primary}>
+          <BotaoLink acao href={loginHref({ planId: plan.id, interval, autoAgenda })} className={primary}>
             Criar conta ou entrar
-          </Link>
+          </BotaoLink>
         ) : (
           <>
             <div className="grid gap-1.5">
@@ -227,7 +226,7 @@ export function PayForm({
                 Use o mesmo e-mail com que você entra no Mercado Pago. Se for diferente, ele pode recusar o cartão.
               </p>
             </div>
-            <button type="button" onClick={() => void subscribe()} disabled={busy} className={primary}>
+            <Botao acao type="button" onClick={() => void subscribe()} disabled={busy} className={primary}>
               {busy ? (
                 <>
                   <Spinner /> Abrindo o Mercado Pago…
@@ -237,7 +236,7 @@ export function PayForm({
               ) : (
                 "Pagar com cartão"
               )}
-            </button>
+            </Botao>
           </>
         )}
         <p className="text-center text-xs font-semibold text-muted">

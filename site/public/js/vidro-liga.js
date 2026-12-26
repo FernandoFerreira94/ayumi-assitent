@@ -13,11 +13,11 @@
   document.documentElement.classList.add("vidro");
   var css = document.createElement("link");
   css.rel = "stylesheet";
-  css.href = "/css/vidro.css?v=1";
+  css.href = "/css/vidro.css?v=2";
   document.head.appendChild(css);
-  // Só há o que desenhar na abertura, nos planos e nas perguntas
-  if (!document.querySelector("#hero .ctas, #planos, .qs")) return;
+  // Só há o que desenhar no topo, na abertura, nos planos e nas perguntas
+  if (!document.querySelector("#top, #hero .ctas, #planos, .qs")) return;
   var js = document.createElement("script");
-  js.src = "/js/vidro.js?v=1";
+  js.src = "/js/vidro.js?v=2";
   document.head.appendChild(js);
 })();

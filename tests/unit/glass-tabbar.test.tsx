@@ -4,7 +4,7 @@ import { TabBar } from "@/components/nav/TabBar";
 import { setGlass } from "@/features/glass/useGlass";
 
 vi.mock("@/components/liquid-glass/glass-layer", () => ({ GlassLayer: () => <i data-testid="vidro" /> }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/agenda" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/agenda", useRouter: () => ({ push: vi.fn() }) }));
 const media = (match: RegExp | null) =>
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: !!match?.test(q), media: q, addEventListener() {}, removeEventListener() {} }));
 afterEach(() => {
@@ -27,6 +27,12 @@ describe("barra de baixo com vidro", () => {
     expect(await screen.findAllByTestId("vidro", {}, { timeout: 5000 })).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Painel" })).toHaveAttribute("href", "/agenda");
     expect(screen.getByRole("button", { name: "Criar" })).toBeInTheDocument();
+  });
+  it("no Painel, arrastar de lado oferece a próxima tela da barra", async () => {
+    media(null);
+    setGlass(true);
+    const { container } = render(<TabBar />);
+    await vi.waitFor(() => expect(container.querySelector(".passa-gota")).toHaveTextContent("Calendário"), 5000);
   });
   it("com transparência reduzida ou mais contraste, não liga o vidro", () => {
     media(/transparency|contrast/);

@@ -94,7 +94,8 @@ export function InstallSheet({
               {store === "google" ? <PlayBadge width={240} className="mx-auto" /> : null}
               {store === "apple" ? <AppStoreBadge height={62} className="mx-auto" /> : null}
               {canPrompt && !store ? (
-                <button
+                <Botao
+                  acao
                   type="button"
                   onClick={() => {
                     void prompt();
@@ -104,7 +105,7 @@ export function InstallSheet({
                 >
                   <Icon name="download" size={20} />
                   Instalar agora
-                </button>
+                </Botao>
               ) : null}
               {guides.map((g) => (
                 <section key={g} aria-label={STEPS[g].title} className="grid gap-2">

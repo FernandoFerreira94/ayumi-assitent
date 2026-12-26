@@ -553,14 +553,16 @@ export function IphoneCalendarCard({
 
                 {url && !subscribed ? (
                   <div className="grid gap-2">
-                    <a
+                    <Botao
+                      como="a"
+                      acao
                       href={url.replace(/^https?:/, "webcal:")}
                       onClick={() => setAdded(true)}
                       className="flex min-h-13 items-center justify-center gap-2 rounded-full bg-primary px-5 font-bold text-on-primary shadow-[0_8px_20px_-8px_var(--primary)]"
                     >
                       <Icon name="plus" size={20} />
                       Adicionar ao iPhone
-                    </a>
+                    </Botao>
                     {added ? (
                       <WaitSubscribe checking={checking} onCheck={() => void checkSubscribed(true)} />
                     ) : (
@@ -604,6 +606,7 @@ export function IphoneCalendarCard({
                   </div>
                 ) : !enabled ? (
                   <Botao
+                    acao={!googleConnected}
                     type="button"
                     onClick={() => void create()}
                     disabled={busy !== null}
@@ -783,7 +786,8 @@ export function IphoneCalendarCard({
                           Use o link do Compartilhar Link do iCloud.
                         </p>
                       ) : null}
-                      <button
+                      <Botao
+                        acao
                         type="submit"
                         disabled={icloudBusy !== null || !icloudUrl.trim()}
                         aria-busy={icloudBusy === "save"}
@@ -791,7 +795,7 @@ export function IphoneCalendarCard({
                       >
                         {icloudBusy === "save" ? <span className="spin" aria-hidden="true" /> : null}
                         {icloudBusy === "save" ? "Lendo o calendário…" : "Ligar"}
-                      </button>
+                      </Botao>
                       {adding ? (
                         <button
                           type="button"

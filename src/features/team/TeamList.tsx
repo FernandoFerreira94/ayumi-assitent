@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -141,10 +142,10 @@ export function TeamList({
     <>
       <div className="grid gap-3 lg:grid-cols-[minmax(300px,410px)_minmax(0,1fr)] lg:items-start lg:gap-5">
         <div className="grid min-w-0 gap-3">
-          <button type="button" onClick={() => show({ kind: "new" })} className={primary}>
+          <Botao acao type="button" onClick={() => show({ kind: "new" })} className={primary}>
             <Icon name="plus" size={18} />
             Adicionar pessoa
-          </button>
+          </Botao>
 
           <ul className="glass grid gap-0.5 rounded-3xl p-1.5" aria-label="Equipe">
             {team.map((t) => (
