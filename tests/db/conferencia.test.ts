@@ -267,7 +267,7 @@ d("conferir antes de confirmar (Postgres real)", () => {
 
   it("ensaio de concluído com consumo de produto não deixa rastro", async () => {
     const consumo = await import("@/features/consumption/core");
-    const [{ id: produto }] = await admin`insert into products (tenant_id,name,use_kind) values (${T},'Óleo','both') returning id`;
+    const [{ id: produto }] = await admin`insert into products (tenant_id,name,use_kind,price_cents) values (${T},'Óleo','both',4500) returning id`;
     await admin`insert into stock_moves (tenant_id,product_id,kind,qty) values (${T},${produto},'purchase',10)`;
     const id = await agendar({ passado: true });
     expect(await actions.updateStatus(id, "done")).toMatchObject({ ok: true });
