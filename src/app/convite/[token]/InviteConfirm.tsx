@@ -5,10 +5,10 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { resetLock } from "@/features/native/lock";
 import { setLeaving } from "@/features/native/widget-core";
 import { confirmInvite, declineInvite } from "@/features/team/actions";
 import { authClient } from "@/lib/auth-client";
-import { resetLock } from "@/features/native/lock";
 
 /** "Agora não" / "Continuar": tira o convite e segue para onde a conta deve ir. */
 export function InviteLeave({ label = "Agora não" }: { label?: string }) {
