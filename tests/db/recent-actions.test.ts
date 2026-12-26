@@ -221,7 +221,7 @@ d("lista das últimas ações (Postgres real)", () => {
   it("mensagem que falhou não conta como avisada", async () => {
     const id = await book(CARLA);
     await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, delivery)
-      values (${T}, ${C}, ${id}, 'out', 'booking', 'x', 'failed')`;
+      values (${T}, ${C}, ${id}, 'out', 'reminder', 'x', 'failed')`;
     expect((await list())[0]).toMatchObject({ asks: false });
     await admin`update messages set delivery = 'sent' where appointment_id = ${id}`;
     expect((await list())[0]).toMatchObject({ asks: true });
