@@ -505,8 +505,9 @@ export function BookingSteps(p: BookingStepsProps) {
     ? (picked.filter((x) => salePick.serviceIds.includes(x.id)).sort((a, b) => b.priceCents - a.priceCents)[0]?.id ??
       null)
     : null;
-  /** Link de pagamento só com Mercado Pago ativo (conferido no payout real) e cliente com WhatsApp */
-  const canLink = payout?.kind === "mercadopago" && !!client && !client.noPhone;
+  /** Link de pagamento só com Mercado Pago ativo (conferido no payout real) e cliente que recebe WhatsApp */
+  const canLink =
+    payout?.kind === "mercadopago" && !!client && !client.noPhone && !(pkgs?.clientId === clientId && pkgs.optedOut);
   // Payout ainda não veio (ou falhou): o Agendar fica desabilitado e o plano escolhido não é descartado
   const payoutPending = !!sale && payoutState.status !== "ready";
   const plan: PackageSalePlan | null = sale
@@ -2238,6 +2239,7 @@ function ReviewStep(props: {
           depositPct={props.depositPct}
           canLink={props.canLink}
           noPhone={!!props.client?.noPhone}
+          optedOut={props.optedOut}
           payout={payout}
           payoutStatus={payoutStatus}
           today={props.today}

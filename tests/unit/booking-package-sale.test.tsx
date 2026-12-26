@@ -21,10 +21,11 @@ const template = {
   preview: "",
   services: [],
 };
+const client = vi.hoisted(() => ({ optedOut: false }));
 vi.mock("@/features/wallet/actions", () => ({
   loadPackageTemplates: () => Promise.resolve({ ok: true, data: { templates: [template], validDays: 90 } }),
   loadClientPackages: () =>
-    Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [], creditCents: 0, optedOut: false } }),
+    Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [], creditCents: 0, optedOut: client.optedOut } }),
   loadRunningPromotions: () => Promise.resolve({ ok: true, data: [] }),
   sellPackageAction: vi.fn(),
   packageLinkShortcutsAction: vi.fn(),
@@ -92,6 +93,7 @@ function open(over: { time?: string } = {}) {
 let clock = 0;
 beforeEach(() => {
   vi.clearAllMocks();
+  client.optedOut = false;
   payoutNow.value = { kind: "mercadopago" };
   payoutNow.pending = false;
   // a busca do payout é guardada por 20 s: cada teste avança o relógio para começar do zero
@@ -188,6 +190,18 @@ describe("link só com Mercado Pago ativo", () => {
     await waitFor(() => expect(packageSale()).toMatchObject({ via: "paid", method: "pix" }));
     fireEvent.click(screen.getByRole("button", { name: /Pagamento do pacote/ }));
     await screen.findByRole("button", { name: "Pronto" });
+    expect(screen.queryByRole("button", { name: "Mandar link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Agendar um dia" })).not.toBeInTheDocument();
+  });
+
+  it("cliente que pediu SAIR: sem link, e a folha diz o motivo", async () => {
+    client.optedOut = true;
+    await toReview();
+    await waitFor(() => expect(packageSale()).toMatchObject({ via: "paid", method: "pix" }));
+    fireEvent.click(screen.getByRole("button", { name: /Pagamento do pacote/ }));
+    const folha = await screen.findByRole("dialog", { name: "Pagamento do pacote" });
+    expect(folha).toHaveTextContent("Pediu para não receber mensagens. Nada vai no WhatsApp");
+    expect(folha).not.toHaveTextContent("conecte o Mercado Pago");
     expect(screen.queryByRole("button", { name: "Mandar link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Agendar um dia" })).not.toBeInTheDocument();
   });
