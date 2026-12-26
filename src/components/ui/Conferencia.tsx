@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide, type SheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
@@ -82,8 +83,9 @@ export function Conferencia(props: Props) {
             <button type="button" aria-label="Fechar" disabled={ocupado} onClick={onBack} className="folha-solta-x">
               <Icon name="close" size={18} />
             </button>
-          ) : null}
-          <SidePanelClose />
+          ) : (
+            <SidePanelClose />
+          )}
           {/* Monta só aberta: a caixa nasce desmarcada em cada abertura */}
           {open ? <Corpo {...props} side={side} armado={armado} /> : null}
         </Drawer.Content>
@@ -206,7 +208,7 @@ function Corpo({
         <div className="grid gap-2">
           {estado !== "error" ? (
             // Chaves distintas: o foco de "Tentar de novo" não pode cair no botão que confirma
-            <button
+            <Botao
               key="confirmar"
               type="button"
               disabled={!pronta || ocupado}
@@ -215,11 +217,11 @@ function Corpo({
               className={`${BTN} ${danger ? "bg-fail text-white" : "btn-tint"}`}
             >
               {ocupado ? (ocupadoLabel ?? confirmar) : confirmar}
-            </button>
+            </Botao>
           ) : onRetry ? (
-            <button key="tentar" type="button" onClick={onRetry} className={`${BTN} btn-tint`}>
+            <Botao key="tentar" type="button" onClick={onRetry} className={`${BTN} btn-tint`}>
               Tentar de novo
-            </button>
+            </Botao>
           ) : null}
           <button
             type="button"

@@ -225,7 +225,8 @@ describe("Conferencia", () => {
     show();
     const dialog = screen.getByRole("alertdialog", { name: "Cancelar o horário?" });
     expect(dialog).toHaveAttribute("data-glass-host");
-    expect(await screen.findByTestId("vidro")).toBeInTheDocument();
+    // Mais de um corpo: a folha e o botão final
+    expect((await screen.findAllByTestId("vidro")).length).toBeGreaterThan(0);
     fireEvent.click(dialog.querySelector(".folha-solta-x")!);
     expect(onBack).toHaveBeenCalledOnce();
   });
