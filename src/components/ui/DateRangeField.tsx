@@ -2,6 +2,8 @@
 
 import { useId, useState } from "react";
 import { Calendario, localToday } from "@/components/ui/Calendario";
+import { useGlass } from "@/features/glass/useGlass";
+import { Vidro } from "@/components/ui/Vidro";
 import { Icon } from "@/components/ui/Icon";
 import { formatShortDate } from "@/lib/dates";
 
@@ -34,6 +36,7 @@ export function DateRangeField({
   required?: boolean;
 }) {
   const id = useId();
+  const glass = useGlass();
   const [open, setOpen] = useState<Which | null>(null);
   const [month, setMonth] = useState("");
   const today = open ? localToday() : "";
@@ -62,10 +65,17 @@ export function DateRangeField({
         aria-expanded={open === w}
         aria-controls={`${id}-cal`}
         onClick={() => toggle(w)}
-        className={`flex min-h-12 w-full items-center gap-2 rounded-2xl border bg-surface px-3 text-base font-semibold ${
-          open === w || bad ? "border-primary" : "border-line"
-        } ${v ? "text-fg" : "text-muted"}`}
+        data-glass-host={glass ? "" : undefined}
+        data-invalid={(glass && bad) || undefined}
+        className={
+          glass
+            ? `vidro vidro-claro campo-data w-full ${v ? "" : "is-vazio"}`
+            : `flex min-h-12 w-full items-center gap-2 rounded-2xl border bg-surface px-3 text-base font-semibold ${
+                open === w || bad ? "border-primary" : "border-line"
+              } ${v ? "text-fg" : "text-muted"}`
+        }
       >
+        {glass ? <Vidro parado /> : null}
         <Icon name="calendar" size={18} />
         <span className="truncate">{v ? formatShortDate(v).replace(/^\w+\.?,\s*/, "") : "Escolher dia"}</span>
       </button>

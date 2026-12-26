@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Icon, IconTile } from "@/components/ui/Icon";
+import { BotaoLink } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
 import { PlanSheetShell } from "./PlanSheetShell";
@@ -107,9 +107,9 @@ export function PlanDetailSheet({
         </div>
         <Includes items={INCLUDES.empresa} />
         {accountPlan === "empresa" ? (
-          <Link href="/equipe" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
+          <BotaoLink href="/equipe" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
             Ver minha equipe
-          </Link>
+          </BotaoLink>
         ) : null}
       </>
     );

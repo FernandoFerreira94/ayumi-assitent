@@ -2,8 +2,9 @@
 
 import { useActionState, useState } from "react";
 import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
 import { SaveButton } from "@/components/feedback/SaveButton";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, SHEET_SCROLL, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
@@ -73,9 +74,12 @@ export function AddressCard({ initial }: { initial: StudioAddress }) {
       )}
 
       <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={openSheet}>
-        <Drawer.Trigger className="btn-tint inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-bold">
+        <Botao
+          como={Drawer.Trigger}
+          className="btn-tint inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-bold"
+        >
           {line ? "Editar endereço" : "Cadastrar endereço"}
-        </Drawer.Trigger>
+        </Botao>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
           <Drawer.Content

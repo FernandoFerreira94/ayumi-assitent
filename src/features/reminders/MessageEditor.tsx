@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
 import { SaveButton } from "@/components/feedback/SaveButton";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -271,14 +272,14 @@ export function MessageEditor({
 
         <div onMouseDown={keepFocus} className={`grid items-center gap-2 pt-1 ${panel ? "grid-cols-[1fr_1.7fr]" : ""}`}>
           {panel ? (
-            <button
+            <Botao
               type="button"
               onClick={onClose}
               disabled={!dirty}
               className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-50"
             >
               Desfazer
-            </button>
+            </Botao>
           ) : null}
           <SaveButton
             pendingLabel="Salvando…"

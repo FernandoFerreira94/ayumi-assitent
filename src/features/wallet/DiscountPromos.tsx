@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 import { DateRangeField } from "@/components/ui/DateRangeField";
-import { Drawer } from "vaul";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
@@ -365,20 +366,20 @@ export function NewPromotionSheet({
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={setOpen} repositionInputs={false}>
       {control ? null : edit ? (
-        <Drawer.Trigger
+        <Botao como={Drawer.Trigger}
           aria-label={`Editar ${edit.name ?? edit.offer}`}
           className="btn-glass flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold"
         >
           <Icon name="pencil" size={16} className="text-primary-text" />
           {edit.status === "ended" ? "Editar datas" : "Editar"}
-        </Drawer.Trigger>
+        </Botao>
       ) : (
-        <Drawer.Trigger
+        <Botao como={Drawer.Trigger}
           disabled={!services.length}
           className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
         >
           Criar promoção de desconto
-        </Drawer.Trigger>
+        </Botao>
       )}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
@@ -402,13 +403,13 @@ export function NewPromotionSheet({
             {created ? (
               <div className="grid gap-3">
                 <ShareTextPanel facts={created.facts} salon={salon} />
-                <button
+                <Botao
                   type="button"
                   onClick={() => setOpen(false)}
                   className="btn-glass min-h-13 rounded-full px-5 font-bold"
                 >
                   Pronto
-                </button>
+                </Botao>
               </div>
             ) : (
               <>
@@ -597,25 +598,25 @@ export function NewPromotionSheet({
                 ) : null}
                 <div className="mt-5 flex gap-2">
                   {step > 0 ? (
-                    <button
+                    <Botao
                       type="button"
                       onClick={() => setStep(step - 1)}
                       className="btn-glass min-h-13 rounded-full px-5 font-bold"
                     >
                       Voltar
-                    </button>
+                    </Botao>
                   ) : null}
                   {current !== "who" ? (
-                    <button
+                    <Botao
                       type="button"
                       onClick={() => setStep(step + 1)}
                       disabled={current === "discount" ? !step0Ok : !scopeReady(scope)}
                       className="btn-tint flex min-h-13 flex-1 items-center justify-center rounded-full px-5 font-bold disabled:opacity-60"
                     >
                       Continuar
-                    </button>
+                    </Botao>
                   ) : (
-                    <button
+                    <Botao
                       type="button"
                       onClick={save}
                       disabled={pending || (limited && !Number(cap))}
@@ -623,7 +624,7 @@ export function NewPromotionSheet({
                     >
                       {pending ? <span className="spin" aria-hidden="true" /> : null}
                       {pending ? (edit ? "Salvando…" : "Criando…") : edit ? "Salvar" : "Criar promoção"}
-                    </button>
+                    </Botao>
                   )}
                 </div>
               </>

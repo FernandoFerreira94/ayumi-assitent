@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { AdminBlock } from "@/features/admin/ui/AdminBlock";
 import { maskPhone, phoneLabel } from "@/lib/phone";
 import { saveSupportPhone } from "../admin-actions";
@@ -58,13 +59,13 @@ export function SupportPhoneForm({ current }: { current: string }) {
           aria-describedby="support-phone-help"
           className={FIELD}
         />
-        <button
+        <Botao
           type="submit"
           disabled={pending || phone === phoneLabel(current)}
           className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60"
         >
           {pending ? "Salvando…" : "Salvar"}
-        </button>
+        </Botao>
       </div>
       {invalid ? (
         <p role="alert" className="text-sm font-bold text-fail">

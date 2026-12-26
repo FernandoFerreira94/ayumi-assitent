@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { IconTile } from "@/components/ui/Icon";
+import { BotaoLink } from "@/components/ui/Botao";
 import { useIosStoreApp } from "@/features/install/useNativeShell";
 import { LAUNCH_FREE } from "../plans";
 import type { PlanView } from "../view";
@@ -35,9 +35,9 @@ export function ProfilePlanCard({ view, iosStore }: { view: PlanView; iosStore?:
           {b.text}
         </span>
       </div>
-      <Link href="/ajustes/plano" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
+      <BotaoLink href="/ajustes/plano" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
         {ios ? "Ver meu plano" : "Ver planos"}
-      </Link>
+      </BotaoLink>
     </section>
   );
 }

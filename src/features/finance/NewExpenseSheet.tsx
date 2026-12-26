@@ -2,8 +2,9 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { SaveButton } from "@/components/feedback/SaveButton";
@@ -97,7 +98,8 @@ export function NewExpenseSheet({
         else clearUrl();
       }}
     >
-      <Drawer.Trigger
+      <Botao
+        como={Drawer.Trigger}
         className={
           recurring
             ? "btn-glass inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-primary-text"
@@ -112,7 +114,7 @@ export function NewExpenseSheet({
         ) : (
           "Lançar despesa"
         )}
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content

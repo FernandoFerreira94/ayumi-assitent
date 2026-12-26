@@ -382,6 +382,7 @@ function toItem(e: HistoryEvent, now: Date): HistoryItem {
     const pay = money ? visitPaymentLine(e.status, e.priceCents!, e.paidCents!, formatBRL) : null;
     const tags: HistoryItem["tags"] = [];
     if (pay) tags.push(pay);
+    if (e.stars) tags.push({ text: `Nota do cliente: ${e.stars} de 5`, tone: "info" });
     if (e.status === "no_show" || e.status === "cancelled") {
       if ((e.retainedCents ?? 0) > 0)
         tags.push({ text: `Você ficou com o sinal: ${formatBRL(e.retainedCents!)}`, tone: "info" });

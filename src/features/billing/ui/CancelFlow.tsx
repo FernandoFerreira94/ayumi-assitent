@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Switch } from "@/components/ui/Switch";
 import { acceptRetentionOfferAction, cancelSubscriptionAction } from "../actions";
 import { closureDates } from "../closure";
@@ -89,7 +90,7 @@ export function CancelFlow({
   }
 
   const offerButton = (label: string) => (
-    <button
+    <Botao
       type="button"
       onClick={() => void accept()}
       disabled={busy !== null}
@@ -102,7 +103,7 @@ export function CancelFlow({
       ) : (
         label
       )}
-    </button>
+    </Botao>
   );
 
   return (
@@ -136,14 +137,14 @@ export function CancelFlow({
           </dl>
           <div className="grid gap-2">
             {offerButton("Quero os 14 dias grátis")}
-            <button
+            <Botao
               type="button"
               onClick={() => setStep(2)}
               disabled={busy !== null}
               className="btn-glass min-h-13 rounded-2xl px-5 font-bold"
             >
               Não, continuar cancelando
-            </button>
+            </Botao>
           </div>
         </div>
       ) : null}
@@ -183,14 +184,14 @@ export function CancelFlow({
               {offerButton("Fico com os 14 dias grátis")}
             </div>
           ) : null}
-          <button
+          <Botao
             type="button"
             onClick={() => setStep(3)}
             disabled={!reason || busy !== null}
             className="btn-glass min-h-13 rounded-2xl px-5 font-bold disabled:opacity-50"
           >
             {reason === "caro" && !offerUsed ? "Mesmo assim, quero cancelar" : "Continuar"}
-          </button>
+          </Botao>
         </div>
       ) : null}
 
@@ -247,14 +248,14 @@ export function CancelFlow({
                 "Cancelar assinatura"
               )}
             </button>
-            <button
+            <Botao
               type="button"
               onClick={() => onOpenChange(false)}
               disabled={busy !== null}
               className="btn-glass min-h-13 rounded-2xl px-5 font-bold"
             >
               Mudei de ideia, quero ficar
-            </button>
+            </Botao>
           </div>
         </div>
       ) : null}

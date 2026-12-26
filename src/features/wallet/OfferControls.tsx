@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { TypeToConfirmSheet } from "@/components/ui/TypeToConfirmSheet";
 import { deleteOfferAction, promotionControlAction } from "./actions";
@@ -66,7 +67,7 @@ export function ToggleOffer({
   const [pending, start] = useTransition();
   const word = target === "package" ? "Pacote" : "Promoção";
   return (
-    <button
+    <Botao
       type="button"
       disabled={pending}
       aria-label={`${paused ? "Reativar" : "Desativar"} ${title}`}
@@ -85,7 +86,7 @@ export function ToggleOffer({
         <Icon name={paused ? "play" : "pause"} size={16} className="text-primary-text" />
       )}
       {paused ? "Reativar" : "Desativar"}
-    </button>
+    </Botao>
   );
 }
 

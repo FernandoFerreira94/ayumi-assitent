@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { addAdjustment } from "../actions";
 import { parseMoneyInput } from "../format";
 import { FIELD, LABEL } from "./PayrollSheet";
@@ -92,16 +93,16 @@ export function AdjustmentSheet({
         </p>
       ) : null}
       <div className="flex gap-2 pt-1">
-        <button type="button" onClick={onDone} className="btn-glass min-h-12 flex-1 rounded-full font-bold">
+        <Botao type="button" onClick={onDone} className="btn-glass min-h-12 flex-1 rounded-full font-bold">
           Voltar
-        </button>
-        <button
+        </Botao>
+        <Botao
           type="submit"
           disabled={busy}
           className="btn-tint min-h-12 flex-[1.4] rounded-full font-bold disabled:opacity-60"
         >
           Salvar ajuste
-        </button>
+        </Botao>
       </div>
     </form>
   );

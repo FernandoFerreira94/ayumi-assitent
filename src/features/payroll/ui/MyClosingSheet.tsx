@@ -1,6 +1,7 @@
 "use client";
 
 import { todayStr } from "@/lib/dates";
+import { Botao } from "@/components/ui/Botao";
 import { METHOD_LABEL, dm, money, signedMoney, type PayMethod } from "../format";
 import { periodLabel } from "../period";
 import type { ClosingRecord } from "../queries";
@@ -108,24 +109,24 @@ function Report({ closing }: { closing: ClosingRecord }) {
 
       <div className="grid gap-2">
         {l.receiptId ? (
-          <a
+          <Botao como="a"
             href={`/api/payroll/receipts/${l.receiptId}`}
             target="_blank"
             rel="noopener"
             className="btn-glass flex min-h-12 items-center justify-center rounded-full font-bold"
           >
             Ver comprovante
-          </a>
+          </Botao>
         ) : null}
         {paid ? (
-          <a
+          <Botao como="a"
             href={`/fechamentos/${closing.id}/recibo/${l.professionalId}`}
             target="_blank"
             rel="noopener"
             className="btn-tint flex min-h-12 items-center justify-center rounded-full font-bold"
           >
             Recibo (PDF)
-          </a>
+          </Botao>
         ) : null}
       </div>
     </div>

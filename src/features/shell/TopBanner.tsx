@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BotaoLink } from "@/components/ui/Botao";
 import { FaixaVidro } from "@/components/ui/FaixaVidro";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
@@ -55,9 +56,9 @@ export function TopBanner({
         }
         action={
           cta ? (
-            <Link href={to} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-5 text-on-primary">
+            <BotaoLink acao href={to} className="shrink-0">
               {label}
-            </Link>
+            </BotaoLink>
           ) : null
         }
       >

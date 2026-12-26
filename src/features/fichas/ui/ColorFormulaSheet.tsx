@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { saveFicha } from "../actions";
 import { colorData, type ColorData } from "../rules";
@@ -292,13 +293,13 @@ export function ColorFormulaSheet({
                   </div>
                 ))}
                 {!readOnly && form.rows.length < MAX_PRODUCTS && (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => set("rows", [...form.rows, emptyRow()])}
                     className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
                   >
                     + Adicionar produto
-                  </button>
+                  </Botao>
                 )}
               </section>
 
@@ -362,14 +363,14 @@ export function ColorFormulaSheet({
                 Confira base, objetivo e os produtos (nome e quantidade).
               </p>
             )}
-            <button
+            <Botao
               type="button"
               onClick={() => void save()}
               disabled={saving}
               className="btn-tint mt-4 min-h-12 w-full rounded-full px-4 text-base font-bold disabled:opacity-60"
             >
               {saving ? "Salvando…" : readOnly ? "Usar esta fórmula" : "Salvar fórmula"}
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 
 /**
  * Folha de confirmação forte: o botão vermelho só libera depois de digitar a palavra (sem diferença de maiúscula).
@@ -85,14 +86,14 @@ export function TypeToConfirmSheet({
               {busy ? <span className="spin" aria-hidden="true" /> : null}
               {busy ? busyLabel : confirmLabel}
             </button>
-            <button
+            <Botao
               type="button"
               onClick={() => onOpenChange(false)}
               disabled={busy}
               className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
             >
               Cancelar
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>

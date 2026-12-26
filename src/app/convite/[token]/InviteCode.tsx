@@ -7,8 +7,8 @@ import { confirmInvite, requestInviteCode } from "@/features/team/actions";
 import { EmailMismatch, InviteLeave } from "./InviteConfirm";
 import { Reserva } from "@/components/ui/Reserva";
 
-const loadCode = () => import("@/components/liquid-glass/glass-code-input");
-const GlassCodeInput = lazy(loadCode);
+const loadCode = () => import("@/components/ui/TecladoCodigo");
+const TecladoCodigo = lazy(loadCode);
 
 const RESEND_SECONDS = 59; // mostra 0:59 ao enviar; com o toque de reenviar já passou ~1 s
 
@@ -130,14 +130,12 @@ export function InviteCode({ token, contacts, expected, current, glass = false }
             <Reserva fallback={field}>
               <div className="grid gap-2 text-center text-sm font-bold text-muted">
                 <span aria-hidden="true">Código de 6 dígitos</span>
-                <GlassCodeInput
-                  aria-label="Código de 6 dígitos"
+                <TecladoCodigo
+                  label="Código de 6 dígitos"
                   value={code}
-                  onValueChange={setCode}
+                  onChange={setCode}
                   onComplete={(full) => void enter(full)}
                   disabled={pending}
-                  tint={0.86}
-                  className="link-codigo"
                 />
               </div>
             </Reserva>

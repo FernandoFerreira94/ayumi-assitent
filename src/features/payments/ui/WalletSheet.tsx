@@ -1,6 +1,6 @@
 "use client";
 
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { WalletSettings } from "@/features/wallet/core";
 import { WalletSettingsForm, type WalletPart } from "@/features/wallet/WalletSettingsForm";

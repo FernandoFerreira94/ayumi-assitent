@@ -4,7 +4,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2, vidroLigado } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -42,6 +42,7 @@ const semRolagemLateral = (page: Page) =>
 /** Abre a ficha da Maria: folha no celular, painel ao lado no computador. */
 async function ficha(page: Page) {
   await page.goto("/clientes");
+  await vidroLigado(page);
   await page.getByRole("button", { name: /^Maria Souza/ }).click();
   await expect(page.getByRole("button", { name: "Mais", exact: true })).toBeVisible({ timeout: 15_000 });
 }
@@ -117,6 +118,7 @@ test("lista de espera em pílulas de vidro", async ({ page, context }) => {
 });
 
 test("com o motor ligado, as pílulas viram vidro e respondem ao toque", async ({ page, context }) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000); // WebGL em software no CI: cada toque espera a página
   await estudio(context);
   await ficha(page);

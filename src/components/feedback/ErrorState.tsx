@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Mascot } from "@/components/brand/Mascot";
+import { Botao } from "@/components/ui/Botao";
 import { FEEDBACK_MOOD } from "@/components/brand/moods";
 
 type Props = {
@@ -26,9 +27,9 @@ export function ErrorState({
       <p className="text-sm text-muted">{message}</p>
       <div className="mt-3 grid w-full gap-2">
         {onRetry ? (
-          <button type="button" onClick={onRetry} className="btn-tint min-h-12 rounded-2xl px-5 font-bold">
+          <Botao type="button" onClick={onRetry} className="btn-tint min-h-12 rounded-2xl px-5 font-bold">
             Tentar de novo
-          </button>
+          </Botao>
         ) : null}
         <Link href={homeHref} className="grid min-h-11 place-items-center font-bold text-primary-text">
           {homeLabel}

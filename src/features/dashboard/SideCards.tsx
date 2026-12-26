@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { Cartao } from "@/components/ui/Cartao";
 import { NewBlockSheet } from "@/features/blocks/NewBlockSheet";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import type { Day } from "@/features/hours/slots";
@@ -31,7 +32,7 @@ function Row({ icon, tone, title, sub }: { icon: React.ComponentProps<typeof Ico
 /** Resumo das pendências; tudo se resolve na tela de Pendências. */
 export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
   return (
-    <section aria-label="Pendências" className={BOX}>
+    <Cartao aria-label="Pendências" className={BOX}>
       <h2 className={BOX_TITLE}>
         Pendências
         {pend.total ? (
@@ -62,7 +63,7 @@ export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
           ) : null}
         </ul>
       )}
-    </section>
+    </Cartao>
   );
 }
 
@@ -71,7 +72,7 @@ export function SlotsCard({ slots }: { slots: Dashboard["slots"] }) {
   if (!slots) return null;
   const label = (i: number) => (i === 0 ? "Hoje" : "Amanhã");
   return (
-    <section aria-label="Vagas livres" className={BOX}>
+    <Cartao aria-label="Vagas livres" className={BOX}>
       <h2 className={BOX_TITLE}>
         Vagas livres
         <Link href="/vagas" className={BOX_LINK}>
@@ -94,7 +95,7 @@ export function SlotsCard({ slots }: { slots: Dashboard["slots"] }) {
           )}
         </div>
       ))}
-    </section>
+    </Cartao>
   );
 }
 
@@ -108,7 +109,7 @@ export function ShortcutsCard({
   block?: { choices?: ProfessionalOption[]; defaultId?: string; week?: Day[] };
 }) {
   return (
-    <section aria-label="Atalhos" className={BOX}>
+    <Cartao aria-label="Atalhos" className={BOX}>
       <h2 className={BOX_TITLE}>Atalhos</h2>
       <div className="grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:whitespace-nowrap [&>*]:!px-3">
         <NewBookingButton />
@@ -116,7 +117,7 @@ export function ShortcutsCard({
         <NewClientSheet />
         <NewExpenseSheet date={today} today={today} />
       </div>
-    </section>
+    </Cartao>
   );
 }
 

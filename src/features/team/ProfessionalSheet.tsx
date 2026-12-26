@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { lazy, useEffect, useId, useRef, useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
+import { Girar } from "@/components/ui/Girar";
 import { Icon } from "@/components/ui/Icon";
 import { SelectCurto } from "@/components/ui/SelectCurto";
 import { Switch } from "@/components/ui/Switch";
@@ -653,9 +655,9 @@ export function ProfessionalSheet({
         <button type="button" onClick={onDone} className={quiet}>
           Cancelar
         </button>
-        <button type="button" disabled={busy} onClick={save} className={primary}>
+        <Botao acao type="button" disabled={busy} onClick={save} className={primary}>
           {busy ? "Salvando…" : "Salvar"}
-        </button>
+        </Botao>
       </div>
 
       <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
@@ -680,6 +682,7 @@ function BondFields({
   first: string;
 }) {
   const uid = useId();
+  const glass = useGlass();
   const err = (f: string) =>
     error?.field === f ? (
       <p role="alert" className="text-sm font-semibold text-fail">
@@ -687,28 +690,31 @@ function BondFields({
       </p>
     ) : null;
   const pctInput = (k: "salonPct" | "commissionPct", label: string, invalid: boolean) => (
-    <div className="grid gap-1.5">
-      <label htmlFor={`${uid}-${k}`} className={sectionLabel}>
-        {label}
-      </label>
-      <span className="relative block">
-        <input
-          id={`${uid}-${k}`}
-          value={draft[k]}
-          onChange={(e) => set(k, e.target.value.replace(/[^\d,.]/g, "").slice(0, 6))}
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0"
-          aria-invalid={invalid ? true : undefined}
-          className={`${field} pr-10`}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-bold text-muted"
-        >
-          %
+    <div className={glass ? "flex items-center gap-4" : "contents"}>
+      <Girar label={`Girar: ${label}`} value={draft[k]} onChange={(v) => set(k, v)} />
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        <label htmlFor={`${uid}-${k}`} className={sectionLabel}>
+          {label}
+        </label>
+        <span className="relative block">
+          <input
+            id={`${uid}-${k}`}
+            value={draft[k]}
+            onChange={(e) => set(k, e.target.value.replace(/[^\d,.]/g, "").slice(0, 6))}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            aria-invalid={invalid ? true : undefined}
+            className={`${field} pr-10`}
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-bold text-muted"
+          >
+            %
+          </span>
         </span>
-      </span>
+      </div>
     </div>
   );
   const moneyInput = (k: "salary" | "rent", label: string, invalid: boolean) => (
@@ -767,7 +773,7 @@ function BondFields({
     );
   return (
     <div className="grid gap-1.5 pl-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className={glass ? "grid gap-3" : "grid grid-cols-2 gap-2"}>
         {moneyInput("salary", "Salário", false)}
         {pctInput("commissionPct", "Comissão", error?.field === "commissionPct")}
       </div>
@@ -1018,14 +1024,15 @@ function ActiveSection({
             options={others.map((o) => ({ value: o.id, label: o.name }))}
             onChange={setTarget}
           />
-          <button
+          <Botao
+            acao
             type="button"
             disabled={busy || !target}
             className={primary}
             onClick={() => deactivate({ kind: "reassign", toProfessionalId: target })}
           >
             Passar e desativar
-          </button>
+          </Botao>
         </>
       ) : null}
       <button
@@ -1095,9 +1102,9 @@ export function InvitePanel({
       <p className="text-xs font-semibold text-muted">
         Vale 7 dias e só funciona uma vez. Mande só para a pessoa convidada.
       </p>
-      <a href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
+      <Botao como="a" acao href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
         Mandar pelo WhatsApp
-      </a>
+      </Botao>
       <button type="button" onClick={copy} className={quiet}>
         Copiar link
       </button>

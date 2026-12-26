@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { CampoBusca } from "@/components/ui/CampoBusca";
 import { groupByLetter } from "@/lib/groupByLetter";
 
 export type PickerOption = { id: string; label: string; hint?: string };
@@ -103,8 +104,7 @@ export function LetterPicker({
             <div className="px-5 pt-4">
               <Drawer.Title className="pb-3 text-xl font-bold">{label}</Drawer.Title>
               <Drawer.Description className="sr-only">Busque pelo nome ou toque numa letra.</Drawer.Description>
-              <input
-                type="search"
+              <CampoBusca
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar pelo nome"

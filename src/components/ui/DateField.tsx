@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Calendario } from "@/components/ui/Calendario";
 import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
+import { Vidro } from "@/components/ui/Vidro";
 import { addDays, formatShortDate } from "@/lib/dates";
 
 const chip =
@@ -45,6 +46,12 @@ export function DateField({
     setOpen(false);
   };
 
+  /** Em vidro, a escolhida é roxa como nas outras pílulas de escolher. */
+  const pill = (on: boolean, atual: string) =>
+    glass
+      ? { "data-glass-host": "", className: `vidro ${on ? "vidro-roxo" : "vidro-claro"} chip-vidro flex-1` }
+      : { className: `${chip} ${atual}` };
+
   return (
     <div className="grid gap-1 text-sm font-bold">
       <span id={`${id}-label`}>{label}</span>
@@ -54,16 +61,18 @@ export function DateField({
           type="button"
           aria-pressed={value === today}
           onClick={() => pick(today)}
-          className={`${chip} ${value === today ? chipOn : chipOff}`}
+          {...pill(value === today, value === today ? chipOn : chipOff)}
         >
+          {glass ? <Vidro roxo={value === today} /> : null}
           Hoje
         </button>
         <button
           type="button"
           aria-pressed={value === near}
           onClick={() => pick(near)}
-          className={`${chip} ${value === near ? chipOn : chipOff}`}
+          {...pill(value === near, value === near ? chipOn : chipOff)}
         >
+          {glass ? <Vidro roxo={value === near} /> : null}
           {ahead ? "Amanhã" : "Ontem"}
         </button>
         <button
@@ -75,8 +84,9 @@ export function DateField({
             setShowing(true);
             setOpen((o) => !o);
           }}
-          className={`${chip} ${other ? chipOn : open ? "bg-soft text-primary-text" : chipOff}`}
+          {...pill(other, other ? chipOn : open ? "bg-soft text-primary-text" : chipOff)}
         >
+          {glass ? <Vidro roxo={other} /> : null}
           <Icon name="calendar" size={18} />
           <span className="truncate">{other ? formatShortDate(value).replace(/^\w+\.?,\s*/, "") : "Outro dia"}</span>
         </button>

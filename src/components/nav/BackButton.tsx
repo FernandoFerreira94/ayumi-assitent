@@ -1,6 +1,8 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { Dica } from "@/components/ui/Dica";
+import { Botao } from "@/components/ui/Botao";
 import { useEffect, useRef } from "react";
 
 /** Quantas telas a pessoa já abriu dentro do app nesta aba (fica na memória: some no reload, como o histórico do app). */
@@ -24,28 +26,31 @@ export function NavHistory() {
 export function BackButton({ fallback = "/agenda" }: { fallback?: string }) {
   const router = useRouter();
   return (
-    <a
-      href={fallback}
-      aria-label="Voltar"
-      className="btn-glass grid size-11 shrink-0 place-content-center rounded-full"
-      onClick={(e) => {
-        e.preventDefault();
-        if (inAppNavs > 0) router.back();
-        else router.push(fallback);
-      }}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        className="size-[22px]"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
+    <Dica text="Voltar">
+      <Botao
+        como="a"
+        href={fallback}
+        aria-label="Voltar"
+        className="btn-glass grid size-11 shrink-0 place-content-center rounded-full"
+        onClick={(e) => {
+          e.preventDefault();
+          if (inAppNavs > 0) router.back();
+          else router.push(fallback);
+        }}
       >
-        <path d="M15 5l-7 7 7 7" />
-      </svg>
-    </a>
+        <svg
+          viewBox="0 0 24 24"
+          className="size-[22px]"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </Botao>
+    </Dica>
   );
 }

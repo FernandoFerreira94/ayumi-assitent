@@ -14,11 +14,16 @@ export async function listNotices(): Promise<PlatformNotice[]> {
   return rows.map(toNotice);
 }
 
-/** Quantas pessoas já fecharam cada aviso (para saber se foi visto). */
-export async function noticeDismissCounts(): Promise<Record<string, number>> {
+const byNotice = async (table: "platform_notice_dismissals" | "platform_notice_likes"): Promise<Record<string, number>> => {
   await requireAdmin();
   const rows = await getDb().execute<{ notice_id: string; n: number }>(
-    sql`select notice_id, count(*)::int as n from platform_notice_dismissals group by notice_id`,
+    sql`select notice_id, count(*)::int as n from ${sql.identifier(table)} group by notice_id`,
   );
   return Object.fromEntries(rows.map((r) => [r.notice_id, r.n]));
-}
+};
+
+/** Quantas pessoas já fecharam cada aviso (para saber se foi visto). */
+export const noticeDismissCounts = () => byNotice("platform_notice_dismissals");
+
+/** Quantas pessoas curtiram cada aviso. */
+export const noticeLikeCounts = () => byNotice("platform_notice_likes");

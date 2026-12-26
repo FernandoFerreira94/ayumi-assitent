@@ -7,6 +7,7 @@ import { maskMoney, parseMoney } from "@/lib/money";
 import type { ProLite, ServiceLink } from "./by-professional";
 import { formatDuration } from "./catalog";
 import { Aba, Abas } from "@/components/ui/Abas";
+import { CampoLista } from "@/components/ui/CampoLista";
 
 /** `price` vazio e `durationMin` null = igual ao serviço. */
 type Own = { price: string; durationMin: number | null };
@@ -167,18 +168,16 @@ export function WhoDoesSection({
                     </label>
                     <label className="grid gap-1 text-xs font-bold text-muted">
                       Tempo dela
-                      <select
-                        value={own?.durationMin ?? ""}
-                        onChange={(e) => setOwn(p.id, { durationMin: e.target.value ? Number(e.target.value) : null })}
+                      <CampoLista<number>
+                        ariaLabel="Tempo dela"
+                        value={own?.durationMin ?? 0}
+                        onChange={(m) => setOwn(p.id, { durationMin: m || null })}
                         className={field}
-                      >
-                        <option value="">{formatDuration(base.durationMin)} (do serviço)</option>
-                        {Array.from({ length: 32 }, (_, i) => (i + 1) * 15).map((m) => (
-                          <option key={m} value={m}>
-                            {formatDuration(m)}
-                          </option>
-                        ))}
-                      </select>
+                        opcoes={[
+                          { value: 0, label: `${formatDuration(base.durationMin)} (do serviço)` },
+                          ...Array.from({ length: 32 }, (_, i) => (i + 1) * 15).map((m) => ({ value: m, label: formatDuration(m) })),
+                        ]}
+                      />
                     </label>
                     <p className="col-span-2 text-xs font-semibold text-muted">Vazio = igual ao serviço</p>
                     {hasOwn(own) ? (

@@ -1,10 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
+import { FecharVidro } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile } from "@/components/ui/Icon";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { briefBadge, type GroupBrief } from "@/features/reminders/center";
+import { useGlass } from "@/features/glass/useGlass";
 import { useIsWide } from "@/lib/use-media";
 
 /** Quem tocou em Revisar mensagens volta para conectar sem ver o aviso de novo na mesma visita. */
@@ -57,7 +59,10 @@ export function WhatsAppWarning({
   const on = groups.reduce((n, g) => n + g.on, 0);
   const total = groups.reduce((n, g) => n + g.total, 0);
 
-  const closeButton = (
+  const glass = useGlass();
+  const closeButton = glass ? (
+    <FecharVidro onClose={onClose} className="absolute! right-3.5 top-3.5" />
+  ) : (
     <button
       type="button"
       aria-label="Fechar"
@@ -116,23 +121,23 @@ export function WhatsAppWarning({
   );
 
   const review = (
-    <Link
+    <BotaoLink
       href="/ajustes/mensagens"
       onClick={markReviewed}
       className="btn-tint flex min-h-13 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 font-bold"
     >
       <Icon name="message" size={20} />
       Revisar mensagens
-    </Link>
+    </BotaoLink>
   );
   const proceed = (
-    <button
+    <Botao
       type="button"
       onClick={onContinue}
       className="btn-glass flex min-h-13 items-center justify-center whitespace-nowrap rounded-full px-5 font-bold"
     >
       Já revisei, conectar
-    </button>
+    </Botao>
   );
 
   if (wide)

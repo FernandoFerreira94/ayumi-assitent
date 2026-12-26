@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { CampoHora } from "@/components/ui/CampoHora";
 import { Icon } from "@/components/ui/Icon";
 import { saveWorkingHours } from "@/features/hours/actions";
 import type { Day } from "@/features/hours/slots";
@@ -28,17 +29,15 @@ function TimeSelect({
   disabled?: boolean;
 }) {
   return (
-    <select
-      aria-label={label}
+    <CampoHora
+      ariaLabel={label}
       value={value}
       disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={onChange}
+      opcoes={HOUR_OPTIONS}
+      passo={15}
       className={sel}
-    >
-      {HOUR_OPTIONS.map((t) => (
-        <option key={t}>{t}</option>
-      ))}
-    </select>
+    />
   );
 }
 

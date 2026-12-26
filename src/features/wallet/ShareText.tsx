@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
@@ -85,7 +86,7 @@ export function ShareTextPanel({ facts, salon }: { facts: PromoFacts; salon: Sal
         />
       </label>
       <div className="flex gap-2">
-        <button
+        <Botao
           type="button"
           onClick={copy}
           disabled={busy || !text.trim()}
@@ -93,16 +94,16 @@ export function ShareTextPanel({ facts, salon }: { facts: PromoFacts; salon: Sal
         >
           <Icon name="copy" size={18} />
           Copiar texto
-        </button>
+        </Botao>
         {canShare ? (
-          <button
+          <Botao
             type="button"
             onClick={share}
             aria-label="Compartilhar texto"
             className="btn-glass flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold"
           >
             <Icon name="share" size={18} />
-          </button>
+          </Botao>
         ) : null}
       </div>
     </div>
@@ -125,13 +126,14 @@ export function ShareTextSheet({
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   return (
     <Root direction={side} repositionInputs={false}>
-      <Drawer.Trigger
+      <Botao
+        como={Drawer.Trigger}
         aria-label={`Divulgar ${title}`}
         className="btn-glass flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold"
       >
         <Icon name="megaphone" size={16} className="text-primary-text" />
         Divulgar
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content

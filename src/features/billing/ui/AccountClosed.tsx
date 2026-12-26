@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { IconTile } from "@/components/ui/Icon";
 import { useIosStoreApp } from "@/features/install/useNativeShell";
 import { formatBRL } from "@/lib/dates";
@@ -92,7 +93,7 @@ export function AccountClosed({
       </div>
 
       <div className="grid gap-2">
-        <button
+        <Botao
           type="button"
           onClick={() => void restart()}
           disabled={busy}
@@ -105,13 +106,13 @@ export function AccountClosed({
           ) : (
             "Começar de novo"
           )}
-        </button>
-        <a
+        </Botao>
+        <Botao como="a"
           href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Conta encerrada")}`}
           className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
         >
           Falar com o suporte
-        </a>
+        </Botao>
       </div>
     </section>
   );

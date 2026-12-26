@@ -17,15 +17,20 @@ export function SelectCurto<T extends string | number>({
   value,
   onChange,
   invalid = false,
+  disabled = false,
   className = "",
+  fora = "",
 }: {
   name?: string;
   label: string;
-  options: { value: T; label: string }[];
+  options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   invalid?: boolean;
+  disabled?: boolean;
   className?: string;
+  /** Lugar e largura no pai. */
+  fora?: string;
 }) {
   const uid = useId();
   const campo = useRef<HTMLButtonElement>(null);
@@ -35,11 +40,12 @@ export function SelectCurto<T extends string | number>({
     campo.current?.focus();
   };
   return (
-    <div className="relative shrink-0">
+    <div className={`relative shrink-0 ${fora}`}>
       {name ? <input type="hidden" name={name} value={value} /> : null}
       <button
         ref={campo}
         type="button"
+        disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? uid : undefined}
