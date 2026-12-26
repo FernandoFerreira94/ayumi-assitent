@@ -63,6 +63,10 @@ test.describe("conta nova", () => {
     expect(t.owner_name).toBe("Carla Mendes");
     expect(t.business_phone).toBe("+5511987654321");
     expect(t.segments).toEqual(["colorista"]);
+    // A escolha vale fora da entrada: o app aberto de novo não volta para a Bolha
+    await page.goto("/perfil");
+    await expect(page.getByRole("button", { name: /Topete.*Trocar/ })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-mascot", "topete");
   });
 
   test("Horários tem Voltar e volta para a tela anterior", async ({ page }) => {

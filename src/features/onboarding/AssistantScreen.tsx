@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { applyMascot } from "@/components/brand/applyMascot";
-import { MASCOTS, type MascotKind } from "@/components/brand/mascots";
-import { useMascotKind } from "@/components/brand/useMascotKind";
+import { DEFAULT_MASCOT, MASCOTS, type MascotKind } from "@/components/brand/mascots";
+import { currentMascot, useMascotKind } from "@/components/brand/useMascotKind";
 import { notify } from "@/components/feedback/toast";
 import { saveMascot } from "@/features/salon/mascot-actions";
 import { MascotChooser } from "@/features/salon/MascotChooser";
@@ -18,10 +18,16 @@ import { EntryScreen, PrimaryButton } from "./EntryScreen";
  */
 export function AssistantScreen({ segments, onBack, onDone }: { segments: Segment[]; onBack?: () => void; onDone: () => void }) {
   const saved = useMascotKind();
-  // Barbearia já começa no Topete (só prévia: salva no "Continuar")
-  const [kind, setKind] = useState<MascotKind>(() => suggestedMascot(saved, segments));
+  // O que valia antes de qualquer prévia, para o "Pular". `saved` muda junto com a prévia (vem do <html>)
+  const before = useRef<MascotKind>(DEFAULT_MASCOT);
+  // Sem toque, segue o aparelho (que só responde depois da hidratação); barbearia já começa no Topete
+  const [picked, setKind] = useState<MascotKind | null>(null);
+  const kind = picked ?? suggestedMascot(saved, segments);
   useEffect(() => {
-    if (kind !== saved) applyMascot(kind, false);
+    before.current = currentMascot();
+    // Só prévia: salva no "Continuar"
+    const start = suggestedMascot(before.current, segments);
+    if (start !== before.current) applyMascot(start, false);
     // só na entrada da tela
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -34,12 +40,12 @@ export function AssistantScreen({ segments, onBack, onDone }: { segments: Segmen
   }
 
   function skip() {
-    applyMascot(saved, false);
+    applyMascot(before.current, false);
     onDone();
   }
 
   async function confirm() {
-    if (kind === saved) return onDone();
+    // Salva sempre: o que o aparelho mostra pode ser só a prévia, ou a escolha de outra conta
     setBusy(true);
     const res = await saveMascot(kind).catch(() => null);
     setBusy(false);
