@@ -25,7 +25,7 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("@/components/feedback/toast", () => ({ notify: { problem: m.problem, error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: m.signOut } }));
 vi.mock("@/features/push/enable", () => ({ disablePushOnSignOut: vi.fn() }));
-vi.mock("@/features/native/widget", () => ({ unlinkWidgetOnSignOut: vi.fn() }));
+vi.mock("@/features/native/device-link", () => ({ unlinkDeviceOnSignOut: vi.fn() }));
 vi.mock("@/features/salon/actions", () => ({ deleteAccount: m.deleteAccount }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/components/ui/TypeToConfirmSheet", () => ({
