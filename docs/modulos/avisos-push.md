@@ -55,6 +55,7 @@ Sino e celular comparam só o antes e o depois do horário (`netChangeFor`): o q
 
 ## Cuidados
 - Mesmo aparelho, outra conta (30/11): sair da conta (`signOutAndReload`) desliga o aviso do aparelho antes (servidor + aparelho, máx. 2 s). Ao ligar, `saveDeviceSubscription` apaga a inscrição do mesmo endpoint em outro estúdio (como dono do banco; a RLS esconde a linha) e grava no atual. Sem isso o estúdio antigo seguia mandando push (com nome/texto de cliente) e a RLS recusava gravar a nova.
+- Troca de senha (25/12): `lib/auth.ts#dropPushSubscriptions` apaga as inscrições dos aparelhos que saíram da conta. Logado, fica só a do aparelho que trocou (cabeçalho `x-push-endpoint`, `push/device.ts`); pelo link do e-mail saem todas. `push/PushResync` (layout do app) reenvia a inscrição do aparelho a cada abertura, então quem entra de novo volta a receber sozinho.
 - Precisa de VAPID (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) em web e worker.
 - Toda regra de horário em `plan.ts` (pura e testada); fuso do estúdio.
 - Falha de clima ou das frases do mês nunca bloqueia o aviso.
