@@ -114,8 +114,8 @@ public final class AppLock {
   }
 
   public void onConfigurationChanged() {
-    barsBefore = null; // o app acabou de repintar as barras: guarda o que ele pôs e pinta de novo
-    paintBars();
+    if (barsBefore != null) barsBefore = afterAppRepaint(barsBefore);
+    paintBars(); // sem capa, não faz nada
   }
 
   public void onStop() {
@@ -285,6 +285,24 @@ public final class AppLock {
     window.setNavigationBarColor(purple);
     bars.setAppearanceLightStatusBars(false);
     bars.setAppearanceLightNavigationBars(false);
+  }
+
+  /**
+   * Numa mudança de configuração o app (plugins SystemBars e StatusBar) repinta só o fundo e os ícones. As cores das
+   * barras continuam com o roxo da capa, então valem as guardadas quando ela subiu.
+   */
+  private Bars afterAppRepaint(Bars kept) {
+    Window window = activity.getWindow();
+    View decor = window.getDecorView();
+    Drawable background = decor.getBackground();
+    // Fundo ainda roxo: ninguém repintou, o que está na tela é da capa. Compara a cor porque setBackgroundColor
+    // altera o ColorDrawable que já está lá, em vez de trocar.
+    if (background instanceof ColorDrawable && ((ColorDrawable) background).getColor() == Color.parseColor(PURPLE)) {
+      return kept;
+    }
+    WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, decor);
+    return new Bars(background, bars.isAppearanceLightStatusBars(), bars.isAppearanceLightNavigationBars(),
+        kept.statusColor, kept.navigationColor);
   }
 
   @SuppressWarnings("deprecation")
