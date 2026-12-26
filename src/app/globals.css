@@ -5018,6 +5018,10 @@ html[data-select] .tabbar {
   top: var(--faixa-net, 0px);
   z-index: 29;
 }
+.faixa-lugar[data-vaga="uso"] {
+  top: calc(var(--faixa-net, 0px) + var(--faixa-app, 0px));
+  z-index: 28;
+}
 .faixa-vidro {
   display: flex;
   align-items: center;
@@ -5067,7 +5071,7 @@ html[data-select] .tabbar {
   }
   .topo-ganhos {
     position: sticky;
-    top: max(calc(env(safe-area-inset-top) + 4px), calc(var(--faixa-net, 0px) + var(--faixa-app, 0px) + 8px));
+    top: max(calc(env(safe-area-inset-top) + 4px), calc(var(--faixa-net, 0px) + var(--faixa-app, 0px) + var(--faixa-uso, 0px) + 8px));
     z-index: 20;
     margin-bottom: 12px;
     transition: margin-left 0.35s var(--ease);

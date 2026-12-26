@@ -5,18 +5,21 @@ import { GlassFill } from "./GlassFill";
 
 /**
  * Faixa do alto em vidro: flutua presa no topo e a tela passa por trás. Publica a própria altura em
- * `--faixa-net` ou `--faixa-app`, para o que também fica preso (outra faixa, ganhos do dia) parar abaixo dela.
+ * `--faixa-net`, `--faixa-app` ou `--faixa-uso`, para o que também fica preso (outra faixa, ganhos do dia) parar abaixo dela.
  */
 export function FaixaVidro({
   vaga,
   icon,
   children,
   action,
+  urgente = false,
 }: {
-  vaga: "net" | "app";
+  vaga: "net" | "app" | "uso";
   icon: React.ReactNode;
   children: React.ReactNode;
   action?: React.ReactNode;
+  /** Algo parou: o leitor de tela fala na hora */
+  urgente?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -34,7 +37,7 @@ export function FaixaVidro({
     };
   }, [vaga]);
   return (
-    <div ref={ref} role="status" className="faixa-lugar" data-vaga={vaga}>
+    <div ref={ref} role={urgente ? "alert" : "status"} className="faixa-lugar" data-vaga={vaga}>
       <div data-glass-host="" className="faixa-vidro glass">
         <GlassFill kind="clear" parado />
         {icon}
