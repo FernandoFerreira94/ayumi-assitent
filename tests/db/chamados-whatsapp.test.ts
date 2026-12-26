@@ -12,6 +12,8 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
   let db: ReturnType<typeof postgres>;
   let port: TicketPort;
   let store: typeof import("@/features/suporte-ia/store");
+  let core: typeof import("@/features/chamados/core");
+  let client: typeof import("@/db/client");
   const tenants: string[] = [];
   const users: string[] = [];
   const phones: string[] = [];
@@ -21,6 +23,8 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     db = postgres(url!, { max: 1, onnotice: () => {} });
     port = (await import("@/features/chamados/whatsapp")).dbTicketPort();
     store = await import("@/features/suporte-ia/store");
+    core = await import("@/features/chamados/core");
+    client = await import("@/db/client");
   });
   afterAll(async () => {
     await db`delete from support_tickets where phone in ${db(phones)}`;
@@ -85,6 +89,38 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(r).toMatchObject({ title: "Problema no app", joined: false });
     expect(await ticket(r.number)).toMatchObject({ opened_by: userId, source: "whatsapp", status: "open", summary: "s".repeat(300) });
     expect((await messages(r.number)).map((m) => [m.body, m.wa_status])).toEqual([["não saiu o lembrete\nna agenda", "none"]]);
+  });
+
+  it("profissional com login abre pelo WhatsApp e acha o chamado no sistema", async () => {
+    const phone = newPhone();
+    const tid = await salon();
+    const userId = await member(tid, phone);
+    const { number } = await open(phone, { tenantId: tid });
+    expect(await ticket(number)).toMatchObject({ opened_by: userId, in_app: true });
+    const seen = await client.withTenant(tid, (tx) => core.getTicket(tx, { userId, role: "professional" }, number));
+    expect(seen?.number).toBe(number);
+    expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ number, inApp: true });
+  });
+
+  it("sem salão ou sem acesso, o chamado fica fora do sistema", async () => {
+    const [semSalao, desconhecido] = [newPhone(), newPhone()];
+    await open(semSalao);
+    await open(desconhecido, { tenantId: await salon() });
+    for (const phone of [semSalao, desconhecido])
+      expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ inApp: false });
+  });
+
+  it("chamado aberto pelo app vem sem o título; salão encerrado sai do sistema", async () => {
+    const phone = newPhone();
+    const tid = await salon();
+    const userId = await member(tid, phone);
+    const opened = await client.withTenant(tid, (tx) =>
+      core.openTicket(tx, { userId, role: "professional" }, { tenantId: tid, phone }, "Cobrança em dobro"),
+    );
+    expect(opened.status).toBe("opened");
+    expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ title: "Chamado aberto pelo sistema", inApp: true });
+    await db`update tenants set closed_at = now() where id = ${tid}`;
+    expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ inApp: false });
   });
 
   it("o mesmo webhook duas vezes, inclusive em paralelo, dá um chamado e uma mensagem", async () => {
@@ -409,7 +445,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
       await resolve(done.number);
       const current = await open(phone);
       await store[link](phone, tid);
-      expect(await ticket(current.number)).toMatchObject({ tenant_id: tid, opened_by: userId });
+      expect(await ticket(current.number)).toMatchObject({ tenant_id: tid, opened_by: userId, in_app: true });
       expect((await messages(current.number)).map((m) => m.tenant_id)).toEqual([tid]);
       expect((await ticket(done.number)).tenant_id).toBeNull();
       expect((await messages(done.number)).map((m) => m.tenant_id)).toEqual([null]);

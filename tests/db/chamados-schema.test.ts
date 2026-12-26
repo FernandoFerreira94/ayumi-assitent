@@ -138,6 +138,28 @@ d("chamados: tabelas, RLS e conversas antigas (Postgres real)", () => {
       await expect(write(A, id, author, kind, status), `${author}/${kind}/${status}`).rejects.toMatchObject(SEM_PERMISSAO);
   });
 
+  it("in_app nasce falso, o app_user grava na abertura e não muda depois", async () => {
+    const { id } = await newTicket(A);
+    const [before] = await db`select in_app from support_tickets where id = ${id}`;
+    expect(before!.in_app).toBe(false);
+    const [opened] = await asApp(
+      A,
+      (tx) => tx`insert into support_tickets (tenant_id, source, title, in_app) values (${A}, 'app', 'x', true)
+                 returning in_app`,
+    );
+    expect(opened!.in_app).toBe(true);
+    await expect(
+      asApp(A, (tx) => tx`update support_tickets set in_app = true where id = ${id}`),
+    ).rejects.toMatchObject(SEM_PERMISSAO);
+  });
+
+  it("o lembrete 'nudge' é só do servidor", async () => {
+    const { id } = await newTicket(A);
+    await expect(write(A, id, "system", "nudge", "pending")).rejects.toMatchObject(SEM_PERMISSAO);
+    await expect(db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status)
+      values (${id}, ${A}, 'system', 'lembrete', 'nudge', 'pending')`).resolves.toBeDefined();
+  });
+
   it("app_user muda só a situação e a leitura, e não apaga nada", async () => {
     const { id } = await newTicket(A);
     await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body) values (${id}, ${A}, 'team', 'pronto')`;

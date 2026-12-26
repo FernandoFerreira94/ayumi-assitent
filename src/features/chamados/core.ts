@@ -104,14 +104,19 @@ const lockSalon = (tx: Tx) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('support:' || current_setting('app.tenant_id')))`);
 
 /**
- * Telefone do login, nunca o comercial (pode ser o da recepção). `memberships` só o dono do banco lê, então chame
- * ANTES do `withTenant`: pedir outra conexão com a transação do salão aberta pode travar o pool.
+ * Telefone do login: o do vínculo, senão o do cadastro de profissional. Só a dona cai no comercial (nos outros
+ * pode ser o da recepção). `memberships` só o dono do banco lê, então chame ANTES do `withTenant`: pedir outra
+ * conexão com a transação do salão aberta pode travar o pool.
  */
 export async function loginPhone(userId: string, tenantId: string): Promise<string | null> {
-  const [member] = await getDb().execute<{ phone_e164: string | null }>(
-    sql`select phone_e164 from memberships where user_id = ${userId} and tenant_id = ${tenantId}`,
-  );
-  return member?.phone_e164 || null;
+  const [member] = await getDb().execute<{ phone: string | null }>(sql`
+    select coalesce(nullif(m.phone_e164, ''), nullif(p.phone_e164, ''),
+                    case when m.role = 'owner' then nullif(t.business_phone, '') end) as phone
+    from memberships m
+    join tenants t on t.id = m.tenant_id
+    left join professionals p on p.id = m.professional_id and p.tenant_id = m.tenant_id
+    where m.user_id = ${userId} and m.tenant_id = ${tenantId}`);
+  return member?.phone || null;
 }
 
 export async function openTicket(
@@ -128,8 +133,8 @@ export async function openTicket(
 
   const title = titleFrom(body);
   const [ticket] = await tx.execute<{ id: string; number: string | number }>(sql`
-    insert into support_tickets (tenant_id, phone, phone_key, opened_by, source, title, status, waiting_since)
-    values (${tenantId}, ${phone}, ${phone ? phoneKey(phone) : null}, ${v.userId}, 'app', ${title}, 'open', now())
+    insert into support_tickets (tenant_id, phone, phone_key, opened_by, source, title, status, waiting_since, in_app)
+    values (${tenantId}, ${phone}, ${phone ? phoneKey(phone) : null}, ${v.userId}, 'app', ${title}, 'open', now(), true)
     returning id, number`);
   const number = Number(ticket!.number);
   await tx.execute(sql`

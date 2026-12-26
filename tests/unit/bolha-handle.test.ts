@@ -690,7 +690,7 @@ describe("handleBolha com chamados", () => {
   ] as const)("agente fez %s num chamado %s: aviso %s", async (action, status, what) => {
     const s = withTickets();
     await warm(s);
-    const ticket: PhoneTicket = { number: 1042, title: "x", status, reason: "bug", resolvedAt: null, createdAt: NOW, canReopen: true };
+    const ticket: PhoneTicket = { number: 1042, title: "x", status, reason: "bug", resolvedAt: null, createdAt: NOW, canReopen: true, inApp: false };
     s.tickets.forPhone.mockResolvedValue([ticket]);
     s.run.mockResolvedValue({ output: { kind: "reply", text: "ok" }, updated: { number: 1042, action } });
     s.notifyTicket.mockClear();
@@ -707,6 +707,7 @@ describe("handleBolha com chamados", () => {
     resolvedAt: null,
     createdAt: NOW,
     canReopen: true,
+    inApp: false,
   });
   const money = (ticket: number | null): AgentOutput => ({ kind: "handoff", reason: "dinheiro", summary: "Cobrada duas vezes", title: "cobrança em dobro", ticket });
 

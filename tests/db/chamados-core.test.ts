@@ -72,6 +72,7 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
       source: "app",
       status: "open",
       title: "Lembrete não sai",
+      in_app: true,
     });
     const t = await s.run((tx) => core.getTicket(tx, s.owner, n));
     expect(t!.messages.map((m) => m.author)).toEqual(["customer", "system"]);
@@ -79,6 +80,29 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
     expect(await s.run((tx) => core.unreadTickets(tx, s.owner))).toEqual({ count: 0, latest: null });
     const sem = await s.open(s.manager);
     expect(await ticketRow(sem)).toMatchObject({ phone: null, phone_key: null });
+  });
+
+  it("telefone do login: o do vínculo, o do cadastro e, só para a dona, o comercial", async () => {
+    const s = await salon();
+    const comercial = "+5512992180009";
+    await db`update tenants set business_phone = ${comercial} where id = ${s.tid}`;
+    const card = async (v: Viewer, phone: string) => {
+      const [p] = await db`insert into professionals (tenant_id, display_name, phone_e164)
+        values (${s.tid}, 'x', ${phone}) returning id`;
+      await db`update memberships set professional_id = ${p!.id} where user_id = ${v.userId}`;
+    };
+    const phoneOf = (v: Viewer) => core.loginPhone(v.userId, s.tid);
+
+    expect(await phoneOf(s.manager)).toBeNull();
+    await card(s.manager, "+5512992180002");
+    expect(await phoneOf(s.manager)).toBe("+5512992180002");
+
+    await card(s.owner, "+5512992180003");
+    expect(await phoneOf(s.owner)).toBe("+5512992180001");
+    await db`update memberships set phone_e164 = null where user_id = ${s.owner.userId}`;
+    expect(await phoneOf(s.owner)).toBe("+5512992180003");
+    await db`update memberships set professional_id = null where user_id = ${s.owner.userId}`;
+    expect(await phoneOf(s.owner)).toBe(comercial);
   });
 
   it("gerente, recepção e profissional não veem nem mexem no chamado da dona; a dona vê os da equipe", async () => {

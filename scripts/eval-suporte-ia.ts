@@ -84,6 +84,7 @@ async function runCase(c: EvalCase) {
     resolvedAt: t.situacao === "resolved" ? new Date() : null,
     createdAt: new Date(),
     canReopen: t.situacao === "resolved",
+    inApp: false,
   }));
   const { output, run, updated } = await runSupportAgent(
     { phone: PHONE, text: c.mensagem, messageId: "eval", history: c.historico ?? [], ctx: { phone: PHONE, sender, tenantId, verified: false, tickets } },

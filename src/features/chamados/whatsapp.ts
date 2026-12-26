@@ -8,6 +8,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb, type Tx } from "@/db/client";
 import { phoneKey } from "@/features/suporte-ia/identify";
+import { inAppSql, phoneAccess } from "./access";
 import { dismissSuggestion } from "./admin-write";
 import { IN_CHECK } from "./core";
 import {
@@ -28,7 +29,7 @@ import {
   type TicketStatus,
 } from "./rules";
 
-export type PhoneTicket = TicketRef & { canReopen: boolean };
+export type PhoneTicket = TicketRef & { canReopen: boolean; inApp: boolean };
 export type OpenInput = {
   phone: string;
   tenantId: string | null;
@@ -75,6 +76,8 @@ const CONTEXT_MINUTES = 30;
 const CONTEXT_MESSAGES = 5;
 const BODY_MAX = 2000;
 const NO_TEXT = "[mandou uma foto, áudio ou arquivo]";
+/** O título de um chamado do app é o texto da pessoa, e o telefone pode ser o da recepção. */
+const APP_TICKET_TITLE = "Chamado aberto pelo sistema";
 
 const at = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 /** O banco recusa corpo vazio ou longo demais; no corte fica o fim, que é o mais recente. */
@@ -86,6 +89,8 @@ type Row = {
   tenant_id: string | null;
   number: string | number;
   title: string;
+  source: "whatsapp" | "app";
+  in_app: boolean;
   status: TicketStatus;
   reason: TicketReason | null;
   resolved_at: string | Date | null;
@@ -93,7 +98,8 @@ type Row = {
   created_at: string | Date;
 };
 
-const COLUMNS = sql`id, tenant_id, number, title, status, reason, resolved_at, confirmed_at, created_at`;
+const COLUMNS = sql`id, tenant_id, number, title, source, ${inAppSql("support_tickets")} as in_app, status, reason,
+  resolved_at, confirmed_at, created_at`;
 
 function toTicket(r: Row, now: Date): Ticket {
   const resolvedAt = r.resolved_at ? new Date(r.resolved_at) : null;
@@ -101,7 +107,8 @@ function toTicket(r: Row, now: Date): Ticket {
     id: r.id,
     tenantId: r.tenant_id,
     number: Number(r.number),
-    title: r.title,
+    title: r.source === "app" ? APP_TICKET_TITLE : r.title,
+    inApp: r.in_app,
     status: r.status,
     reason: r.reason,
     resolvedAt,
@@ -140,15 +147,6 @@ async function recentTickets(db: DbOrTx, key: string, now: Date): Promise<Ticket
     where phone_key = ${key} and (status <> 'resolved' or resolved_at >= ${at(since)})
     order by created_at desc, number desc`);
   return rows.map((r) => toTicket(r, now));
-}
-
-/** Login do salão com este telefone; com nenhum ou mais de um, não dá para saber quem é. */
-async function loginByPhone(tx: DbOrTx, tenantId: string, key: string): Promise<string | null> {
-  const members = await tx.execute<{ user_id: string; phone_e164: string }>(
-    sql`select user_id, phone_e164 from memberships where tenant_id = ${tenantId} and phone_e164 is not null`,
-  );
-  const matches = members.filter((m) => phoneKey(m.phone_e164) === key);
-  return matches.length === 1 ? matches[0]!.user_id : null;
 }
 
 async function insertMessage(
@@ -229,13 +227,15 @@ async function recentConversation(tx: DbOrTx, phone: string, key: string, now: D
 
 async function createTicket(tx: DbOrTx, key: string, input: OpenInput, now: Date) {
   const title = input.title?.trim() ? titleFrom(input.title) : defaultTitle(input.reason);
-  const openedBy = input.tenantId ? await loginByPhone(tx, input.tenantId, key) : null;
+  const { openedBy, inApp } = input.tenantId
+    ? await phoneAccess(tx, input.tenantId, key)
+    : { openedBy: null, inApp: false };
   const body = toBody((await recentConversation(tx, input.phone, key, now)) || input.text);
   const [ticket] = await tx.execute<{ id: string; number: string | number }>(sql`
     insert into support_tickets (tenant_id, phone, phone_key, opened_by, source, reason, title, summary,
-      status, waiting_since, status_changed_at, created_at)
+      status, waiting_since, status_changed_at, created_at, in_app)
     values (${input.tenantId}, ${input.phone}, ${key}, ${openedBy}, 'whatsapp', ${input.reason}, ${title},
-      ${input.summary.trim().slice(0, SUMMARY_MAX)}, 'open', ${at(now)}, ${at(now)}, ${at(now)})
+      ${input.summary.trim().slice(0, SUMMARY_MAX)}, 'open', ${at(now)}, ${at(now)}, ${at(now)}, ${inApp})
     returning id, number`);
   await insertMessage(tx, { id: ticket!.id, tenantId: input.tenantId }, "customer", body, input.externalId, now);
   return { number: Number(ticket!.number), title, joined: false };
@@ -275,6 +275,7 @@ export function dbTicketPort(): TicketPort {
         resolvedAt: t.resolvedAt,
         createdAt: t.createdAt,
         canReopen: t.canReopen,
+        inApp: t.inApp,
       }));
     },
 
@@ -371,9 +372,9 @@ export function dbTicketPort(): TicketPort {
 export async function linkPhoneTickets(tx: DbOrTx, phone: string, tenantId: string): Promise<void> {
   const key = phoneKey(phone);
   await lockPhone(tx, key);
-  const openedBy = await loginByPhone(tx, tenantId, key);
+  const { openedBy, inApp } = await phoneAccess(tx, tenantId, key);
   const linked = await tx.execute<{ id: string }>(sql`
-    update support_tickets set tenant_id = ${tenantId}, opened_by = coalesce(opened_by, ${openedBy})
+    update support_tickets set tenant_id = ${tenantId}, opened_by = coalesce(opened_by, ${openedBy}), in_app = ${inApp}
     where phone_key = ${key} and tenant_id is null and status <> 'resolved'
     returning id`);
   if (linked.length === 0) return;

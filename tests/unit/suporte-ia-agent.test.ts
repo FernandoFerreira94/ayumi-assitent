@@ -426,6 +426,7 @@ describe("chamados", () => {
     resolvedAt: null,
     createdAt: new Date("2026-12-20T12:00:00Z"),
     canReopen: false,
+    inApp: false,
   };
   const ctx: ToolContext = { ...owner, tickets: [mine] };
   const handoff = (extra: object) => final({ kind: "handoff", reason: "bug", summary: "Lembrete", ...extra });

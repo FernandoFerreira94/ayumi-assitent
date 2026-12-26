@@ -15,7 +15,7 @@
 - Partir de `origin/main` (492749db ou mais novo), branch `claude/suporte-no-sistema`. Um PR só, rascunho. Execução e revisão em Sonnet.
 - Merge, deploy e migration em produção só com OK direto do Fernando.
 - Antes de codar: `AGENTS.md`, `docs/modulos/suporte.md`, `docs/modulos/bolha.md`; antes de tela, `docs/regras-ui.md`.
-- Migration: usar o próximo número livre na hora (hoje `0170`; conferir `origin/main` e os PRs abertos).
+- Migration: usar o próximo número livre na hora (hoje `0172`; conferir `origin/main` e os PRs abertos).
 - Teste de banco só no Postgres local, com `DATABASE_URL` de teste (`assertTestDatabase`). Nunca em produção.
 - Telas: português, alvos de toque de 44 px, cor só por token, e os dois visuais (com e sem a chave do vidro).
 - Push e log: só número e situação. Nunca nome, telefone, título ou texto da conversa.
@@ -36,7 +36,7 @@
 ### Task 1: Quem responde no sistema
 
 **Files:**
-- Create: `src/db/migrations/0170_ticket_in_app.sql`, `src/features/chamados/access.ts`
+- Create: `src/db/migrations/0172_ticket_in_app.sql`, `src/features/chamados/access.ts`
 - Modify: `src/features/chamados/core.ts` (`loginPhone`, `openTicket`), `src/features/chamados/whatsapp.ts` (`loginByPhone` sai; `createTicket`, `linkPhoneTickets`, `toTicket`, `forPhone`)
 - Test: `tests/db/chamados-access.test.ts` (novo), `tests/db/chamados-core.test.ts`, `tests/db/chamados-whatsapp.test.ts`, `tests/db/chamados-schema.test.ts`
 
