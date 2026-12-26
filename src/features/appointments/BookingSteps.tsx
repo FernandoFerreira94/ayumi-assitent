@@ -1213,7 +1213,7 @@ function ClientStep({
         ) : (
           groups.map((g) => (
             <section key={g.letter} id={anchor(g.letter)} aria-label={g.letter} className="scroll-mt-2">
-              <h4 className="sticky top-0 z-10 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] py-1 text-xs font-bold text-primary-text backdrop-blur">
+              <h4 className="letra-fixa sticky top-0 z-10 bg-[color-mix(in_srgb,var(--surface)_92%,transparent)] py-1 text-xs font-bold text-primary-text backdrop-blur">
                 {g.letter}
               </h4>
               <ul className="divide-y divide-line">

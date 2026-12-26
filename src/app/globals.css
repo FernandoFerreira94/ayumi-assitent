@@ -5539,6 +5539,10 @@ html[data-tema-vidro] label > input[type="search"].bg-transparent {
   color: var(--fg);
 }
 /* O campo é o vidro em volta: sem a caixa que os outros campos do app têm */
+/* No computador o cartão já nasce com a altura da lista: os resultados não saem para fora dele */
+.notif-panel:has(.busca-vidro) {
+  min-height: min(484px, 76dvh);
+}
 .busca-vidro input:not([type="hidden"]) {
   border: 0;
   background: none;
@@ -5565,6 +5569,10 @@ html[data-tema-vidro] label > input[type="search"].bg-transparent {
 
 
 /* ===== Liquid Glass: clientes ===== */
+/* A letra que fica no topo da lista do Agendar tem a cor da folha, não uma tarja branca */
+html[data-tema-vidro] .letra-fixa {
+  background: color-mix(in srgb, #f7f5fd 90%, transparent);
+}
 .chip-vidro {
   min-height: 44px;
   max-width: 100%;

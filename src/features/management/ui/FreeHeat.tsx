@@ -1,3 +1,6 @@
+"use client";
+
+// No cliente por causa da Dica: elemento vindo do servidor chega embrulhado e a tela inteira caía em "Não foi possível carregar"
 import { Dica } from "@/components/ui/Dica";
 import type { Shift } from "../core";
 import type { ManagementView } from "../load";

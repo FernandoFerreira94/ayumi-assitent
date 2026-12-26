@@ -26,7 +26,12 @@ async function estudio(context: BrowserContext, plan: "individual" | "empresa" =
   await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at, page_tours_seen)
     values (${CONTA}, ${id}, now(), now(), ${PAGE_TOUR_IDS})`;
   // A Gestão só abre com 2 profissionais
-  if (plan === "empresa") await sql`insert into professionals (tenant_id, display_name, position) values (${id}, 'Dono', 0), (${id}, 'Bia', 1)`;
+  if (plan === "empresa") {
+    await sql`insert into professionals (tenant_id, display_name, position) values (${id}, 'Dono', 0), (${id}, 'Bia', 1)`;
+    // Com expediente aparece "Onde sobra horário", que tem dica de vidro no computador
+    await sql`insert into working_hours (tenant_id, weekday, opens, closes, professional_id)
+      select ${id}, d, '09:00', '18:00', p.id from professionals p, generate_series(0, 6) d where p.tenant_id = ${id}`;
+  }
   await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${id}, 'Pé e mão', 90, 8000), (${id}, 'Esmaltação em gel', 60, 12000)`;
   const [maria] = await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Maria Souza', '+5511900000083'), (${id}, 'Ana Lima', '+5511900000084') returning id`;
   await sql`insert into products (tenant_id, name, use_kind, price_cents, min_stock) values (${id}, 'Creme de mãos', 'sale', 3500, 3)`;
@@ -130,7 +135,7 @@ test("sem internet, salvar avisa e não perde o que foi escrito", async ({ page,
   await expect(page.getByRole("button", { name: /^Maria Souza Prado/ }).first()).toBeVisible({ timeout: 15_000 });
 });
 
-test("abas de Produtos e calendário do período", async ({ page, context }) => {
+test("abas de Produtos e calendário do período", async ({ page, context }, testInfo) => {
   test.setTimeout(120_000);
   await estudio(context, "empresa");
   await page.goto("/produtos");
@@ -141,6 +146,14 @@ test("abas de Produtos e calendário do período", async ({ page, context }) => 
   await expect(page.locator(".abas-vidro > canvas")).toBeAttached({ timeout: 30_000 });
 
   await page.goto("/gestao");
+  if (testInfo.project.name === "desktop") {
+    // A dica chega depois da tela: o mouse sai e volta até ela responder
+    await expect(async () => {
+      await page.mouse.move(0, 0);
+      await page.getByRole("cell", { name: /ocupado|sem dado/ }).first().hover();
+      await expect(page.getByRole("tooltip")).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+  }
   await page.getByRole("button", { name: "Escolher…" }).click();
   await page.getByRole("button", { name: /^De/ }).click();
   await page.getByRole("button", { name: /^10, / }).click();
