@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IconTile } from "@/components/ui/Icon";
+import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { SECTIONS, type SectionKey } from "./sections";
 
 /** Grupo da lista de Ajustes: título pequeno em cima e as linhas num cartão de vidro, como no iPhone. */
@@ -25,14 +25,39 @@ export function SettingsRow({ section, status, todo }: { section: SectionKey; st
         href={s.href}
         className="flex min-h-16 items-center gap-3 px-4 py-3 active:bg-soft"
       >
-        <IconTile name={s.icon} tint={s.tint} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-bold leading-tight">{s.title}</span>
-          <span className="block truncate text-sm font-semibold text-muted">{status}</span>
-        </span>
-        {todo ? (
-          <span className="shrink-0 rounded-full bg-wait-bg px-2.5 py-1 text-xs font-bold text-wait">{todo}</span>
-        ) : null}
+        <RowContent icon={s.icon} tint={s.tint} title={s.title} status={status} todo={todo} />
+      </Link>
+    </li>
+  );
+}
+
+/** Miolo de uma linha de Ajustes. `chevron={false}` quando a linha não abre nada. */
+export function RowContent({
+  icon,
+  tint,
+  title,
+  status,
+  todo,
+  chevron = true,
+}: {
+  icon: IconName;
+  tint: Tint;
+  title: string;
+  status: string;
+  todo?: string;
+  chevron?: boolean;
+}) {
+  return (
+    <>
+      <IconTile name={icon} tint={tint} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-bold leading-tight">{title}</span>
+        <span className="block truncate text-sm font-semibold text-muted">{status}</span>
+      </span>
+      {todo ? (
+        <span className="shrink-0 rounded-full bg-wait-bg px-2.5 py-1 text-xs font-bold text-wait">{todo}</span>
+      ) : null}
+      {chevron ? (
         <svg
           viewBox="0 0 24 24"
           className="size-4 shrink-0 text-muted"
@@ -45,7 +70,7 @@ export function SettingsRow({ section, status, todo }: { section: SectionKey; st
         >
           <path d="M9 5l7 7-7 7" />
         </svg>
-      </Link>
-    </li>
+      ) : null}
+    </>
   );
 }

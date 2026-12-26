@@ -29,6 +29,10 @@ export function lockPlugin(): LockPlugin | null {
   return Capacitor.isPluginAvailable("BubblyLock") ? Bridge : null;
 }
 
+export function notifyConfirmFailed() {
+  notify.problem("Não deu para confirmar", "Tente de novo.");
+}
+
 let asking = false;
 
 /**
@@ -43,7 +47,7 @@ export async function confirmIdentity(reason: string): Promise<boolean> {
   try {
     return (await p.confirm({ reason })).ok;
   } catch {
-    notify.problem("Não deu para confirmar", "Tente de novo.");
+    notifyConfirmFailed();
     return false;
   } finally {
     asking = false;

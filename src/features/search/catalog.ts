@@ -188,7 +188,7 @@ export const CATALOG: readonly SearchItem[] = [
     path: "Ajustes",
     icon: "compass",
     tint: "gray",
-    keywords: ["configuracoes", "configurar", "preferencias", "opcoes"],
+    keywords: ["configuracoes", "configurar", "preferencias", "opcoes", "face id", "digital", "biometria", "bloquear app"],
     target: { href: "/ajustes" },
   },
   {
