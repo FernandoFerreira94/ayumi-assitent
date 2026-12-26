@@ -6276,6 +6276,8 @@ dialog[data-saindo] .notif-panel {
   align-items: center;
   justify-self: end;
   padding: 2px;
+  /* Ocupa os 44 px dos botões soltos: a tela não desce quando o vidro liga */
+  margin-block: -3px;
   border: 1px solid rgb(23 20 43 / 0.08);
   border-radius: 999px;
   background: rgb(255 255 255 / 0.7);
