@@ -68,6 +68,12 @@ function title(e: EventRow, names: ReadonlyMap<string, string>): string {
       return "Pedido aprovado";
     case "refused":
       return "Pedido recusado";
+    case "done":
+      return "Concluído";
+    case "no_show":
+      return "Marcado como falta";
+    case "resumed":
+      return "Reaberto";
   }
 }
 

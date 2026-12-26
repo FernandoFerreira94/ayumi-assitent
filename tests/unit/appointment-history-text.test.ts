@@ -75,6 +75,9 @@ describe("histórico do horário: frases", () => {
     ["reopened", "Voltou para a agenda"],
     ["approved", "Pedido aprovado"],
     ["refused", "Pedido recusado"],
+    ["done", "Concluído"],
+    ["no_show", "Marcado como falta"],
+    ["resumed", "Reaberto"],
   ] as const)("%s", (kind, text) => {
     expect(title({ kind })).toBe(text);
   });

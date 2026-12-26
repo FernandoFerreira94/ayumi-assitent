@@ -152,11 +152,25 @@ d("histórico de mudanças do horário (Postgres real)", () => {
     expect(await kinds(id)).toEqual(["created", "cancelled", "reopened"]);
   });
 
-  it("reabrir um concluído não vira confirmed", async () => {
+  it("concluir e reabrir = done e resumed", async () => {
     const id = await book(CARLA);
     await set(id, { status: "done" }, CARLA);
     await set(id, { status: "confirmed" }, CARLA);
-    expect(await kinds(id)).toEqual(["created"]);
+    expect(await kinds(id)).toEqual(["created", "done", "resumed"]);
+  });
+
+  it("falta = no_show; falta que vira cancelado = cancelled", async () => {
+    const id = await book(CARLA);
+    await set(id, { status: "no_show" }, CARLA);
+    await set(id, { status: "cancelled" }, CARLA);
+    expect(await kinds(id)).toEqual(["created", "no_show", "cancelled"]);
+  });
+
+  it("concluído direto de cancelado continua reopened", async () => {
+    const id = await book(CARLA);
+    await set(id, { status: "cancelled" }, CARLA);
+    await set(id, { status: "done" }, CARLA);
+    expect(await kinds(id)).toEqual(["created", "cancelled", "reopened"]);
   });
 
   it("pedido do link: staff confirma = approved; staff cancela = refused; sistema cancela = cancelled", async () => {
