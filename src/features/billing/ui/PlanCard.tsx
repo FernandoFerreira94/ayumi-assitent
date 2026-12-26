@@ -240,7 +240,7 @@ export function PlanCard({
         onOpenChange={setCancel}
         currentPeriodEnd={view.currentPeriodEnd}
         nextPaymentAt={view.nextPaymentAt}
-        offerUsed={view.retentionOfferUsed}
+        offerUsed={!view.offer}
         onStayed={setStayed}
       />
     </>

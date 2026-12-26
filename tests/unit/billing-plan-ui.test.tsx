@@ -57,7 +57,8 @@ const base: PlanView = {
   currentPeriodEnd: null,
   autoAgenda: false,
   courtesyUntil: null,
-  retentionOfferUsed: false,
+  offer: null,
+  discountFullCents: null,
   readOnlyUntil: null,
   trialEndsAt: null,
   readOnlyReason: null,
@@ -144,7 +145,7 @@ describe("PlanCard: estados da prancha", () => {
 });
 
 describe("PlanCard: cancelar em 3 etapas", () => {
-  const view: PlanView = { ...active, nextPaymentAt: "2027-01-07T12:00:00.000Z", currentPeriodEnd: "2027-01-07T12:00:00.000Z" };
+  const view: PlanView = { ...active, offer: { fullCents: 3990, discountedCents: 3391 }, nextPaymentAt: "2027-01-07T12:00:00.000Z", currentPeriodEnd: "2027-01-07T12:00:00.000Z" };
   const open = async (v: PlanView = view) => {
     render(<PlanCard view={v} />);
     await userEvent.click(screen.getByRole("button", { name: "Cancelar assinatura" }));
@@ -202,7 +203,7 @@ describe("PlanCard: cancelar em 3 etapas", () => {
   });
 
   it("oferta já usada: pula a etapa 1 e não mostra o bloco dos 14 dias para 'Está caro'", async () => {
-    await open({ ...view, retentionOfferUsed: true });
+    await open({ ...view, offer: null });
     expect(await screen.findByText("O que fez você querer sair?")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: "Está caro para mim agora" }));
     expect(screen.queryByText("Para quem está achando caro")).toBeNull();

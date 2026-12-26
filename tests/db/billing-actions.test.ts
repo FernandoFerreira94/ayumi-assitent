@@ -826,7 +826,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(gw.pausePreapproval).toHaveBeenCalledTimes(1);
       expect(gw.pausePreapproval).toHaveBeenCalledWith("pre-live");
       const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
-      expect(pv).toMatchObject({ retentionOfferUsed: true, courtesyUntil: "2027-01-21T12:00:00.000Z" });
+      expect(pv).toMatchObject({ offer: null, amountCents: 3391, discountFullCents: 3990, courtesyUntil: "2027-01-21T12:00:00.000Z" });
     });
 
     it("duplo clique em paralelo: ainda uma só cortesia", async () => {

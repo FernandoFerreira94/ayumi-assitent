@@ -5,6 +5,7 @@ import { billingCourtesyGrants, billingSubscriptions, tenants } from "@/db/schem
 import { activeCourtesy } from "./courtesy";
 import { loadPaidPeriod } from "./paid-period";
 import { checkoutOpen, isCourtesyEmail } from "./flags";
+import { fullCents, offerFor } from "./offer";
 import type { BillingInterval, PlanId } from "./plans";
 import { isTestAccount } from "./tenant-flag";
 import { trialInfo } from "./trial";
@@ -25,8 +26,10 @@ export type PlanView = {
   autoAgenda: boolean;
   /** Cortesia por período em curso: a cobrança volta nesta data (ISO). */
   courtesyUntil: string | null;
-  /** A oferta de 14 dias da tela de cancelar já foi usada nesta assinatura. */
-  retentionOfferUsed: boolean;
+  /** Proposta de quem vai cancelar (14 dias e desconto), se esta conta ainda pode recebê-la. */
+  offer: { fullCents: number; discountedCents: number } | null;
+  /** Valor cheio enquanto há desconto (`amountCents` é o cobrado); senão null. */
+  discountFullCents: number | null;
   /** "Só consulta": até quando (ISO, dia em que os dados são apagados); reativar até lá não perde nada. */
   readOnlyUntil: string | null;
   /** Fim do teste grátis (ISO), em qualquer estado, enquanto o teste está em curso; senão null. */
@@ -94,7 +97,8 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     currentPeriodEnd: null,
     autoAgenda: false,
     courtesyUntil: null,
-    retentionOfferUsed: false,
+    offer: null,
+    discountFullCents: null,
     readOnlyUntil: null,
     trialEndsAt: inTrial ? tenant.trialEndsAt.toISOString() : null,
     readOnlyReason: null,
@@ -110,7 +114,7 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     subs: await loadSubscriptions(tx, tenantId),
     courtesy: await activeCourtesy(tx, tenantId, new Date()),
     offers: await tx
-      .select({ subscriptionId: billingCourtesyGrants.subscriptionId })
+      .select({ id: billingCourtesyGrants.id })
       .from(billingCourtesyGrants)
       .where(and(eq(billingCourtesyGrants.tenantId, tenantId), eq(billingCourtesyGrants.source, "cancel_offer"))),
   }));
@@ -123,7 +127,7 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
       state: "read_only",
       planId: last?.planId ?? null,
       interval: last?.interval ?? null,
-      amountCents: last?.amountCents ?? null,
+      amountCents: last ? fullCents(last) : null,
       autoAgenda: last?.autoAgenda ?? false,
       readOnlyUntil: tenant.purgeAt ? tenant.purgeAt.toISOString() : null,
       // Sem assinatura cancelada na história, o só consulta veio do fim do teste
@@ -140,6 +144,11 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
   }
 
   const state = s.status === "expired" ? "none" : s.status;
+  const inForce = s.status === "active" || s.status === "past_due";
+  const offer =
+    s.status === "active" && s.paymentMethod === "card" && s.mpPreapprovalId
+      ? offerFor(s, { usedBefore: offers.length > 0, inCourtesy: !!courtesy }, new Date())
+      : null;
   const cancelAtPeriodEnd =
     s.status === "canceled"
       ? s.cancelAtPeriodEnd || (!!s.currentPeriodEnd && s.currentPeriodEnd.getTime() > Date.now())
@@ -149,12 +158,13 @@ export async function loadPlanView(tenantId: string, userEmail: string, env: Env
     state,
     planId: s.planId,
     interval: s.interval,
-    amountCents: s.amountCents,
+    amountCents: s.status === "canceled" ? fullCents(s) : s.amountCents,
     nextPaymentAt: s.nextPaymentAt ? s.nextPaymentAt.toISOString() : null,
     currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,
     autoAgenda: s.autoAgenda,
-    courtesyUntil: courtesy && (s.status === "active" || s.status === "past_due") ? courtesy.endsAt.toISOString() : null,
-    retentionOfferUsed: offers.some((o) => o.subscriptionId === s.id),
+    courtesyUntil: courtesy && inForce ? courtesy.endsAt.toISOString() : null,
+    offer,
+    discountFullCents: inForce ? (s.pendingChange?.offer?.fullCents ?? null) : null,
     cancelAtPeriodEnd,
   };
 }

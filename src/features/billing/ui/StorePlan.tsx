@@ -90,7 +90,7 @@ export function StorePlan({ view, android = false }: { view: PlanView; android?:
         onOpenChange={setCancel}
         currentPeriodEnd={view.currentPeriodEnd}
         nextPaymentAt={view.nextPaymentAt}
-        offerUsed={view.retentionOfferUsed}
+        offerUsed={!view.offer}
         // O fluxo já atualiza a tela; o cartão "Que bom que você ficou" mostra preço e fica de fora
         onStayed={() => notify.success("Seus 14 dias grátis já começaram")}
       />
