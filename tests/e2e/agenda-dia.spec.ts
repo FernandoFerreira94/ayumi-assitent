@@ -61,12 +61,13 @@ test("Remarcar pergunta se avisa a cliente ao salvar um horário novo", async ({
   await expect(page.getByRole("switch", { name: "Avisar o cliente no WhatsApp" })).toHaveCount(0);
   await page.getByLabel("Horário").selectOption("12:00");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Avisar Ana do novo horário?" })).toBeVisible();
+  const resumo = page.getByRole("alertdialog", { name: "Remarcar para este horário?" });
+  await expect(resumo.getByRole("checkbox", { name: "Avisar Ana no WhatsApp" })).not.toBeChecked();
   // Voltar não salva nada
-  await page.getByRole("button", { name: "Voltar" }).click();
+  await resumo.getByRole("button", { name: "Voltar" }).click();
   await expect(page.getByRole("button", { name: "Salvar" })).toBeVisible();
   await page.getByRole("button", { name: "Salvar" }).click();
-  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await confirmaConferencia(page, "Remarcar");
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
 });
 

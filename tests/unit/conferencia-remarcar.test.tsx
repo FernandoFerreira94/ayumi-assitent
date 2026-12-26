@@ -1,0 +1,270 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const edit = vi.fn();
+const options = vi.fn();
+const refresh = vi.fn();
+const error = vi.fn();
+const success = vi.fn();
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("@/components/feedback/toast", () => ({
+  notify: { error: (c: string) => error(c), success: (t: string) => success(t) },
+}));
+vi.mock("@/features/appointments/actions", () => ({
+  editAppointmentAction: (...a: unknown[]) => edit(...a),
+  loadBookingOptions: (...a: unknown[]) => options(...a),
+}));
+vi.mock("@/features/appointments/sync-warning", () => ({ warnSync: vi.fn() }));
+vi.mock("@/features/appointments/reschedule-notice", () => ({ showRescheduleNotice: vi.fn() }));
+vi.mock("@/features/appointments/ReservedAsk", () => ({
+  ReservedAsk: ({ open, onReplace }: { open: boolean; onReplace: (notify: boolean) => void }) =>
+    open ? (
+      <button type="button" onClick={() => onReplace(false)}>
+        trocar reserva
+      </button>
+    ) : null,
+}));
+
+import { EditAppointmentSheet } from "@/features/appointments/EditAppointmentSheet";
+import { conferenciaDaMudanca, type Mudanca } from "@/features/conferencia/texto";
+
+// Terça e quarta no futuro
+const DE = "2030-01-08";
+const PARA = "2030-01-09";
+const SEEN = new Date(`${DE}T14:00:00-03:00`).toISOString();
+const AVISO = "Ana ainda não sabe da mudança. Marque abaixo se quiser avisar agora.";
+const SEM_ZAP = "Ana não tem WhatsApp. Avise por onde vocês conversam.";
+
+const mudanca = (extra: Partial<Mudanca> = {}): Mudanca => ({
+  cliente: "Ana Souza",
+  servico: "Escova",
+  preco: "R$ 90,00",
+  de: { date: DE, time: "14:00" },
+  para: { date: PARA, time: "16:00" },
+  podeAvisar: true,
+  ...extra,
+});
+
+describe("conferenciaDaMudanca", () => {
+  it("antes e depois, valor e a caixa de aviso", () => {
+    expect(conferenciaDaMudanca(mudanca())).toEqual({
+      titulo: "Remarcar para este horário?",
+      linhas: [
+        { label: "Cliente", value: "Ana Souza" },
+        { label: "Serviço", value: "Escova" },
+        { label: "Quando", value: "qua 09/01, 16:00", antes: "ter 08/01, 14:00" },
+        { label: "Valor", value: "R$ 90,00" },
+      ],
+      efeitos: [{ tom: "info", texto: AVISO }],
+      caixa: "Avisar Ana no WhatsApp",
+    });
+  });
+
+  it("sem telefone avisa que não tem WhatsApp; no passado não diz nada", () => {
+    const sem = conferenciaDaMudanca(mudanca({ podeAvisar: false, semTelefone: true }));
+    expect(sem.efeitos).toEqual([{ tom: "info", texto: SEM_ZAP }]);
+    expect(sem.caixa).toBeUndefined();
+    expect(conferenciaDaMudanca(mudanca({ podeAvisar: false })).efeitos).toEqual([]);
+  });
+
+  it("pausa e fora do expediente viram avisos; profissional com o antes", () => {
+    const c = conferenciaDaMudanca(
+      mudanca({
+        pausa: "12:00 às 13:00",
+        foraDoExpediente: true,
+        de: { date: DE, time: "14:00", professional: "Bia" },
+        para: { date: DE, time: "14:00", professional: "Marina" },
+      }),
+    );
+    expect(c.efeitos.slice(1)).toEqual([
+      { tom: "wait", texto: "Pega sua pausa, das 12:00 às 13:00." },
+      { tom: "wait", texto: "Fica fora do expediente." },
+    ]);
+    expect(c.linhas).toContainEqual({ label: "Profissional", value: "Marina", antes: "Bia" });
+    expect(c.linhas).toContainEqual({ label: "Quando", value: "ter 08/01, 14:00" });
+  });
+});
+
+describe("remarcar pela ficha", () => {
+  const day = { opens: "09:00", closes: "18:00", breakStart: "12:00", breakEnd: "13:00" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ["performance"] });
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
+    options.mockResolvedValue({
+      ok: true,
+      data: {
+        services: [
+          { id: "s1", label: "Escova", durationMin: 60 },
+          { id: "s2", label: "Corte", durationMin: 60 },
+        ],
+        week: Array(7).fill(day),
+        professionals: [],
+      },
+    });
+    edit.mockResolvedValue({ ok: true, data: { sync: { status: "off" }, notice: null, linkCleared: false } });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function abrir(extra: { noPhone?: boolean } = {}) {
+    render(
+      <EditAppointmentSheet
+        id="a1"
+        clientName="Ana Souza"
+        serviceId="s1"
+        serviceName="Escova"
+        price="R$ 90,00"
+        date={DE}
+        start="14:00"
+        minutes={60}
+        nested={false}
+        triggerClassName=""
+        {...extra}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
+    await screen.findByRole("option", { name: "Corte" });
+  }
+  const horario = (time: string) => fireEvent.change(screen.getByLabelText("Horário"), { target: { value: time } });
+  const servico = (id: string) => fireEvent.change(screen.getByLabelText("Serviço"), { target: { value: id } });
+  const salvar = () => fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  /** No jsdom a animação de saída do vaul nunca termina: a folha fechada fica na árvore, com data-state="closed". */
+  const aberta = (role = "alertdialog") => document.querySelector(`[role="${role}"][data-state="open"]`);
+  const conferencia = () => screen.queryByRole("alertdialog", { name: "Remarcar para este horário?" });
+  function confirmar() {
+    act(() => void vi.advanceTimersByTime(500));
+    fireEvent.click(within(conferencia()!).getByRole("button", { name: "Remarcar" }));
+  }
+
+  it.each([
+    ["com telefone", false, AVISO],
+    ["sem telefone", true, SEM_ZAP],
+  ])("mudou o horário, %s: mostra antes e depois e nada é salvo antes do botão", async (_n, noPhone, texto) => {
+    await abrir({ noPhone });
+    horario("16:00");
+    salvar();
+    const tela = within(conferencia()!);
+    expect(tela.getByText("ter 08/01, 14:00").tagName).toBe("DEL");
+    expect(tela.getByText("ter 08/01, 16:00")).toBeInTheDocument();
+    expect(tela.getByText("R$ 90,00")).toBeInTheDocument();
+    expect(tela.getByText(texto)).toBeInTheDocument();
+    expect(!!tela.queryByRole("checkbox", { name: "Avisar Ana no WhatsApp" })).toBe(!noPhone);
+    expect(edit).not.toHaveBeenCalled();
+    confirmar();
+    await waitFor(() => expect(success).toHaveBeenCalledWith("Agendamento atualizado"));
+    expect(edit).toHaveBeenCalledWith(expect.objectContaining({ time: "16:00", notify: false, seenStart: SEEN }));
+  });
+
+  it("caixa marcada manda avisar; o botão ignora o toque antes de 500 ms", async () => {
+    await abrir();
+    horario("16:00");
+    salvar();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Avisar Ana no WhatsApp" }));
+    fireEvent.click(within(conferencia()!).getByRole("button", { name: "Remarcar" }));
+    expect(edit).not.toHaveBeenCalled();
+    confirmar();
+    await waitFor(() => expect(edit).toHaveBeenCalledWith(expect.objectContaining({ notify: true })));
+  });
+
+  it("Voltar não salva e devolve o foco ao Salvar", async () => {
+    await abrir();
+    horario("16:00");
+    const botao = screen.getByRole("button", { name: "Salvar" });
+    botao.focus();
+    salvar();
+    fireEvent.click(within(conferencia()!).getByRole("button", { name: "Voltar" }));
+    await waitFor(() => expect(aberta()).toBeNull());
+    await waitFor(() => expect(botao).toHaveFocus());
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  it("só o serviço mudou: salva direto", async () => {
+    await abrir();
+    servico("s2");
+    salvar();
+    expect(conferencia()).toBeNull();
+    await waitFor(() => expect(edit).toHaveBeenCalledWith(expect.objectContaining({ serviceId: "s2", seenStart: SEEN })));
+  });
+
+  it("só o serviço mudou e pega a pausa: a pergunta da pausa continua", async () => {
+    render(
+      <EditAppointmentSheet id="a1" clientName="Ana Souza" serviceId="s1" serviceName="Escova" date={DE} start="12:00" minutes={60} nested={false} triggerClassName="" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
+    await screen.findByRole("option", { name: "Corte" });
+    servico("s2");
+    salvar();
+    expect(screen.getByRole("alertdialog", { name: "Vai pegar sua pausa" })).toBeInTheDocument();
+    expect(conferencia()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar mesmo assim" }));
+    await waitFor(() => expect(edit).toHaveBeenCalledOnce());
+  });
+
+  it("serviço e horário juntos: serviço antigo riscado e sem Valor", async () => {
+    await abrir();
+    servico("s2");
+    horario("16:00");
+    salvar();
+    const tela = within(conferencia()!);
+    expect(tela.getByText("Escova").tagName).toBe("DEL");
+    expect(tela.getByText("Corte")).toBeInTheDocument();
+    expect(tela.queryByText("Valor")).toBeNull();
+  });
+
+  it("horário na pausa vira linha, sem a pergunta", async () => {
+    await abrir();
+    horario("12:00");
+    salvar();
+    expect(within(conferencia()!).getByText("Pega sua pausa, das 12:00 às 13:00.")).toBeInTheDocument();
+    expect(screen.queryByText("Vai pegar sua pausa")).toBeNull();
+  });
+
+  it("fora do expediente vira linha", async () => {
+    await abrir();
+    horario("19:00");
+    salvar();
+    expect(within(conferencia()!).getByText("Fica fora do expediente.")).toBeInTheDocument();
+  });
+
+  it("horário reservado: pergunta depois e repete com o mesmo começo visto", async () => {
+    edit.mockResolvedValueOnce({ ok: false, code: "SLOT_RESERVED", reservedId: "r1" });
+    await abrir();
+    horario("16:00");
+    salvar();
+    expect(screen.queryByRole("button", { name: "trocar reserva" })).toBeNull();
+    confirmar();
+    fireEvent.click(await screen.findByRole("button", { name: "trocar reserva", hidden: true }));
+    expect(aberta()).toBeNull();
+    await waitFor(() => expect(edit).toHaveBeenCalledTimes(2));
+    expect(edit).toHaveBeenLastCalledWith(
+      expect.objectContaining({ seenStart: SEEN, replace: { reservedId: "r1", notifyClient: false } }),
+    );
+  });
+
+  it("horário mudou por fora (CHANGED): fecha, avisa e recarrega", async () => {
+    edit.mockResolvedValue({ ok: false, code: "CHANGED" });
+    await abrir();
+    horario("16:00");
+    salvar();
+    confirmar();
+    await waitFor(() => expect(error).toHaveBeenCalledWith("CHANGED"));
+    expect(refresh).toHaveBeenCalled();
+    await waitFor(() => expect(aberta("dialog")).toBeNull());
+  });
+
+  it("sem internet: fecha a conferência e mostra o erro, sem botão girando", async () => {
+    edit.mockRejectedValue(new TypeError("fetch failed"));
+    await abrir();
+    horario("16:00");
+    salvar();
+    confirmar();
+    expect(await screen.findByText(/internet|conexão/i)).toBeInTheDocument();
+    await waitFor(() => expect(aberta()).toBeNull());
+    expect(await screen.findByRole("button", { name: "Salvar", hidden: true })).toBeEnabled();
+  });
+});

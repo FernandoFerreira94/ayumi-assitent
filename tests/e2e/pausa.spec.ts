@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 test("agendar na pausa do almoço avisa e pede confirmação, sem impedir", async ({ page }) => {
@@ -69,8 +70,8 @@ test("agendar na pausa do almoço avisa e pede confirmação, sem impedir", asyn
   await expect(folha.getByText(/pega sua pausa/)).toBeHidden();
   await folha.getByLabel("Horário").selectOption("12:30");
   await folha.getByRole("button", { name: "Salvar" }).click();
-  await folha.getByRole("alertdialog").getByRole("button", { name: "Salvar mesmo assim" }).click();
-  // Depois da pausa, a pergunta do aviso à cliente
-  await folha.getByRole("button", { name: "Salvar", exact: true }).click();
+  // Horário novo: a pausa é uma linha do resumo, sem pergunta à parte
+  await expect(page.getByRole("alertdialog")).toContainText("Pega sua pausa, das 12:00 às 13:00.");
+  await confirmaConferencia(page, "Remarcar");
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
 });

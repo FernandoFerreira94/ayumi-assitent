@@ -50,3 +50,53 @@ export function efeitosDoStatus(para: Para, h: Horario, w: Outcome | null): Efei
 
 /** Aviso no WhatsApp só faz sentido com telefone e antes do horário. */
 export const podeAvisar = (h: Horario, now: Date): boolean => h.hasPhone && new Date(h.startsAt) > now;
+
+type Momento = { date: string; time: string; professional?: string };
+
+/** Antes e depois de um horário que muda. Sai do que a tela mostrou: remarcar não tem leitura do servidor. */
+export type Mudanca = {
+  cliente: string;
+  servico: string;
+  servicoAntes?: string;
+  preco?: string;
+  de: Momento;
+  para: Momento;
+  /** Faixa da pausa que o horário novo pega, "12:00 às 13:00". */
+  pausa?: string;
+  foraDoExpediente?: boolean;
+  podeAvisar: boolean;
+  /** Separado de `podeAvisar`: horário no passado também não avisa, mas não é falta de WhatsApp. */
+  semTelefone?: boolean;
+};
+
+const momento = (m: Momento) => `${dayShort(m.date).toLowerCase()}, ${m.time}`;
+
+export function conferenciaDaMudanca(m: Mudanca): { titulo: string; linhas: Linha[]; efeitos: Efeito[]; caixa?: string } {
+  const nome = firstName(m.cliente);
+  const antes = <T extends string>(de: T | undefined, para: T) => (de && de !== para ? { antes: de } : {});
+  const linhas: Linha[] = [
+    { label: "Cliente", value: m.cliente },
+    { label: "Serviço", value: m.servico, ...antes(m.servicoAntes, m.servico) },
+    ...(m.para.professional
+      ? [{ label: "Profissional", value: m.para.professional, ...antes(m.de.professional, m.para.professional) }]
+      : []),
+    { label: "Quando", value: momento(m.para), ...antes(momento(m.de), momento(m.para)) },
+    ...(m.preco ? [{ label: "Valor", value: m.preco }] : []),
+  ];
+  const aviso = m.podeAvisar
+    ? `${nome} ainda não sabe da mudança. Marque abaixo se quiser avisar agora.`
+    : m.semTelefone
+      ? `${nome} não tem WhatsApp. Avise por onde vocês conversam.`
+      : "";
+  const efeitos: Efeito[] = [
+    ...(aviso ? [{ tom: "info" as const, texto: aviso }] : []),
+    ...(m.pausa ? [{ tom: "wait" as const, texto: `Pega sua pausa, das ${m.pausa}.` }] : []),
+    ...(m.foraDoExpediente ? [{ tom: "wait" as const, texto: "Fica fora do expediente." }] : []),
+  ];
+  return {
+    titulo: "Remarcar para este horário?",
+    linhas,
+    efeitos,
+    caixa: m.podeAvisar ? `Avisar ${nome} no WhatsApp` : undefined,
+  };
+}

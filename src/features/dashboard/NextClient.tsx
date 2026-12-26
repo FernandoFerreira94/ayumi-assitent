@@ -125,6 +125,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
           clientName={next.clientName}
           serviceId={next.serviceId}
           serviceName={next.serviceName}
+          price={masked ? undefined : formatBRL(next.priceCents)}
           date={date}
           start={formatTime(next.startsAt)}
           minutes={Math.round((next.endsAt.getTime() - next.startsAt.getTime()) / 60_000)}

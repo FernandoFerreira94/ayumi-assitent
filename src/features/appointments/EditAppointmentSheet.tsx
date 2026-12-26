@@ -1,27 +1,30 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { CampoDia } from "@/components/ui/CampoDia";
 import { CampoHora } from "@/components/ui/CampoHora";
 import { Botao } from "@/components/ui/Botao";
 import { Drawer } from "@/components/ui/Gaveta";
+import { Conferencia } from "@/components/ui/Conferencia";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { SelectBusca } from "@/components/ui/SelectBusca";
 import { useGlass } from "@/features/glass/useGlass";
 import type { PickerOption } from "@/components/ui/LetterPicker";
+import { conferenciaDaMudanca } from "@/features/conferencia/texto";
+import { weekdayOf, type Day } from "@/features/hours/slots";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { timeOptions } from "@/lib/time-grid";
-import type { Day } from "@/features/hours/slots";
+import { useDevolverFoco } from "@/lib/use-devolver-foco";
 import { editAppointmentAction, loadBookingOptions } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
-import { pauseOverlap, pauseWarning } from "./agenda-grid";
+import { daySpan, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { hhmm } from "./timeline";
 import type { ServiceOption } from "./options";
 import { PauseConfirm } from "./PauseConfirm";
 import { warnSync } from "./sync-warning";
-import { NotifyAsk } from "./NotifyAsk";
 import { ReservedAsk } from "./ReservedAsk";
 import { toInstant } from "@/lib/dates";
 import { showRescheduleNotice } from "./reschedule-notice";
@@ -39,6 +42,7 @@ export function EditAppointmentSheet({
   clientName,
   serviceId,
   serviceName,
+  price,
   date,
   start,
   minutes,
@@ -50,6 +54,8 @@ export function EditAppointmentSheet({
   clientName: string;
   serviceId: string;
   serviceName: string;
+  /** Valor atual já formatado, para o resumo. Sem = o resumo não mostra o valor. */
+  price?: string;
   /** Dia atual do atendimento (AAAA-MM-DD) e horário (HH:MM), para começar preenchido. */
   date: string;
   start: string;
@@ -72,8 +78,16 @@ export function EditAppointmentSheet({
   const [askPause, setAskPause] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
-  /** Mudou o dia/horário de quem tem WhatsApp: antes de salvar, pergunta se avisa a cliente (nada marcado) */
-  const [askNotify, setAskNotify] = useState(false);
+  /** O horário que a folha mostrou ao abrir: o resumo e o servidor conferem contra ele, não contra props novas */
+  const [seen, setSeen] = useState({ date, time: start });
+  /** Mudou o dia/horário: antes de salvar, o resumo com o antes e o depois */
+  const [conferindo, setConferindo] = useState<{ form: FormData; resumo: ReturnType<typeof conferenciaDaMudanca> } | null>(
+    null,
+  );
+  /** Profissionais ativos: com 2+, o expediente carregado pode não ser o de quem atende */
+  const [team, setTeam] = useState(false);
+  const router = useRouter();
+  const foco = useDevolverFoco(!!conferindo);
   /** Reserva que prende o horário escolhido, com o pedido para repetir se a dona cancelar. */
   const [reserved, setReserved] = useState<{ id: string; form: FormData; notifyClient: boolean } | null>(null);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
@@ -88,27 +102,54 @@ export function EditAppointmentSheet({
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const formId = `editar-${id}`;
   const first = clientName.split(/\s+/)[0];
-  // Só pergunta quando há o que avisar: horário mudou, ainda vai acontecer e a cliente tem WhatsApp
-  const moved = pick.date !== date || pick.time !== start;
-  const canTell = !noPhone && moved && isFuture(pick.date, pick.time);
+  const moved = pick.date !== seen.date || pick.time !== seen.time;
+
+  function conferir(form: FormData) {
+    const service = keep ? undefined : services?.find((s) => s.id === pick.serviceId)?.label;
+    const hours = week && !team ? daySpan(week[weekdayOf(pick.date)] ?? null) : undefined;
+    const begin = Number(pick.time.slice(0, 2)) * 60 + Number(pick.time.slice(3));
+    foco.guardar();
+    setConferindo({
+      form,
+      resumo: conferenciaDaMudanca({
+        cliente: clientName,
+        servico: service ?? serviceName,
+        servicoAntes: service ? serviceName : undefined,
+        // Serviço trocado: o preço novo só é calculado ao salvar
+        preco: service ? undefined : price,
+        de: seen,
+        para: pick,
+        pausa: pause ? `${hhmm(pause.start)} às ${hhmm(pause.end)}` : undefined,
+        foraDoExpediente: hours !== undefined && outsideHours({ start: begin, end: begin + Math.max(length, 1) }, hours),
+        // Só há o que avisar se o horário novo ainda vai acontecer e há WhatsApp
+        podeAvisar: !noPhone && isFuture(pick.date, pick.time),
+        semTelefone: noPhone,
+      }),
+    });
+  }
 
   function onOpenChange(next: boolean) {
     setOpen(next);
     setError(null);
     setAskPause(false);
-    if (next) setPick({ date, time: start, serviceId: "" });
-    setAskNotify(false);
+    if (next) {
+      setPick({ date, time: start, serviceId: "" });
+      setSeen({ date, time: start });
+    }
+    setConferindo(null);
     // Serviços só ao abrir: a linha do dia não carrega a lista para cada card
     if (next && !services)
       void loadBookingOptions().then((r) => {
         setServices(r.ok ? r.data.services : [{ id: serviceId, label: serviceName }]);
-        if (r.ok) setWeek(r.data.week ?? null);
+        if (r.ok) {
+          setWeek(r.data.week ?? null);
+          setTeam((r.data.professionals?.length ?? 0) > 1);
+        }
       });
   }
 
   function submit(form: FormData, notifyClient = false, replace?: { reservedId: string; notifyClient: boolean }) {
     setError(null);
-    setAskNotify(false);
     setReserved(null);
     startTransition(async () => {
       const res = await editAppointmentAction({
@@ -117,10 +158,20 @@ export function EditAppointmentSheet({
         single: multi && form.get("serviceId") !== "keep",
         date: String(form.get("date")),
         time: String(form.get("time")),
-        notify: notifyClient && canTell,
+        notify: notifyClient,
+        seenStart: toInstant(seen.date, seen.time).toISOString(),
         replace,
       }).catch(() => null);
+      // Fica aberta (ocupada) até a resposta; erro e reserva aparecem na folha de baixo
+      setConferindo(null);
       if (!res?.ok) {
+        // O horário saiu do lugar com a folha aberta: o que está na tela já não vale
+        if (res?.code === "CHANGED") {
+          notify.error(res.code);
+          setOpen(false);
+          router.refresh();
+          return;
+        }
         // Horário preso só por uma reserva: pergunta se mantém ou cancela e repete com `replace`
         if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
           setReserved({ id: res.reservedId, form, notifyClient });
@@ -135,11 +186,6 @@ export function EditAppointmentSheet({
       showRescheduleNotice(res.data.notice, clientName);
       setOpen(false);
     });
-  }
-
-  function save(notifyClient: boolean) {
-    const form = document.getElementById(formId);
-    if (form instanceof HTMLFormElement) submit(new FormData(form), notifyClient);
   }
 
   return (
@@ -161,6 +207,23 @@ export function EditAppointmentSheet({
               reserved && submit(reserved.form, reserved.notifyClient, { reservedId: reserved.id, notifyClient: replaceNotify })
             }
           />
+          {/* Fora do <form>: o resumo não pode enviar o formulário */}
+          <Conferencia
+            nested
+            open={!!conferindo}
+            titulo={conferindo?.resumo.titulo ?? ""}
+            linhas={conferindo?.resumo.linhas}
+            efeitos={conferindo?.resumo.efeitos ?? []}
+            caixa={conferindo?.resumo.caixa}
+            confirmar="Remarcar"
+            ocupado={pending}
+            ocupadoLabel="Remarcando…"
+            onConfirm={(avisar) => conferindo && submit(conferindo.form, avisar)}
+            onBack={() => {
+              foco.devolver();
+              setConferindo(null);
+            }}
+          />
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-1 text-xl font-bold">Editar {clientName.split(/\s+/)[0]}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
@@ -172,8 +235,9 @@ export function EditAppointmentSheet({
               id={formId}
               onSubmit={(e) => {
                 e.preventDefault();
+                // Horário novo: a pausa entra como linha do resumo, sem pergunta à parte
+                if (moved) return conferir(new FormData(e.currentTarget));
                 if (pause && pauseOk !== pickKey) return setAskPause(true);
-                if (canTell) return setAskNotify(true);
                 submit(new FormData(e.currentTarget));
               }}
               className="grid gap-3"
@@ -271,19 +335,9 @@ export function EditAppointmentSheet({
                   onConfirm={() => {
                     setPauseOk(pickKey);
                     setAskPause(false);
-                    if (canTell) return setAskNotify(true);
                     const form = document.getElementById(formId);
                     if (form instanceof HTMLFormElement) submit(new FormData(form));
                   }}
-                />
-              ) : askNotify && canTell ? (
-                <NotifyAsk
-                  title={`Avisar ${first} do novo horário?`}
-                  text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
-                  confirmLabel="Salvar"
-                  busy={pending}
-                  onConfirm={save}
-                  onBack={() => setAskNotify(false)}
                 />
               ) : (
               <Botao

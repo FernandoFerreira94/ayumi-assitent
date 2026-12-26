@@ -507,6 +507,9 @@ export function AppointmentCard({
         <RescheduleOptions
           id={id}
           clientName={clientName}
+          servico={serviceName}
+          preco={price}
+          noPhone={!clientPhone}
           onSettled={onSettled}
           cancelAsked={!!cancelAskedAt}
           current={{ date, time: startHHMM }}
@@ -592,6 +595,7 @@ export function AppointmentCard({
                 clientName={clientName}
                 serviceId={serviceId}
                 serviceName={serviceName}
+                price={price}
                 date={date}
                 start={startHHMM}
                 minutes={minutes}
@@ -653,6 +657,7 @@ export function AppointmentCard({
             clientName={clientName}
             serviceId={serviceId}
             serviceName={serviceName}
+            price={price}
             date={date}
             start={startHHMM}
             minutes={minutes}

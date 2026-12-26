@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 test("Histórico do cartão mostra a remarcação acima da marcação, com quem fez", async ({ page }) => {
@@ -28,7 +29,7 @@ test("Histórico do cartão mostra a remarcação acima da marcação, com quem 
   await page.getByRole("button", { name: "Remarcar" }).click();
   await page.getByLabel("Horário").selectOption("12:00");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await confirmaConferencia(page, "Remarcar");
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
 
   await page.goto(`/calendario?d=${addDays(todayStr(), 2)}`);

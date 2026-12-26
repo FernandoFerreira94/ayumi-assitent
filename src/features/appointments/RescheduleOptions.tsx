@@ -4,16 +4,19 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
+import { Conferencia } from "@/components/ui/Conferencia";
 import { Icon } from "@/components/ui/Icon";
+import { conferenciaDaMudanca } from "@/features/conferencia/texto";
 import { formatDatePref } from "@/features/messaging/date-pref";
 import type { OfferSendResult } from "@/features/reschedule-offers/send";
+import { toInstant } from "@/lib/dates";
 import type { ErrorCode } from "@/lib/errors";
+import { useDevolverFoco } from "@/lib/use-devolver-foco";
 import { loadRescheduleOptions, offerRescheduleSlots, rescheduleAppointment, type RescheduleOptionsData } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { useGlass } from "@/features/glass/useGlass";
 import { dayShort } from "./day-short";
-import { NotifyAsk } from "./NotifyAsk";
-import { RescheduleConfirm, RescheduleGlass } from "./RescheduleGlass";
+import { RescheduleGlass } from "./RescheduleGlass";
 import { ReservedAsk } from "./ReservedAsk";
 import type { SlotOption } from "./reschedule-options";
 import { showRescheduleNotice } from "./reschedule-notice";
@@ -31,6 +34,9 @@ const ASK_ERRORS: Record<Exclude<OfferSendResult, "sent" | "queued_6h">, ErrorCo
   invalid: "VALIDATION",
 };
 
+/** O horário ainda vai acontecer (só então há o que avisar à cliente). */
+const isFuture = (o: { date: string; time: string }) => toInstant(o.date, o.time).getTime() > Date.now();
+
 /** O dia e horário exatos que a cliente pediu, se estão livres. Só o dia (ou o período) não basta para aceitar direto. */
 const askedSlot = (d: Loaded | null) => (d?.pref?.date && d.pref.time ? d.options.find((o) => o.exact) : undefined);
 
@@ -41,6 +47,9 @@ const askedSlot = (d: Loaded | null) => (d?.pref?.date && d.pref.time ? d.option
 export function RescheduleOptions({
   id,
   clientName,
+  servico,
+  preco,
+  noPhone = false,
   onSettled,
   cancelAsked = false,
   current,
@@ -50,29 +59,34 @@ export function RescheduleOptions({
 }: {
   id: string;
   clientName: string;
+  /** Serviço e valor como o cartão mostra, para o resumo */
+  servico: string;
+  preco?: string;
+  noPhone?: boolean;
   onSettled?: () => void;
   /** O pedido é de cancelar: o texto muda e os horários ficam como segunda opção */
   cancelAsked?: boolean;
-  /** Dia e horário marcados hoje (a vista em vidro mostra ao lado do pedido) */
-  current?: { date: string; time: string };
+  /** Dia e horário marcados hoje: o "antes" do resumo, e a vista em vidro mostra ao lado do pedido */
+  current: { date: string; time: string };
   /** Dentro da folha do dia: a confirmação abre como folha aninhada */
   inSheet?: boolean;
   /** Só na vista em vidro: recusar o pedido e manter o horário (no tema atual o botão é do cartão) */
   onKeep?: () => void;
   keeping?: boolean;
 }) {
-  const glass = useGlass() && !!current;
+  const glass = useGlass();
   const router = useRouter();
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   // Horários marcados (até 4): um só pode remarcar direto; um ou mais viram a pergunta à cliente
   const [sel, setSel] = useState<SlotOption[]>([]);
-  const [asking, setAsking] = useState(false);
+  // Resumo aberto: guarda o horário que estava na tela ao abrir
+  const [seen, setSeen] = useState<{ date: string; time: string } | null>(null);
   const [custom, setCustom] = useState<SlotOption[]>([]);
   const [adding, setAdding] = useState(false);
   const [day, setDay] = useState("");
   const [time, setTime] = useState("");
-  const picked = asking && sel.length === 1 ? sel[0] : null;
+  const picked = seen && sel.length === 1 ? sel[0] : null;
   // Só o horário pedido marcado: ela já escolheu esse, então o botão grande aceita em vez de perguntar
   const asked = cancelAsked ? undefined : askedSlot(data);
   const accepting = !!asked && sel.length === 1 && sel[0].date === asked.date && sel[0].time === asked.time;
@@ -81,7 +95,7 @@ export function RescheduleOptions({
   const isSel = (o: SlotOption) => sel.some((x) => x.date === o.date && x.time === o.time);
   const toggle = (o: SlotOption) => {
     setPreset(false);
-    setAsking(false);
+    setSeen(null);
     setSel((cur) =>
       isSel(o)
         ? cur.filter((x) => x.date !== o.date || x.time !== o.time)
@@ -102,7 +116,12 @@ export function RescheduleOptions({
     },
     [cancelAsked],
   );
-  const [reserved, setReserved] = useState<{ id: string; slot: SlotOption; notifyClient: boolean } | null>(null);
+  const [reserved, setReserved] = useState<{
+    id: string;
+    slot: SlotOption;
+    notifyClient: boolean;
+    from: { date: string; time: string };
+  } | null>(null);
   const [pending, start] = useTransition();
 
   const alive = useRef(true);
@@ -128,25 +147,46 @@ export function RescheduleOptions({
     };
   }, [load]);
 
-  function move(slot: SlotOption, notifyClient: boolean, replace?: { reservedId: string; notifyClient: boolean }) {
+  const foco = useDevolverFoco(!!picked);
+  function openConfirm() {
+    foco.guardar();
+    setSeen(current);
+  }
+
+  function move(
+    slot: SlotOption,
+    from: { date: string; time: string },
+    notifyClient: boolean,
+    replace?: { reservedId: string; notifyClient: boolean },
+  ) {
     // Toque duplo rápido: a segunda chamada entra antes do `pending` refletir na tela
     if (!data || busy.current) return;
     busy.current = true;
     start(async () => {
       try {
-        const res = await rescheduleAppointment(id, slot.date, slot.time, data.durationMin, notifyClient, replace).catch(
-          () => null,
-        );
+        const res = await rescheduleAppointment(
+          id,
+          slot.date,
+          slot.time,
+          data.durationMin,
+          notifyClient,
+          replace,
+          false,
+          undefined,
+          toInstant(from.date, from.time).toISOString(),
+        ).catch(() => null);
         setSel([]);
-        setAsking(false);
+        setSeen(null);
         setReserved(null);
         if (!res || !res.ok) {
           // Alguém reservou esse horário depois da busca: pergunta se mantém ou cancela
           if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
-            setReserved({ id: res.reservedId, slot, notifyClient });
+            setReserved({ id: res.reservedId, slot, notifyClient, from });
             return;
           }
           notify.error(res ? res.code : "NETWORK");
+          // O horário saiu do lugar por fora: o cartão também está velho
+          if (res?.code === "CHANGED") router.refresh();
           // A lista pode estar velha (horário tomado por outra pessoa): busca de novo e limpa a seleção
           setData(null);
           load();
@@ -240,8 +280,42 @@ export function RescheduleOptions({
       onKeep={() => setReserved(null)}
       onReplace={(replaceNotify) =>
         reserved &&
-        move(reserved.slot, reserved.notifyClient, { reservedId: reserved.id, notifyClient: replaceNotify })
+        move(reserved.slot, reserved.from, reserved.notifyClient, {
+          reservedId: reserved.id,
+          notifyClient: replaceNotify,
+        })
       }
+    />
+  );
+  const resumo =
+    picked && seen
+      ? conferenciaDaMudanca({
+          cliente: clientName,
+          servico,
+          preco,
+          de: seen,
+          para: picked,
+          podeAvisar: !noPhone && isFuture(picked),
+          semTelefone: noPhone,
+        })
+      : null;
+  const conferencia = (
+    <Conferencia
+      open={!!resumo}
+      nested={inSheet}
+      titulo={resumo?.titulo ?? ""}
+      linhas={resumo?.linhas}
+      efeitos={resumo?.efeitos ?? []}
+      caixa={resumo?.caixa}
+      confirmar="Remarcar"
+      ocupado={pending}
+      ocupadoLabel="Remarcando…"
+      onConfirm={(avisar) => picked && seen && move(picked, seen, avisar)}
+      onBack={() => {
+        foco.devolver();
+        setSeen(null);
+        selectAsked(data);
+      }}
     />
   );
   const offer = data?.offer ? (
@@ -255,7 +329,7 @@ export function RescheduleOptions({
           onClick={() => {
             const c = { ...data.offer!.chosen!, exact: false };
             setSel([c]);
-            setAsking(true);
+            openConfirm();
           }}
         >
           Remarcar para este
@@ -297,30 +371,21 @@ export function RescheduleOptions({
             if (!asked) return;
             setSel([asked]);
             setPreset(true);
-            setAsking(true);
+            openConfirm();
           }}
           onKeep={onKeep}
           onToggle={toggle}
           // O próprio horário pedido, digitado em "Outro", é aceitar: não entra como opção a perguntar
           onAdd={(o) => (asked && o.date === asked.date && o.time === asked.time ? setSel([asked]) : addSlot(o))}
           onAsk={ask}
-          onDirect={() => setAsking(true)}
+          onDirect={openConfirm}
           onRetry={() => {
             setFailed(false);
             load();
           }}
         />
         {reservedAsk}
-        <RescheduleConfirm
-          slot={picked}
-          nested={inSheet}
-          busy={pending}
-          onConfirm={(notifyClient) => picked && move(picked, notifyClient)}
-          onBack={() => {
-            setAsking(false);
-            selectAsked(data);
-          }}
-        />
+        {conferencia}
       </>
     );
   }
@@ -417,17 +482,17 @@ export function RescheduleOptions({
           </button>
         )
       ) : null}
-      {accepting && !asking ? (
+      {accepting ? (
         <Botao
           type="button"
           disabled={pending}
-          onClick={() => setAsking(true)}
+          onClick={openConfirm}
           className="btn-tint flex min-h-12 items-center justify-center gap-1.5 rounded-full px-4 text-base font-bold disabled:opacity-60"
         >
           <Icon name="check" size={18} />
           Aceitar {dayShort(sel[0].date)} às {sel[0].time}
         </Botao>
-      ) : sel.length && !asking ? (
+      ) : sel.length ? (
         <div className="grid gap-2">
           <button
             type="button"
@@ -440,25 +505,14 @@ export function RescheduleOptions({
           <Botao
             type="button"
             disabled={pending || sel.length !== 1}
-            onClick={() => setAsking(true)}
+            onClick={openConfirm}
             className="btn-glass min-h-12 rounded-full px-4 text-base font-bold disabled:opacity-60"
           >
             Remarcar direto
           </Botao>
         </div>
       ) : null}
-      {picked ? (
-        <NotifyAsk
-          title={`Remarcar para ${dayShort(picked.date)} às ${picked.time}?`}
-          confirmLabel="Remarcar"
-          busy={pending}
-          onConfirm={(notify) => move(picked, notify)}
-          onBack={() => {
-            setAsking(false);
-            selectAsked(data);
-          }}
-        />
-      ) : null}
+      {conferencia}
     </div>
   );
 }
