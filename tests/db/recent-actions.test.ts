@@ -6,9 +6,12 @@ import { CLIENT_LINK, staffAuthor, SYSTEM, type ChangeAuthor } from "@/db/author
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-const CARLA = staffAuthor({ userId: "u-carla", userName: "Carla" });
-const BIA = staffAuthor({ userId: "u-bia", userName: "Bia" });
-const OWNER = { userId: "u-carla", role: "owner", professionalId: null } as const;
+// Únicos por execução: client_ledger.created_by exige o usuário, e o e-mail dele é único no banco
+const CARLA_ID = `u-carla-${Date.now()}`;
+const BIA_ID = `u-bia-${Date.now()}`;
+const CARLA = staffAuthor({ userId: CARLA_ID, userName: "Carla" });
+const BIA = staffAuthor({ userId: BIA_ID, userName: "Bia" });
+const OWNER = { userId: CARLA_ID, role: "owner", professionalId: null } as const;
 /** Depois de todos os horários do teste, para poder concluir */
 const LATER = new Date("2031-01-01T12:00:00-03:00");
 
@@ -35,9 +38,9 @@ d("lista das últimas ações (Postgres real)", () => {
       return r.data.id;
     }, author);
   const status = (id: string, next: "cancelled" | "done") =>
-    run((tx) => core.setStatus(tx, id, next, LATER, "u-carla"));
+    run((tx) => core.setStatus(tx, id, next, LATER, CARLA_ID));
   const paid = (id: string, method: "pix" | "dinheiro" | null) =>
-    run((tx) => core.setPayment(tx, id, method ? { method } : null, "u-carla"));
+    run((tx) => core.setPayment(tx, id, method ? { method } : null, CARLA_ID));
   const list = (me: Parameters<typeof store.loadRecentActions>[1] = OWNER, limit?: number) =>
     run((tx) => store.loadRecentActions(tx, me, new Date(), limit));
 
@@ -47,6 +50,8 @@ d("lista das últimas ações (Postgres real)", () => {
     wallet = await import("@/features/wallet/core");
     store = await import("@/features/recent-actions/store");
     admin = postgres(url!, { max: 1, onnotice: () => {} });
+    for (const [id, name] of [[CARLA_ID, "Carla"], [BIA_ID, "Bia"]] as const)
+      await admin`insert into "user" (id, name, email) values (${id}, ${name}, ${`${id}@t.test`})`;
     [{ id: T }] = await admin`insert into tenants (name) values (${"Salão Ações " + sfx}) returning id`;
     [{ id: other }] = await admin`insert into tenants (name) values (${"Outro Ações " + sfx}) returning id`;
     [{ id: S }] =
@@ -67,6 +72,7 @@ d("lista das últimas ações (Postgres real)", () => {
   });
   afterAll(async () => {
     await admin`delete from tenants where id in (${T}, ${other})`;
+    await admin`delete from "user" where id in (${CARLA_ID}, ${BIA_ID})`;
     await admin.end();
   });
 
@@ -83,7 +89,7 @@ d("lista das últimas ações (Postgres real)", () => {
   it("profissional não vê ação num horário que passou para outra", async () => {
     const id = await book(CARLA);
     await admin`update appointments set professional_id = ${bia} where id = ${id}`;
-    expect(await list({ userId: "u-carla", role: "professional", professionalId: ana })).toEqual([]);
+    expect(await list({ userId: CARLA_ID, role: "professional", professionalId: ana })).toEqual([]);
     expect(await list()).toMatchObject([{ blocked: "Mudou de novo depois" }]);
   });
 
@@ -97,7 +103,7 @@ d("lista das últimas ações (Postgres real)", () => {
         appointmentId: id,
         amountCents: 500,
         method: "pix",
-        createdBy: "u-carla",
+        createdBy: CARLA_ID,
         externalId: `mp:${sfx}`,
       }),
     );
@@ -153,7 +159,7 @@ d("lista das últimas ações (Postgres real)", () => {
     for (const item of await list()) {
       const found = await run((tx) => store.findRawAction(tx, OWNER, item.id));
       expect(found).toMatchObject({ action: { id: item.id }, state: { id } });
-      expect(await run((tx) => store.findRawAction(tx, { ...OWNER, userId: "u-bia" }, item.id))).toBeNull();
+      expect(await run((tx) => store.findRawAction(tx, { ...OWNER, userId: BIA_ID }, item.id))).toBeNull();
     }
   });
 
@@ -166,7 +172,7 @@ d("lista das últimas ações (Postgres real)", () => {
         serviceIds: [S],
         professionalId: ana,
         payment: { method: "pix" },
-        createdBy: "u-carla",
+        createdBy: CARLA_ID,
       });
       if (!r.ok) throw new Error(`não agendou: ${r.code}`);
       return r.data.id;
@@ -189,7 +195,7 @@ d("lista das últimas ações (Postgres real)", () => {
   });
 
   it("sem permissão de registrar pagamento naquele horário, o pagamento não aparece", async () => {
-    const ME = { userId: "u-carla", role: "professional", professionalId: ana } as const;
+    const ME = { userId: CARLA_ID, role: "professional", professionalId: ana } as const;
     const id = await book(CARLA);
     await paid(id, "pix");
     expect((await list(ME)).map((i) => i.id.slice(0, 2))).toEqual(["p:", "e:"]);
@@ -200,9 +206,9 @@ d("lista das últimas ações (Postgres real)", () => {
   it("lote com um horário que passou para outra some para a profissional", async () => {
     const [first, second] = [await book(SYSTEM), await book(SYSTEM)];
     await run(async (tx) => {
-      for (const id of [first, second]) await core.setStatus(tx, id, "done", LATER, "u-carla");
+      for (const id of [first, second]) await core.setStatus(tx, id, "done", LATER, CARLA_ID);
     });
-    const ME = { userId: "u-carla", role: "professional", professionalId: ana } as const;
+    const ME = { userId: CARLA_ID, role: "professional", professionalId: ana } as const;
     expect(await list(ME)).toMatchObject([{ title: "Concluiu 2 atendimentos", blocked: "Vários de uma vez" }]);
     await admin`update appointments set professional_id = ${bia} where id = ${second}`;
     expect(await list(ME)).toEqual([]);
@@ -214,7 +220,7 @@ d("lista das últimas ações (Postgres real)", () => {
     const id = await book(CARLA, date);
     await status(id, "cancelled");
     const missed = await book(BIA, date, C2);
-    await run((tx) => core.setStatus(tx, missed, "no_show", LATER, "u-bia"), BIA);
+    await run((tx) => core.setStatus(tx, missed, "no_show", LATER, BIA_ID), BIA);
     expect((await list())[0]).toMatchObject({ title: "Cancelou Lia Souza", blocked: "Horário já ocupado" });
   });
 
