@@ -15,24 +15,30 @@ final class LockPolicy {
     return leftAt < 0 || now < leftAt || now - leftAt >= GRACE_MS;
   }
 
-  /** Desde quando a pessoa está fora. A tela da senha do celular não conta, a não ser que ela saia sem confirmar. */
+  /**
+   * Desde quando a pessoa está fora, e a decisão de cobrir quando ela volta. Vale também com um pedido aberto: a tela
+   * da senha do Android antigo conta como saída, mas dentro da carência não faz nada.
+   */
   static final class Away {
-    private long leftAt = -1;
-    private long leftWhileAsking = -1;
+    private static final long COLD = -1; // app aberto do zero
+    private static final long HERE = -2;
 
-    void stopped(long now, boolean asking) {
-      if (asking) leftWhileAsking = now;
-      else leftAt = now;
+    private long since = COLD;
+
+    void stopped(long now) {
+      if (since == HERE) since = now;
     }
 
-    void answered(boolean confirmed) {
-      if (confirmed) leftAt = -1; // está aqui: nada a contar até sair de novo
-      else if (leftWhileAsking >= 0) leftAt = leftWhileAsking;
-      leftWhileAsking = -1;
+    /** Confirmou a identidade: está aqui, mesmo que a resposta chegue antes de a tela voltar. */
+    void confirmed() {
+      since = HERE;
     }
 
-    long leftAt() {
-      return leftAt;
+    /** Chame na volta. Avalia a ausência uma vez só: depois disso a pessoa está aqui até sair de novo. */
+    boolean returned(boolean open, boolean secure, long now) {
+      long left = since;
+      since = HERE;
+      return left != HERE && shouldLock(open, secure, left, now);
     }
   }
 }

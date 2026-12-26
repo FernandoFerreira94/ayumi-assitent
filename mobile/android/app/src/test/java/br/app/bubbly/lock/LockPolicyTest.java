@@ -1,6 +1,5 @@
 package br.app.bubbly.lock;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -17,38 +16,70 @@ public class LockPolicyTest {
     assertTrue(LockPolicy.shouldLock(true, true, 5_000, 1_000)); // relógio voltou: aparelho reiniciou
   }
 
-  @Test
-  public void sairDoAppContaOTempo() {
+  /** App aberto do zero, já desbloqueado: a pessoa está aqui. */
+  private static LockPolicy.Away aberto() {
     LockPolicy.Away away = new LockPolicy.Away();
-    assertEquals(-1, away.leftAt());
-    away.stopped(1_000, false);
-    assertEquals(1_000, away.leftAt());
+    away.returned(true, true, 0);
+    return away;
+  }
+
+  private static boolean voltou(LockPolicy.Away away, long now) {
+    return away.returned(true, true, now);
   }
 
   @Test
-  public void telaDeSenhaQueConfirmouNaoContaTempo() {
+  public void abertoDoZeroCobreUmaVez() {
     LockPolicy.Away away = new LockPolicy.Away();
-    away.stopped(1_000, false);
-    away.stopped(9_000, true); // a senha do celular abriu outra tela
-    assertEquals(1_000, away.leftAt());
-    away.answered(true);
-    // Quem acabou de confirmar está aqui: a volta da tela de senha não pode cobrir de novo pelo tempo antigo.
-    assertEquals(-1, away.leftAt());
+    assertTrue(voltou(away, 10));
+    assertFalse(voltou(away, 20));
   }
 
   @Test
-  public void sairComOPedidoAbertoSemConfirmarContaDesdeASaida() {
-    LockPolicy.Away away = new LockPolicy.Away();
-    away.stopped(1_000, false);
-    away.stopped(9_000, true);
-    away.answered(false);
-    assertEquals(9_000, away.leftAt());
+  public void contaDesdeASaida() {
+    LockPolicy.Away away = aberto();
+    away.stopped(1_000);
+    assertFalse(voltou(away, 300_999));
+    away.stopped(400_000);
+    assertTrue(voltou(away, 700_000));
   }
 
   @Test
-  public void respostaSemTerSaidoNaoMudaNada() {
-    LockPolicy.Away away = new LockPolicy.Away();
-    away.answered(false);
-    assertEquals(-1, away.leftAt());
+  public void saiuVoltouEMuitoDepoisNaoCobre() {
+    LockPolicy.Away away = aberto();
+    away.stopped(1_000);
+    assertFalse(voltou(away, 11_000));
+    // Cancelar um pedido 400 s depois não é saída: ninguém deixou o app.
+    assertFalse(voltou(away, 400_000));
+  }
+
+  @Test
+  public void voltouDepoisDaCarenciaComPedidoAbertoCobre() {
+    LockPolicy.Away away = aberto();
+    away.confirmed();
+    away.stopped(10_000); // saiu com o pedido aberto
+    assertTrue(voltou(away, 370_000));
+  }
+
+  @Test
+  public void telaDeSenhaCurtaNaoCobre() {
+    LockPolicy.Away away = aberto();
+    away.stopped(9_000); // a senha do celular abriu outra tela
+    assertFalse(voltou(away, 40_000));
+  }
+
+  @Test
+  public void telaDeSenhaQueConfirmouAntesDaVoltaNaoCobre() {
+    LockPolicy.Away away = aberto();
+    away.stopped(9_000);
+    away.confirmed();
+    assertFalse(voltou(away, 900_000));
+  }
+
+  @Test
+  public void doisStopsSemVoltaContamDoPrimeiro() {
+    LockPolicy.Away away = aberto();
+    away.stopped(1_000);
+    away.stopped(200_000);
+    assertTrue(voltou(away, 301_000));
   }
 }

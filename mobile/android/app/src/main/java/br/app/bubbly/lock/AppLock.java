@@ -4,6 +4,8 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
@@ -11,6 +13,7 @@ import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -20,6 +23,8 @@ import androidx.annotation.NonNull;
 import androidx.biometric.BiometricManager.Authenticators;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import br.app.bubbly.R;
 import com.getcapacitor.BridgeActivity;
 import java.util.function.Consumer;
@@ -36,6 +41,24 @@ public final class AppLock {
     boolean asked;
   }
 
+  private static final class Bars {
+    final Drawable background;
+    final boolean lightStatus;
+    final boolean lightNavigation;
+    final int statusColor;
+    final int navigationColor;
+
+    Bars(Drawable background, boolean lightStatus, boolean lightNavigation, int statusColor, int navigationColor) {
+      this.background = background;
+      this.lightStatus = lightStatus;
+      this.lightNavigation = lightNavigation;
+      this.statusColor = statusColor;
+      this.navigationColor = navigationColor;
+    }
+  }
+
+  private static final String PURPLE = "#6D4AFF";
+
   private static Session session = new Session();
 
   private final BridgeActivity activity;
@@ -48,6 +71,7 @@ public final class AppLock {
   private LockStore store;
   private BiometricPrompt prompt;
   private View cover;
+  private Bars barsBefore;
   private Consumer<Boolean> pending;
   private boolean started;
 
@@ -77,26 +101,26 @@ public final class AppLock {
       }
     });
     dropIfInsecure();
-    if (session.locked || due()) cover();
+    if (session.locked || absenceRequiresLock()) cover();
     applyRecents();
   }
 
   public void onStart() {
     started = true;
     dropIfInsecure();
-    if (pending != null) return;
-    if (cover == null && session.away.leftAt() >= 0 && due()) cover();
-    if (cover != null && !session.asked) {
-      // Depois do resume: antes disso o androidx pode ignorar o pedido.
-      cover.post(() -> {
-        if (started && cover != null && !session.asked) unlock();
-      });
-    }
+    // Com um pedido aberto também: a agenda não pode aparecer enquanto a resposta não chega.
+    if (absenceRequiresLock()) cover();
+    askOnce();
+  }
+
+  public void onConfigurationChanged() {
+    barsBefore = null; // o app acabou de repintar as barras: guarda o que ele pôs e pinta de novo
+    paintBars();
   }
 
   public void onStop() {
     started = false;
-    session.away.stopped(SystemClock.elapsedRealtime(), pending != null);
+    session.away.stopped(SystemClock.elapsedRealtime());
   }
 
   public void onDestroy() {
@@ -161,18 +185,27 @@ public final class AppLock {
     release();
   }
 
-  private boolean due() {
-    return LockPolicy.shouldLock(store.open(), secure(), session.away.leftAt(), SystemClock.elapsedRealtime());
+  private boolean absenceRequiresLock() {
+    return session.away.returned(store.open(), secure(), SystemClock.elapsedRealtime());
+  }
+
+  /** Um pedido automático por bloqueio; depois dele, só pelo botão. */
+  private void askOnce() {
+    if (cover == null || session.asked || pending != null) return;
+    // Depois do resume: antes disso o androidx pode ignorar o pedido.
+    cover.post(() -> {
+      if (started && cover != null && !session.asked && pending == null) unlock();
+    });
   }
 
   private void answer(boolean confirmed) {
-    session.away.answered(confirmed);
+    if (confirmed) session.away.confirmed();
     Consumer<Boolean> done = pending;
     if (done == null) return;
     pending = null;
     done.accept(confirmed);
-    // Saiu com o pedido aberto e voltou depois da carência.
-    if (!confirmed && started && cover == null && session.away.leftAt() >= 0 && due()) cover();
+    // A capa entrou por cima de um pedido aberto que acabou sem confirmar: falta o pedido de desbloqueio.
+    if (!confirmed && started) askOnce();
   }
 
   private void unlock() {
@@ -186,7 +219,7 @@ public final class AppLock {
     session.locked = true;
 
     FrameLayout frame = new FrameLayout(activity);
-    frame.setBackgroundColor(Color.parseColor("#6D4AFF"));
+    frame.setBackgroundColor(Color.parseColor(PURPLE));
     frame.setClickable(true);
     frame.setFocusableInTouchMode(true);
 
@@ -201,7 +234,7 @@ public final class AppLock {
     button.setContentDescription(activity.getString(R.string.lock_unlock));
     button.setAllCaps(false);
     button.setTextSize(16);
-    button.setTextColor(Color.parseColor("#6D4AFF"));
+    button.setTextColor(Color.parseColor(PURPLE));
     GradientDrawable pill = new GradientDrawable();
     pill.setColor(Color.WHITE);
     pill.setCornerRadius(dp(24));
@@ -225,6 +258,47 @@ public final class AppLock {
     InputMethodManager keyboard = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
     if (keyboard != null) keyboard.hideSoftInputFromWindow(frame.getWindowToken(), 0);
     activity.getOnBackPressedDispatcher().addCallback(activity, back);
+
+    // No onCreate o plugin SystemBars ainda vai pintar as barras: espera a tela entrar na janela.
+    if (activity.getWindow().getDecorView().isAttachedToWindow()) paintBars();
+    else cover.post(this::paintBars);
+  }
+
+  /**
+   * A capa vai até as bordas. Onde o conteúdo não passa por baixo das barras, o que aparece atrás delas é o fundo da
+   * janela (ou a cor da barra, antes do Android 15).
+   */
+  @SuppressWarnings("deprecation")
+  private void paintBars() {
+    if (cover == null) return;
+    Window window = activity.getWindow();
+    View decor = window.getDecorView();
+    WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, decor);
+    if (barsBefore == null) {
+      barsBefore = new Bars(decor.getBackground(), bars.isAppearanceLightStatusBars(),
+          bars.isAppearanceLightNavigationBars(), window.getStatusBarColor(), window.getNavigationBarColor());
+    }
+    int purple = Color.parseColor(PURPLE);
+    // Drawable novo: setBackgroundColor alteraria o que foi guardado.
+    decor.setBackground(new ColorDrawable(purple));
+    window.setStatusBarColor(purple);
+    window.setNavigationBarColor(purple);
+    bars.setAppearanceLightStatusBars(false);
+    bars.setAppearanceLightNavigationBars(false);
+  }
+
+  @SuppressWarnings("deprecation")
+  private void restoreBars() {
+    if (barsBefore == null) return;
+    Window window = activity.getWindow();
+    View decor = window.getDecorView();
+    WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, decor);
+    decor.setBackground(barsBefore.background);
+    window.setStatusBarColor(barsBefore.statusColor);
+    window.setNavigationBarColor(barsBefore.navigationColor);
+    bars.setAppearanceLightStatusBars(barsBefore.lightStatus);
+    bars.setAppearanceLightNavigationBars(barsBefore.lightNavigation);
+    barsBefore = null;
   }
 
   private void release() {
@@ -234,6 +308,7 @@ public final class AppLock {
     cover = null;
     back.remove();
     hidePage(false);
+    restoreBars();
   }
 
   /** Leitor de tela e teclado físico também não alcançam a página coberta. A WebView nasce focável. */
