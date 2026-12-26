@@ -2,6 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hashApiToken, newApiToken } from "@/features/atalhos/token";
+import { addDays, dayRange, toInstant, todayStr } from "@/lib/dates";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -49,20 +50,31 @@ d("chave de aparelho da Siri (Postgres real)", () => {
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-recepcao-a',${A},'reception')`;
     // Começa agora: ainda não terminou e cai no dia de hoje
     const start = new Date();
-    const end = new Date(start.getTime() + 3_600_000);
-    const book = async (tenant: string, client: string, prof: string | null, service: string) => {
+    // Um minuto antes (sem voltar para ontem): a Bia vem na frente da Ana em qualquer lista sem filtro
+    const earlier = new Date(Math.max(start.getTime() - 60_000, dayRange(todayStr(start))[0].getTime()));
+    const tomorrow = toInstant(addDays(todayStr(start), 1), "10:00");
+    const book = async (
+      tenant: string,
+      client: string,
+      prof: string | null,
+      service: string,
+      at = start,
+      status = "confirmed",
+    ) => {
+      const end = new Date(at.getTime() + 3_600_000);
       const phone = "+5511" + String(Date.now()).slice(-6) + String(++n).padStart(3, "0");
       const [{ id: c }] =
         await admin`insert into clients (tenant_id,name,phone_e164) values (${tenant},${client},${phone}) returning id`;
       await admin`insert into appointments (tenant_id,client_id,service_id,professional_id,starts_at,ends_at,price_cents,status)
-        values (${tenant},${c},${service},${prof},${start},${end},5000,'confirmed')`;
+        values (${tenant},${c},${service},${prof},${at},${end},5000,${status})`;
     };
     const [{ id: sA }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${A},'Corte',60,5000) returning id`;
     const [{ id: sB }] =
       await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${B},'Corte',60,5000) returning id`;
     await book(A, "Ana Souza", P1, sA);
-    await book(A, "Bia Lima", P2, sA);
+    await book(A, "Bia Lima", P2, sA, earlier, "pending_confirmation");
+    await book(A, "Bia Lima", P2, sA, tomorrow, "pending_confirmation");
     await book(B, "Cleo Dias", null, sB);
   });
 
@@ -139,8 +151,29 @@ d("chave de aparelho da Siri (Postgres real)", () => {
   });
 
   it("nenhum comando entrega a agenda de outra profissional", async () => {
-    for (const comando of ["agenda-amanha", "proximo", "confirmar", "livres-hoje", "livres-amanha", "resumo"])
+    // Só os comandos que falam nome; o filtro dos livres é coberto pelo teste do bloqueio
+    for (const comando of ["agenda-hoje", "agenda-amanha", "proximo", "confirmar", "resumo"]) {
       expect(await fala(comando, "u-prof-a")).not.toContain("Bia");
+      // A recepção vê o salão todo: sem o filtro, o mesmo comando diria "Bia"
+      expect(await fala(comando, "u-recepcao-a")).toContain("Bia");
+    }
+  });
+
+  it("livres: o expediente e o bloqueio do dia inteiro chegam à frase", async () => {
+    try {
+      for (let weekday = 0; weekday < 7; weekday++)
+        await admin`insert into working_hours (tenant_id,professional_id,weekday,opens,closes)
+          values (${A},${P1},${weekday},'09:00','18:00')`;
+      // O atendimento da Bia amanhã é de outra agenda: não encurta o horário livre
+      expect(await fala("livres-amanha", "u-prof-a")).toBe("Amanhã você tem livre das nove às seis da noite.");
+      const [from, to] = dayRange(addDays(todayStr(), 1));
+      await admin`insert into blocks (tenant_id,professional_id,starts_at,ends_at,reason)
+        values (${A},${P1},${from},${to},'Folga')`;
+      expect(await fala("livres-amanha", "u-prof-a")).toBe("Amanhã você não tem horário livre.");
+    } finally {
+      await admin`delete from blocks where tenant_id = ${A}`;
+      await admin`delete from working_hours where tenant_id = ${A}`;
+    }
   });
 
   it("resumo: a dona ouve valores, a recepção não", async () => {
@@ -192,6 +225,8 @@ d("chave de aparelho da Siri (Postgres real)", () => {
       expect(res.status).toBe(401);
       bodies.add(await res.text());
     }
-    expect([...bodies]).toEqual([JSON.stringify({ fala: "Abra o Bubbly e entre na sua conta para eu ver sua agenda." })]);
+    expect([...bodies]).toEqual([
+      JSON.stringify({ fala: "Abra o Bubbly e entre na sua conta para eu ver sua agenda." }),
+    ]);
   });
 });
