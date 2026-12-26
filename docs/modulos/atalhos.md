@@ -4,7 +4,7 @@ Atualizado em 26/12/2026. Os comandos da Siri no app só chegam às pessoas numa
 
 **Em linguagem simples:** a pessoa fala com a Siri ("Agenda de hoje no Bubbly") e ouve a resposta sem abrir o app. Os comandos vêm prontos no app do iPhone, sem ativar nada: basta instalar e entrar na conta. Só leem; "Novo agendamento" apenas abre o app na folha, e quem marca é a pessoa. Quem tinha um Atalho antigo, criado no PWA, continua funcionando.
 
-> **Estado em 26/12:** o Swift foi **compilado no simulador pelo `ios-check` em 26/12/2026**; **ainda não testado num iPhone**. Depois disso o `Resumo do dia` passou a exigir este aparelho desbloqueado: rodar o `ios-check` de novo. Os comandos só chegam às pessoas numa **versão nova do app, ainda não publicada**.
+> **Estado em 26/12:** o Swift foi **compilado no simulador pelo `ios-check` em 26/12/2026**; **ainda não testado num iPhone**. Os comandos só chegam às pessoas numa **versão nova do app, ainda não publicada**.
 
 **Frase falada ou comando?** O texto que a Siri responde vem do servidor: mudou, não precisa de build. Comando novo, ou outra frase para chamá-lo (`BubblyShortcuts`), precisa de build e versão nova na loja.
 
