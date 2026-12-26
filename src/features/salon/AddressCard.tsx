@@ -1,15 +1,18 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Drawer } from "vaul";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, SHEET_SCROLL, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import type { ActionResult } from "@/lib/errors";
 import { formatAddress, mapsUrl, type StudioAddress } from "./address";
 import { saveAddress } from "./address-actions";
 import { AddressFields } from "./AddressFields";
+import { orOffline } from "@/lib/or-offline";
 
 /**
  * Endereço do estabelecimento em Meu perfil: cartão com o endereço salvo e o sheet de edição.
@@ -22,10 +25,11 @@ export function AddressCard({ initial }: { initial: StudioAddress }) {
   const [f, setF] = useState(initial);
   const line = formatAddress(saved);
 
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await saveAddress(prev, fd);
+    const res = await orOffline(saveAddress(prev, fd));
     if (res.ok) {
-      notify.success("Endereço salvo");
+      await salvo("Endereço salvo");
       setSaved(f);
       setOpen(false);
     } else if (res.code !== "VALIDATION") notify.error(res.code);
@@ -70,9 +74,12 @@ export function AddressCard({ initial }: { initial: StudioAddress }) {
       )}
 
       <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={openSheet}>
-        <Drawer.Trigger className="btn-tint inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-bold">
+        <Botao
+          como={Drawer.Trigger}
+          className="btn-tint inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-base font-bold"
+        >
           {line ? "Editar endereço" : "Cadastrar endereço"}
-        </Drawer.Trigger>
+        </Botao>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
           <Drawer.Content
@@ -92,7 +99,9 @@ export function AddressCard({ initial }: { initial: StudioAddress }) {
             <form action={action} className={SHEET_SCROLL} noValidate>
               <div className="grid gap-3">
                 <AddressFields value={f} onChange={setF} error={err} />
-                <SubmitButton pendingLabel="Salvando…">Salvar endereço</SubmitButton>
+                <SaveButton pendingLabel="Salvando…" savedLabel="Endereço salvo" salvar={salvar}>
+                  Salvar endereço
+                </SaveButton>
               </div>
             </form>
           </Drawer.Content>

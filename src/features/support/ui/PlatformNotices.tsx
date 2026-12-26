@@ -30,7 +30,7 @@ export async function PlatformNotices({ tenantId, userId, role }: { tenantId: st
   return (
     <>
       {notices.length || news ? (
-        <NoticeList notices={notices.map(({ id, title, body, tone }) => ({ id, title, body, tone }))} news={news} />
+        <NoticeList notices={notices.map(({ id, title, body, tone, liked }) => ({ id, title, body, tone, liked }))} news={news} />
       ) : null}
       {askFeedback ? <FeedbackDialog /> : null}
     </>

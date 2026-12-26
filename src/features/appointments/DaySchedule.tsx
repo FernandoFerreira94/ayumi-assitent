@@ -132,6 +132,7 @@ export async function DaySchedule({
         : null,
     extra: r.extraCents > 0 ? { label: r.extraLabel, value: formatBRL(r.extraCents) } : null,
     notes: r.notes,
+    stars: r.stars,
     payment: paymentView(r),
     session: parseSessionUse(r.session),
     autoDone: r.status === "done" && r.autoDoneAt !== null,

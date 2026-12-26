@@ -1,6 +1,6 @@
 // tests/unit/app-menu.test.tsx
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/agenda",
@@ -10,6 +10,7 @@ vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => null }));
 vi.mock("@/components/nav/SignOutButton", () => ({ SignOutButton: () => null }));
 
 import { AppMenu } from "@/components/nav/AppMenu";
+import { setGlass } from "@/features/glass/useGlass";
 
 const base = { userName: "Yumi", studioName: "Estúdio", whatsapp: "open" as const, pendencias: 0, version: "1.0.0" };
 
@@ -85,5 +86,21 @@ describe("AppMenu: selo de menu", () => {
     render(<AppMenu {...base} />);
     expect(screen.getByTestId("menu-selo")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Abrir menu" })).toBeInTheDocument();
+  });
+});
+
+describe("AppMenu em vidro", () => {
+  afterEach(() => setGlass(false));
+
+  it("os cards são todos a mesma peça e guardam nomes, destino e tela atual", () => {
+    setGlass(true);
+    const { container } = render(<AppMenu {...base} activePros={3} pendencias={12} />);
+    const cards = [...container.querySelectorAll("ul.grid-cols-3 > li > a")];
+    expect(cards.length).toBeGreaterThan(10);
+    expect(cards.every((c) => c.className === "menu-card")).toBe(true);
+    expect(screen.getByRole("link", { name: "Painel", hidden: true })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: /Pendências.*9\+/, hidden: true })).toHaveAttribute("href", "/pendencias");
+    // Fechado, o menu não desenha vidro
+    expect(container.querySelector("dialog li canvas")).toBeNull();
   });
 });

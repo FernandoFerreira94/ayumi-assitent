@@ -1,6 +1,9 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { CampoHora } from "@/components/ui/CampoHora";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
@@ -9,6 +12,7 @@ import { weekFromForm } from "./form";
 import type { Day } from "./slots";
 import { HOUR_OPTIONS } from "./times";
 import { TileTitle } from "@/components/ui/Icon";
+import { orOffline } from "@/lib/or-offline";
 
 const NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 // 16px: abaixo disso o iPhone dá zoom na tela ao tocar no campo
@@ -31,10 +35,11 @@ export function HoursForm({
   onWeek?: (week: Day[]) => void;
 }) {
   const [localBad, setLocalBad] = useState<ActionResult<Day[]> | null>(null);
+  const { salvar, salvo } = useSalvo();
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await saveWorkingHours(prev, fd);
+    const res = await orOffline(saveWorkingHours(prev, fd));
     if (res.ok) {
-      notify.success("Expediente salvo");
+      await salvo("Expediente salvo");
       onSaved?.();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -70,21 +75,22 @@ export function HoursForm({
               <input type="checkbox" name={`open-${i}`} defaultChecked={!!d} className="check-round" />
               {name}
             </label>
-            <select name={`opens-${i}`} aria-label={`${name}: abre`} defaultValue={d?.opens ?? "09:00"} className={sel}>
-              {HOUR_OPTIONS.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-            <select
+            <CampoHora
+              name={`opens-${i}`}
+              ariaLabel={`${name}: abre`}
+              defaultValue={d?.opens ?? "09:00"}
+              className={sel}
+              opcoes={HOUR_OPTIONS}
+              passo={15}
+            />
+            <CampoHora
               name={`closes-${i}`}
-              aria-label={`${name}: fecha`}
+              ariaLabel={`${name}: fecha`}
               defaultValue={d?.closes ?? "18:00"}
               className={sel}
-            >
-              {HOUR_OPTIONS.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
+              opcoes={HOUR_OPTIONS}
+              passo={15}
+            />
             {badDay === i ? (
               <p role="alert" className="col-span-3 text-xs font-semibold text-primary-text">
                 {name}: o fechamento precisa ser depois da abertura.
@@ -105,28 +111,24 @@ export function HoursForm({
             />
             Pausa
           </label>
-          <select
+          <CampoHora
             name="break-start"
-            aria-label="Pausa: começa"
+            ariaLabel="Pausa: começa"
             defaultValue={saved?.breakStart ?? "12:00"}
             disabled={!pauseOn}
             className={`${sel} disabled:opacity-50`}
-          >
-            {HOUR_OPTIONS.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-          <select
+            opcoes={HOUR_OPTIONS}
+            passo={15}
+          />
+          <CampoHora
             name="break-end"
-            aria-label="Pausa: termina"
+            ariaLabel="Pausa: termina"
             defaultValue={saved?.breakEnd ?? "13:00"}
             disabled={!pauseOn}
             className={`${sel} disabled:opacity-50`}
-          >
-            {HOUR_OPTIONS.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+            opcoes={HOUR_OPTIONS}
+            passo={15}
+          />
         </div>
         <p className="text-xs font-semibold text-muted">
           Todo dia aberto. Vagas não oferece esse horário e a agenda mostra a faixa.
@@ -137,9 +139,15 @@ export function HoursForm({
           </p>
         ) : null}
       </div>
-      <SubmitButton pending={pending} pendingLabel="Salvando…">
-        {onWeek ? "Usar esses horários" : "Salvar expediente"}
-      </SubmitButton>
+      {onWeek ? (
+        <SubmitButton pending={pending} pendingLabel="Salvando…">
+          Usar esses horários
+        </SubmitButton>
+      ) : (
+        <SaveButton pending={pending} pendingLabel="Salvando…" savedLabel="Expediente salvo" salvar={salvar}>
+          Salvar expediente
+        </SaveButton>
+      )}
     </form>
   );
 }

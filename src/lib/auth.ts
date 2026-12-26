@@ -21,6 +21,7 @@ import { CALENDAR_SCOPE, CONTACTS_SCOPE } from "@/features/google/scope";
 import { INVITE_COOKIE, isInviteToken } from "@/features/team/invite";
 import { isEmailAllowed } from "./allowed-emails";
 import { sendEmail } from "./email";
+import { errCode, log } from "./log";
 import { isStrongPassword } from "./password";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -59,6 +60,16 @@ async function alertSignup() {
   } catch {
     // aviso é extra: falhar aqui não pode afetar o primeiro acesso
   }
+}
+
+/**
+ * Senha trocada: os aparelhos que saíram da conta param de receber avisos (com nome e texto de cliente). `keep` é o
+ * aparelho que fez a troca. Falhar aqui não desfaz a troca, que já foi gravada.
+ */
+async function dropPushSubscriptions(userId: string, keep: string | null) {
+  await pool
+    .query("delete from push_subscriptions where user_id = $1 and endpoint is distinct from $2", [userId, keep])
+    .catch((e) => log("error", "push_revoke_failed", { userId, ...errCode(e) }));
 }
 
 /** Volta do link de confirmação com o plano escolhido no site, para valer também em outro navegador (sem o cookie). */
@@ -137,6 +148,8 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: RESET_LINK_MINUTES * 60,
     // Trocou a senha: derruba as sessões abertas (quem tinha a senha antiga sai de todos os aparelhos)
     revokeSessionsOnPasswordReset: true,
+    // Pelo link do e-mail nenhum aparelho fica na conta, então nenhum segue recebendo avisos
+    onPasswordReset: async ({ user }) => dropPushSubscriptions(user.id, null),
     sendResetPassword: async ({ user, url }) => {
       void (async () => {
         // Teto por conta (além do limite por IP): no máximo 3 links a cada 15 min, para ninguém lotar a caixa
@@ -301,7 +314,9 @@ export const auth = betterAuth({
       // Troca que deu certo sempre abre uma sessão nova (revokeOtherSessions forçado acima)
       if (ctx.path !== "/change-password" || ctx.context.returned instanceof APIError) return;
       const user = ctx.context.newSession?.user;
-      if (user) void sendEmail(passwordChangedEmail(user.email, user.name, "changed")).catch(() => undefined);
+      if (!user) return;
+      await dropPushSubscriptions(user.id, ctx.headers?.get("x-push-endpoint") ?? null);
+      void sendEmail(passwordChangedEmail(user.email, user.name, "changed")).catch(() => undefined);
     }),
   },
   plugins: [

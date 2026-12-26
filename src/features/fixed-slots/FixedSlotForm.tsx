@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { weekdayOf } from "@/features/hours/slots";
 import { addDays, toInstant, todayStr } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
@@ -11,7 +12,7 @@ import { firstDates, fixedLabel, PREVIEW_COUNT, type DateCheck, type FixedRule }
 export const primaryButton =
   "btn-tint flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60";
 export const choiceChip =
-  "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold text-primary-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold text-primary-text aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 /** Segunda primeiro, como na prancha: o número é o dia da semana (0 = domingo). */
 const DAYS = [
@@ -390,10 +391,10 @@ export function FixedSlotForm({
           </p>
         ) : null}
         {slotId ? <p className="text-center text-sm font-semibold text-muted">Vale para os próximos.</p> : null}
-        <button type="button" onClick={() => onSubmit(rule)} disabled={pending || !ready} className={primaryButton}>
+        <Botao type="button" onClick={() => onSubmit(rule)} disabled={pending || !ready} className={primaryButton}>
           {pending ? <span className="spin" aria-hidden="true" /> : null}
           {pending ? "Marcando…" : `Fixar ${fixedLabel(rule)}`}
-        </button>
+        </Botao>
       </div>
     </div>
   );

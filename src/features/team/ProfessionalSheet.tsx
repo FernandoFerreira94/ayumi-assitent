@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, useEffect, useId, useRef, useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
+import { Girar } from "@/components/ui/Girar";
 import { Icon } from "@/components/ui/Icon";
+import { SelectCurto } from "@/components/ui/SelectCurto";
 import { Switch } from "@/components/ui/Switch";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
@@ -44,6 +47,8 @@ import {
 } from "./payout";
 import type { ProClients } from "./ProClientsBlock";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
+import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 export { Dot } from "./Dot";
 
@@ -358,24 +363,24 @@ export function ProfessionalSheet({
       notify.error(code);
     };
     if (nameDirty) {
-      const res = await renameProfessional(pro.id, { name: name.trim(), color });
+      const res = await orOffline(renameProfessional(pro.id, { name: name.trim(), color }));
       if (!res.ok) return fail(res.code, res.field);
     }
     if (roleDirty && pro.userId) {
-      const res = await setMemberRole(pro.userId, role, pro.id);
+      const res = await orOffline(setMemberRole(pro.userId, role, pro.id));
       if (!res.ok) return fail(res.code, "role");
     }
     if (termsDirty) {
-      const res = await saveTerms(pro.id, terms);
+      const res = await orOffline(saveTerms(pro.id, terms));
       if (!res.ok) return fail(res.code, res.field);
     }
     if (payoutDirty) {
-      const res = await savePayout(pro.id, { method: payMethod, details: payMethod === "cash" ? null : payDetails });
+      const res = await orOffline(savePayout(pro.id, { method: payMethod, details: payMethod === "cash" ? null : payDetails }));
       if (!res.ok) return fail(res.code, res.field);
     }
     if (periodDirty && period) {
       // Escolher o padrão volta a seguir o salão (null)
-      const res = await setProfessionalPeriod(pro.id, period === pro.payroll?.salon ? null : period);
+      const res = await orOffline(setProfessionalPeriod(pro.id, period === pro.payroll?.salon ? null : period));
       if (!res.ok) return fail(res.code, res.field);
     }
     setBusy(false);
@@ -411,9 +416,9 @@ export function ProfessionalSheet({
             Cor
           </span>
           {glass ? (
-            <Suspense fallback={null}>
+            <Reserva fallback={null}>
               <GlassColors value={color} onChange={setColor} />
-            </Suspense>
+            </Reserva>
           ) : (
             <div role="group" aria-labelledby={`cor-${pro.id}`} className="flex flex-wrap gap-2">
               {(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => (
@@ -650,9 +655,9 @@ export function ProfessionalSheet({
         <button type="button" onClick={onDone} className={quiet}>
           Cancelar
         </button>
-        <button type="button" disabled={busy} onClick={save} className={primary}>
+        <Botao acao type="button" disabled={busy} onClick={save} className={primary}>
           {busy ? "Salvando…" : "Salvar"}
-        </button>
+        </Botao>
       </div>
 
       <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
@@ -677,6 +682,7 @@ function BondFields({
   first: string;
 }) {
   const uid = useId();
+  const glass = useGlass();
   const err = (f: string) =>
     error?.field === f ? (
       <p role="alert" className="text-sm font-semibold text-fail">
@@ -684,28 +690,31 @@ function BondFields({
       </p>
     ) : null;
   const pctInput = (k: "salonPct" | "commissionPct", label: string, invalid: boolean) => (
-    <div className="grid gap-1.5">
-      <label htmlFor={`${uid}-${k}`} className={sectionLabel}>
-        {label}
-      </label>
-      <span className="relative block">
-        <input
-          id={`${uid}-${k}`}
-          value={draft[k]}
-          onChange={(e) => set(k, e.target.value.replace(/[^\d,.]/g, "").slice(0, 6))}
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder="0"
-          aria-invalid={invalid ? true : undefined}
-          className={`${field} pr-10`}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-bold text-muted"
-        >
-          %
+    <div className={glass ? "flex items-center gap-4" : "contents"}>
+      <Girar label={`Girar: ${label}`} value={draft[k]} onChange={(v) => set(k, v)} />
+      <div className="grid min-w-0 flex-1 gap-1.5">
+        <label htmlFor={`${uid}-${k}`} className={sectionLabel}>
+          {label}
+        </label>
+        <span className="relative block">
+          <input
+            id={`${uid}-${k}`}
+            value={draft[k]}
+            onChange={(e) => set(k, e.target.value.replace(/[^\d,.]/g, "").slice(0, 6))}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            aria-invalid={invalid ? true : undefined}
+            className={`${field} pr-10`}
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-bold text-muted"
+          >
+            %
+          </span>
         </span>
-      </span>
+      </div>
     </div>
   );
   const moneyInput = (k: "salary" | "rent", label: string, invalid: boolean) => (
@@ -751,20 +760,12 @@ function BondFields({
       <div className="grid gap-1.5 pl-2">
         <div className="grid grid-cols-2 gap-2">
           {moneyInput("rent", "Valor do aluguel", error?.field === "rentCents")}
-          <label className={`grid gap-1.5 ${sectionLabel}`}>
-            Período
-            <select
-              value={draft.rentPeriod}
-              onChange={(e) => set("rentPeriod", e.target.value as RentPeriod)}
-              className={`${field} normal-case tracking-normal`}
-            >
-              {(Object.keys(PERIOD) as RentPeriod[]).map((p) => (
-                <option key={p} value={p}>
-                  {PERIOD[p].label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Lista
+            label="Período"
+            value={draft.rentPeriod}
+            options={(Object.keys(PERIOD) as RentPeriod[]).map((p) => ({ value: p, label: PERIOD[p].label }))}
+            onChange={(p) => set("rentPeriod", p)}
+          />
         </div>
         {err("rentCents")}
         <p className="text-sm font-semibold text-muted">Por dia ou semana: conta só os dias com atendimento.</p>
@@ -772,7 +773,7 @@ function BondFields({
     );
   return (
     <div className="grid gap-1.5 pl-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className={glass ? "grid gap-3" : "grid grid-cols-2 gap-2"}>
         {moneyInput("salary", "Salário", false)}
         {pctInput("commissionPct", "Comissão", error?.field === "commissionPct")}
       </div>
@@ -781,6 +782,39 @@ function BondFields({
         O salário é só para sua conta; a comissão (opcional) sai do valor recebido.
       </p>
     </div>
+  );
+}
+
+/** Poucas opções: seletor do aparelho; em vidro, a lista curta que nasce do campo (prancha 14). */
+function Lista<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+}) {
+  if (useGlass())
+    return (
+      <div className={`grid gap-1.5 ${sectionLabel}`}>
+        <span aria-hidden="true">{label}</span>
+        <SelectCurto label={label} value={value} options={options} onChange={onChange} className="is-campo" />
+      </div>
+    );
+  return (
+    <label className={`grid gap-1.5 ${sectionLabel}`}>
+      {label}
+      <select value={value} onChange={(e) => onChange(e.target.value as T)} className={`${field} normal-case tracking-normal`}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -891,7 +925,7 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
             type="button"
             className="min-h-11 rounded-full font-bold text-fail"
             onClick={async () => {
-              const res = await cancelInvite(pro.inviteId!);
+              const res = await orOffline(cancelInvite(pro.inviteId!));
               if (!res.ok) return notify.error(res.code);
               notify.success("Convite cancelado");
               onDone();
@@ -932,7 +966,7 @@ function ActiveSection({
 
   async function deactivate(plan: Plan) {
     setBusy(true);
-    const res = await removeProfessional(pro.id, plan);
+    const res = await orOffline(removeProfessional(pro.id, plan));
     setBusy(false);
     if (!res.ok) {
       if (res.code === "HAS_FUTURE_APPOINTMENTS") return setNeedsPlan(true);
@@ -944,7 +978,7 @@ function ActiveSection({
 
   async function reactivate() {
     setBusy(true);
-    const res = await reactivateProfessional(pro.id);
+    const res = await orOffline(reactivateProfessional(pro.id));
     setBusy(false);
     if (!res.ok && res.code === "BILLING_SEATS_FULL") return setSeatLimit(Number(res.field) || 1);
     if (!res.ok) return notify.error(res.code);
@@ -984,28 +1018,21 @@ function ActiveSection({
       <p className="font-bold">{ERROR_MESSAGES.HAS_FUTURE_APPOINTMENTS}</p>
       {others.length > 0 ? (
         <>
-          <label className={`grid gap-1.5 ${sectionLabel}`}>
-            Passar para
-            <select
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              className={`${field} normal-case tracking-normal`}
-            >
-              {others.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
+          <Lista
+            label="Passar para"
+            value={target}
+            options={others.map((o) => ({ value: o.id, label: o.name }))}
+            onChange={setTarget}
+          />
+          <Botao
+            acao
             type="button"
             disabled={busy || !target}
             className={primary}
             onClick={() => deactivate({ kind: "reassign", toProfessionalId: target })}
           >
             Passar e desativar
-          </button>
+          </Botao>
         </>
       ) : null}
       <button
@@ -1040,7 +1067,7 @@ export function InvitePanel({
     // Função: o alvo só existe depois de um passo anterior (criar a agenda); null = esse passo já avisou o erro
     const resolved = typeof target === "function" ? await target() : target;
     if (!resolved) return setBusy(false);
-    const res = await inviteMember(resolved, name);
+    const res = await orOffline(inviteMember(resolved, name));
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     setLink(res.data);
@@ -1075,9 +1102,9 @@ export function InvitePanel({
       <p className="text-xs font-semibold text-muted">
         Vale 7 dias e só funciona uma vez. Mande só para a pessoa convidada.
       </p>
-      <a href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
+      <Botao como="a" acao href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
         Mandar pelo WhatsApp
-      </a>
+      </Botao>
       <button type="button" onClick={copy} className={quiet}>
         Copiar link
       </button>

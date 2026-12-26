@@ -10,6 +10,8 @@ vi.mock("@/lib/auth-client", () => ({
     requestPasswordReset: (...a: unknown[]) => requestPasswordReset(...a),
   },
 }));
+const currentPushEndpoint = vi.fn(async (): Promise<string | null> => null);
+vi.mock("@/features/push/device", () => ({ currentPushEndpoint: () => currentPushEndpoint() }));
 vi.mock("@/components/feedback/toast", () => ({ notify }));
 vi.mock("@/features/google/actions", () => ({ createPassword: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -78,6 +80,18 @@ describe("ChangePasswordSheet", () => {
     expect(screen.getByLabelText("Senha atual")).toHaveValue("");
   });
 
+  it("diz ao servidor qual aparelho manter nos avisos", async () => {
+    currentPushEndpoint.mockResolvedValueOnce("https://push.test/este");
+    changePassword.mockResolvedValue({ data: {}, error: null });
+    open();
+    fill("Senha-antiga-1", "Senha-nova-2");
+    fireEvent.click(save());
+    await waitFor(() => expect(changePassword).toHaveBeenCalled());
+    expect(changePassword.mock.calls[0]![0]).toMatchObject({
+      fetchOptions: { headers: { "x-push-endpoint": "https://push.test/este" } },
+    });
+  });
+
   it("senha atual errada: erro no campo e folha aberta", async () => {
     changePassword.mockResolvedValue({ data: null, error: { code: "INVALID_PASSWORD", status: 400 } });
     open();
@@ -105,7 +119,7 @@ describe("ChangePasswordSheet", () => {
     requestPasswordReset.mockResolvedValue({ error: null });
     open();
     fireEvent.click(screen.getByRole("button", { name: "Esqueci minha senha" }));
-    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Enviamos um link para o seu e-mail."));
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Enviamos um link para o seu e-mail"));
     expect(requestPasswordReset).toHaveBeenCalledWith({ email: "a@b.com", redirectTo: "/redefinir-senha" });
   });
 });

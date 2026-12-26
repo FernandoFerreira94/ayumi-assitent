@@ -1,8 +1,10 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
@@ -55,6 +57,7 @@ export function RepliesEditor({
     onDraft?.({ key: "replies", on: s.replyOn, preview, tab: kind, confirmed: false, dirty });
   }, [onDraft, s.replyOn, preview, kind, dirty]);
 
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (_prev: ActionResult | null, fd: FormData) => {
     const res = await saveMessage("replies", fd).catch(() => null);
     if (!res) {
@@ -62,7 +65,7 @@ export function RepliesEditor({
       return null;
     }
     if (res.ok) {
-      notify.success("Mensagem salva");
+      await salvo("Mensagem salva");
       const own = (k: ReplyKind) => {
         const t = replies[k].trim();
         return t && t !== DEFAULT_REPLY[k] ? t : null;
@@ -149,18 +152,23 @@ export function RepliesEditor({
         ) : null}
         <div onMouseDown={keepFocus} className={`grid items-center gap-2 pt-1 ${panel ? "grid-cols-[1fr_1.7fr]" : ""}`}>
           {panel ? (
-            <button
+            <Botao
               type="button"
               onClick={onClose}
               disabled={!dirty}
               className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-50"
             >
               Desfazer
-            </button>
+            </Botao>
           ) : null}
-          <SubmitButton pendingLabel="Salvando…" className="w-full !rounded-full">
+          <SaveButton
+            pendingLabel="Salvando…"
+            savedLabel="Mensagem salva"
+            salvar={salvar}
+            className="w-full !rounded-full"
+          >
             Salvar
-          </SubmitButton>
+          </SaveButton>
         </div>
       </div>
     </form>

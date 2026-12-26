@@ -1,9 +1,11 @@
 "use client";
 
-import { lazy, Suspense, useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { lazy, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { FichaBlock } from "@/features/fichas/ui/FichaBlock";
@@ -27,6 +29,9 @@ import { HistorySheet } from "./HistorySheet";
 import { CheckMark, useBulk } from "./BulkSelect";
 import { Icon } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
+import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
+import { Reserva } from "@/components/ui/Reserva";
 
 const ClientMenu = lazy(() => import("./ClientGlass").then((m) => ({ default: m.ClientMenu })));
 const HoldDelete = lazy(() => import("./ClientGlass").then((m) => ({ default: m.HoldDelete })));
@@ -222,7 +227,7 @@ export function ClientRow({
         className="absolute inset-y-0 left-0 flex overflow-hidden rounded-l-2xl"
         style={{ width: Math.max(x, 0), transition: dragging ? "none" : "width 0.32s var(--spring)" }}
       >
-        <button
+        <Botao
           type="button"
           tabIndex={x > 0 ? 0 : -1}
           onClick={() => {
@@ -237,7 +242,7 @@ export function ClientRow({
             <path d="M8 3v3.5M16 3v3.5M12 10.5v6M9 13.5h6" />
           </svg>
           Agendar
-        </button>
+        </Botao>
       </div>
 
       {/* Editar e Excluir (revelados ao arrastar para a esquerda) */}
@@ -359,10 +364,11 @@ export function EditSheet({
 }) {
   const side = useSheetSide();
   const [phone, setPhone] = useState(client.phone);
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await updateClient(client.id, prev, fd);
+    const res = await orOffline(updateClient(client.id, prev, fd));
     if (res.ok) {
-      notify.success("Cliente atualizado");
+      await salvo("Cliente atualizado");
       onOpenChange(false);
     } else if (res.code !== "VALIDATION" && res.code !== "PHONE_EXISTS") {
       notify.error(res.code);
@@ -387,7 +393,7 @@ export function EditSheet({
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             Os agendamentos dela continuam como estão.
           </Drawer.Description>
-          <form action={action} className="grid gap-3">
+          <form action={action} onReset={keepTyped} className="grid gap-3">
             <label className="grid gap-1 text-sm font-bold">
               Nome
               <input
@@ -407,7 +413,9 @@ export function EditSheet({
             <PhoneField phone={phone} setPhone={setPhone} err={err} />
             <InstagramField defaultValue={client.instagram ?? ""} err={err} />
             <BirthdayField defaultValue={client.birthday ?? ""} err={err} />
-            <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
+            <SaveButton pendingLabel="Salvando…" savedLabel="Cliente atualizado" salvar={salvar}>
+              Salvar
+            </SaveButton>
           </form>
         </Drawer.Content>
       </Drawer.Portal>
@@ -434,12 +442,24 @@ export function DeleteSheet({
     setBusy(false);
     if (res?.ok) {
       onOpenChange(false);
-      notify.success("Cliente excluída");
+      notify.success("Cliente excluído");
     } else {
       notify.error(res && !res.ok ? res.code : "NETWORK", () => void confirm());
     }
   }
 
+  const plainDelete = (
+    <button
+      type="button"
+      onClick={() => void confirm()}
+      disabled={busy}
+      aria-busy={busy}
+      className="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-fail px-5 font-bold text-white disabled:opacity-70"
+    >
+      {busy ? <span className="spin" aria-hidden="true" /> : null}
+      {busy ? "Excluindo…" : "Excluir cliente"}
+    </button>
+  );
   return (
     <Drawer.Root
       direction={side}
@@ -467,29 +487,20 @@ export function DeleteSheet({
           </Drawer.Description>
           <div className="grid gap-2">
             {glass ? (
-              <Suspense fallback={<div className="skel h-13 rounded-2xl" />}>
+              <Reserva fallback={<div className="skel h-13 rounded-2xl" />} failed={plainDelete}>
                 <HoldDelete busy={busy} onConfirm={() => void confirm()} />
-              </Suspense>
+              </Reserva>
             ) : (
-            <button
-              type="button"
-              onClick={() => void confirm()}
-              disabled={busy}
-              aria-busy={busy}
-              className="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-fail px-5 font-bold text-white disabled:opacity-70"
-            >
-              {busy ? <span className="spin" aria-hidden="true" /> : null}
-              {busy ? "Excluindo…" : "Excluir cliente"}
-            </button>
+              plainDelete
             )}
-            <button
+            <Botao
               type="button"
               onClick={() => onOpenChange(false)}
               disabled={busy}
               className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
             >
               Cancelar
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>
@@ -724,7 +735,7 @@ export function ClientCardContent({
                 </span>
                 {data.ret.late ? <span className="block text-xs font-bold text-wait">Já passou da data</span> : null}
               </p>
-              <button
+              <Botao
                 type="button"
                 onClick={() => {
                   onLeave();
@@ -733,7 +744,7 @@ export function ClientCardContent({
                 className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
               >
                 Ver horários
-              </button>
+              </Botao>
             </div>
           ) : null}
           {data.waitlist.length ? (
@@ -808,7 +819,7 @@ export function ClientCardContent({
       )}
 
       <div className="grid gap-2">
-        <button
+        <Botao
           type="button"
           onClick={() => {
             onLeave();
@@ -817,7 +828,7 @@ export function ClientCardContent({
           className={`btn-tint ${action}`}
         >
           Agendar
-        </button>
+        </Botao>
         <div className="grid grid-cols-2 gap-2">
           <ChatSheet
             clientId={client.id}
@@ -832,16 +843,21 @@ export function ClientCardContent({
           {glass ? (
             <>
               {/* Enquanto o vidro carrega, o botão já ocupa o lugar */}
-              <Suspense
+              <Reserva
                 fallback={
                   <span aria-hidden="true" className={`btn-glass w-full ${action}`}>
                     <Icon name="more" size={18} />
                     Mais
                   </span>
                 }
+                failed={
+                  <Botao type="button" onClick={() => setHistory(true)} className={`btn-glass w-full ${action}`}>
+                    Histórico
+                  </Botao>
+                }
               >
                 <ClientMenu onHistory={() => setHistory(true)} onEdit={onEdit} onDelete={onDelete} />
-              </Suspense>
+              </Reserva>
               <HistorySheet clientId={client.id} clientName={client.name} nested={nested} open={history} onOpenChange={setHistory} />
             </>
           ) : (
@@ -855,12 +871,12 @@ export function ClientCardContent({
         </div>
         {glass ? null : (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={onEdit} className={`btn-glass ${action}`}>
+          <Botao type="button" onClick={onEdit} className={`btn-glass ${action}`}>
             Editar
-          </button>
-          <button type="button" onClick={onDelete} className={`btn-glass ${action} text-fail`}>
+          </Botao>
+          <Botao type="button" onClick={onDelete} className={`btn-glass ${action} text-fail`}>
             Excluir
-          </button>
+          </Botao>
         </div>
         )}
       </div>
@@ -897,14 +913,14 @@ function WaitlistLine({
         </span>
         <span className={`mt-1 inline-block ${tagClass(entry.tag.tone)}`}>{entry.tag.label}</span>
       </p>
-      <button
+      <Botao
         type="button"
         onClick={remove}
         disabled={pending}
         className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-70"
       >
         {pending ? "Tirando…" : "Tirar da lista"}
-      </button>
+      </Botao>
     </div>
   );
 }
@@ -928,13 +944,13 @@ function WaitlistJoinLine({
         <span className="block text-xs font-bold uppercase tracking-wide text-muted">Lista de espera</span>
         <span className="block font-semibold text-muted">Avisa você quando abrir um horário</span>
       </p>
-      <button
+      <Botao
         type="button"
         onClick={() => setOpen(true)}
         className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
       >
         Colocar na lista
-      </button>
+      </Botao>
       <WaitlistSheet
         open={open}
         onOpenChange={setOpen}

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { BotaoLink } from "@/components/ui/Botao";
 import { Dot } from "@/features/team/Dot";
 import { addDays } from "@/lib/dates";
 import type { ProRow } from "../load";
@@ -99,12 +99,12 @@ export function ProSheet({
               ) : null}
 
               <div className="flex gap-2 pb-2">
-                <Link href={appointmentsHref(pro.professionalId, period)} className={`btn-glass ${button}`}>
+                <BotaoLink href={appointmentsHref(pro.professionalId, period)} className={`btn-glass ${button}`}>
                   Ver atendimentos
-                </Link>
-                <Link href={`/equipe?p=${pro.professionalId}`} className={`btn-tint ${button}`}>
+                </BotaoLink>
+                <BotaoLink href={`/equipe?p=${pro.professionalId}`} className={`btn-tint ${button}`}>
                   {owner && !pro.isOwner ? "Vínculo e comissão" : "Ver na Equipe"}
-                </Link>
+                </BotaoLink>
               </div>
             </div>
           ) : null}

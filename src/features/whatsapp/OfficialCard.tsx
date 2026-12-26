@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { TileTitle } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { useNativeShell } from "@/features/install/useNativeShell";
 import { messageFor } from "@/lib/errors";
 import { ConnectSheet } from "./ConnectSheet";
@@ -11,6 +12,7 @@ import { Sheet } from "./Sheet";
 import type { SignupResult } from "./embedded-signup";
 import { connectOfficial, disconnectOfficial } from "./meta-actions";
 import type { OfficialView } from "./official";
+import { orOffline } from "@/lib/or-offline";
 
 const STOPPED =
   "O Bubbly não envia nada até ter saldo. As mensagens das clientes continuam chegando, e você pode responder pelo app do WhatsApp no celular.";
@@ -54,7 +56,7 @@ export function OfficialCard({
       return;
     }
     start(async () => {
-      const r = await connectOfficial(result);
+      const r = await orOffline(connectOfficial(result));
       setSheet(null);
       clearAddress();
       setFailure(r.ok ? null : messageFor(r.code));
@@ -64,7 +66,7 @@ export function OfficialCard({
 
   const disconnect = () =>
     start(async () => {
-      const r = await disconnectOfficial();
+      const r = await orOffline(disconnectOfficial());
       setSheet(null);
       setFailure(r.ok ? null : messageFor(r.code));
       if (r.ok) router.refresh();
@@ -90,18 +92,18 @@ export function OfficialCard({
     ) : !view.signup ? (
       <p className="font-semibold text-muted">Indisponível no momento. Tente de novo em instantes.</p>
     ) : (
-      <a href={CONNECT_URL} className={PRIMARY}>
+      <Botao como="a" href={CONNECT_URL} className={PRIMARY}>
         {label}
-      </a>
+      </Botao>
     );
   const retry = failure ? (
     <div className="grid gap-2" role="alert">
       <p className="font-bold">{failure === NOT_FINISHED ? "Conexão não terminou" : "Não deu certo"}</p>
       <p className="text-muted">{failure}</p>
       {view.signup && !native ? (
-        <button type="button" className={SECONDARY} onClick={() => setSheet("connect")}>
+        <Botao type="button" className={SECONDARY} onClick={() => setSheet("connect")}>
           Tentar de novo
-        </button>
+        </Botao>
       ) : null}
     </div>
   ) : null;
@@ -219,9 +221,9 @@ export function OfficialCard({
             >
               {pending ? "Desconectando…" : "Desconectar"}
             </button>
-            <button type="button" className={SECONDARY} onClick={() => setSheet(null)} disabled={pending}>
+            <Botao type="button" className={SECONDARY} onClick={() => setSheet(null)} disabled={pending}>
               Cancelar
-            </button>
+            </Botao>
           </>
         }
       >

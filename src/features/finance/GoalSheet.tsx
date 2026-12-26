@@ -1,13 +1,16 @@
 "use client";
 
-import { lazy, Suspense, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { lazy, useState, useTransition } from "react";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { useGlass } from "@/features/glass/useGlass";
 import { messageFor } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
 import { saveMonthlyGoal } from "./actions";
+import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GoalInput = lazy(() => import("./GoalInput").then((m) => ({ default: m.GoalInput })));
 
@@ -25,7 +28,7 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
     const fd = new FormData();
     fd.set("goal", goal);
     start(async () => {
-      const res = await saveMonthlyGoal(fd);
+      const res = await orOffline(saveMonthlyGoal(fd));
       if (res.ok) {
         notify.success(done);
         setOpen(false);
@@ -93,9 +96,9 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
               }}
             >
               {glass ? (
-                <Suspense fallback={field}>
+                <Reserva fallback={field}>
                   <GoalInput value={value} onChange={setValue} invalid={error !== null} />
-                </Suspense>
+                </Reserva>
               ) : (
                 field
               )}
@@ -104,7 +107,7 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
                   {error}
                 </p>
               ) : null}
-              <button
+              <Botao
                 type="submit"
                 disabled={pending}
                 aria-busy={pending}
@@ -112,16 +115,16 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
               >
                 {pending ? <span className="spin" aria-hidden="true" /> : null}
                 {pending ? "Salvando…" : "Salvar meta"}
-              </button>
+              </Botao>
               {goalCents !== null ? (
-                <button
+                <Botao
                   type="button"
                   disabled={pending}
                   onClick={() => submit("", "Meta removida")}
                   className="btn-glass min-h-12 rounded-full px-4 text-sm font-bold text-fail disabled:opacity-70"
                 >
                   Remover meta
-                </button>
+                </Botao>
               ) : null}
             </form>
           </div>

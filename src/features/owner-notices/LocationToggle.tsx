@@ -62,7 +62,7 @@ export function LocationToggle(props: { city: string | null; state: string | nul
       emitLocationChanged(true);
       notify.success(
         "Localização ligada",
-        res.city ? `${res.city} — ${res.state ?? ""}` : "A previsão do tempo já entra nos avisos.",
+        res.city ? [res.city, res.state].filter(Boolean).join(", ") : "A previsão do tempo já entra nos avisos.",
       );
     });
   }
@@ -79,7 +79,7 @@ export function LocationToggle(props: { city: string | null; state: string | nul
                 ? `${city}${state ? ` — ${state}` : ""} · atualiza sozinha`
                 : "Ligada · atualiza sozinha"
               : where.source === "manual" && city
-                ? `Cidade antiga: ${city} — ${state}. Ligue para usar a do celular`
+                ? `Cidade antiga: ${city}, ${state}. Ligue para usar a do celular`
                 : "Para a previsão do tempo e os feriados da cidade"}
           </p>
         </div>

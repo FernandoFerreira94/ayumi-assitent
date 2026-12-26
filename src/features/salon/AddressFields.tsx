@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CampoLista } from "@/components/ui/CampoLista";
 import { messageFor } from "@/lib/errors";
 import { cepDigits, maskCep, UFS, type StudioAddress } from "./address";
 import { lookupCep } from "./address-actions";
+import { orOffline } from "@/lib/or-offline";
 
 const input = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
 
@@ -49,7 +51,7 @@ export function AddressFields({
     lastCep.current = d;
     setCepState("loading");
     setCepError("");
-    const res = await lookupCep(d);
+    const res = await orOffline(lookupCep(d));
     if (cepDigits(masked) !== lastCep.current) return;
     if (!res.ok) {
       setCepState("error");
@@ -162,20 +164,15 @@ export function AddressFields({
         </label>
         <label className="grid gap-1 text-sm font-bold">
           UF
-          <select
+          <CampoLista<string>
             name="state"
+            ariaLabel="UF"
             value={value.state}
-            onChange={(e) => set("state", e.target.value)}
+            onChange={(uf) => set("state", uf)}
             className={input}
             aria-invalid={error === "state"}
-          >
-            <option value="">–</option>
-            {UFS.map((uf) => (
-              <option key={uf} value={uf}>
-                {uf}
-              </option>
-            ))}
-          </select>
+            opcoes={[{ value: "", label: "–" }, ...UFS.map((uf) => ({ value: uf, label: uf }))]}
+          />
         </label>
       </div>
       {error ? (

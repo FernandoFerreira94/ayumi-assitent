@@ -11,6 +11,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https://*.googleusercontent.com",
+  // Áudio do cliente na conversa: baixado pelo servidor e tocado da memória do aparelho
+  "media-src 'self' blob:",
   "connect-src 'self' https://*.sentry.io https://api.bigdatacloud.net",
   "worker-src 'self'",
   "manifest-src 'self'",

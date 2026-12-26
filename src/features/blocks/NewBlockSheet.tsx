@@ -1,8 +1,11 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { useGlass } from "@/features/glass/useGlass";
+import { CampoHora } from "@/components/ui/CampoHora";
+import { Botao } from "@/components/ui/Botao";
 import { DateField } from "@/components/ui/DateField";
 import { DayRangePicker, type PickedRange } from "@/components/ui/DayRangePicker";
 import { SaveButton } from "@/components/feedback/SaveButton";
@@ -36,7 +39,14 @@ export function NewBlockSheet({
   choices,
   defaultId,
   week,
+  open: controlado,
+  onOpenChange,
+  trigger = true,
 }: {
+  /** Aberta de fora (o + da barra), sem o botão: `trigger={false}`. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: boolean;
   date: string;
   today: string;
   /** Empresa (2+ ativas, dona/gerente): escolhe entre o estabelecimento todo e uma profissional. */
@@ -47,7 +57,13 @@ export function NewBlockSheet({
   week?: Day[];
 }) {
   const side = useSheetSide();
-  const [open, setOpen] = useState(false);
+  const Rotulo = useGlass() ? "div" : "label";
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlado ?? ownOpen;
+  const setOpen = (v: boolean) => {
+    setOwnOpen(v);
+    onOpenChange?.(v);
+  };
   const [mode, setMode] = useState<Mode>("hours");
   const [range, setRange] = useState<PickedRange | null>(null);
   const [error, setError] = useState<Extract<ActionResult, { ok: false }> | null>(null);
@@ -130,7 +146,8 @@ export function NewBlockSheet({
 
   return (
     <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={changeOpen}>
-      <Drawer.Trigger className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+      {trigger ? (
+      <Botao como={Drawer.Trigger} className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
         <svg
           viewBox="0 0 24 24"
           className="size-5"
@@ -144,7 +161,8 @@ export function NewBlockSheet({
           <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
         </svg>
         Bloquear
-      </Drawer.Trigger>
+      </Botao>
+      ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content
@@ -232,22 +250,14 @@ export function NewBlockSheet({
                   )}
                   {mode === "hours" ? (
                     <div className="grid grid-cols-2 gap-3">
-                      <label className="grid gap-1 text-sm font-bold">
+                      <Rotulo className="grid gap-1 text-sm font-bold">
                         Início
-                        <select name="start" className={input} defaultValue="12:00">
-                          {TIMES.map((t) => (
-                            <option key={t}>{t}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="grid gap-1 text-sm font-bold">
+                        <CampoHora ariaLabel="Início" name="start" defaultValue="12:00" opcoes={TIMES} className={input} />
+                      </Rotulo>
+                      <Rotulo className="grid gap-1 text-sm font-bold">
                         Fim
-                        <select name="end" className={input} defaultValue="13:00" aria-invalid={error?.field === "end"}>
-                          {TIMES.map((t) => (
-                            <option key={t}>{t}</option>
-                          ))}
-                        </select>
-                      </label>
+                        <CampoHora ariaLabel="Fim" name="end" defaultValue="13:00" opcoes={TIMES} aria-invalid={error?.field === "end"} className={input} />
+                      </Rotulo>
                     </div>
                   ) : null}
                   <label className="grid gap-1 text-sm font-bold">

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { Botao } from "@/components/ui/Botao";
 import { useGlass } from "@/features/glass/useGlass";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -95,9 +96,9 @@ export function RepriceSheet({
                   <SubmitButton type="button" pending={false} pendingLabel="" className="rounded-full" onClick={() => setStep(2)}>
                     Também nos marcados
                   </SubmitButton>
-                  <button type="button" onClick={close} className="btn-glass min-h-12 rounded-full text-sm font-bold">
+                  <Botao type="button" onClick={close} className="btn-glass min-h-12 rounded-full text-sm font-bold">
                     Só nos novos
-                  </button>
+                  </Botao>
                 </div>
               </>
             ) : (

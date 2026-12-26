@@ -6,6 +6,8 @@ import { formatBRL } from "@/lib/dates";
 import { maskMoney, parseMoney } from "@/lib/money";
 import type { ProLite, ServiceLink } from "./by-professional";
 import { formatDuration } from "./catalog";
+import { Aba, Abas } from "@/components/ui/Abas";
+import { CampoLista } from "@/components/ui/CampoLista";
 
 /** `price` vazio e `durationMin` null = igual ao serviço. */
 type Own = { price: string; durationMin: number | null };
@@ -87,18 +89,32 @@ export function WhoDoesSection({
       <span id="svc-who" className="text-xs font-bold uppercase tracking-wide text-muted">
         Quem faz
       </span>
-      <div
-        role="group"
-        aria-labelledby="svc-who"
-        className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface p-1"
+      <Abas
+        papel="group"
+        labelledBy="svc-who"
+        value={String(value.all)}
+        antes="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface p-1"
+        className="grid grid-cols-2"
       >
-        <button type="button" aria-pressed={value.all} onClick={() => onChange({ ...value, all: true })} className={segment}>
+        <Aba
+          on={value.all}
+          aria-pressed={value.all}
+          onClick={() => onChange({ ...value, all: true })}
+          antes={segment}
+          className="text-sm"
+        >
           Todas
-        </button>
-        <button type="button" aria-pressed={!value.all} onClick={() => onChange({ ...value, all: false })} className={segment}>
+        </Aba>
+        <Aba
+          on={!value.all}
+          aria-pressed={!value.all}
+          onClick={() => onChange({ ...value, all: false })}
+          antes={segment}
+          className="text-sm"
+        >
           Escolher
-        </button>
-      </div>
+        </Aba>
+      </Abas>
       {showList ? (
         <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
           {team.map((p) => {
@@ -152,18 +168,16 @@ export function WhoDoesSection({
                     </label>
                     <label className="grid gap-1 text-xs font-bold text-muted">
                       Tempo dela
-                      <select
-                        value={own?.durationMin ?? ""}
-                        onChange={(e) => setOwn(p.id, { durationMin: e.target.value ? Number(e.target.value) : null })}
+                      <CampoLista<number>
+                        ariaLabel="Tempo dela"
+                        value={own?.durationMin ?? 0}
+                        onChange={(m) => setOwn(p.id, { durationMin: m || null })}
                         className={field}
-                      >
-                        <option value="">{formatDuration(base.durationMin)} (do serviço)</option>
-                        {Array.from({ length: 32 }, (_, i) => (i + 1) * 15).map((m) => (
-                          <option key={m} value={m}>
-                            {formatDuration(m)}
-                          </option>
-                        ))}
-                      </select>
+                        opcoes={[
+                          { value: 0, label: `${formatDuration(base.durationMin)} (do serviço)` },
+                          ...Array.from({ length: 32 }, (_, i) => (i + 1) * 15).map((m) => ({ value: m, label: formatDuration(m) })),
+                        ]}
+                      />
                     </label>
                     <p className="col-span-2 text-xs font-semibold text-muted">Vazio = igual ao serviço</p>
                     {hasOwn(own) ? (

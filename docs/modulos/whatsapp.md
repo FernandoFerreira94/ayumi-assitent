@@ -1,6 +1,6 @@
 # WhatsApp, conversas e sino
 
-_Atualizado em 07/12/2026. O agente de IA (Bolha) tem ficha própria: [bolha.md](bolha.md)._
+_Atualizado em 26/12/2026. O agente de IA (Bolha) tem ficha própria: [bolha.md](bolha.md)._
 
 **Finalidade:** ligar o número do estúdio (Evolution API, código de pareamento), mandar mensagens (agendamento, lembretes, avulsas), receber respostas, deixar a IA ler o texto livre da cliente e avisar a dona pelo sino e push.
 
@@ -48,7 +48,9 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 - Sino/push só para: confirmou, pediu cancelar, pediu remarcar, não respondeu (e WhatsApp desconectado).
 
 ## Em vidro (só com a chave)
+- **Áudio do cliente** (prancha 12): `AudioBalao.tsx` toca o áudio recebido. O app **não guarda** o arquivo: `api/conversas/audio/[id]` confere o dono da mensagem e baixa da Evolution na hora, em MP4 por causa do iPhone (`messaging/audio.ts`, `store.playableAudio`). Só mensagem recebida, só número na Evolution; no oficial (Meta/Gupshup) continua "[áudio]". Áudio que o WhatsApp já apagou mostra "Tentar baixar de novo". Precisa de `media-src blob:` na CSP (`next.config.ts`).
 - Desconectar pergunta em `ui/Pergunta`; as mensagens do mês (`UsageCard`) usam `ui/Tubo`.
+- Conversa (`ChatSheet`): `.campo-preso` + `ui/CorpoConversa`, a conversa passa por trás. Aviso "sem telefone" e envio pelo app (`AppHandoff`) seguem fora da rolagem.
 
 ## Cuidados
 
@@ -56,6 +58,7 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 - Nunca logue texto de mensagem nem telefone completo.
 - Erros da porta: 401/403/404 = `MessagingOfflineError` (reconectar); 400 = `MessagingRejectedError` (número recusado, não repetir; avulsa mostra `WHATSAPP_INVALID_NUMBER`); rede/5xx = `MessagingTransientError` (tentar de novo). Para log use `sendFailReason(e)`.
 - Web e worker precisam de `EVOLUTION_URL` e `EVOLUTION_API_KEY`.
+- Imagem da Evolution (`infra/evolution`): além do ack de `<status>`, `patch-presence.cjs` impede o Baileys 7.0.0-rc.9 de marcar o número como online a cada `creds.update` (o celular parava de notificar). Versão nova do Baileys faz o build falhar: revisar os dois patches. Mergear mudança nessa pasta reinicia a Evolution.
 - Código de pareamento (29/11, prancha P1): a Evolution 2.3.7 troca o código a cada QR (`qrTimeout` 45 s) e o back não devolve a expiração. A tela conta 40 s (45 s menos 5 s de margem) a partir de quando recebeu o código, pelo relógio (`Date.now`, recalcula no `visibilitychange`); nos últimos 10 s fica em `--wait`; vencido risca o código, apaga o QR, desativa Copiar e destaca "Gerar novo código". O número que corre fica em `role="timer"` com `aria-live="off"`; só as mudanças de fase vão para a região `role="status"`.
 - "Gerar código de conexão" e "Gerar novo código" passam por `renewPairing`: com a instância em `connecting`, `/instance/connect` devolve o código guardado (nem troca de número), então faz logout, espera fechar, conecta de novo e repete o connect até vir um código diferente do anterior (ou `WHATSAPP_UNAVAILABLE`). Instância já `open` não é derrubada (a tela vai para Conectado). `renewOnce` junta cliques simultâneos do mesmo estúdio. Testes: `tests/unit/whatsapp-renew.test.ts`, `whatsapp-pairing-timer.test.ts`, `whatsapp-card.test.tsx`.
 - Testes: `tests/db/whatsapp-inbound.test.ts`, `tests/e2e/mensagem.spec.ts`, `tests/unit/whatsapp-replies.test.ts`, `ai-policy.test.ts`, `evolution.test.ts`, `send-direct.test.ts`, `notifications.test.ts`.

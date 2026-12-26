@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { sheetClass, SHEET_SCROLL, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { HoursForm } from "@/features/hours/HoursForm";
@@ -153,9 +154,9 @@ export function ProfessionalSetupFlow({
   );
 
   const button = (label: string, onClick: () => void) => (
-    <button type="button" onClick={onClick} disabled={busy} aria-busy={busy} className={primary}>
+    <Botao acao type="button" onClick={onClick} disabled={busy} aria-busy={busy} className={primary}>
       {busy ? "Salvando…" : label}
-    </button>
+    </Botao>
   );
 
   const fixed: [string, string | null][] = [
@@ -217,7 +218,7 @@ export function ProfessionalSetupFlow({
                   setType(t);
                   setKey("");
                 }}
-                className={`min-h-11 rounded-full border-[1.5px] px-1 text-sm font-bold ${type === t ? "border-primary bg-soft text-primary-text" : "border-line bg-surface"}`}
+                className={`escolha min-h-11 rounded-full border-[1.5px] px-1 text-sm font-bold ${type === t ? "border-primary bg-soft text-primary-text" : "border-line bg-surface"}`}
               >
                 {PIX_LABEL[t]}
               </button>

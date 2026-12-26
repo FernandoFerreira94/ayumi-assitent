@@ -6,6 +6,7 @@ import { formatBRL } from "@/lib/dates";
 import { transferToSalon } from "./actions";
 import type { ProLite } from "./by-professional";
 import { formatDuration, type CatalogService } from "./catalog";
+import { orOffline } from "@/lib/or-offline";
 
 /** Serviços próprios de uma profissional, só para consulta da dona e da gerente. */
 export function OwnedServices({
@@ -22,7 +23,7 @@ export function OwnedServices({
   const rents = owner.bond === "rent";
 
   async function transfer(s: CatalogService) {
-    const res = await transferToSalon(s.id);
+    const res = await orOffline(transferToSalon(s.id));
     if (!res.ok) return notify.error(res.code);
     notify.success("Serviço do estabelecimento", `${s.name} agora é feito por ${owner.name}`);
   }

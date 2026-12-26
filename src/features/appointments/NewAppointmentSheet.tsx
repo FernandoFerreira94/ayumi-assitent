@@ -1,10 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
@@ -25,6 +26,8 @@ import { warnSync } from "./sync-warning";
 import { packageToast } from "./package-pay";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { createAppointment, loadBookingOptions } from "./actions";
+import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 const AgendarGlass = lazy(() => import("./AgendarGlass").then((m) => ({ default: m.AgendarGlass })));
 
@@ -159,7 +162,7 @@ export function NewAppointmentSheet({
 
   /** Cliente cadastrada aqui: busca a lista de novo e já deixa a cliente escolhida (pula o "Para quem?"). */
   async function clientCreated(id: string) {
-    const res = await loadBookingOptions();
+    const res = await orOffline(loadBookingOptions());
     if (!res.ok) {
       notify.error(res.code, () => void clientCreated(id));
       return;
@@ -171,7 +174,7 @@ export function NewAppointmentSheet({
   /** Serviço criado aqui: busca a lista de novo e, se já dá para agendar, a folha vira o agendar. */
   async function reloadServices() {
     setReloading(true);
-    const res = await loadBookingOptions();
+    const res = await orOffline(loadBookingOptions());
     setReloading(false);
     if (!res.ok) {
       notify.error(res.code, () => void reloadServices());
@@ -365,7 +368,10 @@ export function NewAppointmentSheet({
       }}
     >
       {openKey === undefined ? (
-        <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+        <Botao
+          como={Drawer.Trigger}
+          className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
+        >
           <svg
             viewBox="0 0 24 24"
             className="size-5"
@@ -379,7 +385,7 @@ export function NewAppointmentSheet({
             <path d="M8 3v3.5M16 3v3.5M12 10.5v6M9 13.5h6" />
           </svg>
           Agendar
-        </Drawer.Trigger>
+        </Botao>
       ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
@@ -459,17 +465,17 @@ export function NewAppointmentSheet({
                       : "Cadastre ao menos um cliente (em Clientes)."}
                 </p>
                 {noClients ? (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => setNewClient(true)}
                     className="btn-tint mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold"
                   >
                     <Icon name="plus" size={18} />
                     Novo cliente
-                  </button>
+                  </Botao>
                 ) : null}
                 {noServices ? (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => {
                       setServiceKey((k) => k + 1);
@@ -479,7 +485,7 @@ export function NewAppointmentSheet({
                   >
                     <Icon name="plus" size={18} />
                     Criar serviço
-                  </button>
+                  </Botao>
                 ) : null}
               </div>
             ) : (
@@ -540,7 +546,7 @@ export function NewAppointmentSheet({
               hidden={booking ? !glassRun : !footer.ready || !glassReady}
               className={`shrink-0 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] ${booking ? "" : "border-t border-line md:px-0 md:pb-0"}`}
             >
-              <Suspense fallback={null}>
+              <Reserva fallback={null}>
                 <AgendarGlass
                   ref={agendar}
                   result={booking?.result ?? null}
@@ -552,7 +558,7 @@ export function NewAppointmentSheet({
                   onNext={next}
                   onReady={setGlassReady}
                 />
-              </Suspense>
+              </Reserva>
             </div>
           ) : null}
         </Drawer.Content>

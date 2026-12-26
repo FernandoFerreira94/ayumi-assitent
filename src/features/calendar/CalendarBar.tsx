@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { Vidro } from "@/components/ui/Vidro";
+import { BotaoLink } from "@/components/ui/Botao";
 import { useGlass } from "@/features/glass/useGlass";
 
 const chev = (d: string) => (
@@ -92,7 +92,7 @@ export function TodayFab({ href, onClick }: { href: string; onClick?: () => void
   // Em vidro o "Hoje" já está no topo
   if (useGlass()) return null;
   return (
-    <Link
+    <BotaoLink
       href={href}
       scroll={false}
       onClick={
@@ -106,6 +106,6 @@ export function TodayFab({ href, onClick }: { href: string; onClick?: () => void
       className="btn-glass cal-fab flex min-h-11 items-center rounded-full px-5 text-[15px] font-bold text-primary-text"
     >
       Hoje
-    </Link>
+    </BotaoLink>
   );
 }

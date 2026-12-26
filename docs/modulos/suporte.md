@@ -26,6 +26,7 @@ Atualizado em 24/12/2026 (agente dos chamados).
 - `support_messages(tenant_id, author salon|admin, user_id, body, read_at, created_at)`: a conversa antiga. Sem código no app; a tabela e as mensagens ficam (saem em outra migration). RLS e GRANTs continuam os da `0045`.
 - `platform_notices(title, body, tone, ends_at, ended_at, created_by)`: `app_user` só lê.
 - `platform_notice_dismissals(notice_id, tenant_id, user_id)`: RLS por salão.
+- `platform_notice_likes` (migration `0169`): coração nos avisos comuns, só com a chave do vidro (`ui/CurtirAviso`); um por pessoa, dá para desfazer, e o total aparece em Admin > Avisos.
 - Registro do admin: `view_support`, `ticket_reply`, `ticket_ask`, `ticket_resolve`, `ticket_retry` (target = salão), `view_notices`, `notice_created`, `notice_ended`.
 
 ## Chamados com número (`features/chamados/`, migration `0159_support_tickets.sql`)
@@ -69,6 +70,7 @@ Cada chamado novo é investigado sozinho: conferências do salão sem IA, uma co
 
 ## Em vidro (só com a chave)
 - Dúvidas comuns: `ui/FaqList` (hoje) e `ui/FaqGlass` (blocos que se separam). As perguntas ficam uma vez em `ui/faq`.
+- Conversa do chamado (`SupportThread`, app e admin): campo dentro da rolagem, preso embaixo (`.campo-preso` + `ui/CorpoConversa`). Sem vidro, segue fora da rolagem.
 
 ## Cuidados
 - Push nunca leva nome de salão nem trecho da conversa (passa pela Apple/Google).

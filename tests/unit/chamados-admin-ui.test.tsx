@@ -108,7 +108,7 @@ describe("folha do chamado no Admin", () => {
     await userEvent.type(field(), "Já voltou");
     await userEvent.click(button("Responder"));
     await waitFor(() => expect(router.refresh).toHaveBeenCalled());
-    expect(toast.problem).toHaveBeenCalledWith("Esse chamado já foi resolvido.", "A pessoa pode reabrir pelo app.");
+    expect(toast.problem).toHaveBeenCalledWith("Esse chamado já foi resolvido", "A pessoa pode reabrir pelo app.");
     expect(toast.error).not.toHaveBeenCalled();
     rerender(<AdminTicketSheet ticket={ticket({ status: "resolved", waitingSince: null })} closeHref="/admin/suporte" />);
     expect(field()).toHaveValue("Já voltou");
@@ -458,7 +458,7 @@ describe("sugestão da Bubbly", () => {
     await userEvent.type(draft(), " Obrigada!");
     await userEvent.click(button("Enviar com a minha edição"));
     await waitFor(() => expect(router.refresh).toHaveBeenCalled());
-    expect(toast.problem).toHaveBeenCalledWith("Esse chamado já foi resolvido.", "A pessoa pode reabrir pelo app.");
+    expect(toast.problem).toHaveBeenCalledWith("Esse chamado já foi resolvido", "A pessoa pode reabrir pelo app.");
     rerender(sheet(suggestion(), { status: "resolved", waitingSince: null }));
     expect(screen.getByLabelText("O que você escreveu")).toHaveValue("Reconecte o WhatsApp em Ajustes. Obrigada!");
     expect(screen.queryByRole("button", { name: "Enviar com a minha edição" })).not.toBeInTheDocument();

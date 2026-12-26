@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
@@ -29,6 +30,7 @@ import {
 import { field } from "./styles";
 import { TeamProfile } from "./TeamProfile";
 import { TeamRow, badgeOf } from "./TeamRow";
+import { orOffline } from "@/lib/or-offline";
 
 export type { TeamMember, MonthSummary, TeamRole } from "./ProfessionalSheet";
 
@@ -140,10 +142,10 @@ export function TeamList({
     <>
       <div className="grid gap-3 lg:grid-cols-[minmax(300px,410px)_minmax(0,1fr)] lg:items-start lg:gap-5">
         <div className="grid min-w-0 gap-3">
-          <button type="button" onClick={() => show({ kind: "new" })} className={primary}>
+          <Botao acao type="button" onClick={() => show({ kind: "new" })} className={primary}>
             <Icon name="plus" size={18} />
             Adicionar pessoa
-          </button>
+          </Botao>
 
           <ul className="glass grid gap-0.5 rounded-3xl p-1.5" aria-label="Equipe">
             {team.map((t) => (
@@ -183,7 +185,7 @@ export function TeamList({
                       type="button"
                       className="min-h-11 rounded-full px-3 text-sm font-bold text-fail"
                       onClick={async () => {
-                        const res = await cancelInvite(i.id);
+                        const res = await orOffline(cancelInvite(i.id));
                         if (!res.ok) return notify.error(res.code);
                         router.refresh();
                       }}
@@ -346,7 +348,7 @@ function NewForm({
       setError("Informe o nome.");
       return null;
     }
-    const res = await addProfessional({ name });
+    const res = await orOffline(addProfessional({ name }));
     if (!res.ok) {
       if (res.code === "BILLING_SEATS_FULL") {
         setSeatLimit(Number(res.field) || 1);

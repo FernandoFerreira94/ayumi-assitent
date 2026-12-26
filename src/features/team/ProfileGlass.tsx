@@ -2,14 +2,76 @@
 
 // Peças da ficha no Liquid Glass. Só a conta com a chave baixa este arquivo (React.lazy em quem usa).
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassCounter } from "@/components/liquid-glass/glass-counter";
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
+import { GlassPhotoCard } from "@/components/liquid-glass/glass-photo-card";
 import { GlassProgress } from "@/components/liquid-glass/glass-progress";
-import { GlassSwatches } from "@/components/liquid-glass/glass-swatches";
-import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import type { ServiceColor } from "@/features/services/catalog";
+import { hoursLine, nowLabel } from "./overview";
+import { Dot, RoleBadge, type TeamMember } from "./ProfessionalSheet";
+import { badgeOf } from "./TeamRow";
+
+/**
+ * Capa do perfil (Liquid Photo Card, prancha 11): o retrato no alto e a legenda de vidro com o nome e como a pessoa está
+ * agora; a seta sobe o resto. A foto salva tem 256 px: grande ela só serve de fundo desfocado, nítida é a redonda.
+ */
+export function GlassRetrato({
+  t,
+  tone,
+  fundo,
+  cores,
+  bond,
+}: {
+  t: TeamMember;
+  tone: ServiceColor;
+  fundo: string;
+  cores: ReactNode;
+  bond: string | null;
+}) {
+  const now = t.active ? t.overview?.now : ({ kind: "inactive" } as const);
+  const agora = now && now.kind !== "invite" ? nowLabel(now) : null;
+  const badge = badgeOf(t);
+  const papel = badge === "admin" || badge === "reception" ? badge : null;
+  const horas = hoursLine(t.hours);
+  return (
+    <GlassPhotoCard
+      className="h-68 w-full rounded-3xl [&_button]:size-11 [&_h3]:text-xl [&_h3]:font-bold"
+      title={t.name}
+      meta={agora ?? bond ?? undefined}
+      details={
+        <div className="grid justify-items-start gap-1.5 font-semibold">
+          {papel ? <RoleBadge role={papel} /> : null}
+          {agora && bond ? <p>{bond}</p> : null}
+          <p className="flex items-center gap-1.5">
+            <Icon name="clock" size={16} />
+            {horas}
+          </p>
+        </div>
+      }
+      media={
+        <div aria-hidden="true" className="relative" style={{ background: fundo }}>
+          {t.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- rota autenticada: o otimizador não manda o cookie
+            <img src={t.photoUrl} alt="" className="absolute inset-0 size-full scale-125 blur-xl" />
+          ) : (
+            cores
+          )}
+          <span
+            className="absolute left-1/2 top-6 -translate-x-1/2 rounded-full p-1"
+            style={{ background: `var(--svc-${tone})` }}
+          >
+            <span className="flex rounded-full bg-surface">
+              <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} size="2xl" />
+            </span>
+          </span>
+        </div>
+      }
+    />
+  );
+}
 
 export function GlassActions({
   first,

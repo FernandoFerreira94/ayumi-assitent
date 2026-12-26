@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Mascot } from "@/components/brand/Mascot";
 import { applyMascot } from "@/components/brand/applyMascot";
@@ -11,6 +11,7 @@ import { notify } from "@/components/feedback/toast";
 import { saveMascot } from "./mascot-actions";
 import { MascotChooser } from "./MascotChooser";
 import { TileTitle } from "@/components/ui/Icon";
+import { orOffline } from "@/lib/or-offline";
 
 /** Meu perfil: escolher o mascote, que troca as cores do app inteiro na hora. Bolha em destaque e o resto por categoria. */
 export function MascotPicker() {
@@ -26,7 +27,7 @@ export function MascotPicker() {
     applyMascot(kind);
     setOpen(false);
     start(async () => {
-      const res = await saveMascot(kind);
+      const res = await orOffline(saveMascot(kind));
       if (res.ok) notify.success(`Agora com ${MASCOTS.find((m) => m.id === kind)?.name}`);
       else {
         applyMascot(before);

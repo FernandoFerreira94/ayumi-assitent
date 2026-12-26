@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { todayStr } from "@/lib/dates";
 import { scheduledLinkAction, sendDepositLinkNowAction, setDepositLinkAtAction } from "../charge-actions";
@@ -11,7 +12,7 @@ import { LINK_HOURS, linkDayLabel, linkOptions, linkWhenLabel } from "../link-sc
 import { PayoutChip } from "./PayoutChip";
 
 const chip =
-  "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold tabular-nums transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
+  "escolha inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold tabular-nums transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
 
 /**
  * Cartão do horário: o link do sinal ainda não saiu, está agendado. Mostra "Link sai qua, 9/12 às 9:00" com
@@ -149,27 +150,27 @@ export function ScheduledLinkRow({
             <p className="text-sm font-semibold">Não sobrou dia antes do horário. Use Mandar agora.</p>
           )}
           <div className="grid grid-cols-2 gap-2">
-            <button
+            <Botao
               type="button"
               disabled={pending}
               onClick={() => setEditing(false)}
               className="btn-glass min-h-11 rounded-full px-4 font-bold disabled:opacity-60"
             >
               Cancelar
-            </button>
-            <button
+            </Botao>
+            <Botao
               type="button"
               disabled={pending || !days.length || !pickDay || !pickTime}
               onClick={save}
               className="btn-tint min-h-11 rounded-full px-4 font-bold disabled:opacity-60"
             >
               {pending ? "Salvando…" : "Salvar"}
-            </button>
+            </Botao>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2">
-          <button
+          <Botao
             type="button"
             disabled={pending}
             onClick={sendNow}
@@ -177,8 +178,8 @@ export function ScheduledLinkRow({
           >
             <Icon name="share" size={16} />
             {pending ? "Enviando…" : "Mandar agora"}
-          </button>
-          <button
+          </Botao>
+          <Botao
             type="button"
             disabled={pending}
             onClick={openPicker}
@@ -186,7 +187,7 @@ export function ScheduledLinkRow({
           >
             <Icon name="calendar" size={16} />
             Mudar dia
-          </button>
+          </Botao>
         </div>
       )}
     </section>

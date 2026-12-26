@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { computeCustomSlots, deleteCustomList, saveCustomList, type CustomResult } from "./custom-actions";
@@ -18,6 +19,7 @@ import {
 import { Part, ShareSheet } from "./ShareSheet";
 import { toRanges } from "./share-text";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Service = { id: string; name: string };
 type Kind = CustomConfig["period"]["kind"];
@@ -57,7 +59,7 @@ function Chip({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold disabled:opacity-40 ${on ? "btn-tint" : "btn-glass"}`}
+      className={`escolha escolha-seca flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold disabled:opacity-40 ${on ? "btn-tint" : "btn-glass"}`}
     >
       {on ? <Icon name="check" size={16} /> : null}
       {children}
@@ -200,7 +202,7 @@ export function CustomSheet({
 
   return (
     <>
-      <button
+      <Botao
         type="button"
         aria-haspopup="dialog"
         onClick={() => {
@@ -212,7 +214,7 @@ export function CustomSheet({
       >
         <Icon name="calendar" size={20} />
         <span className="hidden md:inline">Lista personalizada</span>
-      </button>
+      </Botao>
       <dialog
         ref={ref}
         aria-label="Lista personalizada de vagas"
@@ -231,14 +233,14 @@ export function CustomSheet({
                 <h2 className="text-xl font-bold">Lista personalizada</h2>
                 <p className="text-sm font-semibold text-muted">Escolha o período e filtre as vagas livres.</p>
               </div>
-              <button
+              <Botao
                 type="button"
                 onClick={close}
                 aria-label="Fechar"
                 className="btn-glass grid size-11 shrink-0 place-content-center rounded-full"
               >
                 <Icon name="close" />
-              </button>
+              </Botao>
             </div>
 
             <div className="-mx-1 grid content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
@@ -288,23 +290,26 @@ export function CustomSheet({
               ) : null}
 
               <Part icon="calendar" tint="blue" title="Período">
-                <div
-                  role="group"
-                  aria-label="Tipo de período"
-                  className="grid grid-cols-3 gap-1 rounded-full bg-white/60 p-1"
+                <Abas
+                  papel="group"
+                  label="Tipo de período"
+                  value={config.period.kind}
+                  antes="grid grid-cols-3 gap-1 rounded-full bg-white/60 p-1"
+                  className="grid grid-cols-3"
                 >
                   {KINDS.map(([value, label]) => (
-                    <button
+                    <Aba
                       key={value}
-                      type="button"
+                      on={config.period.kind === value}
                       aria-pressed={config.period.kind === value}
                       onClick={() => setKind(value)}
-                      className={`min-h-11 rounded-full px-2 text-sm font-bold ${config.period.kind === value ? "btn-tint" : "text-muted"}`}
+                      antes={`min-h-11 rounded-full px-2 text-sm font-bold ${config.period.kind === value ? "btn-tint" : "text-muted"}`}
+                      className="px-2 text-sm"
                     >
                       {label}
-                    </button>
+                    </Aba>
                   ))}
-                </div>
+                </Abas>
                 <ul className="-mx-3.5 flex gap-2 overflow-x-auto px-3.5 pb-0.5" aria-label="Mês">
                   {MONTH_CHOICES.map((o) => (
                     <li key={o} className="shrink-0">
@@ -441,7 +446,7 @@ export function CustomSheet({
                 ) : current?.error ? (
                   <div className="flex items-center justify-between gap-2" role="alert">
                     <p className="text-sm font-semibold text-fail">{messageFor(current.error)}</p>
-                    <button
+                    <Botao
                       type="button"
                       onClick={() => {
                         setRes(null);
@@ -450,7 +455,7 @@ export function CustomSheet({
                       className="btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
                     >
                       Tentar de novo
-                    </button>
+                    </Botao>
                   </div>
                 ) : empty ? (
                   <p className="text-sm font-semibold text-muted">
@@ -496,7 +501,7 @@ export function CustomSheet({
                   </p>
                 ) : null}
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  <Botao
                     type="button"
                     disabled={saving}
                     aria-busy={saving}
@@ -505,52 +510,52 @@ export function CustomSheet({
                   >
                     {saving ? <span className="spin" aria-hidden="true" /> : null}
                     {active ? "Atualizar" : "Salvar lista"}
-                  </button>
+                  </Botao>
                   {active ? (
-                    <button
+                    <Botao
                       type="button"
                       disabled={saving}
                       onClick={() => save(true)}
                       className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
                     >
                       Salvar como nova
-                    </button>
+                    </Botao>
                   ) : null}
                   {active && !confirmDelete ? (
-                    <button
+                    <Botao
                       type="button"
                       disabled={saving}
                       onClick={() => setConfirmDelete(true)}
                       className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold text-fail disabled:opacity-60"
                     >
                       Excluir
-                    </button>
+                    </Botao>
                   ) : null}
                 </div>
                 {active && confirmDelete ? (
                   <div className="flex flex-wrap items-center gap-2" role="alert">
                     <p className="text-sm font-bold">Excluir &ldquo;{active.name}&rdquo;?</p>
-                    <button
+                    <Botao
                       type="button"
                       disabled={saving}
                       onClick={remove}
                       className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
                     >
                       Sim, excluir
-                    </button>
-                    <button
+                    </Botao>
+                    <Botao
                       type="button"
                       onClick={() => setConfirmDelete(false)}
                       className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
                     >
                       Cancelar
-                    </button>
+                    </Botao>
                   </div>
                 ) : null}
               </Part>
             </div>
 
-            <button
+            <Botao
               type="button"
               onClick={() => setSharing((n) => (n ?? 0) + 1)}
               disabled={loading || total === 0}
@@ -558,7 +563,7 @@ export function CustomSheet({
             >
               <Icon name="message" size={20} />
               Gerar texto
-            </button>
+            </Botao>
           </div>
         ) : null}
       </dialog>

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Deslize } from "@/components/ui/Deslize";
 import { useGlass } from "@/features/glass/useGlass";
 import { payoutLine, type Payout } from "@/features/team/payout";
@@ -218,9 +219,9 @@ function OpenPeriod({ row, today, onClosed }: { row: TeamRow; today: string; onC
               {`Deslize para ${verb.toLowerCase()}`}
             </Deslize>
           ) : (
-            <button type="button" disabled={busy} onClick={() => void close()} className={primary}>
+            <Botao type="button" disabled={busy} onClick={() => void close()} className={primary}>
               {row.totalCents === 0 ? "Encerrar período" : `${verb} ${money(row.totalCents)}`}
-            </button>
+            </Botao>
           )}
           <p className="text-center text-xs font-semibold text-muted">
             Fecha o período. Uma correção depois disso entra no próximo.
@@ -231,9 +232,9 @@ function OpenPeriod({ row, today, onClosed }: { row: TeamRow; today: string; onC
           Dá para {verb.toLowerCase()} a partir de {dayLabel(addDays(row.period.end, 1), today)}.
         </p>
       )}
-      <button type="button" onClick={() => setAdding(true)} className={secondary}>
+      <Botao type="button" onClick={() => setAdding(true)} className={secondary}>
         + Ajuste
-      </button>
+      </Botao>
     </div>
   );
 }
@@ -259,9 +260,9 @@ function ClosedPay({ line, payout, onPay }: { line: TeamLine; payout: Payout | u
       ) : (
         <PixBlock line={line} payout={payout} />
       )}
-      <button type="button" onClick={() => onPay(line)} className={secondary}>
+      <Botao type="button" onClick={() => onPay(line)} className={secondary}>
         {receive ? "Marcar recebido" : "Já paguei: marcar como pago"}
-      </button>
+      </Botao>
     </div>
   );
 }
@@ -312,7 +313,7 @@ function PixBlock({ line, payout }: { line: TeamLine; payout: Payout | undefined
     return (
       <div role="alert" className="grid gap-2 text-center text-sm font-semibold text-fail">
         Não deu para gerar o Pix agora.
-        <button
+        <Botao
           type="button"
           className={secondary}
           onClick={() => {
@@ -321,7 +322,7 @@ function PixBlock({ line, payout }: { line: TeamLine; payout: Payout | undefined
           }}
         >
           Tentar de novo
-        </button>
+        </Botao>
       </div>
     );
   if (pix.state === "none")
@@ -341,9 +342,9 @@ function PixBlock({ line, payout }: { line: TeamLine; payout: Payout | undefined
         </p>
       </div>
       {showCode ? <p className="select-all break-all rounded-2xl bg-soft p-3 text-xs font-semibold">{pix.code}</p> : null}
-      <button type="button" onClick={() => copy(pix.code)} className={primary}>
+      <Botao type="button" onClick={() => copy(pix.code)} className={primary}>
         Copiar Pix copia e cola
-      </button>
+      </Botao>
     </div>
   );
 }

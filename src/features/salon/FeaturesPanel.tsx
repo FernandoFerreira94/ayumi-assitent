@@ -9,6 +9,7 @@ import { useIosStoreApp } from "@/features/install/useNativeShell";
 import { saveFeatures } from "./actions";
 import { PayrollPeriodRow } from "./PayrollPeriodRow";
 import type { Features } from "./features";
+import { orOffline } from "@/lib/or-offline";
 
 type FlagKey = "commissionEnabled" | "professionalSeesAllClients" | "ownerCalendarAll";
 type Toggle = { key: FlagKey; title: string; sub: string; on: string; off: string; note?: string };
@@ -75,7 +76,7 @@ export function FeaturesPanel({
   async function flip(t: Toggle, next: boolean) {
     setState((s) => ({ ...s, [t.key]: next }));
     setBusy(t.key);
-    const res = await saveFeatures({ [t.key]: next });
+    const res = await orOffline(saveFeatures({ [t.key]: next }));
     setBusy(null);
     if (!res.ok) {
       setState((s) => ({ ...s, [t.key]: !next }));

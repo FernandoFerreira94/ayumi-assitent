@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Cartao } from "@/components/ui/Cartao";
 import { Icon } from "@/components/ui/Icon";
 import { calendarYear } from "@/features/calendar/actions";
 import type { YearDays } from "@/features/calendar/data";
@@ -11,6 +12,7 @@ import { dayDots } from "@/features/appointments/agenda-grid";
 import type { ServiceColor } from "@/features/services/catalog";
 import { weekdayOf } from "@/features/hours/slots";
 import { BOX } from "./ui";
+import { orOffline } from "@/lib/or-offline";
 
 const dots = (n: number) => Math.min(n, 3);
 
@@ -48,7 +50,7 @@ export function MiniMonth({
     const y = target.slice(0, 4);
     if (years[y]) return;
     setLoading(true);
-    const res = await calendarYear(y);
+    const res = await orOffline(calendarYear(y));
     setLoading(false);
     if (res.ok) setYears((m) => ({ ...m, [y]: res.data }));
     else notify.error(res.code, () => void go(target));
@@ -59,7 +61,7 @@ export function MiniMonth({
   const arrow = "grid size-9 place-items-center rounded-full bg-surface text-primary-text shadow-sm ring-1 ring-line";
 
   return (
-    <section aria-label="Mês" className={BOX}>
+    <Cartao aria-label="Mês" className={BOX}>
       <div className="flex items-center gap-2 pb-2">
         <button type="button" onClick={() => void go(shiftMonth(month, -1))} aria-label="Mês anterior" className={arrow}>
           <Icon name="arrowRight" size={16} className="rotate-180" />
@@ -134,6 +136,6 @@ export function MiniMonth({
         ))}
       </div>
       <p className="pt-2 text-xs font-semibold text-muted">Clique num dia para ver a agenda dele.</p>
-    </section>
+    </Cartao>
   );
 }

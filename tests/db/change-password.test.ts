@@ -23,11 +23,11 @@ d("troca de senha logado (Postgres real)", () => {
   const userId = "troca-senha-user";
   const email = "troca-senha@example.com";
 
-  const call = (path: string, body: unknown, cookie?: string) =>
+  const call = (path: string, body: unknown, cookie?: string, extra: Record<string, string> = {}) =>
     auth.handler(
       new Request(`${origin}/api/auth${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin, ...(cookie && { cookie }) },
+        headers: { "content-type": "application/json", origin, ...(cookie && { cookie }), ...extra },
         body: JSON.stringify(body),
       }),
     );
@@ -40,6 +40,18 @@ d("troca de senha logado (Postgres real)", () => {
   const login = async () => cookieOf(await signIn(OLD));
   const sessions = async () =>
     (await admin`select token from session where "userId" = ${userId}`).map((r) => r.token as string);
+
+  const tenants: string[] = [];
+  const subscribe = async (...urls: string[]) => {
+    const [{ id }] = await admin`insert into tenants (name) values ('Troca de senha') returning id`;
+    tenants.push(id as string);
+    for (const e of urls) {
+      await admin`insert into push_subscriptions (tenant_id, user_id, endpoint, p256dh, auth)
+        values (${id}, ${userId}, ${e}, 'p', 'a')`;
+    }
+  };
+  const endpoints = async () =>
+    (await admin`select endpoint from push_subscriptions where user_id = ${userId}`).map((r) => r.endpoint as string);
 
   beforeAll(async () => {
     process.env.BETTER_AUTH_URL ||= "http://localhost:3100";
@@ -60,6 +72,7 @@ d("troca de senha logado (Postgres real)", () => {
 
   afterAll(async () => {
     await admin`delete from "user" where id = ${userId}`;
+    for (const id of tenants) await admin`delete from tenants where id = ${id}`;
     await admin.end();
   });
 
@@ -97,6 +110,33 @@ d("troca de senha logado (Postgres real)", () => {
     expect(sendEmail.mock.calls[0]![0]).toMatchObject({ to: email, subject: "A senha da sua conta Bubbly mudou" });
     expect((await signIn(OLD)).status).toBe(401);
     expect((await signIn(NEW)).status).toBe(200);
+  });
+
+  it("para os avisos dos outros aparelhos e mantém os deste", async () => {
+    await subscribe("https://push.test/senha-este", "https://push.test/senha-outro");
+    const cookie = await login();
+    const res = await call("/change-password", { currentPassword: OLD, newPassword: NEW }, cookie, {
+      "x-push-endpoint": "https://push.test/senha-este",
+    });
+    expect(res.status).toBe(200);
+    expect(await endpoints()).toEqual(["https://push.test/senha-este"]);
+  });
+
+  it("senha atual errada não mexe nos avisos", async () => {
+    await subscribe("https://push.test/senha-outro");
+    const cookie = await login();
+    await call("/change-password", { currentPassword: "Errada-123", newPassword: NEW }, cookie);
+    expect(await endpoints()).toHaveLength(1);
+  });
+
+  it("nova senha pelo link do e-mail para os avisos de todos os aparelhos", async () => {
+    await subscribe("https://push.test/senha-a", "https://push.test/senha-b");
+    const token = "tokendetrocadesenha1234";
+    await admin`insert into verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt")
+      values (${token}, ${"reset-password:" + token}, ${userId}, now() + interval '30 minutes', now(), now())`;
+    const res = await call("/reset-password", { token, newPassword: NEW });
+    expect(res.status).toBe(200);
+    expect(await endpoints()).toEqual([]);
   });
 
   it("falha no e-mail de aviso não desfaz a troca", async () => {

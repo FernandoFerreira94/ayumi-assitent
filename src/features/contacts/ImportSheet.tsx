@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { CampoBusca } from "@/components/ui/CampoBusca";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
@@ -19,6 +21,7 @@ import { importSelected, previewFromDevice, previewFromFile, previewFromGoogle }
 import type { Preview } from "./core";
 import { ALLOW_CONTACTS_STEPS, IPHONE_CONTACTS_STEPS } from "./iphone-guide";
 import { MAX_FILE_BYTES } from "./schema";
+import { orOffline } from "@/lib/or-offline";
 
 type PreviewRes = ActionResult<{ list: Preview; ignored: number }>;
 
@@ -168,7 +171,7 @@ export function ImportSheet({
       .filter((c) => picked.has(c.phone))
       .map(({ name, phone, email, birthday }) => ({ name, phone, email, birthday }));
     start(async () => {
-      const res = await importSelected({ list: chosen, source });
+      const res = await orOffline(importSelected({ list: chosen, source }));
       if (!res.ok) return void notify.error(res.code, doImport);
       const n = res.data.created;
       if (own) notify.success(n === 1 ? "1 cliente trazido" : `${n} clientes trazidos`, "Já aparecem na sua lista");
@@ -196,7 +199,7 @@ export function ImportSheet({
       }}
     >
       {trigger && (
-        <Drawer.Trigger className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+        <Botao como={Drawer.Trigger} className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
           <svg
             viewBox="0 0 24 24"
             className="size-5"
@@ -210,7 +213,7 @@ export function ImportSheet({
             <path d="M12 4v10M8 10l4 4 4-4M5 17v1.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V17" />
           </svg>
           Importar
-        </Drawer.Trigger>
+        </Botao>
       )}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
@@ -327,8 +330,7 @@ export function ImportSheet({
           ) : (
             <>
               {own && (
-                <input
-                  type="search"
+                <CampoBusca
                   value={term}
                   onChange={(e) => setTerm(e.target.value)}
                   placeholder="Buscar contato"
@@ -380,7 +382,7 @@ export function ImportSheet({
                   {ignored} contato(s) sem nome ou com telefone inválido foram ignorados.
                 </p>
               )}
-              <button
+              <Botao
                 type="button"
                 onClick={doImport}
                 disabled={pending || picked.size === 0}
@@ -392,7 +394,7 @@ export function ImportSheet({
                   : own
                     ? `Trazer ${picked.size === 1 ? "1 cliente" : `${picked.size} clientes`}`
                     : `Importar ${picked.size}`}
-              </button>
+              </Botao>
             </>
           )}
         </Drawer.Content>

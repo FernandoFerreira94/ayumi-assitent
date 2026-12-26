@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, lazy, Suspense, useContext, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, lazy, useContext, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { Reserva } from "@/components/ui/Reserva";
 
 /**
  * Liquid Glass do link: cada peça aqui tem os dois visuais. Sem a chave sai o HTML de sempre e nada do kit é baixado.
@@ -15,8 +16,8 @@ const GlassLens = lazy(() => import("@/components/liquid-glass/glass-lens").then
 const GlassStepper = lazy(() => import("@/components/liquid-glass/glass-stepper"));
 const GlassChips = lazy(() => import("@/components/liquid-glass/glass-chips"));
 /** Baixa as casas do código antes de elas aparecerem: trocar o campo com a pessoa digitando tiraria o foco. */
-export const loadCodeField = () => import("@/components/liquid-glass/glass-code-input");
-const GlassCodeInput = lazy(loadCodeField);
+export const loadCodeField = () => import("@/components/ui/TecladoCodigo");
+const TecladoCodigo = lazy(loadCodeField);
 
 /** Sobre cartão branco o vidro claro padrão parece afundado e cinza: menos sombra por dentro e uma linha fina na borda. */
 const LIGHT = {
@@ -39,9 +40,9 @@ const chip =
 /** O vidro de um grupo ou campo; o elemento de fora leva `data-glass-host`. */
 export function Surface() {
   return (
-    <Suspense fallback={null}>
+    <Reserva fallback={null}>
       <GlassLayer tint={0.82} blur={3.5} swell={false} optics={LIGHT} />
-    </Suspense>
+    </Reserva>
   );
 }
 
@@ -62,9 +63,9 @@ export function LinkButton({
     );
   return (
     <button type="button" {...rest} data-glass-host="" className={`link-botao ${tone === "primary" ? "link-botao-roxo" : "link-botao-claro"} ${size}`}>
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         {tone === "primary" ? <GlassLayer material="tinted" pull={false} /> : <GlassLayer tint={0.8} optics={LIGHT} pull={false} />}
-      </Suspense>
+      </Reserva>
       {children}
     </button>
   );
@@ -134,9 +135,9 @@ export function Choice<T extends string>({
   }
   const group = (
     <div role="radiogroup" aria-label={label} data-glass-host="" onKeyDown={onKeyDown} className={`link-escolha link-escolha-${layout}`}>
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         <GlassLens value={value} orientation="horizontal" />
-      </Suspense>
+      </Reserva>
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -180,7 +181,7 @@ export function MultiChoice<T extends string>({ label, value, options, onChange 
   );
   if (!glass) return plain;
   return (
-    <Suspense fallback={plain}>
+    <Reserva fallback={plain}>
       <GlassChips
         aria-label={label}
         options={options}
@@ -189,7 +190,7 @@ export function MultiChoice<T extends string>({ label, value, options, onChange 
         selectedClassName="bg-primary text-on-primary"
         className="link-chips"
       />
-    </Suspense>
+    </Reserva>
   );
 }
 
@@ -200,9 +201,9 @@ export function Steps({ current }: { current: 0 | 1 | 2 | 3 }) {
   if (!useLinkGlass()) return null;
   return (
     <div className="min-h-[68px]">
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         <GlassStepper steps={STEPS} current={current} aria-label="Etapas do agendamento" beadClassName="bg-primary text-on-primary" className="link-etapas" />
-      </Suspense>
+      </Reserva>
     </div>
   );
 }
@@ -236,12 +237,12 @@ export function CodeField({ value, onChange, onComplete, disabled, className }: 
   );
   if (!glass) return plain;
   return (
-    <Suspense fallback={plain}>
+    <Reserva fallback={plain}>
       <div className="grid gap-2 text-sm font-bold">
         <span aria-hidden="true">{CODE}</span>
-        <GlassCodeInput aria-label={CODE} name="code" value={value} onValueChange={onChange} onComplete={onComplete} disabled={disabled} tint={0.86} className="link-codigo" />
+        <TecladoCodigo label={CODE} name="code" value={value} onChange={onChange} onComplete={onComplete} disabled={disabled} />
         {hint}
       </div>
-    </Suspense>
+    </Reserva>
   );
 }

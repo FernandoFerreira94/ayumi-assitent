@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
+import { Reserva } from "@/components/ui/Reserva";
 
 const Badge = lazy(() =>
   // O motor primeiro: desliga a fusão entre vidros vizinhos antes de o kit desenhar
@@ -16,11 +17,11 @@ const Badge = lazy(() =>
 export function SeloOferta({ children }: { children: string }) {
   return (
     <span className="pointer-events-none absolute -top-4 right-3">
-      <Suspense fallback={<span className="sr-only">{children}</span>}>
+      <Reserva fallback={<span className="sr-only">{children}</span>}>
         <Badge className="selo-oferta" speed={0.2}>
           {children}
         </Badge>
-      </Suspense>
+      </Reserva>
     </span>
   );
 }

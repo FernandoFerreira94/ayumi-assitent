@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { formatBRL } from "@/lib/dates";
 import { canBuy } from "@/features/billing/buyable";
@@ -8,6 +7,8 @@ import { PLANS, priceCents, type PlanId } from "@/features/billing/plans";
 import { payHref } from "@/features/billing/site-choice";
 import { PlanSheetShell } from "@/features/billing/ui/PlanSheetShell";
 import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
+import { Aba, Abas } from "@/components/ui/Abas";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 
 const TEAM = PLANS.filter((p) => p.kind === "empresa");
 const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6", empresa_7_10: "7 a 10" };
@@ -47,9 +48,9 @@ export function SeatUpgradeSheet({
   const sell = settled && !native;
 
   const close = (label: string) => (
-    <button type="button" onClick={() => onOpenChange(false)} className={ghost}>
+    <Botao type="button" onClick={() => onOpenChange(false)} className={ghost}>
       {label}
-    </button>
+    </Botao>
   );
   const band = (id: PlanId) => (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-3">
@@ -67,9 +68,9 @@ export function SeatUpgradeSheet({
   );
 
   const support = (
-    <Link href="/ajustes/suporte" className={primary}>
+    <BotaoLink href="/ajustes/suporte" className={primary}>
       Falar com o suporte
-    </Link>
+    </BotaoLink>
   );
 
   const current = BY_SEATS[limit];
@@ -119,26 +120,33 @@ export function SeatUpgradeSheet({
       <>
         <div className="grid gap-2">
           <span className="text-sm font-bold text-muted">Quantas pessoas atendem, contando você?</span>
-          <div role="radiogroup" aria-label="Tamanho da equipe" className="grid grid-cols-3 gap-1 rounded-full bg-soft p-1">
+          <Abas
+            papel="radiogroup"
+            label="Tamanho da equipe"
+            value={size}
+            antes="grid grid-cols-3 gap-1 rounded-full bg-soft p-1"
+            className="grid grid-cols-3"
+          >
             {TEAM.map((p) => (
-              <button
+              <Aba
                 key={p.id}
-                type="button"
+                on={size === p.id}
                 role="radio"
                 aria-checked={size === p.id}
                 onClick={() => setSize(p.id)}
-                className={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                antes={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                className="px-2 text-sm"
               >
                 {SIZE[p.id] ?? p.name}
-              </button>
+              </Aba>
             ))}
-          </div>
+          </Abas>
         </div>
         {band(size)}
         <p className="text-sm font-semibold text-muted">Você conclui a troca na página de pagamento.</p>
-        <Link href={checkoutHref(size)} className={primary}>
+        <BotaoLink href={checkoutHref(size)} className={primary}>
           Continuar para o pagamento
-        </Link>
+        </BotaoLink>
         {close("Agora não")}
       </>
     );
@@ -155,9 +163,9 @@ export function SeatUpgradeSheet({
         ) : billingOn ? (
           <>
             {band(next)}
-            <Link href={checkoutHref(next)} className={primary}>
+            <BotaoLink href={checkoutHref(next)} className={primary}>
               Mudar para {SIZE[next]}
-            </Link>
+            </BotaoLink>
           </>
         ) : (
           support

@@ -2,8 +2,9 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useActionState, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { SaveButton } from "@/components/feedback/SaveButton";
@@ -18,6 +19,8 @@ import { CategoryField } from "./CategoryField";
 import type { CustomCategoryRow } from "./category-ui";
 import { DueDayField } from "./DueDayField";
 import { dueDate } from "./recurring";
+import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
 
 export const input = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
 
@@ -73,7 +76,7 @@ export function NewExpenseSheet({
   const ym = today.slice(0, 7);
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await createExpense(prev, fd);
+    const res = await orOffline(createExpense(prev, fd));
     if (res.ok) {
       await salvo(repeat ? "Despesa fixa salva" : "Despesa lançada");
       setAmount("");
@@ -95,7 +98,8 @@ export function NewExpenseSheet({
         else clearUrl();
       }}
     >
-      <Drawer.Trigger
+      <Botao
+        como={Drawer.Trigger}
         className={
           recurring
             ? "btn-glass inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-primary-text"
@@ -110,7 +114,7 @@ export function NewExpenseSheet({
         ) : (
           "Lançar despesa"
         )}
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content
@@ -130,7 +134,7 @@ export function NewExpenseSheet({
             </Drawer.Description>
           </div>
           <div className={SHEET_SCROLL}>
-            <form action={action} className="grid gap-3">
+            <form action={action} onReset={keepTyped} className="grid gap-3">
               <label className="grid gap-1 text-sm font-bold">
                 Valor (R$)
                 <input

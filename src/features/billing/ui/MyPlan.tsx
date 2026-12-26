@@ -11,6 +11,7 @@ import { PlanCard } from "./PlanCard";
 import { PlanDetailSheet, type PlanKey } from "./PlanDetailSheet";
 import { StorePlan } from "./StorePlan";
 import { useServerNow } from "./useServerNow";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 /** Preço que a lista mostra: Individual e Agenda pelo plano da conta; Empresa pela menor faixa ("a partir de"). */
 function rowPrice(id: PlanId, interval: BillingInterval, autoAgenda = false) {
@@ -127,20 +128,27 @@ function PlanList({ view, checkoutOpen, chargeOn }: { view: PlanView; checkoutOp
         <PlanCard view={view} checkoutOpen={checkoutOpen} chargeOn={chargeOn} />
       )}
 
-      <div role="radiogroup" aria-label="Período" className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1">
+      <Abas
+        papel="radiogroup"
+        label="Período"
+        value={interval}
+        antes="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
+        className="grid grid-cols-2"
+      >
         {(["month", "year"] as const).map((i) => (
-          <button
+          <Aba
             key={i}
-            type="button"
+            on={interval === i}
             role="radio"
             aria-checked={interval === i}
             onClick={() => setInterval(i)}
-            className={`min-h-11 rounded-full px-3 text-sm font-bold ${interval === i ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+            antes={`min-h-11 rounded-full px-3 text-sm font-bold ${interval === i ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+            className="px-3 text-sm"
           >
             {i === "month" ? "Mensal" : "Anual −2 meses"}
-          </button>
+          </Aba>
         ))}
-      </div>
+      </Abas>
 
       <Row
         icon="user"

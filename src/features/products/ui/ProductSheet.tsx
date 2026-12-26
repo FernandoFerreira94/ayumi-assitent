@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SaveButton } from "@/components/feedback/SaveButton";
+import { Botao } from "@/components/ui/Botao";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -15,6 +16,7 @@ import { deleteProductAction, productHistoryAction, saveProductAction, type Hist
 import type { ProductRow } from "../core";
 import { marginPct, type StockKind, type UseKind } from "../rules";
 import type { SheetKind } from "./StockMoveSheet";
+import { orOffline } from "@/lib/or-offline";
 
 export const fieldClass = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
 
@@ -69,7 +71,7 @@ export function ProductSheet({
   async function remove(p: ProductRow): Promise<boolean> {
     const fd = new FormData();
     fd.set("id", p.id);
-    const res = await deleteProductAction(null, fd);
+    const res = await orOffline(deleteProductAction(null, fd));
     if (!res.ok) {
       notify.error(res.code);
       return false;
@@ -111,22 +113,22 @@ export function ProductSheet({
             <div className={SHEET_SCROLL}>
               {product ? (
                 <div className="mb-4 grid grid-cols-2 gap-2">
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => onMove(product.id, "purchase")}
                     className="btn-tint inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-base font-bold"
                   >
                     <Icon name="plus" size={18} />
                     Chegou mercadoria
-                  </button>
-                  <button
+                  </Botao>
+                  <Botao
                     type="button"
                     onClick={() => onMove(product.id, "internal_use")}
                     className="btn-glass inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-base font-bold text-primary-text"
                   >
                     <Icon name="minus" size={18} />
                     Tirar do estoque
-                  </button>
+                  </Botao>
                 </div>
               ) : null}
               {open ? (
@@ -191,7 +193,7 @@ function ProductForm({
   const [cost, setCost] = useState(centsText(product?.costCents ?? null));
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
-    const res = await saveProductAction(prev, fd);
+    const res = await orOffline(saveProductAction(prev, fd));
     if (res.ok) {
       await salvo(product ? "Produto salvo" : "Produto cadastrado");
       onSaved();
@@ -232,7 +234,7 @@ function ProductForm({
               role="radio"
               aria-checked={useKind === k.id}
               onClick={() => setUseKind(k.id)}
-              className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+              className="escolha btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
             >
               {k.label}
             </button>
@@ -288,7 +290,7 @@ function ProductForm({
                 setNewCategory(false);
                 setCategory(category === c ? "" : c);
               }}
-              className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+              className="escolha btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
             >
               {c}
             </button>
@@ -301,7 +303,7 @@ function ProductForm({
               setNewCategory(true);
               setCategory("");
             }}
-            className="btn-glass inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+            className="escolha btn-glass inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
           >
             <Icon name="plus" size={16} />
             Nova categoria

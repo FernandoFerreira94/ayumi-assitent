@@ -11,7 +11,8 @@ export const MAX_PROOF_BYTES = 8 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 
 /**
- * Baixa a foto/PDF de uma mensagem recebida pela Evolution (o webhook vem sem a mídia: `base64: false`).
+ * Baixa a mídia de uma mensagem recebida pela Evolution (o webhook vem sem ela: `base64: false`).
+ * `mp4`: áudio convertido, porque o iPhone não toca o formato do WhatsApp (ogg).
  * `null` em qualquer falha: a profissional confere pela conversa.
  */
 export async function fetchEvolutionMedia(
@@ -19,6 +20,7 @@ export async function fetchEvolutionMedia(
   messageId: string,
   env = process.env,
   fetchImpl: typeof fetch = fetch,
+  mp4 = false,
 ): Promise<ProofFile | null> {
   const { EVOLUTION_URL, EVOLUTION_API_KEY } = env;
   if (!EVOLUTION_URL || !EVOLUTION_API_KEY) return null;
@@ -28,7 +30,7 @@ export async function fetchEvolutionMedia(
       {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: EVOLUTION_API_KEY },
-        body: JSON.stringify({ message: { key: { id: messageId } }, convertToMp4: false }),
+        body: JSON.stringify({ message: { key: { id: messageId } }, convertToMp4: mp4 }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       },
     );

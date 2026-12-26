@@ -296,7 +296,7 @@ describe("PayPage", () => {
     show();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cadastrar cartão" })));
     expect(refresh).toHaveBeenCalled();
-    expect(warning).toHaveBeenCalledWith("A data da cobrança mudou. Confira e toque de novo.");
+    expect(warning).toHaveBeenCalledWith("A data da cobrança mudou", "Confira e toque de novo.");
     expect(problem).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Cadastrar cartão" })).toBeEnabled();
   });

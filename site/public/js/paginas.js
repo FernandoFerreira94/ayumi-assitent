@@ -170,8 +170,34 @@
    * tela no fim faz a volta sem rebobinar.
    */
   var PASSA = 3400;
+  // Prévia do Liquid Glass (js/vidro-liga.js): as telas só trocam pela mão da pessoa, também arrastando com o mouse
+  var VIDRO = document.documentElement.classList.contains("vidro");
+  function arrasta(c, fim) {
+    var de = 0, rolagem = 0, puxa = false;
+    function desce(e) {
+      if (e.pointerType !== "mouse" || e.button) return;
+      puxa = true; de = e.clientX; rolagem = c.scrollLeft;
+      c.classList.add("puxando");
+      e.preventDefault();
+    }
+    function move(e) { if (puxa) c.scrollLeft = rolagem - (e.clientX - de); }
+    function solta(e) {
+      if (!puxa) return;
+      puxa = false;
+      var andou = e.clientX - de, w = c.clientWidth, i = Math.round(rolagem / w);
+      // 15% da tela já troca; o encaixe volta só depois de a rolagem terminar, senão ele pula
+      if (Math.abs(andou) > w * 0.15) i += andou < 0 ? 1 : -1;
+      c.scrollTo({ left: Math.max(0, i) * w, behavior: reduz ? "instant" : "smooth" });
+      setTimeout(function () { if (!puxa) c.classList.remove("puxando"); }, 450);
+    }
+    c.addEventListener("pointerdown", desce);
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", solta);
+    addEventListener("pointercancel", solta);
+    fim.push(function () { removeEventListener("pointermove", move); removeEventListener("pointerup", solta); removeEventListener("pointercancel", solta); });
+  }
   function carrossel(c, fim) {
-    var telas = $$(".fone-t", c), n = telas.length, atual = 0, tempo = 0, visivel = false, em_cima = false, mexeu = reduz, primeira = true;
+    var telas = $$(".fone-t", c), n = telas.length, atual = 0, tempo = 0, visivel = false, em_cima = false, mexeu = reduz || VIDRO, primeira = true;
     if (n < 2) return;
     var copia = telas[0].cloneNode(true);
     copia.setAttribute("aria-hidden", "true");
@@ -204,6 +230,7 @@
     fig.addEventListener("pointerleave", function () { em_cima = false; agenda(); });
     fig.addEventListener("focusin", function () { em_cima = true; agenda(); });
     fig.addEventListener("focusout", function () { em_cima = false; agenda(); });
+    if (VIDRO) arrasta(c, fim);
     c.addEventListener("pointerdown", para);
     c.addEventListener("keydown", para);
     c.addEventListener("scroll", rolou, { passive: true });

@@ -3,23 +3,27 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
-import { SHEET_SCROLL, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Drawer } from "@/components/ui/Gaveta";
+import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
+import { useGlass } from "@/features/glass/useGlass";
 import { useMediaQuery } from "@/lib/use-media";
 import { sessionMessageLine } from "@/features/wallet/session-use";
 import { saveMessagePrefs, setMessageOn, setRescheduleOfferAuto } from "./actions";
 import { activeSummary, isOn, MESSAGE_ABOUT, MESSAGE_GROUPS, MESSAGE_NAME, OFF_CONSEQUENCE, offLine } from "./center";
 import type { MessageKey, MessageSettings } from "./core";
 import { MessageEditor } from "./MessageEditor";
+import { MessageTile } from "./MessageTile";
 import { MessagesHowItWorks } from "./MessagesHowItWorks";
 import { MessagesPhone } from "./MessagesPhone";
 import { RepliesEditor } from "./RepliesEditor";
 import { fallbackOf, lockedPart, previewFor, templateOf, type MessageDraft } from "./preview";
 import { type SalonMessageOpts } from "./text";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 /** Desktop (lg do Tailwind): lista, editor fixo e celular ao vivo lado a lado, sem folha. */
 const DESK_QUERY = "(min-width: 64rem)";
@@ -101,7 +105,7 @@ export function MessagesCenter({
         notify.error(res && !res.ok ? res.code : "UNKNOWN", () => toggle(key, on));
         return;
       }
-      notify.success(`${MESSAGE_NAME[key]}: ${on ? "ativado" : "desativado"}`);
+      notify.success(`${MESSAGE_NAME[key]}: ${on ? "ligado" : "desligado"}`);
       router.refresh();
     });
   }
@@ -118,11 +122,16 @@ export function MessagesCenter({
     </div>
   );
 
+  const glass = useGlass();
   const groups = (
     <div className={`grid min-w-0 gap-3 ${compact ? "text-left" : ""}`}>
       {MESSAGE_GROUPS.map((g) => {
         return (
-          <section key={g.title} aria-label={g.title} className="glass min-w-0 overflow-hidden rounded-[1.75rem]">
+          <section
+            key={g.title}
+            aria-label={g.title}
+            className={glass ? "min-w-0" : "glass min-w-0 overflow-hidden rounded-[1.75rem]"}
+          >
             <header className="flex items-center gap-3 px-4 pb-2 pt-3">
               <IconTile name={g.icon} tint={g.tint} />
               <div className="min-w-0">
@@ -130,19 +139,29 @@ export function MessagesCenter({
                 <p className="text-xs font-semibold text-muted">{g.hint}</p>
               </div>
             </header>
-            <ul>
-              {g.keys.map((key) => (
-                <Row
-                  key={key}
-                  k={key}
-                  s={s}
-                  salon={salon}
-                  busy={busy === key}
-                  selected={desk && key === selected}
-                  onOpen={() => (desk ? choose(key) : setEditing({ key, open: true }))}
-                  onToggle={(next) => (next ? toggle(key, true) : setTurningOff({ key, open: true }))}
-                />
-              ))}
+            <ul className={glass ? "grid grid-cols-2 gap-2" : undefined}>
+              {g.keys.map((key) => {
+                const acoes = {
+                  busy: busy === key,
+                  onOpen: () => (desk ? choose(key) : setEditing({ key, open: true })),
+                  onToggle: (next: boolean) => (next ? toggle(key, true) : setTurningOff({ key, open: true })),
+                };
+                return glass ? (
+                  <MessageTile
+                    key={key}
+                    k={key}
+                    on={isOn(key, s)}
+                    tint={g.tint}
+                    quando={hoursTag(key, s)}
+                    previa={key === "second" ? SECOND_LINE : rowPreview(key, s, salon)}
+                    fixa={key === "second"}
+                    larga={g.keys.length === 1}
+                    {...acoes}
+                  />
+                ) : (
+                  <Row key={key} k={key} s={s} salon={salon} selected={desk && key === selected} {...acoes} />
+                );
+              })}
             </ul>
           </section>
         );
@@ -267,13 +286,13 @@ export function MessagesCenter({
         >
           <div className={SHEET_SCROLL}>
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
+              <Botao
                 type="button"
                 onClick={() => setLeaving({ ...leaving, open: false })}
                 className="btn-glass min-h-12 rounded-full px-4 font-bold"
               >
                 Continuar editando
-              </button>
+              </Botao>
               <button
                 type="button"
                 onClick={() => {
@@ -352,6 +371,13 @@ function Ring({ on, total }: { on: number; total: number }) {
   );
 }
 
+/** O 2º aviso repete o 1º: no lugar da prévia. */
+const SECOND_LINE = "Igual ao 1º aviso, mais perto do horário";
+
+/** Quando a mensagem sai; vazio nas que saem na hora. */
+const hoursTag = (k: MessageKey, s: MessageSettings) =>
+  k === "first" ? `${s.hours} h antes` : k === "second" && isOn(k, s) ? `${s.secondHours} h antes` : "";
+
 /** Prévia de uma linha (texto do app ou da dona, com as chaves preenchidas). */
 function rowPreview(key: MessageKey, s: MessageSettings, salon: SalonMessageOpts): string {
   if (key === "replies") return "Quando ele confirma, quer remarcar ou cancelar";
@@ -379,7 +405,7 @@ function Row({
   const on = isOn(k, s);
   // 2º aviso repete o 1º, só mais perto do horário: só liga/desliga, sem editar o texto
   const fixed = k === "second";
-  const hoursTag = k === "first" ? `${s.hours} h antes` : k === "second" && on ? `${s.secondHours} h antes` : "";
+  const hours = hoursTag(k, s);
   return (
     <li
       className={`flex min-w-0 items-center gap-2 border-t border-line pr-4 transition-colors ${selected ? "bg-soft shadow-[inset_3px_0_0_var(--primary)]" : ""}`}
@@ -395,14 +421,10 @@ function Row({
         <span className="grid min-w-0 flex-1 gap-0.5">
           <span className={`flex flex-wrap items-center gap-1.5 font-bold ${on ? "" : "text-muted"}`}>
             {MESSAGE_NAME[k]}
-            {hoursTag ? <span className="font-semibold text-muted">{hoursTag}</span> : null}
+            {hours ? <span className="font-semibold text-muted">{hours}</span> : null}
           </span>
           <span className={`truncate text-sm font-semibold text-muted ${on ? "" : "italic"}`}>
-            {on
-              ? fixed
-                ? "Igual ao 1º aviso, mais perto do horário"
-                : rowPreview(k, s, salon)
-              : "O cliente não recebe"}
+            {on ? (fixed ? SECOND_LINE : rowPreview(k, s, salon)) : "O cliente não recebe"}
           </span>
         </span>
         {fixed ? null : (
@@ -429,20 +451,25 @@ function SheetShell({
   description: string;
   children: React.ReactNode;
 }) {
+  const glass = useGlass();
   const side = useSheetSide();
   return (
     <Drawer.Root direction={side} repositionInputs={false} open={open} onOpenChange={(o) => (o ? null : onClose())}>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content className={sheetClass(side, SHEET_BOTTOM, "sheet z-50 flex flex-col")}>
-          <Drawer.Close
-            aria-label="Fechar"
-            className="absolute right-3 top-3 grid size-11 place-content-center rounded-full text-muted focus-visible:outline-2 focus-visible:outline-primary md:right-4 md:top-[max(env(safe-area-inset-top),16px)]"
-          >
-            <span aria-hidden="true" className="text-2xl leading-none">
-              ×
-            </span>
-          </Drawer.Close>
+          {glass ? (
+            <SidePanelClose />
+          ) : (
+            <Drawer.Close
+              aria-label="Fechar"
+              className="absolute right-3 top-3 grid size-11 place-content-center rounded-full text-muted focus-visible:outline-2 focus-visible:outline-primary md:right-4 md:top-[max(env(safe-area-inset-top),16px)]"
+            >
+              <span aria-hidden="true" className="text-2xl leading-none">
+                ×
+              </span>
+            </Drawer.Close>
+          )}
           <div className="pl-5 pr-14 md:pl-0 md:pr-10">
             <Drawer.Title className="pb-0.5 text-xl font-bold">{title}</Drawer.Title>
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">{description}</Drawer.Description>
@@ -474,9 +501,9 @@ function ConfirmOff({
     >
       <div className={SHEET_SCROLL}>
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <button type="button" onClick={onClose} className="btn-glass min-h-12 rounded-full px-4 font-bold">
+          <Botao type="button" onClick={onClose} className="btn-glass min-h-12 rounded-full px-4 font-bold">
             Manter ativa
-          </button>
+          </Botao>
           <button
             type="button"
             onClick={() => onConfirm(key)}
@@ -538,10 +565,12 @@ function Prefs({
         <div className={`${SHEET_SCROLL} grid content-start gap-4`}>
           <fieldset className="grid gap-2">
             <legend className="pb-2 font-bold">Como chamar o cliente</legend>
-            <div
-              className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
-              role="radiogroup"
-              aria-label="Nome nas mensagens"
+            <Abas
+              papel="radiogroup"
+              label="Nome nas mensagens"
+              value={String(fullName)}
+              antes="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
+              className="grid grid-cols-2"
             >
               {(
                 [
@@ -549,18 +578,19 @@ function Prefs({
                   [true, "Nome do contato"],
                 ] as const
               ).map(([value, label]) => (
-                <button
+                <Aba
                   key={label}
-                  type="button"
+                  on={fullName === value}
                   role="radio"
                   aria-checked={fullName === value}
                   onClick={() => setFullName(value)}
-                  className="min-h-11 rounded-full px-3 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary aria-checked:shadow-sm"
+                  antes="min-h-11 rounded-full px-3 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary aria-checked:shadow-sm"
+                  className="px-2 text-sm"
                 >
                   {label}
-                </button>
+                </Aba>
               ))}
-            </div>
+            </Abas>
             <p className="text-sm font-semibold text-muted">
               {"{nome}"} vira “{fullName ? "Maria Silva Cliente" : "Maria"}”.
             </p>
@@ -665,9 +695,9 @@ function OfferModeSetting({ initial }: { initial: boolean }) {
   };
   return (
     <div className="grid gap-1.5 px-1 pb-3">
-      <p className="text-sm font-bold">Quando a cliente escolher um horário que você ofereceu</p>
+      <p className="text-sm font-bold">Quando o cliente escolher um horário que você ofereceu</p>
       <Segmented
-        label="Quando a cliente escolher um horário"
+        label="Quando o cliente escolher um horário"
         options={[
           [true, "Remarcar sozinho"],
           [false, "Me avisar para eu decidir"],
@@ -691,19 +721,20 @@ function Segmented<T extends string | boolean>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-full bg-soft p-1">
+    <Abas papel="radiogroup" label={label} value={String(value)} antes="flex gap-1 rounded-full bg-soft p-1">
       {options.map(([v, text]) => (
-        <button
+        <Aba
           key={String(v)}
-          type="button"
+          on={value === v}
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className="min-h-10 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-white"
+          antes="min-h-10 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-white"
+          className="flex-1 px-2 text-sm"
         >
           {text}
-        </button>
+        </Aba>
       ))}
-    </div>
+    </Abas>
   );
 }

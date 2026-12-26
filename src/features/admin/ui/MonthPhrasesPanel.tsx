@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { approveMonthAction, regenerateMonthAction, savePhraseAction } from "@/features/owner-notices/month-actions";
 import { monthName } from "@/features/owner-notices/month-name";
@@ -187,17 +188,17 @@ function Phrase({ month, group, index }: { month: string; group: Group; index: n
       ) : null}
       {mode === "read" ? null : (
         <div className="flex flex-wrap gap-2">
-          <button
+          <Botao
             type="button"
             onClick={() => save(mode === "edit" ? text.trim() : null)}
             disabled={pending || !!problem}
             className={`btn-tint ${smallButton}`}
           >
             {mode === "edit" ? "Salvar frase" : "Remover frase"}
-          </button>
-          <button type="button" onClick={close} disabled={pending} className={`btn-glass ${smallButton}`}>
+          </Botao>
+          <Botao type="button" onClick={close} disabled={pending} className={`btn-glass ${smallButton}`}>
             Cancelar
-          </button>
+          </Botao>
         </div>
       )}
     </li>
@@ -276,21 +277,21 @@ function Generate({ month, data, replaces }: { month: string; data: NoticeMonth 
             {left === 1 ? "Resta 1 geração" : `Restam ${left} gerações`} neste mês.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={generate} disabled={pending} className={`btn-tint ${smallButton}`}>
+            <Botao type="button" onClick={generate} disabled={pending} className={`btn-tint ${smallButton}`}>
               {pending ? "Gerando…" : "Sim, trocar as frases"}
-            </button>
-            <button
+            </Botao>
+            <Botao
               type="button"
               onClick={() => setConfirming(false)}
               disabled={pending}
               className={`btn-glass ${smallButton}`}
             >
               Cancelar
-            </button>
+            </Botao>
           </div>
         </>
       ) : (
-        <button
+        <Botao
           type="button"
           onClick={replaces ? () => setConfirming(true) : generate}
           disabled={pending}
@@ -298,7 +299,7 @@ function Generate({ month, data, replaces }: { month: string; data: NoticeMonth 
         >
           <Icon name="refresh" size={18} />
           {pending ? "Gerando…" : data ? "Gerar de novo" : `Gerar as frases de ${name}`}
-        </button>
+        </Botao>
       )}
     </div>
   );
@@ -400,14 +401,14 @@ export function MonthPhrasesPanel({
       {/* No celular some enquanto há um campo aberto, para não cobrir o Salvar */}
       {canApprove ? (
         <div className="max-md:group-has-[textarea]/frases:hidden sticky bottom-0 -mx-4 border-t border-line bg-surface px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 md:static md:mx-0 md:justify-self-start md:border-0 md:bg-transparent md:p-0">
-          <button
+          <Botao
             type="button"
             onClick={approve}
             disabled={pending}
             className={`btn-tint w-full md:w-auto md:px-8 ${smallButton} min-h-13`}
           >
             {pending ? "Aprovando…" : "Aprovar o mês"}
-          </button>
+          </Botao>
         </div>
       ) : null}
     </div>

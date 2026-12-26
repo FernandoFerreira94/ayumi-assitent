@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { TileTitle } from "@/components/ui/Icon";
 import { MultiSelect } from "@/components/ui/MultiSelect";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { PasswordRow, PasswordSheet } from "@/features/auth/PasswordRow";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
@@ -11,6 +12,8 @@ import { AccountEmail } from "./AccountEmail";
 import { saveSalon } from "./actions";
 import { maskPhone } from "@/lib/phone";
 import { SEGMENTS, type Segment } from "./schema";
+import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
 
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
 
@@ -36,9 +39,10 @@ export function SalonForm({
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [phone, setPhone] = useState(initial.businessPhone);
   const [picked, setPicked] = useState<Set<Segment>>(new Set(initial.segments));
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await saveSalon(prev, fd);
-    if (res.ok) notify.success("Perfil atualizado");
+    const res = await orOffline(saveSalon(prev, fd));
+    if (res.ok) await salvo("Perfil atualizado");
     else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
   }, null);
@@ -46,7 +50,7 @@ export function SalonForm({
 
   return (
     <>
-      <form action={action} className="grid gap-6">
+      <form action={action} onReset={keepTyped} className="grid gap-6">
         <section aria-label="Você" className="glass grid gap-3 rounded-[1.75rem] p-5">
           <TileTitle as="h2" icon="user" tint="lavender">
             Você
@@ -130,7 +134,9 @@ export function SalonForm({
             ) : null}
           </div>
         </section>
-        <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
+        <SaveButton pendingLabel="Salvando…" savedLabel="Perfil atualizado" salvar={salvar}>
+          Salvar
+        </SaveButton>
       </form>
       <PasswordSheet email={email} hasPassword={hasPassword} open={passwordOpen} onOpenChange={setPasswordOpen} />
     </>

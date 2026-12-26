@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
   pct: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: h.replace, push: h.push, refresh: vi.fn() }) }));
-vi.mock("@/components/feedback/toast", () => ({ notify: { success: h.success, problem: h.problem } }));
+vi.mock("@/components/feedback/toast", () => ({ notify: { success: h.success, problem: h.problem, error: h.problem } }));
 vi.mock("@/components/liquid-glass/glass-layer", () => ({ GlassLayer: () => null }));
 vi.mock("@/components/liquid-glass/glass-lens", () => ({ GlassLens: () => null }));
 vi.mock("@/features/public-booking/actions", () => ({

@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Icon, IconTile } from "@/components/ui/Icon";
+import { BotaoLink } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
 import { PlanSheetShell } from "./PlanSheetShell";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 export type PlanKey = "individual" | "empresa" | "agenda";
 
@@ -82,26 +83,33 @@ export function PlanDetailSheet({
         {head("users", "blue", "Empresa", price(size))}
         <div className="grid gap-2">
           <span className="text-sm font-bold text-muted">Quantas pessoas atendem, contando você?</span>
-          <div role="radiogroup" aria-label="Tamanho da equipe" className="grid grid-cols-3 gap-1 rounded-full bg-soft p-1">
+          <Abas
+            papel="radiogroup"
+            label="Tamanho da equipe"
+            value={size}
+            antes="grid grid-cols-3 gap-1 rounded-full bg-soft p-1"
+            className="grid grid-cols-3"
+          >
             {TEAM.map((p) => (
-              <button
+              <Aba
                 key={p.id}
-                type="button"
+                on={size === p.id}
                 role="radio"
                 aria-checked={size === p.id}
                 onClick={() => setSize(p.id)}
-                className={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                antes={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                className="px-2 text-sm"
               >
                 {SIZE[p.id] ?? p.name}
-              </button>
+              </Aba>
             ))}
-          </div>
+          </Abas>
         </div>
         <Includes items={INCLUDES.empresa} />
         {accountPlan === "empresa" ? (
-          <Link href="/equipe" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
+          <BotaoLink href="/equipe" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
             Ver minha equipe
-          </Link>
+          </BotaoLink>
         ) : null}
       </>
     );

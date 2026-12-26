@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
-import { messageFor } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
 import { useGlass } from "@/features/glass/useGlass";
 import { payoutNeedsSetup } from "@/features/payments/payout";
@@ -80,7 +80,7 @@ export function ApproveSheet({
     setBusy(true);
     const res = await approvePublicBookingAction(appointmentId, pay).catch(() => null);
     setBusy(false);
-    if (!res || !res.ok) return notify.problem(messageFor(res && !res.ok ? res.code : "NETWORK"));
+    if (!res || !res.ok) return notify.error(res && !res.ok ? res.code : "NETWORK");
     onOpenChange(false);
     onApproved(res.data.messaged);
   }
@@ -263,7 +263,7 @@ export function ApproveSheet({
             )}
           </div>
           <div className="flex gap-2 px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 md:px-0">
-            <button
+            <Botao
               type="button"
               disabled={busy}
               onClick={() => {
@@ -273,8 +273,8 @@ export function ApproveSheet({
               className="btn-glass flex min-h-11 flex-1 items-center justify-center rounded-full px-4 text-sm font-bold disabled:opacity-60"
             >
               Recusar
-            </button>
-            <button
+            </Botao>
+            <Botao
               type="button"
               disabled={!canApprove}
               aria-busy={busy}
@@ -283,7 +283,7 @@ export function ApproveSheet({
             >
               {busy ? <span className="spin" aria-hidden="true" /> : null}
               {busy ? "Aprovando…" : "Aprovar"}
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>

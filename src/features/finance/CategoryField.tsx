@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
 import { messageFor } from "@/lib/errors";
@@ -19,6 +20,7 @@ import {
   type CustomTint,
   type ExpenseCat,
 } from "./category-ui";
+import { orOffline } from "@/lib/or-offline";
 
 /** Mesmas cores do IconTile (Icon.tsx), para a bolinha da escolha de cor bater com o quadradinho. */
 const DOT: Record<CustomTint, string> = {
@@ -185,12 +187,12 @@ function NameForm({
         </p>
       ) : null}
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className={ghost}>
+        <Botao type="button" onClick={onCancel} className={ghost}>
           Cancelar
-        </button>
-        <button type="button" disabled={busy} onClick={() => void submit()} className={main}>
+        </Botao>
+        <Botao type="button" disabled={busy} onClick={() => void submit()} className={main}>
           {busy ? "Salvando…" : submitLabel}
-        </button>
+        </Botao>
       </div>
     </div>
   );
@@ -219,7 +221,7 @@ function ManageSheet({
 
   const askDelete = async (cat: ExpenseCat) => {
     setBusy(true);
-    const res = await getCategoryUsage(cat.id);
+    const res = await orOffline(getCategoryUsage(cat.id));
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     setMoveTo("outros");
@@ -229,7 +231,7 @@ function ManageSheet({
   const confirmDelete = async () => {
     if (!removing) return;
     setBusy(true);
-    const res = await deleteCategory(removing.cat.id, moveTo);
+    const res = await orOffline(deleteCategory(removing.cat.id, moveTo));
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     notify.success("Categoria excluída");
@@ -285,7 +287,7 @@ function ManageSheet({
                         submitLabel="Salvar"
                         onCancel={() => setEditing(null)}
                         onSubmit={async (name, tint, icon) => {
-                          const res = await editCategory(c.id, name, tint, icon);
+                          const res = await orOffline(editCategory(c.id, name, tint, icon));
                           if (!res.ok) return messageFor(res.code);
                           onRenamed({ id: c.id, name: name.trim().replace(/\s+/g, " "), tint, icon });
                           notify.success("Categoria salva");
@@ -352,7 +354,7 @@ function ManageSheet({
                             role="radio"
                             aria-checked={moveTo === c.id}
                             onClick={() => setMoveTo(c.id)}
-                            className={`min-h-11 rounded-full px-4 text-sm font-bold ${
+                            className={`escolha min-h-11 rounded-full px-4 text-sm font-bold ${
                               moveTo === c.id
                                 ? "bg-soft text-primary-text shadow-[inset_0_0_0_1.5px_var(--primary)]"
                                 : "bg-white"
@@ -367,9 +369,9 @@ function ManageSheet({
                   <p className="text-sm font-semibold text-muted">Nenhuma despesa usa essa categoria.</p>
                 )}
                 <div className="mt-1 flex gap-2">
-                  <button type="button" onClick={() => setRemoving(null)} className={ghost}>
+                  <Botao type="button" onClick={() => setRemoving(null)} className={ghost}>
                     Voltar
-                  </button>
+                  </Botao>
                   <button
                     type="button"
                     disabled={busy}
@@ -478,7 +480,7 @@ export function CategoryField({
             submitLabel="Criar"
             onCancel={() => setCreating(false)}
             onSubmit={async (n, tint, icon) => {
-              const res = await createCategory(n, tint, icon);
+              const res = await orOffline(createCategory(n, tint, icon));
               if (!res.ok) return messageFor(res.code);
               setCustom((list) => [...list.filter((c) => c.id !== res.data.id), res.data]);
               setValue(res.data.id);

@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { SaveButton } from "@/components/feedback/SaveButton";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
@@ -11,6 +12,7 @@ import { maskPhone, toE164 } from "@/lib/phone";
 import { useDeviceContacts, ContactsDenied, pickDeviceContact } from "@/features/native/device-contacts";
 import { createClient } from "./actions";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
+import { orOffline } from "@/lib/or-offline";
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 
@@ -63,7 +65,7 @@ export function NewClientSheet({
   }
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
-    const res = await createClient(prev, fd);
+    const res = await orOffline(createClient(prev, fd));
     if (res.ok) {
       await salvo("Cliente cadastrado");
       setOpen(false);
@@ -82,7 +84,10 @@ export function NewClientSheet({
   return (
     <Root direction={side} repositionInputs={false} open={open} onOpenChange={setOpen}>
       {trigger ? (
-        <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+        <Botao
+          como={Drawer.Trigger}
+          className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
+        >
           <svg
             viewBox="0 0 24 24"
             className="size-5"
@@ -96,7 +101,7 @@ export function NewClientSheet({
             <path d="M3 20c1.3-3.6 3.9-5.5 7-5.5 1.3 0 2.5.3 3.5.9M18 14v6M15 17h6" />
           </svg>
           {label}
-        </Drawer.Trigger>
+        </Botao>
       ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
@@ -113,13 +118,13 @@ export function NewClientSheet({
             Só o nome é obrigatório. Sem WhatsApp, ela não recebe lembretes.
           </Drawer.Description>
           {device && (
-            <button
+            <Botao
               type="button"
               onClick={() => void fromAgenda()}
               className="btn-glass mb-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold"
             >
               Escolher da agenda do celular
-            </button>
+            </Botao>
           )}
           <form action={action} className="grid gap-3">
             <label className="grid gap-1 text-sm font-bold">

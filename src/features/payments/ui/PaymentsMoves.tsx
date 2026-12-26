@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { BotaoLink } from "@/components/ui/Botao";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
@@ -91,7 +91,7 @@ export function PaymentsMoves({ moves, now }: { moves: PayMove[]; now: Date }) {
               type="button"
               aria-pressed={on}
               onClick={() => setFilter(f.id)}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-base font-bold transition-colors ${
+              className={`escolha inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-base font-bold transition-colors ${
                 on ? "border-primary bg-primary text-on-primary" : "border-line bg-surface/80 text-muted"
               }`}
             >
@@ -286,18 +286,18 @@ function MoveDetail({ m, onDone }: { m: PayMove; onDone: () => void }) {
           </SubmitButton>
         ) : null}
         {agenda ? (
-          <Link
+          <BotaoLink
             href={agenda}
             className={`flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold ${
               action === "resend" ? "btn-glass" : "btn-tint"
             }`}
           >
             Ver o horário
-          </Link>
+          </BotaoLink>
         ) : null}
-        <Link href={ficha} className="btn-glass flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold">
+        <BotaoLink href={ficha} className="btn-glass flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold">
           Ficha do cliente
-        </Link>
+        </BotaoLink>
       </div>
     </div>
   );

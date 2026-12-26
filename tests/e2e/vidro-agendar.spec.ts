@@ -7,7 +7,7 @@ import { weekdayOf } from "../../src/features/hours/slots";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { preencheAgendar } from "./agendar";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -111,7 +111,8 @@ test("horário reservado: folha solta com X; Outro dia recolhe ao escolher", asy
 
   await page.goto(`/calendario?d=${DIA}`);
   await page.getByRole("button", { name: "Bloquear" }).first().click();
-  const outro = page.getByRole("button", { name: "Outro dia" }).first();
+  // O botão do calendário mostra "Outro dia" ou a data escolhida (no sábado o DIA é segunda): acha pelo que ele abre
+  const outro = page.getByRole("group", { name: "Dia" }).locator("button[aria-expanded]").first();
   await outro.click();
   await page.locator(".calendario-vidro").getByRole("button", { name: /^28,/ }).first().click();
   await expect(page.locator(".calendario-vidro").first()).not.toBeInViewport();
@@ -119,6 +120,7 @@ test("horário reservado: folha solta com X; Outro dia recolhe ao escolher", asy
 });
 
 test("com o motor ligado: a onda passa e revela o resultado", async ({ page, context }) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000);
   await estudio(context);
   await agendar(page, { hora: "14:00", motor: true });

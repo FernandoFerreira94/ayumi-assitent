@@ -14,7 +14,7 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
 const VERSAO_CSS = 11;
-const VERSAO_JS = 12;
+const VERSAO_JS = 13;
 
 /* ---------- peças pequenas ---------- */
 
@@ -374,6 +374,7 @@ ${TOPO(p.slug)}
 ${corpo}
 </main>
 ${RODAPE()}
+<script src="/js/vidro-liga.js?v=2" defer></script>
 <script src="/js/lugar3d.js?v=${VERSAO_JS}" defer></script>
 <script src="/js/ceu.js?v=1" defer></script>
 <script src="/js/paginas.js?v=${VERSAO_JS}" defer></script>

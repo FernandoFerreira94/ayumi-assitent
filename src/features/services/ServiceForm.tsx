@@ -1,8 +1,9 @@
 "use client";
 
 import { Duracao, Quantidade } from "@/components/ui/Quantidade";
+import { Botao } from "@/components/ui/Botao";
 import { useGlass } from "@/features/glass/useGlass";
-import { lazy, Suspense, useActionState, useState } from "react";
+import { lazy, useActionState, useState } from "react";
 import { SaveButton } from "@/components/feedback/SaveButton";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
@@ -23,13 +24,15 @@ import {
   SERVICE_COLORS,
   type CatalogService,
 } from "./catalog";
+import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 const CoresVidro = lazy(() => import("@/components/ui/CoresVidro").then((m) => ({ default: m.CoresVidro })));
 
 const label = "grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted";
 const field =
   "min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold normal-case tracking-normal text-fg outline-none focus:border-primary aria-invalid:border-fail";
-const pill = "min-h-11 rounded-full border border-line bg-surface px-3.5 text-sm font-bold normal-case tracking-normal";
+const pill = "escolha min-h-11 rounded-full border border-line bg-surface px-3.5 text-sm font-bold normal-case tracking-normal";
 const pressed = "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 type Draft = Omit<CatalogService, "id" | "upcoming" | "priceCents"> & { price: string };
@@ -91,7 +94,7 @@ export function ServiceForm({
 
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ reprice: RepriceInfo }> | null, fd: FormData) => {
-    const res = await saveService(prev, fd);
+    const res = await orOffline(saveService(prev, fd));
     if (res.ok) {
       const changed =
         service && (service.durationMin !== d.durationMin || maskMoney(String(service.priceCents)) !== d.price);
@@ -358,9 +361,9 @@ export function ServiceForm({
       <div className={label}>
         <span id="svc-color">Cor no calendário</span>
         {glass ? (
-          <Suspense fallback={<div className="h-11" />}>
+          <Reserva fallback={<div className="h-11" />}>
             <CoresVidro label="Cor no calendário" value={isServiceColor(d.color) ? d.color : null} onChange={(c) => set("color", c)} />
-          </Suspense>
+          </Reserva>
         ) : (
           <div role="group" aria-labelledby="svc-color" className="flex flex-wrap gap-2">
             {Object.entries(SERVICE_COLORS).map(([k, name]) => (
@@ -439,14 +442,14 @@ export function ServiceForm({
 
       {service ? (
         <div className="-mt-3 grid grid-cols-2 gap-2">
-          <button
+          <Botao
             type="button"
             onClick={() => onDuplicate(service)}
             className="btn-glass min-h-12 rounded-full text-sm font-bold"
           >
             Duplicar
-          </button>
-          <button
+          </Botao>
+          <Botao
             type="button"
             onClick={() => (askDelete ? onDelete(service) : setAskDelete(true))}
             className="btn-glass min-h-12 rounded-full px-3 text-sm font-bold text-fail"
@@ -456,7 +459,7 @@ export function ServiceForm({
               : service.upcoming
                 ? `Excluir? ${service.upcoming} ${service.upcoming === 1 ? "atendimento continua" : "atendimentos continuam"}`
                 : "Toque de novo para excluir"}
-          </button>
+          </Botao>
         </div>
       ) : null}
       {service && reprice ? (

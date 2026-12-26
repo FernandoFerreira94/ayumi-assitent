@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { CampoDia } from "@/components/ui/CampoDia";
+import { CampoHora } from "@/components/ui/CampoHora";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
@@ -24,6 +27,7 @@ import { showRescheduleNotice } from "./reschedule-notice";
 import { ExtraFields } from "./ExtraFields";
 import { parseDiscount, parseExtraCents, type DiscountKind } from "./pricing";
 import { warnSync } from "./sync-warning";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Details = Extract<Awaited<ReturnType<typeof loadAppointmentDetails>>, { ok: true }>["data"];
 
@@ -329,9 +333,9 @@ export function EditDetailsSheet({
             <div className={SHEET_SCROLL}>
               <div role="alert" className="grid gap-3 rounded-2xl bg-fail-bg p-4 text-sm font-semibold text-fail">
                 {messageFor(loadError)}
-                <button type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
+                <Botao type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
                   Tentar de novo
-                </button>
+                </Botao>
               </div>
             </div>
           ) : !data || !next ? (
@@ -426,29 +430,25 @@ export function EditDetailsSheet({
 
                 <Group title="Quando">
                   {data.status !== "done" ? (
-                    <div className="flex min-h-14 items-center gap-3 px-4">
-                      <span className="w-24 shrink-0 text-base font-semibold text-muted">Dia</span>
-                      <input
-                        type="date"
+                    <div className={`flex min-h-14 items-center gap-3 px-4 ${glass ? "flex-wrap gap-y-0 py-1.5" : ""}`}>
+                      <span className={`${glass ? "" : "w-24 "}shrink-0 text-base font-semibold text-muted`}>Dia</span>
+                      <CampoDia
+                        ariaLabel="Dia"
                         required
                         value={day}
-                        onChange={(e) => e.target.value && setDay(e.target.value)}
-                        aria-label="Dia"
-                        aria-invalid={error === "SLOT_TAKEN" || undefined}
-                        className="min-w-0 flex-1 bg-transparent text-base font-bold"
+                        onChange={(d) => d && setDay(d)}
+                        invalid={error === "SLOT_TAKEN"}
+                        className={`min-w-0 flex-1 bg-transparent text-base font-bold ${glass ? "min-h-11" : ""}`}
                       />
-                      <select
+                      <CampoHora
+                        ariaLabel="Horário"
                         required
                         value={time}
-                        onChange={(e) => setTime(e.target.value)}
-                        aria-label="Horário"
+                        onChange={setTime}
+                        opcoes={timeOptions({ include: start })}
                         aria-invalid={error === "SLOT_TAKEN" || undefined}
                         className="h-11 shrink-0 rounded-xl bg-soft px-2 text-base font-bold text-primary-text"
-                      >
-                        {timeOptions({ include: start }).map((t) => (
-                          <option key={t}>{t}</option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   ) : null}
                   <div className="flex min-h-14 items-center gap-3 px-4" role="group" aria-label="Duração">
@@ -514,7 +514,13 @@ export function EditDetailsSheet({
                   />
                   {openRow === "discount" && !data.packaged ? (
                     <div className="grid gap-2 px-4 pb-4">
-                      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Tipo de desconto">
+                      <Abas
+                        papel="group"
+                        label="Tipo de desconto"
+                        value={kind}
+                        antes="grid grid-cols-3 gap-1 rounded-2xl bg-soft p-1"
+                        className="grid grid-cols-3"
+                      >
                         {(
                           [
                             ["", "Sem"],
@@ -522,20 +528,21 @@ export function EditDetailsSheet({
                             ["brl", "Em R$"],
                           ] as const
                         ).map(([k, label]) => (
-                          <button
+                          <Aba
                             key={label}
-                            type="button"
+                            on={kind === k}
                             aria-pressed={kind === k}
                             onClick={() => {
                               setKind(k);
                               setDiscountRaw("");
                             }}
-                            className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                            antes="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                            className="text-sm"
                           >
                             {label}
-                          </button>
+                          </Aba>
                         ))}
-                      </div>
+                      </Abas>
                       {kind ? (
                         <input
                           inputMode="numeric"
@@ -620,24 +627,31 @@ export function EditDetailsSheet({
                           : "Fica na ficha dele para usar no próximo agendamento ou devolver depois."}
                       </span>
                     </p>
-                    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1" role="group" aria-label="O que fazer com a diferença">
+                    <Abas
+                      papel="group"
+                      label="O que fazer com a diferença"
+                      value={String(refundNow)}
+                      antes="grid grid-cols-2 gap-1 rounded-2xl bg-surface/70 p-1"
+                      className="grid grid-cols-2"
+                    >
                       {(
                         [
                           [false, "Deixar como crédito"],
                           [true, "Devolver agora"],
                         ] as const
                       ).map(([v, label]) => (
-                        <button
+                        <Aba
                           key={label}
-                          type="button"
+                          on={refundNow === v}
                           aria-pressed={refundNow === v}
                           onClick={() => setRefundNow(v)}
-                          className="min-h-11 rounded-xl text-sm font-bold text-fg aria-pressed:bg-surface aria-pressed:text-ok aria-pressed:shadow-sm"
+                          antes="min-h-11 rounded-xl text-sm font-bold text-fg aria-pressed:bg-surface aria-pressed:text-ok aria-pressed:shadow-sm"
+                          className="px-1 text-sm"
                         >
                           {label}
-                        </button>
+                        </Aba>
                       ))}
-                    </div>
+                    </Abas>
                   </section>
                 ) : null}
                 {effect && diffCents > 0 ? (
@@ -690,14 +704,14 @@ export function EditDetailsSheet({
                       </span>
                       <b className="text-[28px] leading-tight tabular-nums text-primary-text">{formatBRL(next.priceCents)}</b>
                     </div>
-                    <button
+                    <Botao
                       type="submit"
                       disabled={pending || badDiscount || (!!kind && !discountRaw) || rows.some((r) => !r.id)}
                       className="btn-tint flex min-h-13 shrink-0 items-center justify-center gap-2 rounded-full px-8 text-[17px] font-bold disabled:opacity-60"
                     >
                       {pending ? <span className="spin" aria-hidden="true" /> : null}
                       {pending ? "Salvando…" : "Salvar"}
-                    </button>
+                    </Botao>
                   </div>
                 )}
               </footer>

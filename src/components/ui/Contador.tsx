@@ -1,7 +1,8 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { useGlass } from "@/features/glass/useGlass";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassCounter = lazy(() => import("@/components/liquid-glass/glass-counter").then((m) => ({ default: m.GlassCounter })));
 
@@ -9,8 +10,8 @@ const GlassCounter = lazy(() => import("@/components/liquid-glass/glass-counter"
 export function Contador({ value, format, children }: { value: number; format?: Intl.NumberFormatOptions; children: React.ReactNode }) {
   if (!useGlass()) return children;
   return (
-    <Suspense fallback={children}>
+    <Reserva fallback={children}>
       <GlassCounter value={value} follow locales="pt-BR" format={format} />
-    </Suspense>
+    </Reserva>
   );
 }

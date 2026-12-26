@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SUPPORT_MAX_LEN } from "@/features/support/rules";
 import { SupportThread } from "@/features/support/ui/SupportThread";
@@ -154,7 +155,7 @@ function AnswerForm({
       if (!res?.ok) {
         if (res?.code === "TICKET_CLOSED") {
           // Texto próprio: o do catálogo fala com o salão. A tela atualiza e mostra a situação de agora
-          notify.problem("Esse chamado já foi resolvido.", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
+          notify.problem("Esse chamado já foi resolvido", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
           router.refresh();
           return;
         }
@@ -204,16 +205,16 @@ function AnswerForm({
               ? "Aparece no app do estabelecimento e vai pelo WhatsApp."
               : "Aparece no app do estabelecimento."}
       </p>
-      <button type="button" onClick={() => send("resolve")} disabled={blocked} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
+      <Botao type="button" onClick={() => send("resolve")} disabled={blocked} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
         Resolver e avisar
-      </button>
+      </Botao>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => send("reply")} disabled={blocked} className="btn-glass min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
+        <Botao type="button" onClick={() => send("reply")} disabled={blocked} className="btn-glass min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
           Responder
-        </button>
-        <button type="button" onClick={() => send("ask")} disabled={blocked} className="btn-glass min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
+        </Botao>
+        <Botao type="button" onClick={() => send("ask")} disabled={blocked} className="btn-glass min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
           Pedir informação
-        </button>
+        </Botao>
       </div>
     </div>
   );

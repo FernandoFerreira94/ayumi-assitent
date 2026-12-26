@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Icon, TileTitle } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { Tubo } from "@/components/ui/Tubo";
 import { WA_UNITS } from "@/features/billing/wa-balance";
 import { useNativeShell } from "@/features/install/useNativeShell";
@@ -78,13 +79,13 @@ export function UsageCard({ view, paysPlan, onBuy }: { view: UsageView; paysPlan
         <span className="block">Divulgação e parabéns automático gastam {WA_UNITS.marketing}.</span>
       </p>
       {onBuy && view.canBuy && !native ? (
-        <button
+        <Botao
           type="button"
           onClick={onBuy}
           className={`min-h-13 rounded-full px-5 font-bold ${view.level === "ok" ? "btn-glass" : "btn-tint"}`}
         >
           Comprar mensagens
-        </button>
+        </Botao>
       ) : null}
     </div>
   );

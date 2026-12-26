@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Dica } from "@/components/ui/Dica";
+import { Botao } from "@/components/ui/Botao";
+import { BotaoTopo } from "@/components/ui/GrupoTopo";
 import { notify } from "@/components/feedback/toast";
 import { initials } from "@/components/nav/AppMenu";
 import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
@@ -116,8 +118,8 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
 
   function approved(a: Aviso, messaged: boolean) {
     setGone((g) => new Set(g).add(a.id));
-    if (messaged) notify.success("Agendamento aprovado", "A cliente recebeu a confirmação.");
-    else notify.warning("Agendamento aprovado", "A cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
+    if (messaged) notify.success("Agendamento aprovado", "O cliente recebeu a confirmação.");
+    else notify.warning("Agendamento aprovado", "O cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
     router.refresh();
   }
 
@@ -139,7 +141,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   return (
     <>
       <Dica text="Notificações">
-        <button
+        <BotaoTopo
           type="button"
           aria-label={count > 0 ? `Notificações, ${count} novas` : "Notificações"}
           aria-haspopup="dialog"
@@ -147,7 +149,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
             setOpened(true);
             ref.current?.showModal();
           }}
-          className="btn-glass relative grid size-11 shrink-0 place-content-center rounded-full"
+          className="relative"
         >
           <svg
             viewBox="0 0 24 24"
@@ -169,7 +171,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
               {count > 9 ? "9+" : count}
             </span>
           ) : null}
-        </button>
+        </BotaoTopo>
       </Dica>
       <dialog
         ref={ref}
@@ -190,7 +192,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                   {count > 0 ? "Deslize para o lado para marcar como vista." : "Tudo em dia por aqui."}
                 </p>
               </div>
-              <button
+              <Botao
                 type="button"
                 onClick={close}
                 aria-label="Fechar"
@@ -207,7 +209,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                 >
                   <path d="M6 6l12 12M18 6L6 18" />
                 </svg>
-              </button>
+              </Botao>
             </div>
             <div className="-mx-1 overflow-y-auto px-1">
               {count === 0 ? (
@@ -238,7 +240,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
               )}
             </div>
             {count > 0 ? (
-              <button
+              <Botao
                 type="button"
                 onClick={markAll}
                 disabled={busy}
@@ -247,7 +249,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
               >
                 {busy ? <span className="spin" aria-hidden="true" /> : null}
                 {busy ? "Marcando…" : "Marcar todas como lidas"}
-              </button>
+              </Botao>
             ) : null}
           </div>
         ) : null}
@@ -382,7 +384,7 @@ function AvisoRow({
             {body}
           </Link>
           <div className="flex gap-2 pt-3">
-            <button
+            <Botao
               type="button"
               onClick={() => onDecide("refuse")}
               disabled={!!deciding}
@@ -391,8 +393,8 @@ function AvisoRow({
             >
               {deciding === "refuse" ? <span className="spin" aria-hidden="true" /> : null}
               {deciding === "refuse" ? "Recusando…" : "Recusar"}
-            </button>
-            <button
+            </Botao>
+            <Botao
               type="button"
               onClick={() => onDecide("approve")}
               disabled={!!deciding}
@@ -401,14 +403,14 @@ function AvisoRow({
             >
               {deciding === "approve" ? <span className="spin" aria-hidden="true" /> : null}
               {deciding === "approve" ? "Aprovando…" : "Aprovar"}
-            </button>
+            </Botao>
           </div>
         </div>
       ) : aviso.waitlist ? (
         <div className="min-w-0 flex-1 py-3 pl-3 pr-2">
           <div className="flex items-start gap-3">{body}</div>
           <div className="flex gap-2 pt-3">
-            <button
+            <Botao
               type="button"
               onClick={() => {
                 onOpen();
@@ -424,7 +426,7 @@ function AvisoRow({
               className="btn-tint min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
             >
               Agendar
-            </button>
+            </Botao>
             <button
               type="button"
               onClick={onOffer}

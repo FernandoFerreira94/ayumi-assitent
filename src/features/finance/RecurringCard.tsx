@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL, formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -16,6 +18,8 @@ import { catalog, findCat, type CustomCategoryRow, type ExpenseCat } from "./cat
 import { DueDayField } from "./DueDayField";
 import { NewExpenseSheet, input } from "./NewExpenseSheet";
 import { allLaunched, dueLabel, monthlyTotal, type RecurringRow, type RecurringStatus } from "./recurring";
+import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
 
 /** Quantas aparecem no cartão; o resto fica em "Ver todas". */
 const PREVIEW = 3;
@@ -209,10 +213,11 @@ function EditRecurringSheet({
     }
   }
   const launchedNow = Boolean(shown?.lastMonth && shown.lastMonth >= `${ym}-01`);
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await editRecurring(prev, fd);
+    const res = await orOffline(editRecurring(prev, fd));
     if (res.ok) {
-      notify.success("Despesa fixa atualizada");
+      await salvo("Despesa fixa atualizada");
       onClose();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -223,7 +228,7 @@ function EditRecurringSheet({
     if (!shown) return;
     setBusyKind(next);
     startBusy(async () => {
-      const res = await setRecurringStatus(shown.id, next);
+      const res = await orOffline(setRecurringStatus(shown.id, next));
       if (res.ok) {
         notify.success(
           next === "paused"
@@ -259,7 +264,7 @@ function EditRecurringSheet({
           </div>
           <div className={SHEET_SCROLL}>
             {shown && !ended ? (
-              <form key={shown.id} action={action} className="grid gap-3">
+              <form key={shown.id} action={action} onReset={keepTyped} className="grid gap-3">
                 <input type="hidden" name="id" value={shown.id} />
                 <label className="grid gap-1 text-sm font-bold">
                   Valor (R$)
@@ -310,9 +315,11 @@ function EditRecurringSheet({
                         : messageFor("VALIDATION")}
                   </p>
                 ) : null}
-                <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
+                <SaveButton pendingLabel="Salvando…" savedLabel="Despesa atualizada" salvar={salvar}>
+                  Salvar
+                </SaveButton>
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => status(shown.status === "paused" ? "active" : "paused")}
                     disabled={busy}
@@ -325,8 +332,8 @@ function EditRecurringSheet({
                       <Icon name={shown.status === "paused" ? "play" : "pause"} size={18} />
                     )}
                     {shown.status === "paused" ? "Retomar" : "Pausar"}
-                  </button>
-                  <button
+                  </Botao>
+                  <Botao
                     type="button"
                     onClick={() => status("ended")}
                     disabled={busy}
@@ -339,7 +346,7 @@ function EditRecurringSheet({
                       <Icon name="stop" size={18} />
                     )}
                     Encerrar
-                  </button>
+                  </Botao>
                 </div>
                 <p className="rounded-2xl bg-bg px-4 py-3 text-sm font-semibold text-muted">
                   Pausar: não lança nos próximos meses até você retomar. Encerrar: para de vez; as despesas já lançadas

@@ -16,5 +16,5 @@ export function ReadOnlyBanner({
   iosStore?: boolean;
 }) {
   const text = until ? `Conta só para consulta até ${fmtPlanDay(until)}.` : "Conta só para consulta.";
-  return <TopBanner text={text} cta={cta} iosStore={iosStore} />;
+  return <TopBanner text={text} cta={cta} icon="lock" iosStore={iosStore} />;
 }

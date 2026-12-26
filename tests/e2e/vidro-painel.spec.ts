@@ -59,7 +59,10 @@ test("a semana abre no mês, o dia escolhido abre a agenda e Hoje volta", async 
 
   await page.getByRole("button", { name: "Mostrar o mês" }).click();
   await dias(page).getByRole("button", { name: "Próximo mês" }).click();
-  await expect(page).toHaveURL(/d=\d{4}-\d{2}-01/);
+  // Mês seguinte ao do dia escolhido, sempre no dia 1º (uma semana adiante também pode cair num dia 1º)
+  const [ano, mes] = addDays(todayStr(), 7).split("-").map(Number);
+  const seguinte = mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, "0")}-01`;
+  await expect(page).toHaveURL(new RegExp(`d=${seguinte}`));
   // Trocar de dia não fecha o mês
   await expect(page.getByRole("button", { name: "Mostrar a semana" })).toBeVisible();
   await page.getByRole("button", { name: "Mostrar a semana" }).click();
@@ -70,6 +73,38 @@ test("a semana abre no mês, o dia escolhido abre a agenda e Hoje volta", async 
   await expect(dias(page).locator('[aria-current="date"]')).toHaveAttribute("data-today", "true");
   await expect(dias(page).locator('[aria-current="date"]')).toBeInViewport();
   await semRolagemLateral(page);
+});
+
+test("resposta no meio da rolagem: a faixa para certinho na semana, sem ficar entre duas", async ({ page, context }) => {
+  await semWebGL2(context);
+  await painelEmVidro(context);
+  await page.goto("/agenda");
+  await expect(dias(page).getByRole("link", { name: /\(hoje\)/ })).toBeInViewport();
+  // Atraso perto do meio da animação das setas
+  await page.route("**/agenda*", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 100));
+    await r.continue();
+  });
+  // A posição errada era a final: só vale a distância depois de a faixa ficar meio segundo parada
+  const fora = () =>
+    page.locator(".dias-vidro .wk-scroll").evaluate(async (el) => {
+      let antes = NaN;
+      for (let iguais = 0; iguais < 5; ) {
+        await new Promise((ok) => setTimeout(ok, 100));
+        iguais = el.scrollLeft === antes ? iguais + 1 : 0;
+        antes = el.scrollLeft;
+      }
+      const i = [...el.children].findIndex((w) => w.querySelector('[aria-current="date"]'));
+      return Math.round(Math.abs(el.scrollLeft - i * el.clientWidth));
+    });
+  for (let vez = 0; vez < 2; vez++) {
+    await page.getByRole("button", { name: "Próxima semana" }).click();
+    await expect(page).toHaveURL(new RegExp(`d=${addDays(todayStr(), 7)}`));
+    expect(await fora()).toBeLessThanOrEqual(1);
+    await page.getByRole("link", { name: "Hoje", exact: true }).click();
+    await expect(page).toHaveURL(/\/agenda$/);
+    expect(await fora()).toBeLessThanOrEqual(1);
+  }
 });
 
 test("ao rolar, a faixa do teste e os ganhos ficam no topo, um abaixo do outro", async ({ page, context }) => {

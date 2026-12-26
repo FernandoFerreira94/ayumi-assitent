@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useImperativeHandle, useRef, type Ref } from "react";
+import { lazy, useImperativeHandle, useRef, type Ref } from "react";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassDateReel = lazy(() =>
   import("@/components/liquid-glass/glass-date-reel").then((m) => ({ default: m.GlassDateReel })),
@@ -15,10 +16,30 @@ const quadro = () => new Promise((r) => requestAnimationFrame(r));
 /** Depois disto vale o que estiver escolhido: o botão nunca fica preso esperando. */
 const LIMITE_MS = 2500;
 
-/** Horário na roleta, de 5 em 5 minutos. Só use em tela que já conferiu `useGlass()`. */
-export function RoletaHora({ inicio, ref }: { inicio: string; ref: Ref<RoletaRef> }) {
+/** Horário na roleta, de `passo` em `passo` minutos (5). Só use em tela que já conferiu `useGlass()`. */
+export function RoletaHora({
+  inicio,
+  ref,
+  passo = 5,
+  rotulo = "Horário",
+  entrada = true,
+  onChange,
+}: {
+  inicio: string;
+  ref?: Ref<RoletaRef>;
+  passo?: 5 | 15;
+  rotulo?: string;
+  /** A roleta entra girando na primeira vez que aparece. */
+  entrada?: boolean;
+  /** A cada parada, para a tela que avisa na hora (fora do expediente, pausa). */
+  onChange?: (hora: string) => void;
+}) {
   const caixa = useRef<HTMLDivElement>(null);
   const valor = useRef(inicio);
+  const muda = (v: string) => {
+    valor.current = v.slice(0, 5);
+    onChange?.(valor.current);
+  };
   useImperativeHandle(ref, () => ({
     async horario() {
       // Parada = o desenho não muda por seis quadros; aí o valor novo já foi avisado
@@ -36,21 +57,35 @@ export function RoletaHora({ inicio, ref }: { inicio: string; ref: Ref<RoletaRef
   return (
     // A roleta gira com o dedo: sem o no-drag, a folha viria junto
     <div ref={caixa} data-vaul-no-drag="" className="grid gap-1 text-[13px] font-bold text-muted">
-      <span>Horário</span>
-      <Suspense fallback={<div className="h-[216px]" aria-busy="true" />}>
+      <span>{rotulo}</span>
+      <Reserva
+        fallback={<div className="h-[216px]" aria-busy="true" />}
+        failed={
+          <input
+            type="time"
+            aria-label={rotulo}
+            defaultValue={inicio}
+            onChange={(e) => {
+              if (e.target.value) muda(e.target.value);
+            }}
+            className="min-h-11 rounded-xl border border-line bg-white px-3 text-base text-fg"
+          />
+        }
+      >
         <GlassDateReel
           mode="time"
-          aria-label="Horário"
+          aria-label={rotulo}
           className="roleta-vidro"
           defaultValue={inicio}
-          minuteStep={5}
+          minuteStep={passo}
+          intro={entrada}
           hourCycle={24}
           locale="pt-BR"
           onValueChange={(v) => {
-            if (v) valor.current = v.slice(0, 5);
+            if (v) muda(v);
           }}
         />
-      </Suspense>
+      </Reserva>
     </div>
   );
 }

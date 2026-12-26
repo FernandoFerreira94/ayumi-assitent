@@ -1,6 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useGlass } from "@/features/glass/useGlass";
+import { CampoDia } from "@/components/ui/CampoDia";
+import { Botao } from "@/components/ui/Botao";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { PAYOUT_LABEL, type Payout } from "@/features/team/payout";
@@ -71,6 +74,9 @@ function PayForm({
 }) {
   const router = useRouter();
   const [method, setMethod] = useState<PayMethod>(payout?.method ?? "pix");
+  const glass = useGlass();
+  // Em vidro o dia abre um calendário: dentro de um <label>, tocar nele reabriria o campo
+  const Rotulo = glass ? "div" : "label";
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -128,17 +134,10 @@ function PayForm({
           </p>
         ) : null}
       </div>
-      <label className={LABEL}>
+      <Rotulo className={LABEL}>
         Data
-        <input
-          type="date"
-          value={date}
-          max={today}
-          required
-          onChange={(e) => setDate(e.target.value)}
-          className={FIELD}
-        />
-      </label>
+        <CampoDia ariaLabel="Data" value={date} max={today} required onChange={setDate} className={FIELD} />
+      </Rotulo>
       <div className="grid gap-1.5">
         <label className={LABEL} htmlFor="comprovante">
           Comprovante (opcional)
@@ -170,13 +169,13 @@ function PayForm({
           className={FIELD}
         />
       </label>
-      <button
+      <Botao
         type="submit"
         disabled={busy}
         className="btn-tint mt-1 min-h-12 w-full rounded-full font-bold disabled:opacity-60"
       >
         {line.direction === "pay" ? "Confirmar pagamento" : "Confirmar recebimento"}
-      </button>
+      </Botao>
       <p className="text-center text-xs font-semibold text-muted">
         Quem tem acesso ao app recebe um aviso e vê o recibo.
       </p>
@@ -223,24 +222,24 @@ function PaidSummary({
       </p>
       {line.note ? <p className="text-sm font-semibold text-muted">{line.note}</p> : null}
       {line.receiptId ? (
-        <a
+        <Botao como="a"
           href={`/api/payroll/receipts/${line.receiptId}`}
           target="_blank"
           rel="noopener"
           className="btn-glass flex min-h-12 items-center justify-center rounded-full font-bold"
         >
           Ver comprovante
-        </a>
+        </Botao>
       ) : null}
       {reciboHref ? (
-        <a
+        <Botao como="a"
           href={reciboHref}
           target="_blank"
           rel="noopener"
           className="btn-glass flex min-h-12 items-center justify-center rounded-full font-bold"
         >
           Recibo
-        </a>
+        </Botao>
       ) : null}
       {canUndo ? (
         <form onSubmit={undo} className="grid gap-2 border-t border-line pt-3">
@@ -248,13 +247,13 @@ function PaidSummary({
             Motivo para desfazer
             <input value={reason} maxLength={180} onChange={(e) => setReason(e.target.value)} className={FIELD} />
           </label>
-          <button
+          <Botao
             type="submit"
             disabled={busy || !reason.trim()}
             className="btn-glass min-h-12 w-full rounded-full font-bold disabled:opacity-60"
           >
             Desfazer pagamento
-          </button>
+          </Botao>
           <p className="text-xs font-semibold text-muted">Só dá para desfazer no mesmo dia.</p>
         </form>
       ) : null}

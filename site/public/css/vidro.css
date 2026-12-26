@@ -1,0 +1,52 @@
+/* Liquid Glass no site: só vale com html.vidro (js/vidro-liga.js). O fundo daqui vale até o motor desenhar, e para sempre sem WebGL2. */
+.vidro [data-glass-host]{position:relative;isolation:isolate}
+.vidro #hero .ctas .btn:hover{transform:none}
+/* O motor pinta com a cor do botão e não aceita degradê */
+.vidro #hero .ctas .btn-tint{background:var(--primary)}
+
+.vidro .qs{gap:10px 18px}
+.vidro .qs>div,.vidro .qs>div:first-child,.vidro .qs>div:last-child{display:grid;gap:10px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.vidro .pergunta{border-radius:22px;padding:4px 20px;background:rgba(255,255,255,.86);border:1px solid rgba(139,120,230,.3)}
+.vidro .pergunta summary{min-height:52px}
+.vidro .pergunta summary:focus-visible{border-radius:14px}
+
+.vidro #planos .free{display:none}
+.vidro .plan[data-plan-id=individual]{position:relative}
+.vidro .selo-oferta{position:absolute;top:-14px;right:24px;display:inline-flex;align-items:center;width:128px;height:26px;border-radius:999px;background:var(--primary);color:#fff;font:700 13px/1 var(--display);white-space:nowrap;pointer-events:none}
+.selo-oferta .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.selo-oferta [data-glass-fallback]{display:flex;width:100%;overflow:hidden;border-radius:999px}
+.selo-oferta [data-glass-marquee]{display:flex;flex:none}
+.selo-oferta [data-glass-marquee]>span{display:flex;align-items:center;gap:6px;padding-left:6px}
+.selo-oferta [data-glass-marquee]>span>span+span{width:4px;height:4px;border-radius:4px}
+.selo-oferta [data-glass-fallback]+[data-glass-fallback]{display:none}
+@media(prefers-reduced-motion:reduce){.selo-oferta [data-glass-fallback]{display:none}.selo-oferta [data-glass-fallback]+[data-glass-fallback]{display:block;text-align:center}}
+
+@media(hover:hover) and (pointer:fine){.vidro .pg .carro{cursor:grab}.vidro .pg .carro.puxando{cursor:grabbing;scroll-snap-type:none;user-select:none}.vidro .pg .carro img{-webkit-user-drag:none}}
+
+/* Topo no celular (site/src/vidro/navbar.tsx): entra no lugar do topo e do botão de três linhas de hoje */
+.nv{display:none}
+@media(max-width:980px){
+.vidro.nv-on #top,.vidro.nv-on .mn-burger{visibility:hidden}
+.vidro .nv{display:block;position:fixed;z-index:51;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top,0px));max-width:560px;margin-inline:auto;padding:6px;border-radius:30px;background:rgba(255,255,255,.92);box-shadow:0 10px 24px rgba(40,24,110,.12);color:var(--fg)}
+.mn-lock .nv{visibility:hidden}
+/* A tela cheia abre já rolada no título pedido: o X fica à vista */
+.vidro.nv-on .mn-x{position:fixed;z-index:1}
+}
+.nv-topo{display:flex;align-items:center;gap:8px;min-height:48px}
+.nv .word{margin-right:auto;padding-left:14px;font-size:24px}
+.nv .btn{min-height:44px;height:44px;padding:0 18px;font-size:15px}
+.nv-bt{display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}
+.nv-bt i{position:relative;display:block;width:20px;height:14px}
+.nv-bt i:before,.nv-bt i:after{content:"";position:absolute;left:0;width:100%;height:2px;border-radius:2px;background:currentColor;transition:top .25s,rotate .25s,box-shadow .2s}
+.nv-bt i:before{top:0;box-shadow:0 6px 0 currentColor}
+.nv-bt i:after{top:12px}
+.nv[data-aberto] .nv-bt i:before{top:6px;rotate:45deg;box-shadow:0 0 0 currentColor}
+.nv[data-aberto] .nv-bt i:after{top:6px;rotate:-45deg}
+.nv-lista{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .3s ease-out,opacity .3s ease-out}
+.nv[data-aberto] .nv-lista{grid-template-rows:1fr;opacity:1}
+.nv-lista ul{min-height:0;margin:0;padding:0;overflow:hidden;list-style:none}
+.nv-lista :is(a,button){display:flex;align-items:center;justify-content:space-between;width:100%;min-height:48px;padding:0 14px;border:0;border-radius:999px;background:none;color:inherit;font:700 17px/1.2 var(--display);text-align:left;text-decoration:none;cursor:pointer}
+.nv-lista :is(a,button):active{background:var(--soft)}
+.nv-grupo:after{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-top:2px solid var(--muted);rotate:45deg}
+.nv :is(a,button):focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){.nv-lista,.nv-bt i:before,.nv-bt i:after{transition:none}}

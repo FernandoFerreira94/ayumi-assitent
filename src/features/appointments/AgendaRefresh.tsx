@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Botao } from "@/components/ui/Botao";
 import { useEffect, useState, useTransition } from "react";
 import { agendaVersion } from "./actions";
 
@@ -42,7 +43,7 @@ export function AgendaRefresh({ date, version }: { date: string; version: string
       className="pointer-events-none fixed inset-x-0 top-[max(env(safe-area-inset-top),12px)] z-30 flex justify-center"
     >
       {stale ? (
-        <button
+        <Botao
           type="button"
           onClick={() => start(() => router.refresh())}
           disabled={pending}
@@ -65,7 +66,7 @@ export function AgendaRefresh({ date, version }: { date: string; version: string
             </svg>
           )}
           {pending ? "Atualizando…" : "Agenda mudou · Atualizar"}
-        </button>
+        </Botao>
       ) : null}
     </div>
   );

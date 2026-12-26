@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { sheetClass, SidePanelClose, SHEET_SCROLL, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 
 export type FreePro = { id: string; name: string; dot: string; bookedToday: number };
@@ -75,7 +76,7 @@ export function WhoSheet({
             {busyNames.length ? (
               <p className="pt-2 text-sm font-semibold text-muted">Sem este horário: {busyNames.join(", ")}.</p>
             ) : null}
-            <button
+            <Botao
               type="button"
               onClick={() => {
                 onOpenChange(false);
@@ -84,7 +85,7 @@ export function WhoSheet({
               className="btn-tint mt-4 min-h-13 w-full rounded-full px-5 font-bold"
             >
               Continuar agendamento
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>

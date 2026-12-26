@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { formatDatePref } from "@/features/messaging/date-pref";
 import type { OfferSendResult } from "@/features/reschedule-offers/send";
@@ -176,7 +177,7 @@ export function RescheduleOptions({
           return;
         }
         const r = res.data.result;
-        if (r === "sent") notify.success("Opções enviadas à cliente");
+        if (r === "sent") notify.success("Opções enviadas ao cliente");
         else if (r === "queued_6h") notify.success("Opções guardadas: saem às 6h");
         else notify.error(ASK_ERRORS[r]);
         if (r === "sent" || r === "queued_6h") {
@@ -417,7 +418,7 @@ export function RescheduleOptions({
         )
       ) : null}
       {accepting && !asking ? (
-        <button
+        <Botao
           type="button"
           disabled={pending}
           onClick={() => setAsking(true)}
@@ -425,7 +426,7 @@ export function RescheduleOptions({
         >
           <Icon name="check" size={18} />
           Aceitar {dayShort(sel[0].date)} às {sel[0].time}
-        </button>
+        </Botao>
       ) : sel.length && !asking ? (
         <div className="grid gap-2">
           <button
@@ -434,16 +435,16 @@ export function RescheduleOptions({
             onClick={ask}
             className="min-h-12 rounded-full bg-primary px-4 text-base font-bold text-white disabled:opacity-60"
           >
-            Perguntar à cliente ({sel.length} {sel.length === 1 ? "horário" : "horários"})
+            Perguntar ao cliente ({sel.length} {sel.length === 1 ? "horário" : "horários"})
           </button>
-          <button
+          <Botao
             type="button"
             disabled={pending || sel.length !== 1}
             onClick={() => setAsking(true)}
             className="btn-glass min-h-12 rounded-full px-4 text-base font-bold disabled:opacity-60"
           >
             Remarcar direto
-          </button>
+          </Botao>
         </div>
       ) : null}
       {picked ? (

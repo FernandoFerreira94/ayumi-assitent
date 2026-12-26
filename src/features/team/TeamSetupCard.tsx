@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Cartao } from "@/components/ui/Cartao";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { dismissTeamSetup } from "./actions";
 import type { SetupStep } from "./setup-checklist";
+import { orOffline } from "@/lib/or-offline";
 
 const STEP: Record<SetupStep, { title: string; href: string; sub?: string }> = {
   add_professionals: { title: "Adicionar profissionais", href: "/equipe" },
@@ -38,7 +40,7 @@ export function TeamSetupCard({
 
   async function later() {
     setBusy(true);
-    const res = await dismissTeamSetup();
+    const res = await orOffline(dismissTeamSetup());
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     notify.success("Passo a passo guardado", "Você configura a equipe quando quiser em Ajustes › Equipe");
@@ -46,7 +48,7 @@ export function TeamSetupCard({
   }
 
   return (
-    <section aria-labelledby="team-setup-title" className="glass mb-4 grid gap-3 rounded-[1.75rem] p-5">
+    <Cartao aria-labelledby="team-setup-title" className="glass mb-4 grid gap-3 rounded-[1.75rem] p-5">
       <button
         type="button"
         aria-expanded={open}
@@ -131,6 +133,6 @@ export function TeamSetupCard({
           Fazer depois
         </button>
       </div>
-    </section>
+    </Cartao>
   );
 }

@@ -19,6 +19,8 @@ export function UsageBanner({ view, paysPlan }: { view: UsageView; paysPlan: boo
     return (
       <TopBanner
         tone="stop"
+        icon="message"
+        vaga="uso"
         text={PAUSED_TEXT[view.paused]}
         cta={paysPlan && !native ? "Ver plano" : null}
         href="/ajustes/plano"
@@ -28,6 +30,8 @@ export function UsageBanner({ view, paysPlan }: { view: UsageView; paysPlan: boo
     return (
       <TopBanner
         tone="stop"
+        icon="message"
+        vaga="uso"
         text={
           canBuy
             ? "Suas mensagens pararam. Compre um pacote para voltar a enviar."
@@ -39,7 +43,14 @@ export function UsageBanner({ view, paysPlan }: { view: UsageView; paysPlan: boo
     );
   if (view.level === "warn" && paysPlan)
     return (
-      <TopBanner tone="warn" text="Você já usou 80% das mensagens deste mês." cta={canBuy ? "Comprar" : null} href={BUY} />
+      <TopBanner
+        tone="warn"
+        icon="message"
+        vaga="uso"
+        text="Você já usou 80% das mensagens deste mês."
+        cta={canBuy ? "Comprar" : null}
+        href={BUY}
+      />
     );
   return null;
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { cloneElement, lazy, Suspense, useSyncExternalStore, type ReactElement } from "react";
+import { cloneElement, lazy, useSyncExternalStore, type ReactElement } from "react";
 import { useGlass } from "@/features/glass/useGlass";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassTooltip = lazy(() => import("@/components/liquid-glass/glass-tooltip").then((m) => ({ default: m.GlassTooltip })));
 
@@ -29,10 +30,10 @@ export function Dica({
   if (!on || !mouse) return children;
   const child = cloneElement(children, { title: undefined });
   return (
-    <Suspense fallback={child}>
+    <Reserva fallback={child}>
       <GlassTooltip text={text} side={side} className={className}>
         {child}
       </GlassTooltip>
-    </Suspense>
+    </Reserva>
   );
 }

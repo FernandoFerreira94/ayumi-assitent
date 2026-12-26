@@ -1,11 +1,14 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Drawer } from "vaul";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
+import { SaveButton } from "@/components/feedback/SaveButton";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { Nivel } from "@/components/ui/Nivel";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -14,6 +17,7 @@ import { stockMoveAction } from "../actions";
 import type { ProductRow } from "../core";
 import { expenseTooBig, stockSheetKinds } from "../rules";
 import { fieldClass } from "./ProductSheet";
+import { orOffline } from "@/lib/or-offline";
 
 /** Os quatro tipos que a folha grava; venda e devolução chegam com a Parte 2. */
 export type SheetKind = "purchase" | "internal_use" | "loss" | "count";
@@ -94,11 +98,15 @@ function MoveForm({
   const [qtyText, setQtyText] = useState(String(initialKind === "count" ? Math.max(product.stock, 0) : 1));
   const [cost, setCost] = useState(product.costCents != null ? maskMoney(String(product.costCents)) : "");
   const [asExpense, setAsExpense] = useState(true);
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: Result | null, fd: FormData) => {
-    const res = await stockMoveAction(prev, fd);
+    const res = await orOffline(stockMoveAction(prev, fd));
     if (res.ok) {
-      if (!res.data.changed) notify.info("O estoque já estava certo");
-      else notify.success("Estoque atualizado", res.data.expense ? "Despesa lançada no Financeiro" : undefined);
+      if (!res.data.changed) {
+        // Nem salvou nem falhou: o botão não diz nada
+        salvar.solta();
+        notify.info("O estoque já estava certo");
+      } else await salvo("Estoque atualizado", res.data.expense ? "Despesa lançada no Financeiro" : undefined);
       onDone();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -140,7 +148,7 @@ function MoveForm({
                   role="radio"
                   aria-checked={kind === k.id}
                   onClick={() => pickKind(k.id)}
-                  className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+                  className="escolha btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
                 >
                   {k.label}
                 </button>
@@ -148,44 +156,49 @@ function MoveForm({
             </div>
           ) : null}
 
-          <div className="grid gap-1">
-            <label htmlFor="move-qty" className="text-sm font-bold">
-              {kind === "count" ? "Quantas tem na prateleira" : "Quantidade"}
-            </label>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Diminuir"
-                onClick={() => setQty(qty - 1)}
-                disabled={qty <= min}
-                className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
-              >
-                <Icon name="minus" />
-              </button>
-              <input
-                id="move-qty"
-                name="qty"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={qtyText}
-                onChange={(e) => setQtyText(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                className={`${fieldClass} text-center text-xl tabular-nums`}
-                aria-invalid={err?.field === "qty"}
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                aria-label="Aumentar"
-                onClick={() => setQty(qty + 1)}
-                disabled={qty >= max}
-                className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
-              >
-                <Icon name="plus" />
-              </button>
-            </div>
+          <div className={kind === "count" ? "flex items-center gap-4" : "contents"}>
             {kind === "count" ? (
-              <p className="text-sm font-semibold text-muted">Tem mais do que isso? Use “Chegou mercadoria”.</p>
+              <Nivel label="Nível na prateleira" icon="box" value={Math.min(qty, max)} max={max} onChange={setQty} />
             ) : null}
+            <div className="grid min-w-0 flex-1 gap-1">
+              <label htmlFor="move-qty" className="text-sm font-bold">
+                {kind === "count" ? "Quantas tem na prateleira" : "Quantidade"}
+              </label>
+              <div className="flex items-center gap-2">
+                <Botao
+                  type="button"
+                  aria-label="Diminuir"
+                  onClick={() => setQty(qty - 1)}
+                  disabled={qty <= min}
+                  className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
+                >
+                  <Icon name="minus" />
+                </Botao>
+                <input
+                  id="move-qty"
+                  name="qty"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={qtyText}
+                  onChange={(e) => setQtyText(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  className={`${fieldClass} text-center text-xl tabular-nums`}
+                  aria-invalid={err?.field === "qty"}
+                  autoComplete="off"
+                />
+                <Botao
+                  type="button"
+                  aria-label="Aumentar"
+                  onClick={() => setQty(qty + 1)}
+                  disabled={qty >= max}
+                  className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
+                >
+                  <Icon name="plus" />
+                </Botao>
+              </div>
+              {kind === "count" ? (
+                <p className="text-sm font-semibold text-muted">Tem mais do que isso? Use “Chegou mercadoria”.</p>
+              ) : null}
+            </div>
           </div>
 
           {isPurchase ? (
@@ -234,7 +247,9 @@ function MoveForm({
                   : messageFor("VALIDATION")}
             </p>
           ) : null}
-          <SubmitButton pendingLabel="Salvando…">{submitLabel(kind, qty)}</SubmitButton>
+          <SaveButton pendingLabel="Salvando…" savedLabel={isPurchase && asExpense && costCents ? "Estoque e despesa salvos" : "Estoque atualizado"} salvar={salvar}>
+            {submitLabel(kind, qty)}
+          </SaveButton>
         </form>
       </div>
     </>

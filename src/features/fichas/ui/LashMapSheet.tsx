@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Switch } from "@/components/ui/Switch";
 import { notify } from "@/components/feedback/toast";
 import { saveFicha } from "../actions";
@@ -11,7 +12,7 @@ import { clearDraft, setDraft } from "./draft";
 import { EyeMap } from "./EyeMap";
 
 const chip =
-  "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold transition-colors disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-3.5 text-sm font-bold transition-colors disabled:opacity-60 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 const TECHNIQUES: { value: LashData["technique"]; label: string }[] = [
   { value: "fio_a_fio", label: "Fio a fio" },
@@ -225,7 +226,7 @@ export function LashMapSheet({
               <EyeMap lengths={lengths} selected={zone} onSelect={(z) => setZone(z as Zone)} />
 
               <div className="glass flex items-center justify-between gap-3 rounded-2xl px-3 py-2">
-                <button
+                <Botao
                   type="button"
                   aria-label="Diminuir 1 mm"
                   disabled={readOnly || current <= LASH_MIN_MM}
@@ -233,12 +234,12 @@ export function LashMapSheet({
                   className="btn-glass grid size-12 place-content-center rounded-full text-2xl font-bold disabled:opacity-50"
                 >
                   −
-                </button>
+                </Botao>
                 <div className="text-center" aria-live="polite">
                   <p className="text-xl font-bold">{current} mm</p>
                   <p className="text-xs font-semibold text-muted">{ZONE_LABEL[zone]}</p>
                 </div>
-                <button
+                <Botao
                   type="button"
                   aria-label="Aumentar 1 mm"
                   disabled={readOnly || current >= LASH_MAX_MM}
@@ -246,7 +247,7 @@ export function LashMapSheet({
                   className="btn-glass grid size-12 place-content-center rounded-full text-2xl font-bold disabled:opacity-50"
                 >
                   +
-                </button>
+                </Botao>
               </div>
 
               <div className="flex min-h-11 items-center justify-between gap-3 py-1">
@@ -266,7 +267,7 @@ export function LashMapSheet({
                 />
               </label>
 
-              <button
+              <Botao
                 type="button"
                 onClick={() => void save()}
                 disabled={saving}
@@ -274,7 +275,7 @@ export function LashMapSheet({
                 className="btn-tint flex min-h-12 w-full items-center justify-center rounded-full px-4 text-base font-bold disabled:opacity-60"
               >
                 {saving ? "Salvando…" : readOnly ? "Usar este mapa" : "Salvar mapa"}
-              </button>
+              </Botao>
             </div>
           </div>
         </Drawer.Content>

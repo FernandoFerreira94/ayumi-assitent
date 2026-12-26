@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 import { SERVICE_COLORS, isServiceColor } from "@/features/services/catalog";
@@ -10,8 +10,10 @@ import { ProfileActions } from "./ProfileActions";
 import { Dot, RoleBadge, bondLine, brlShort, day, type EditSection, type TeamMember } from "./ProfessionalSheet";
 import { TeamChart } from "./TeamChart";
 import { MONEY_TONE, NowLine, Occupancy, badgeOf, bondText } from "./TeamRow";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassInvite = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassInvite })));
+const GlassRetrato = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassRetrato })));
 const GlassMoney = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassMoney })));
 const GlassOccupancy = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassOccupancy })));
 
@@ -98,40 +100,50 @@ export function TeamProfile({
       ? teamLine({ position: o.position, average: teamMonths.at(-1) ?? 0, activeCount })
       : null;
   const month = o && showMonth(o.done, money);
+  const acoes = <ProfileActions t={t} activeCount={activeCount} onBook={onBook} onDeactivate={onDeactivate} />;
+  const fundo = `linear-gradient(160deg, color-mix(in srgb, var(--svc-${tone}) 32%, var(--surface)), var(--svc-${tone}-soft) 55%, var(--surface))`;
+  const cores = BLOBS.map((place, i) => (
+    <span
+      key={place}
+      className={`absolute rounded-full opacity-45 ${place}`}
+      style={{ background: i === 2 ? "var(--primary)" : `var(--svc-${tone})` }}
+    />
+  ));
+  const capa = (
+    <div className="relative rounded-3xl p-4" style={{ background: fundo }}>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+        {cores}
+      </div>
+      <header className="relative flex flex-col items-center gap-1 text-center">
+        <span className="rounded-full p-1" style={{ background: `var(--svc-${tone})` }}>
+          <span className="flex rounded-full bg-surface">
+            <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} size="xl" />
+          </span>
+        </span>
+        <h2 className="mt-1 w-full truncate text-2xl font-bold">{t.name}</h2>
+        {badge === "admin" || badge === "reception" ? <RoleBadge role={badge} /> : null}
+        {viewer === "owner" ? <p className="w-full truncate text-sm font-semibold text-muted">{bond}</p> : null}
+        {o?.now.kind === "invite" && t.active ? null : (
+          <div className="flex max-w-full rounded-full bg-surface/85 px-3 py-1">
+            <NowLine t={t} />
+          </div>
+        )}
+      </header>
+      {glass ? null : <div className="relative mt-4">{acoes}</div>}
+    </div>
+  );
   return (
     <section aria-label={`Perfil de ${t.name}`} className="grid min-w-0 grid-cols-1 content-start gap-3 overflow-x-clip">
-      <div
-        className="relative rounded-3xl p-4"
-        style={{ background: `linear-gradient(160deg, color-mix(in srgb, var(--svc-${tone}) 32%, var(--surface)), var(--svc-${tone}-soft) 55%, var(--surface))` }}
-      >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
-          {BLOBS.map((place, i) => (
-            <span
-              key={place}
-              className={`absolute rounded-full opacity-45 ${place}`}
-              style={{ background: i === 2 ? "var(--primary)" : `var(--svc-${tone})` }}
-            />
-          ))}
-        </div>
-        <header className="relative flex flex-col items-center gap-1 text-center">
-          <span className="rounded-full p-1" style={{ background: `var(--svc-${tone})` }}>
-            <span className="flex rounded-full bg-surface">
-              <Dot name={t.name} color={t.color} photoUrl={t.photoUrl} size="xl" />
-            </span>
-          </span>
-          <h2 className="mt-1 w-full truncate text-2xl font-bold">{t.name}</h2>
-          {badge === "admin" || badge === "reception" ? <RoleBadge role={badge} /> : null}
-          {viewer === "owner" ? <p className="w-full truncate text-sm font-semibold text-muted">{bond}</p> : null}
-          {o?.now.kind === "invite" && t.active ? null : (
-            <div className="flex max-w-full rounded-full bg-surface/85 px-3 py-1">
-              <NowLine t={t} />
-            </div>
-          )}
-        </header>
-        <div className="relative mt-4">
-          <ProfileActions t={t} activeCount={activeCount} onBook={onBook} onDeactivate={onDeactivate} />
-        </div>
-      </div>
+      {glass ? (
+        <>
+          <Reserva fallback={<div className="h-68 rounded-3xl bg-soft" />} failed={capa}>
+            <GlassRetrato t={t} tone={tone} fundo={fundo} cores={cores} bond={viewer === "owner" ? bond : null} />
+          </Reserva>
+          {acoes}
+        </>
+      ) : (
+        capa
+      )}
 
       {access ? (
         <div className="flex items-center gap-3 rounded-2xl bg-wait-bg px-4 py-3">
@@ -144,9 +156,9 @@ export function TeamProfile({
               : null}
           </p>
           {glass ? (
-            <Suspense fallback={null}>
+            <Reserva fallback={null}>
               <GlassInvite label={t.invitedUntil ? "Reenviar convite" : "Convidar"} onClick={() => onEdit("role")} />
-            </Suspense>
+            </Reserva>
           ) : (
             <button
               type="button"
@@ -171,9 +183,9 @@ export function TeamProfile({
               {money ? (
                 <p className={`-mt-2 text-4xl font-bold tabular-nums ${MONEY_TONE[money.kind]}`}>
                   {glass ? (
-                    <Suspense fallback={brlShort(money.cents)}>
+                    <Reserva fallback={brlShort(money.cents)}>
                       <GlassMoney cents={money.cents} />
-                    </Suspense>
+                    </Reserva>
                   ) : (
                     brlShort(money.cents)
                   )}
@@ -205,9 +217,9 @@ export function TeamProfile({
                 ) : null}
               </dl>
               {o.occupancyPct == null ? null : glass ? (
-                <Suspense fallback={null}>
+                <Reserva fallback={null}>
                   <GlassOccupancy pct={o.occupancyPct} color="bg-primary" />
-                </Suspense>
+                </Reserva>
               ) : (
                 <span className="flex">
                   <Occupancy pct={o.occupancyPct} color={t.color} />

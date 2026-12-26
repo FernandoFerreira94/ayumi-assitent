@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 
 /**
  * Confirmação de cancelar, remarcar ou salvar com a opção "Avisar o cliente no WhatsApp". A caixa nasce sempre
@@ -63,14 +64,14 @@ export function NotifyAsk({
         <span>{checkboxLabel}</span>
       </label>
       <div className="grid gap-2">
-        <button
+        <Botao
           type="button"
           disabled={busy}
           onClick={() => onConfirm(notify)}
           className={`${btn} ${danger ? "bg-fail text-white" : "btn-tint"}`}
         >
           {confirmLabel}
-        </button>
+        </Botao>
         <button
           type="button"
           // Foco no "Voltar": um toque sem querer não cancela nem manda nada

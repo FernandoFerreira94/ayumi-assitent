@@ -4,7 +4,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2, vidroLigado } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -42,6 +42,7 @@ const semRolagemLateral = (page: Page) =>
 /** Abre a ficha da Maria: folha no celular, painel ao lado no computador. */
 async function ficha(page: Page) {
   await page.goto("/clientes");
+  await vidroLigado(page);
   await page.getByRole("button", { name: /^Maria Souza/ }).click();
   await expect(page.getByRole("button", { name: "Mais", exact: true })).toBeVisible({ timeout: 15_000 });
 }
@@ -64,6 +65,8 @@ test("Mais guarda Histórico, Editar e Excluir; Esc fecha só o menu", async ({ 
   await page.getByRole("menuitem", { name: "Histórico" }).click();
   const historico = page.getByRole("dialog", { name: "Histórico de Maria" });
   await expect(historico).toBeVisible();
+  // Folha recém-aberta só passa a ouvir o Esc dois quadros depois; antes disso ele fecharia a ficha
+  await historico.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.keyboard.press("Escape");
   await expect(historico).toHaveCount(0);
   await mais(page);
@@ -94,7 +97,7 @@ test("excluir só depois de segurar; soltar antes desiste", async ({ page, conte
   await botao.hover();
   await page.mouse.down();
   // O aviso também é lido em voz alta por um texto escondido: olha só o da tela
-  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Cliente excluída")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Cliente excluído")).toBeVisible();
   await page.mouse.up();
   await expect(folha).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Maria Souza/ })).toHaveCount(0);
@@ -115,6 +118,7 @@ test("lista de espera em pílulas de vidro", async ({ page, context }) => {
 });
 
 test("com o motor ligado, as pílulas viram vidro e respondem ao toque", async ({ page, context }) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000); // WebGL em software no CI: cada toque espera a página
   await estudio(context);
   await ficha(page);

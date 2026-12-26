@@ -1,17 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { lazy, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { CampoLista } from "@/components/ui/CampoLista";
+import { CampoBusca } from "@/components/ui/CampoBusca";
+import { useGlass } from "@/features/glass/useGlass";
 import { filterSubscribers, sortSubscribers, TABS, type SortKey, type Tab } from "../filters";
 import type { OverviewRow, PaymentMethod, PlanKind } from "../types";
 import { fmtShort, formatBRL, METHOD_LABEL } from "./format";
 import { StatusBadge } from "./StatusBadge";
 import { adminFigure, adminInput } from "./styles";
 import { AdminBlock, AdminBlockBody, AdminCount, adminRow, adminRows } from "./AdminBlock";
+import { Reserva } from "@/components/ui/Reserva";
 
 const select =
   "min-h-11 rounded-2xl border-[1.5px] border-line bg-surface px-3 text-base font-semibold focus:border-primary focus:outline-none";
+/** Em vidro, listas com mais de 20 viram páginas de 10. */
+const POR_PAGINA = 10;
+const COM_PAGINAS = 20;
+const Paginas = lazy(() => import("./Paginas").then((m) => ({ default: m.Paginas })));
+
 const href = (id: string) => `/admin/assinantes?salao=${encodeURIComponent(id)}`;
 
 function dueText(r: OverviewRow) {
@@ -48,6 +57,15 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
     [rows, tab, kind, method, q, sort],
   );
 
+  // Mudou a aba, o filtro, a busca ou a ordem: a página guardada era de outra lista, e volta à primeira
+  const view = [tab, kind, method, q, sort].join("|");
+  const [at, setAt] = useState({ view, page: 1 });
+  const paged = useGlass() && list.length > COM_PAGINAS;
+  const pages = Math.ceil(list.length / POR_PAGINA);
+  const page = at.view === view ? Math.min(at.page, pages) : 1;
+  const from = (page - 1) * POR_PAGINA;
+  const shown = paged ? list.slice(from, from + POR_PAGINA) : list;
+
   return (
     <AdminBlock id="assinaturas" title="Assinaturas" icon="users" tint="blue" aside={<AdminCount n={rows.length} />}>
       <div role="tablist" aria-label="Situação" className="admin-chips flex gap-1 overflow-x-auto border-b border-line p-2">
@@ -69,44 +87,62 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
       <AdminBlockBody className="sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <label className="relative">
           <span className="sr-only">Buscar estabelecimento ou responsável</span>
-          <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
+          <CampoBusca
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar estabelecimento ou responsável"
+            icone={<Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />}
             className={`${adminInput} min-h-11 pl-11`}
           />
         </label>
         <label>
           <span className="sr-only">Tipo de plano</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as PlanKind | "")} className={`${select} w-full`}>
-            <option value="">Todos os planos</option>
-            <option value="individual">Individual</option>
-            <option value="empresa">Empresa</option>
-          </select>
+          <CampoLista<PlanKind | "">
+            ariaLabel="Tipo de plano"
+            value={kind}
+            onChange={setKind}
+            className={`${select} w-full`}
+            opcoes={[
+              { value: "", label: "Todos os planos" },
+              { value: "individual", label: "Individual" },
+              { value: "empresa", label: "Empresa" },
+            ]}
+          />
         </label>
         <label>
           <span className="sr-only">Forma de pagamento</span>
-          <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod | "")} className={`${select} w-full`}>
-            <option value="">Cartão e Pix</option>
-            <option value="card">Cartão</option>
-            <option value="pix">Pix</option>
-          </select>
+          <CampoLista<PaymentMethod | "">
+            ariaLabel="Forma de pagamento"
+            value={method}
+            onChange={setMethod}
+            className={`${select} w-full`}
+            opcoes={[
+              { value: "", label: "Cartão e Pix" },
+              { value: "card", label: "Cartão" },
+              { value: "pix", label: "Pix" },
+            ]}
+          />
         </label>
         <label>
           <span className="sr-only">Ordenar por</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={`${select} w-full`}>
-            <option value="salao">Ordem: estabelecimento</option>
-            <option value="valor">Ordem: maior valor</option>
-            <option value="vencimento">Ordem: vencimento</option>
-            <option value="atraso">Ordem: mais atrasado</option>
-          </select>
+          <CampoLista<SortKey>
+            ariaLabel="Ordenar por"
+            value={sort}
+            onChange={setSort}
+            className={`${select} w-full`}
+            opcoes={[
+              { value: "salao", label: "Ordem: estabelecimento" },
+              { value: "valor", label: "Ordem: maior valor" },
+              { value: "vencimento", label: "Ordem: vencimento" },
+              { value: "atraso", label: "Ordem: mais atrasado" },
+            ]}
+          />
         </label>
       </AdminBlockBody>
 
       <p className="border-t border-line px-4 py-2 text-sm font-semibold text-muted" aria-live="polite">
         {list.length} {list.length === 1 ? "estabelecimento" : "estabelecimentos"}
+        {paged ? `, mostrando de ${from + 1} a ${from + shown.length}` : ""}
       </p>
 
       {!list.length ? (
@@ -114,7 +150,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
       ) : (
         <>
           <ul className={`border-t border-line lg:hidden ${adminRows}`}>
-            {list.map((r) => (
+            {shown.map((r) => (
               <li key={r.tenantId}>
                 <Link
                   href={href(r.tenantId)}
@@ -151,7 +187,7 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
                 </tr>
               </thead>
               <tbody>
-                {list.map((r) => (
+                {shown.map((r) => (
                   <tr key={r.tenantId} className="border-b border-line last:border-0 hover:bg-soft/60">
                     <td className="px-4 py-2">
                       <Link href={href(r.tenantId)} scroll={false} className="grid min-h-11 content-center font-bold hover:text-primary-text focus-visible:outline-2 focus-visible:outline-primary">
@@ -176,6 +212,13 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
               </tbody>
             </table>
           </div>
+          {paged ? (
+            <div className="min-h-17 border-t border-line">
+              <Reserva fallback={null}>
+                <Paginas total={pages} page={page} onPage={(p) => setAt({ view, page: p })} />
+              </Reserva>
+            </div>
+          ) : null}
         </>
       )}
     </AdminBlock>

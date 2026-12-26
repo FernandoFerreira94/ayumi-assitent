@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BotaoLink } from "@/components/ui/Botao";
 import { FaixaVidro } from "@/components/ui/FaixaVidro";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
@@ -9,10 +10,11 @@ import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
 type Tone = "info" | "warn" | "stop";
 
 const PILL = "inline-flex min-h-11 items-center rounded-full bg-white px-3.5";
-const TONES: Record<Tone, { box: string; link: string }> = {
-  info: { box: "bg-soft", link: "text-primary-text underline-offset-2 hover:underline" },
-  warn: { box: "bg-wait-bg text-wait", link: PILL },
-  stop: { box: "bg-fail text-white", link: `${PILL} text-fail` },
+/** `icon`: o círculo do desenho na faixa de vidro, que não pinta a faixa inteira. */
+const TONES: Record<Tone, { box: string; link: string; icon: string }> = {
+  info: { box: "bg-soft", link: "text-primary-text underline-offset-2 hover:underline", icon: "bg-primary text-on-primary" },
+  warn: { box: "bg-wait-bg text-wait", link: PILL, icon: "bg-wait-bg text-wait" },
+  stop: { box: "bg-fail text-white", link: `${PILL} text-fail`, icon: "bg-fail text-white" },
 };
 
 /** Faixa de cima do app: uma frase e um link. Base do aviso de só consulta, do teste grátis e do saldo de mensagens. */
@@ -23,6 +25,7 @@ export function TopBanner({
   tone = "info",
   iosStore,
   icon,
+  vaga = "app",
 }: {
   text: string;
   cta: string | null;
@@ -32,6 +35,8 @@ export function TopBanner({
   iosStore?: boolean;
   /** Com ícone, a faixa vira vidro flutuante para quem tem a chave. */
   icon?: IconName;
+  /** Lugar da faixa de vidro no alto: o saldo pode aparecer junto com a do plano e fica abaixo dela. */
+  vaga?: "app" | "uso";
 }) {
   // No app da loja nada convida a pagar. Para pagar, só o navegador, e só depois de saber que é ele
   const native = useNativeShell(iosStore);
@@ -42,17 +47,18 @@ export function TopBanner({
   if (glass && icon) {
     return (
       <FaixaVidro
-        vaga="app"
+        vaga={vaga}
+        urgente={tone === "stop"}
         icon={
-          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-on-primary">
+          <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-full ${TONES[tone].icon}`}>
             <Icon name={icon} size={20} />
           </span>
         }
         action={
           cta ? (
-            <Link href={to} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-primary px-5 text-on-primary">
+            <BotaoLink acao href={to} className="shrink-0">
               {label}
-            </Link>
+            </BotaoLink>
           ) : null
         }
       >

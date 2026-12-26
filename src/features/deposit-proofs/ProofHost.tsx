@@ -3,6 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
+import { Lupa } from "@/components/ui/Lupa";
+import { useGlass } from "@/features/glass/useGlass";
 import { formatBRL } from "@/lib/dates";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { acceptProofAction, dismissProofAction, loadOpenProofs, requestDifferenceAction } from "./actions";
@@ -39,6 +42,8 @@ export function ProofHost() {
   const [queue, setQueue] = useState<OpenProof[]>([]);
   const [step, setStep] = useState<"main" | "diff">("main");
   const [showImage, setShowImage] = useState(false);
+  const [grande, setGrande] = useState(false);
+  const glass = useGlass();
   const [pending, start] = useTransition();
   const checked = useRef(0);
 
@@ -70,6 +75,7 @@ export function ProofHost() {
   const next = () => {
     setStep("main");
     setShowImage(false);
+    setGrande(false);
     setQueue((q) => q.slice(1));
     ref.current?.close();
   };
@@ -150,19 +156,39 @@ export function ProofHost() {
           )}
 
           {showImage && proof.hasImage ? (
-            /* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */
-            <img
-              src={src}
-              alt={`Comprovante enviado por ${name}`}
-              className="max-h-[50dvh] w-full rounded-2xl border border-white/70 bg-white object-contain"
-            />
+            glass ? (
+              // Prancha 9: a lente aumenta o trecho por baixo dela; um toque fora dela ocupa a largura toda, outro volta
+              <ComLupa ligada={!grande}>
+                <button
+                  type="button"
+                  aria-pressed={grande}
+                  aria-label={`Comprovante enviado por ${name}: ${grande ? "diminuir" : "ampliar"}`}
+                  onClick={() => setGrande((g) => !g)}
+                  className={`block w-full overflow-hidden rounded-2xl ${grande ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */}
+                  <img
+                    src={src}
+                    alt=""
+                    className={`w-full border border-white/70 bg-white ${grande ? "h-auto" : "max-h-[50dvh] object-contain"}`}
+                  />
+                </button>
+              </ComLupa>
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */
+              <img
+                src={src}
+                alt={`Comprovante enviado por ${name}`}
+                className="max-h-[50dvh] w-full rounded-2xl border border-white/70 bg-white object-contain"
+              />
+            )
           ) : null}
         </div>
 
         <div className="grid gap-2">
           {step === "diff" ? (
             <>
-              <button
+              <Botao
                 type="button"
                 disabled={pending}
                 onClick={() =>
@@ -175,19 +201,19 @@ export function ProofHost() {
                 className="btn-tint min-h-12 rounded-full px-4 font-bold disabled:opacity-60"
               >
                 {pending ? "Enviando…" : `Enviar para ${name}`}
-              </button>
-              <button
+              </Botao>
+              <Botao
                 type="button"
                 disabled={pending}
                 onClick={() => setStep("main")}
                 className="btn-glass min-h-12 rounded-full px-4 font-bold"
               >
                 Voltar
-              </button>
+              </Botao>
             </>
           ) : (
             <>
-              <button
+              <Botao
                 type="button"
                 disabled={pending}
                 onClick={() =>
@@ -204,30 +230,37 @@ export function ProofHost() {
                   : short
                     ? `Aceitar ${formatBRL(proof.amountCents!)}`
                     : `Marcar sinal de ${formatBRL(proof.leftCents)} recebido`}
-              </button>
+              </Botao>
               {short ? (
-                <button
+                <Botao
                   type="button"
                   disabled={pending}
                   onClick={() => setStep("diff")}
                   className="btn-glass min-h-12 rounded-full px-4 font-bold"
                 >
                   Pedir a diferença
-                </button>
+                </Botao>
               ) : (
-                <button
+                <Botao
                   type="button"
                   disabled={pending}
                   onClick={() => run(() => dismissProofAction(proof.id), "Ok, deixei de lado")}
                   className="btn-glass min-h-12 rounded-full px-4 font-bold"
                 >
                   Não é comprovante
-                </button>
+                </Botao>
               )}
               <div className="flex items-center justify-center gap-6 whitespace-nowrap pt-1 text-sm font-bold text-[var(--pt,#5535e6)]">
                 {proof.hasImage && !proof.isPdf ? (
                   showImage ? (
-                    <button type="button" onClick={() => setShowImage(false)} className="min-h-11 px-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowImage(false);
+                        setGrande(false);
+                      }}
+                      className="min-h-11 px-2"
+                    >
                       Esconder comprovante
                     </button>
                   ) : (
@@ -252,3 +285,7 @@ export function ProofHost() {
     </dialog>
   );
 }
+
+/** Ampliada, a imagem já se lê: sem a lente por cima. */
+const ComLupa = ({ ligada, children }: { ligada: boolean; children: React.ReactNode }) =>
+  ligada ? <Lupa label="Lupa: arraste sobre o comprovante">{children}</Lupa> : children;

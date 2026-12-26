@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
 import { buildShareBody, composeShareText, markKey, shareFooters, shareTitles, type ShareFormat } from "./share-text";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Day = { date: string; label: string; slots: string[] };
 
@@ -151,7 +153,7 @@ export function ShareSheet({
   return (
     <>
       {defaultOpen ? null : (
-        <button
+        <Botao
           type="button"
           aria-haspopup="dialog"
           onClick={() => {
@@ -175,7 +177,7 @@ export function ShareSheet({
             <path d="M15.5 8.5V6.5a2.5 2.5 0 0 0-2.5-2.5H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" />
           </svg>
           Divulgar
-        </button>
+        </Botao>
       )}
       <dialog
         ref={ref}
@@ -196,34 +198,37 @@ export function ShareSheet({
                 <h2 className="text-xl font-bold">Texto para divulgar</h2>
                 <p className="text-sm font-semibold text-muted">Toque numa sugestão ou escreva do seu jeito.</p>
               </div>
-              <button
+              <Botao
                 type="button"
                 onClick={close}
                 aria-label="Fechar"
                 className="btn-glass grid size-11 shrink-0 place-content-center rounded-full"
               >
                 <Icon name="close" />
-              </button>
+              </Botao>
             </div>
 
             <div className="-mx-1 grid content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
-              <div
-                role="group"
-                aria-label="Formato do texto"
-                className="grid grid-cols-2 gap-1 rounded-full bg-white/60 p-1"
+              <Abas
+                papel="group"
+                label="Formato do texto"
+                value={format}
+                antes="grid grid-cols-2 gap-1 rounded-full bg-white/60 p-1"
+                className="grid grid-cols-2"
               >
                 {FORMATS.map(([value, name]) => (
-                  <button
+                  <Aba
                     key={value}
-                    type="button"
+                    on={format === value}
                     aria-pressed={format === value}
                     onClick={() => pickFormat(value)}
-                    className={`min-h-11 rounded-full px-3 text-sm font-bold ${format === value ? "btn-tint" : "text-muted"}`}
+                    antes={`min-h-11 rounded-full px-3 text-sm font-bold ${format === value ? "btn-tint" : "text-muted"}`}
+                    className="px-3 text-sm"
                   >
                     {name}
-                  </button>
+                  </Aba>
                 ))}
-              </div>
+              </Abas>
 
               <ul className="flex flex-wrap gap-2" aria-label="Dias que entram no texto">
                 {days.map((d) => {
@@ -237,7 +242,7 @@ export function ShareSheet({
                           setBody(null);
                           setOff((s) => toggleIn(s, d.date));
                         }}
-                        className={`flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold ${on ? "btn-tint" : "btn-glass text-muted"}`}
+                        className={`escolha escolha-seca flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold ${on ? "btn-tint" : "btn-glass text-muted"}`}
                       >
                         {on ? <Icon name="check" size={16} /> : null}
                         {d.label}
@@ -321,7 +326,7 @@ export function ShareSheet({
                                         setBody(null);
                                         setMarked((s) => toggleIn(s, key));
                                       }}
-                                      className={`min-h-11 rounded-full px-3 text-sm font-bold ${on ? "btn-tint" : "btn-glass"}`}
+                                      className={`escolha escolha-seca min-h-11 rounded-full px-3 text-sm font-bold ${on ? "btn-tint" : "btn-glass"}`}
                                     >
                                       {t}
                                     </button>
@@ -365,7 +370,7 @@ export function ShareSheet({
               )}
             </div>
 
-            <button
+            <Botao
               type="button"
               onClick={copy}
               disabled={!text || busy}
@@ -374,7 +379,7 @@ export function ShareSheet({
             >
               {busy ? <span className="spin" aria-hidden="true" /> : null}
               {busy ? "Copiando…" : "Copiar texto"}
-            </button>
+            </Botao>
           </div>
         ) : null}
       </dialog>

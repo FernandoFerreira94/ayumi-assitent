@@ -1,6 +1,7 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassLayer = lazy(() => import("./vidro-motor").then((m) => ({ default: m.GlassLayer })));
 
@@ -11,7 +12,7 @@ const GlassLayer = lazy(() => import("./vidro-motor").then((m) => ({ default: m.
  */
 export function Vidro({ roxo = false, parado = false }: { roxo?: boolean; parado?: boolean }) {
   return (
-    <Suspense fallback={null}>
+    <Reserva fallback={null}>
       {/* key: o motor não troca de material; ao marcar um chip, a peça nasce de novo */}
       <GlassLayer
         key={roxo ? "roxo" : "claro"}
@@ -20,6 +21,6 @@ export function Vidro({ roxo = false, parado = false }: { roxo?: boolean; parado
         swell={!parado}
         pull={false}
       />
-    </Suspense>
+    </Reserva>
   );
 }

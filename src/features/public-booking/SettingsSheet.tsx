@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
@@ -11,6 +11,7 @@ import { ERROR_MESSAGES, messageFor, type ErrorCode } from "@/lib/errors";
 import { savePublicSettingsAction } from "./actions";
 import { normalizeSlug, slugProblem } from "./slug";
 import type { PublicSettings, PublicWindowDays } from "./settings";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 const WINDOWS: PublicWindowDays[] = [7, 14, 30];
 
@@ -27,19 +28,26 @@ function Segmented<T extends string | number | boolean>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-soft p-1">
+    <Abas
+      papel="group"
+      label={label}
+      value={String(value)}
+      antes="grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-soft p-1"
+      className="grid auto-cols-fr grid-flow-col"
+    >
       {options.map((o) => (
-        <button
+        <Aba
           key={String(o.value)}
-          type="button"
+          on={value === o.value}
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
-          className="min-h-11 rounded-xl px-3 text-sm font-bold text-muted aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm"
+          antes="min-h-11 rounded-xl px-3 text-sm font-bold text-muted aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sm"
+          className="px-2 text-sm"
         >
           {o.text}
-        </button>
+        </Aba>
       ))}
-    </div>
+    </Abas>
   );
 }
 
@@ -193,9 +201,9 @@ export function SettingsSheet({
                 ) : (
                   <>
                     <p className="text-sm font-semibold text-muted">Conecte o Mercado Pago para o cliente pagar pelo link.</p>
-                    <Link href="/pagamentos?aba=configurar" className="btn-tint flex min-h-12 items-center justify-center rounded-full px-5 font-bold">
+                    <BotaoLink href="/pagamentos?aba=configurar" className="btn-tint flex min-h-12 items-center justify-center rounded-full px-5 font-bold">
                       Conectar Mercado Pago
-                    </Link>
+                    </BotaoLink>
                   </>
                 )}
               </Block>
@@ -301,7 +309,7 @@ export function SettingsSheet({
             >
               Cancelar
             </button>
-            <button
+            <Botao
               type="button"
               onClick={save}
               disabled={!canSave}
@@ -309,7 +317,7 @@ export function SettingsSheet({
             >
               {pending ? <span className="spin" aria-hidden="true" /> : null}
               {pending ? "Salvando…" : "Salvar"}
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>
