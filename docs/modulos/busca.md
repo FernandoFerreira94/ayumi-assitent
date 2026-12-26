@@ -16,6 +16,7 @@ Atualizado em 26/12/2026.
 ## Em vidro (só com a chave, prancha 13)
 - `features/search/BuscaVidro.tsx` usa o `glass-search` do kit: campo que cresce, fontes Clientes, Serviços e Telas, e "Mais usados" enquanto está vazio. `SearchHost` escolhe entre ela e a lista de sempre; se o arquivo do vidro não baixar, fica a de sempre.
 - Dados: `data-core.ts` (consulta por estabelecimento, respeita o que o profissional pode ver) e `actions.ts` (`searchDataAction`, só leitura). O texto digitado nunca vai para log. "Telas" espera até 3 s pelos dados para o destaque não pular de linha.
+- Teclado aberto no celular: a lista de resultados cabe no que sobra acima do teclado e só ela rola (`globals.css`, seção da lupa; a biblioteca media `60vh`, a tela inteira). A arte do vazio (`.busca-arte`) some. Teste: `vidro-padrao.spec.ts` com o teclado falso de `tests/e2e/teclado-falso.ts`.
 - Cliente abre a ficha; serviço abre `/servicos?q=<nome>` já filtrado (`ServicesCatalog startQuery`).
 
 ## Como acrescentar um destino
