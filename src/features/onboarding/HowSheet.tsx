@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 
 /**

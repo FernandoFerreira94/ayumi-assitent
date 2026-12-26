@@ -3,6 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { CampoLista } from "@/components/ui/CampoLista";
+import { CampoBusca } from "@/components/ui/CampoBusca";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { setTestPlanAdminAction } from "../test-plan-actions";
 import { TEST_PLAN_LABEL, TEST_PLAN_STATES, type TestPlanAccount, type TestPlanState } from "../test-plan-rules";
@@ -43,36 +46,32 @@ function Row({ account }: { account: TestPlanAccount }) {
         <div className="grid justify-items-start gap-2">
           <p className="text-sm font-semibold text-muted">Tem cobrança de verdade: não dá para testar nela.</p>
           {account.test ? (
-            <button type="button" onClick={() => apply("off")} disabled={pending} className="btn-glass min-h-11 rounded-2xl px-4 font-bold">
+            <Botao type="button" onClick={() => apply("off")} disabled={pending} className="btn-glass min-h-11 rounded-2xl px-4 font-bold">
               Voltar ao normal
-            </button>
+            </Botao>
           ) : null}
         </div>
       ) : (
-        <select
+        <CampoLista
           id={id}
+          ariaLabel={`Plano de teste de ${account.name}`}
           value={choice}
           disabled={pending}
-          onChange={(e) => setChoice(e.target.value as TestPlanState)}
+          onChange={setChoice}
+          opcoes={TEST_PLAN_STATES.map((s) => ({ value: s, label: TEST_PLAN_LABEL[s] }))}
           className={`${adminInput} min-h-11`}
-        >
-          {TEST_PLAN_STATES.map((s) => (
-            <option key={s} value={s}>
-              {TEST_PLAN_LABEL[s]}
-            </option>
-          ))}
-        </select>
+        />
       )}
       {changed ? (
         <div className="grid gap-2 sm:col-span-2" aria-live="polite">
           {warning ? <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-bold">{warning}</p> : null}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => apply(choice)} disabled={pending} className="btn-tint min-h-11 rounded-2xl px-4 font-bold disabled:opacity-60">
+            <Botao type="button" onClick={() => apply(choice)} disabled={pending} className="btn-tint min-h-11 rounded-2xl px-4 font-bold disabled:opacity-60">
               {pending ? "Aplicando…" : warning ? "Sim, bloquear a conta" : "Aplicar"}
-            </button>
-            <button type="button" onClick={() => setChoice(account.state)} disabled={pending} className="btn-glass min-h-11 rounded-2xl px-4 font-bold">
+            </Botao>
+            <Botao type="button" onClick={() => setChoice(account.state)} disabled={pending} className="btn-glass min-h-11 rounded-2xl px-4 font-bold">
               Cancelar
-            </button>
+            </Botao>
           </div>
         </div>
       ) : null}
@@ -96,12 +95,11 @@ export function TestPlanCard({ accounts }: { accounts: TestPlanAccount[] }) {
         </p>
         <label className="relative">
           <span className="sr-only">Buscar conta por nome ou e-mail</span>
-          <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
+          <CampoBusca
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar por nome ou e-mail"
+            icone={<Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />}
             className={`${adminInput} min-h-11 pl-11`}
           />
         </label>

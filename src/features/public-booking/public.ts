@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { professionals, services, tenants } from "@/db/schema";
 import { asksDeposit, payAmount, payOptions, type PayWay, type PublicPay } from "./pay-rules";
@@ -6,6 +6,7 @@ import { loadAnySlots, loadPublicTeam, prosFor, type ProOffer } from "./offers";
 import { salonPayWay, servicePayWay } from "./pay-way";
 import { getHours, getHoursOfEach } from "@/features/hours/core";
 import { loadFreeSlots } from "@/features/hours/free";
+import { waConnectedSql } from "@/features/messaging/provider";
 import { addDays, isDateStr, todayStr } from "@/lib/dates";
 import { hoursLines, mergeWeeks, today, type SalonInfo } from "./salon-info";
 import { normalizeSlug, slugProblem } from "./slug";
@@ -51,7 +52,8 @@ export async function tenantBySlug(slug: string) {
     .select({
       id: tenants.id,
       name: tenants.name,
-      whatsappInstance: tenants.whatsappInstance,
+      // Só o sim ou não: esta consulta alimenta uma página pública
+      whatsappConnected: sql<boolean>`${waConnectedSql}`,
       businessPhone: tenants.businessPhone,
       windowDays: tenants.publicWindowDays,
       payFull: tenants.publicPayFull,

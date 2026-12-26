@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { BotaoLink } from "@/components/ui/Botao";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
@@ -286,18 +286,18 @@ function MoveDetail({ m, onDone }: { m: PayMove; onDone: () => void }) {
           </SubmitButton>
         ) : null}
         {agenda ? (
-          <Link
+          <BotaoLink
             href={agenda}
             className={`flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold ${
               action === "resend" ? "btn-glass" : "btn-tint"
             }`}
           >
             Ver o horário
-          </Link>
+          </BotaoLink>
         ) : null}
-        <Link href={ficha} className="btn-glass flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold">
+        <BotaoLink href={ficha} className="btn-glass flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold">
           Ficha do cliente
-        </Link>
+        </BotaoLink>
       </div>
     </div>
   );

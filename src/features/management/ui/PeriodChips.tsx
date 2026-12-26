@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useGlass } from "@/features/glass/useGlass";
 import { DateRangeField } from "@/components/ui/DateRangeField";
+import { Botao } from "@/components/ui/Botao";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { addDays, isDateStr } from "@/lib/dates";
 import { customParam, type PeriodKey } from "../period";
@@ -156,13 +157,13 @@ function PeriodSheet({
                 A data final vem depois da inicial.
               </p>
             ) : null}
-            <button
+            <Botao
               type="submit"
               disabled={invalid}
               className="btn-tint flex min-h-12 w-full items-center justify-center rounded-full font-bold disabled:opacity-60"
             >
               Ver período
-            </button>
+            </Botao>
           </form>
         </Drawer.Content>
       </Drawer.Portal>

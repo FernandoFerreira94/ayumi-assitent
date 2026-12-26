@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { applyUpdate, fetchServerBuild } from "@/lib/update-check";
 
@@ -34,7 +35,7 @@ export function UpdateButton() {
           <p className="text-sm font-semibold text-muted">Toque para ver se há uma versão nova e atualizar.</p>
         </div>
       </div>
-      <button
+      <Botao
         type="button"
         onClick={check}
         disabled={busy}
@@ -42,7 +43,7 @@ export function UpdateButton() {
         className="btn-tint min-h-12 rounded-full px-4 font-bold disabled:opacity-60"
       >
         {busy ? "Verificando…" : "Verificar atualização"}
-      </button>
+      </Botao>
     </div>
   );
 }

@@ -1,8 +1,10 @@
 // src/components/ui/AdaptiveSheet.tsx
 "use client";
 
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
+import { useGlass } from "@/features/glass/useGlass";
 import { useIsWide } from "@/lib/use-media";
+import { Vidro } from "./Vidro";
 
 export type SheetSide = "bottom" | "right";
 
@@ -29,24 +31,51 @@ export function sheetClass(side: SheetSide, bottom: string, shared = ""): string
   return [shared, side === "right" ? SIDE_PANEL : bottom].filter(Boolean).join(" ");
 }
 
-/** No painel lateral não há "puxar para baixo": botão Fechar visível. Esc também fecha (vaul). */
+const X = (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    aria-hidden="true"
+    className="size-5"
+  >
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+const FOCO = "focus-visible:outline-2 focus-visible:outline-primary";
+
+/** O X de vidro da prancha 14, para a folha que não fecha pelo `SidePanelClose`. Só em tela que já conferiu `useGlass()`. */
+export function FecharVidro({ onClose, className }: { onClose: () => void; className: string }) {
+  return (
+    <button
+      type="button"
+      aria-label="Fechar"
+      onClick={onClose}
+      data-glass-host=""
+      className={`vidro vidro-claro folha-x grid size-11 shrink-0 place-content-center rounded-full ${FOCO} ${className}`}
+    >
+      <Vidro />
+      {X}
+    </button>
+  );
+}
+
+/** No painel lateral não há "puxar para baixo": botão Fechar visível. Esc também fecha (vaul). No Liquid Glass o X aparece
+    também na folha do celular (prancha 14). */
 export function SidePanelClose() {
+  const glass = useGlass();
   return (
     <Drawer.Close
       aria-label="Fechar"
-      className="absolute right-4 top-[max(env(safe-area-inset-top),16px)] hidden size-11 place-content-center rounded-full text-muted focus-visible:outline-2 focus-visible:outline-primary md:grid"
+      data-glass-host={glass ? "" : undefined}
+      className={`right-4 top-[max(env(safe-area-inset-top),16px)] size-11 place-content-center rounded-full ${FOCO} ${
+        glass ? "vidro vidro-claro folha-x absolute! grid max-md:top-3" : "absolute hidden text-muted md:grid"
+      }`}
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        aria-hidden="true"
-        className="size-5"
-      >
-        <path d="M6 6l12 12M18 6L6 18" />
-      </svg>
+      {glass ? <Vidro /> : null}
+      {X}
     </Drawer.Close>
   );
 }

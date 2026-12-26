@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BotaoLink } from "@/components/ui/Botao";
 import type { ReactNode } from "react";
 import { monthRange } from "@/features/finance/period";
 import { appointmentsHref } from "@/features/management/ui/ProSheet";
@@ -134,12 +135,12 @@ export function TeamDetails({ view, pro }: Props) {
       </div>
       {pro ? (
         <div className="flex flex-wrap justify-end gap-2">
-          <Link href={appointmentsHref(pro.professionalId, { from, to })} className={link}>
+          <BotaoLink href={appointmentsHref(pro.professionalId, { from, to })} className={link}>
             {pro.isOwner ? "Ver meus atendimentos" : "Ver atendimentos dela"}
-          </Link>
-          <Link href="/gestao" className={link}>
+          </BotaoLink>
+          <BotaoLink href="/gestao" className={link}>
             Ver na Gestão
-          </Link>
+          </BotaoLink>
         </div>
       ) : (
         <p className="flex flex-wrap justify-end gap-x-4 text-sm font-bold text-primary-text">

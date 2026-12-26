@@ -50,6 +50,8 @@ export function GlassToasts() {
       gather={false}
       title="Avisos"
       aria-label="Avisos"
+      // Com uma folha aberta, só o que tem aria-live continua ao alcance do leitor de tela. Quem fala é o kit; aqui fica "off"
+      aria-live="off"
       tint={0.8}
       optics={{ borderColor: "#8b78e6", borderAlpha: 0.55, borderWidth: 1 }}
       className="avisos-app"

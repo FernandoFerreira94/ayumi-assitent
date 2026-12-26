@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
@@ -53,8 +54,9 @@ export function ReservedAsk({
             <button type="button" aria-label="Fechar" onClick={onKeep} className="folha-solta-x">
               <Icon name="close" size={18} />
             </button>
-          ) : null}
-          <SidePanelClose />
+          ) : (
+            <SidePanelClose />
+          )}
           {/* Monta só aberta: cada abertura começa no passo 1 e busca os dados de novo */}
           {open ? <Body reservedId={reservedId} onKeep={onKeep} onReplace={onReplace} /> : null}
         </Drawer.Content>
@@ -121,13 +123,13 @@ function Body({
         </Drawer.Description>
         <div className="grid gap-2">
           {gone ? null : (
-            <button type="button" onClick={() => setRetry((n) => n + 1)} className={`${btn} btn-tint`}>
+            <Botao type="button" onClick={() => setRetry((n) => n + 1)} className={`${btn} btn-tint`}>
               Tentar de novo
-            </button>
+            </Botao>
           )}
-          <button type="button" onClick={onKeep} className={`${btn} ${gone ? "btn-tint" : "btn-glass"}`}>
+          <Botao type="button" onClick={onKeep} className={`${btn} ${gone ? "btn-tint" : "btn-glass"}`}>
             Voltar
-          </button>
+          </Botao>
         </div>
       </>
     );
@@ -164,9 +166,9 @@ function Body({
         </span>
       </Drawer.Description>
       <div className="grid gap-2">
-        <button type="button" autoFocus onClick={onKeep} className={`${btn} btn-tint`}>
+        <Botao type="button" autoFocus onClick={onKeep} className={`${btn} btn-tint`}>
           Manter a reserva
-        </button>
+        </Botao>
         <button
           type="button"
           // Sem telefone não há o que avisar: cancela direto

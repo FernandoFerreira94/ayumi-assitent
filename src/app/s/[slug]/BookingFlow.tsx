@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { fieldClass, maskBirthday } from "@/features/clients/ContactFields";
 import type { ClientHome } from "@/features/public-booking/home";
+import type { RatingAsk } from "@/features/public-booking/rating";
 import { canPayFor, payChoices, type PayWay, type PixCharge, type PublicPay } from "@/features/public-booking/pay-rules";
 import type { SalonInfo } from "@/features/public-booking/salon-info";
 import { SHIFT_LABEL, type Shift } from "@/features/waitlist/rules";
@@ -86,6 +87,7 @@ export function BookingFlow({
   services,
   info,
   home: initialHome,
+  rating = null,
   preselect,
 }: {
   slug: string;
@@ -97,6 +99,8 @@ export function BookingFlow({
   info: SalonInfo;
   /** Resumo da cliente do aparelho lembrado (lido no servidor pelo cookie; o token nunca chega aqui). */
   home: ClientHome | null;
+  /** Última visita ainda sem nota; só com o link em vidro */
+  rating?: RatingAsk | null;
   preselect: Preselect;
 }) {
   const glass = useLinkGlass();
@@ -536,6 +540,7 @@ export function BookingFlow({
               slug={slug}
               salon={salon}
               home={home}
+              rating={rating}
               contactPhone={contactPhone}
               onChange={openChange}
               busy={pending}

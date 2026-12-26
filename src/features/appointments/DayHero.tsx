@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { useWeather } from "@/components/brand/useWeather";
 import { Contador } from "@/components/ui/Contador";
+import { Dica } from "@/components/ui/Dica";
 import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { seguirVidro } from "@/components/ui/seguirVidro";
@@ -232,6 +233,7 @@ function DayEarnings({
           </>
         )}
       </div>
+      <Dica text={masked ? "Mostrar valores" : "Esconder valores"} className="shrink-0 self-start">
       <button
         type="button"
         onClick={() => setValuesHidden(!masked)}
@@ -241,6 +243,7 @@ function DayEarnings({
       >
         <Icon name={masked ? "eyeOff" : "eye"} size={20} />
       </button>
+      </Dica>
     </section>
   );
 }

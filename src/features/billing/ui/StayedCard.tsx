@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { IconTile } from "@/components/ui/Icon";
+import { BotaoLink } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
 import { getPlan } from "../plans";
 import type { PlanView } from "../view";
@@ -32,9 +32,9 @@ export function StayedCard({ view, nextPaymentAt }: { view: PlanView; nextPaymen
           </dd>
         </div>
       </dl>
-      <Link href="/agenda" className="btn-tint flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
+      <BotaoLink href="/agenda" className="btn-tint flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
         Voltar para a agenda
-      </Link>
+      </BotaoLink>
     </div>
   );
 }

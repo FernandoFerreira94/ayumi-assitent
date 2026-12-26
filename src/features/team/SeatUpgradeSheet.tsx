@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { formatBRL } from "@/lib/dates";
 import { canBuy } from "@/features/billing/buyable";
@@ -9,6 +8,7 @@ import { payHref } from "@/features/billing/site-choice";
 import { PlanSheetShell } from "@/features/billing/ui/PlanSheetShell";
 import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
 import { Aba, Abas } from "@/components/ui/Abas";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 
 const TEAM = PLANS.filter((p) => p.kind === "empresa");
 const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6", empresa_7_10: "7 a 10" };
@@ -48,9 +48,9 @@ export function SeatUpgradeSheet({
   const sell = settled && !native;
 
   const close = (label: string) => (
-    <button type="button" onClick={() => onOpenChange(false)} className={ghost}>
+    <Botao type="button" onClick={() => onOpenChange(false)} className={ghost}>
       {label}
-    </button>
+    </Botao>
   );
   const band = (id: PlanId) => (
     <div className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-3">
@@ -68,9 +68,9 @@ export function SeatUpgradeSheet({
   );
 
   const support = (
-    <Link href="/ajustes/suporte" className={primary}>
+    <BotaoLink href="/ajustes/suporte" className={primary}>
       Falar com o suporte
-    </Link>
+    </BotaoLink>
   );
 
   const current = BY_SEATS[limit];
@@ -144,9 +144,9 @@ export function SeatUpgradeSheet({
         </div>
         {band(size)}
         <p className="text-sm font-semibold text-muted">Você conclui a troca na página de pagamento.</p>
-        <Link href={checkoutHref(size)} className={primary}>
+        <BotaoLink href={checkoutHref(size)} className={primary}>
           Continuar para o pagamento
-        </Link>
+        </BotaoLink>
         {close("Agora não")}
       </>
     );
@@ -163,9 +163,9 @@ export function SeatUpgradeSheet({
         ) : billingOn ? (
           <>
             {band(next)}
-            <Link href={checkoutHref(next)} className={primary}>
+            <BotaoLink href={checkoutHref(next)} className={primary}>
               Mudar para {SIZE[next]}
-            </Link>
+            </BotaoLink>
           </>
         ) : (
           support

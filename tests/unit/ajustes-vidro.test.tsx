@@ -181,6 +181,7 @@ describe("desconectar pergunta no meio da tela, com o cartão no lugar", () => {
     fireEvent.click(screen.getByRole("switch"));
     fireEvent.click(screen.getByRole("button", { name: "Desconectar" }));
     expect(await screen.findByRole("alertdialog", { name: "Crie uma senha antes de desconectar" })).toBeInTheDocument();
-    expect(screen.queryByText("Desconectar o Google Agenda?")).toBeNull();
+    // A primeira pergunta ainda some na tela, mas já saiu do teclado e do leitor
+    expect(screen.queryByRole("alertdialog", { name: /Desconectar o Google/ })).toBeNull();
   });
 });

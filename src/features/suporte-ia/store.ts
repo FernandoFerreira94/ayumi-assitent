@@ -1,7 +1,9 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { tenants } from "@/db/schema";
 import { dbTicketPort, linkPhoneTickets } from "@/features/chamados/whatsapp";
+import { waConnectedSql } from "@/features/messaging/provider";
 import { supportMessaging } from "@/features/support/messaging";
 import { errCode, log } from "@/lib/log";
 import type { SupportDeps } from "@/features/bolha/handle";
@@ -123,17 +125,10 @@ async function sendFromBolha(phone: string, text: string): Promise<boolean> {
 export function dbToolDeps(now = () => new Date()): ToolDeps {
   return {
     async account(tenantId) {
-      const [t] = await getDb().execute<{
-        trial_ends_at: Date | null;
-        whatsapp_instance: string | null;
-        whatsapp_provider: string;
-        meta: boolean;
-        staff: number;
-      }>(sql`
-        select t.trial_ends_at, t.whatsapp_instance, t.whatsapp_provider,
-          exists (select 1 from whatsapp_meta_accounts w where w.tenant_id = t.id) as meta,
-          (select count(*)::int from professionals p where p.tenant_id = t.id and p.active) as staff
-        from tenants t where t.id = ${tenantId}`);
+      const [t] = await getDb().execute<{ trial_ends_at: Date | null; connected: boolean; staff: number }>(sql`
+        select ${tenants.trialEndsAt}, ${waConnectedSql} as connected,
+          (select count(*)::int from professionals p where p.tenant_id = ${tenants.id} and p.active) as staff
+        from ${tenants} where ${tenants.id} = ${tenantId}`);
       const [sub] = await getDb().execute<{
         plan_id: string;
         status: string;
@@ -155,7 +150,7 @@ export function dbToolDeps(now = () => new Date()): ToolDeps {
           sub?.next_payment_at && status !== "cancelada"
             ? { date: new Date(sub.next_payment_at).toISOString().slice(0, 10), amountCents: sub.amount_cents }
             : null,
-        whatsappConnected: t ? (t.whatsapp_provider === "meta" ? t.meta : !!t.whatsapp_instance) : false,
+        whatsappConnected: t?.connected ?? false,
         staffCount: t?.staff ?? 0,
       };
     },

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CampoLista } from "@/components/ui/CampoLista";
 import { messageFor } from "@/lib/errors";
 import { cepDigits, maskCep, UFS, type StudioAddress } from "./address";
 import { lookupCep } from "./address-actions";
@@ -163,20 +164,15 @@ export function AddressFields({
         </label>
         <label className="grid gap-1 text-sm font-bold">
           UF
-          <select
+          <CampoLista<string>
             name="state"
+            ariaLabel="UF"
             value={value.state}
-            onChange={(e) => set("state", e.target.value)}
+            onChange={(uf) => set("state", uf)}
             className={input}
             aria-invalid={error === "state"}
-          >
-            <option value="">–</option>
-            {UFS.map((uf) => (
-              <option key={uf} value={uf}>
-                {uf}
-              </option>
-            ))}
-          </select>
+            opcoes={[{ value: "", label: "–" }, ...UFS.map((uf) => ({ value: uf, label: uf }))]}
+          />
         </label>
       </div>
       {error ? (

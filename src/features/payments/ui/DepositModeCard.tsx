@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useGlass } from "@/features/glass/useGlass";
 import { Pergunta } from "@/components/ui/Pergunta";
+import { Botao } from "@/components/ui/Botao";
 import { useEffect, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
@@ -131,13 +132,13 @@ export function DepositModeCard({
           <p className="text-sm font-semibold">
             Você ainda não cadastrou uma chave Pix. Sem ela o cliente não consegue pagar o sinal.
           </p>
-          <button
+          <Botao
             type="button"
             onClick={() => setPixSheet(true)}
             className="btn-glass min-h-11 rounded-full px-4 text-base font-bold"
           >
             Cadastrar chave Pix
-          </button>
+          </Botao>
         </div>
       ) : null}
       <WalletSheet
@@ -203,7 +204,7 @@ export function DepositModeCard({
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button
+                <Botao
                   type="button"
                   className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
                   onClick={() => setConfirming(false)}
@@ -211,7 +212,7 @@ export function DepositModeCard({
                   autoFocus
                 >
                   Cancelar
-                </button>
+                </Botao>
                 <button
                   type="button"
                   className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
@@ -224,13 +225,13 @@ export function DepositModeCard({
               </div>
             </div>
           ) : (
-            <button
+            <Botao
               type="button"
               className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
               onClick={() => setConfirming(true)}
             >
               Desconectar
-            </button>
+            </Botao>
           )}
         </div>
       ) : (
@@ -240,13 +241,14 @@ export function DepositModeCard({
               O acesso ao Mercado Pago caiu. Conecte de novo para voltar a cobrar por link.
             </p>
           ) : null}
-          <a
+          <Botao
+            como="a"
             href={CONNECT}
             className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold"
           >
             <Icon name="link" size={18} />
             {account ? "Conectar de novo" : "Conectar Mercado Pago"}
-          </a>
+          </Botao>
           <p className="text-sm font-semibold text-muted">
             Você entra na sua conta do Mercado Pago e autoriza o Bubbly a gerar as cobranças.
           </p>

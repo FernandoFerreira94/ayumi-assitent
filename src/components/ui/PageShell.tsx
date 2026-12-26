@@ -3,6 +3,7 @@ import { HeaderMenu } from "@/components/nav/HeaderMenu";
 import { NotificationBell } from "@/components/nav/NotificationBell";
 import { SearchButton } from "@/components/nav/SearchButton";
 import { InstallHeaderButton } from "@/features/install/InstallGuide";
+import { GrupoTopo } from "./GrupoTopo";
 import { pageMainClass } from "./page-main";
 
 /**
@@ -43,13 +44,13 @@ export function PageShell({
           <h1 className={`text-[17px] font-bold md:text-2xl ${subtitle ? "truncate" : "line-clamp-2 md:line-clamp-1"}`}>{title}</h1>
           {subtitle ? <p className="truncate text-xs font-semibold text-muted md:text-sm">{subtitle}</p> : null}
         </div>
-        <div className="flex items-center justify-end gap-2">
+        <GrupoTopo>
           <SearchButton />
           <div data-tour="bell">
             <NotificationBell />
           </div>
           <InstallHeaderButton />
-        </div>
+        </GrupoTopo>
       </header>
       {children}
     </main>

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { connection } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { Icon } from "@/components/ui/Icon";
+import { BotaoLink } from "@/components/ui/Botao";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { paymentsOnline, tenants } from "@/db/schema";
@@ -118,23 +118,23 @@ export default async function PagamentosPage({
         aria-label="Mês"
         className="glass mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2"
       >
-        <Link
+        <BotaoLink
           href={`/pagamentos?m=${shiftMonth(ym, -1)}`}
           scroll={false}
           aria-label="Mês anterior"
           className="btn-glass grid size-11 place-items-center rounded-full"
         >
           <Chevron dir="l" />
-        </Link>
+        </BotaoLink>
         <p className="text-center text-lg font-bold">{label}</p>
-        <Link
+        <BotaoLink
           href={`/pagamentos?m=${shiftMonth(ym, 1)}`}
           scroll={false}
           aria-label="Próximo mês"
           className="btn-glass grid size-11 place-items-center rounded-full"
         >
           <Chevron dir="r" />
-        </Link>
+        </BotaoLink>
       </nav>
 
       <section

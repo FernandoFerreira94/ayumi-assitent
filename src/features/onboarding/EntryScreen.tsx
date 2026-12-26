@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { Botao } from "@/components/ui/Botao";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { signOutAndReload } from "@/components/nav/SignOutButton";
@@ -170,7 +171,7 @@ export function PrimaryButton({
   disabled?: boolean;
 }) {
   return (
-    <button
+    <Botao
       type="button"
       onClick={onClick}
       disabled={busy || disabled}
@@ -179,7 +180,7 @@ export function PrimaryButton({
     >
       {busy ? <span className="spin" aria-hidden="true" /> : null}
       {children}
-    </button>
+    </Botao>
   );
 }
 

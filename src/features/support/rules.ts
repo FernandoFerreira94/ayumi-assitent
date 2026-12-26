@@ -27,6 +27,8 @@ export type PlatformNotice = {
   endsAt: Date | null;
   endedAt: Date | null;
   createdAt: Date;
+  /** Quem está vendo já curtiu; só no Painel */
+  liked?: boolean;
 };
 
 /** Aviso aparece no Painel enquanto não foi encerrado nem passou da data. */

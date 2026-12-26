@@ -19,7 +19,7 @@ describe("faixas do alto em vidro (prancha 2)", () => {
     expect(faixa).toHaveClass("faixa-lugar");
     expect(faixa).toHaveTextContent("Conta só para consulta.");
     expect(faixa.querySelector("svg")).not.toBeNull();
-    expect(screen.getByRole("link")).toHaveClass("bg-primary");
+    expect(screen.getByRole("link")).toHaveClass("botao-vidro");
   });
 
   it("mensagens paradas: continua falando na hora, no lugar abaixo da faixa do plano", () => {

@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { BotaoLink } from "@/components/ui/Botao";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
 import type { PlanView } from "../view";
@@ -63,9 +63,9 @@ export function StorePlan({ view, android = false }: { view: PlanView; android?:
                 <DeleteAccountSheet variant="row" />
               </div>
             </div>
-            <Link href="/agenda" className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
+            <BotaoLink href="/agenda" className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
               Ver minha agenda
-            </Link>
+            </BotaoLink>
           </>
         ) : null}
 

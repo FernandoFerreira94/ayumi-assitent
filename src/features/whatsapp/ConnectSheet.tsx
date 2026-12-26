@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Botao } from "@/components/ui/Botao";
 import { useEffect, useState } from "react";
 import { Sheet } from "./Sheet";
 import { loadMetaSdk, openEmbeddedSignup, type SignupConfig, type SignupResult } from "./embedded-signup";
@@ -44,7 +45,7 @@ export function ConnectSheet({
       onClose={onClose}
       actions={
         <>
-          <button
+          <Botao
             type="button"
             className="btn-tint min-h-13 rounded-full px-5 font-bold disabled:opacity-60"
             disabled={sdk !== "ready" || busy}
@@ -52,7 +53,7 @@ export function ConnectSheet({
             onClick={() => void openEmbeddedSignup(signup).then(onSignup)}
           >
             {busy ? "Conectando…" : "Continuar na Meta"}
-          </button>
+          </Botao>
           <Link
             href="/ajustes/mensagens"
             className="flex min-h-11 items-center justify-center rounded-full px-5 font-bold text-primary-text"

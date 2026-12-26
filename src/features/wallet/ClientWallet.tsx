@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { PackagePayBadge } from "./ui/PackagePayBadge";
@@ -132,9 +133,9 @@ function RefundSheet({
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Trigger className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold">
+      <Botao como={Drawer.Trigger} className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold">
         Devolver
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content
@@ -196,7 +197,7 @@ function RefundSheet({
                   {messageFor(error)}
                 </p>
               ) : null}
-              <button
+              <Botao
                 type="button"
                 onClick={save}
                 disabled={pending}
@@ -204,7 +205,7 @@ function RefundSheet({
               >
                 {pending ? <span className="spin" aria-hidden="true" /> : null}
                 {pending ? "Devolvendo…" : "Devolver"}
-              </button>
+              </Botao>
             </div>
           </div>
         </Drawer.Content>

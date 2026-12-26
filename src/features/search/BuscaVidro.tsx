@@ -1,10 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "@/components/ui/vidro-motor";
 import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
+import { BotaoLink } from "@/components/ui/Botao";
 import { Mascot } from "@/components/brand/Mascot";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { CLEAR } from "@/components/ui/GlassFill";
@@ -169,13 +169,13 @@ export function BuscaVidro({
               <>
                 <b className="text-base">{failed ? "Nenhuma tela" : "Nada"} com &ldquo;{typed}&rdquo;</b>
                 <span className="font-semibold text-muted">Falta alguma coisa no app? A equipe recebe o pedido.</span>
-                <Link
+                <BotaoLink
                   href={`/ajustes/suporte?texto=${encodeURIComponent(typed)}`}
                   onClick={onClose}
                   className="btn-tint inline-flex min-h-12 items-center justify-center rounded-full px-6 text-base font-bold"
                 >
                   Pedir ao suporte
-                </Link>
+                </BotaoLink>
                 {near ? (
                   <button
                     type="button"

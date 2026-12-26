@@ -18,7 +18,8 @@ describe("catálogo de modelos da Meta", () => {
     expect(positions(body)).toEqual(TEMPLATE_VARS[k].map((_, i) => i + 1));
     expect(example).toHaveLength(TEMPLATE_VARS[k].length);
     // A Meta recusa modelo que começa ou termina com variável
-    expect(body).not.toMatch(/^\{\{|\}\}$/);
+    // No de autenticação o texto é fixo da própria Meta e começa pelo código
+    if (TEMPLATES[k].category !== "AUTHENTICATION") expect(body).not.toMatch(/^\{\{|\}\}$/);
     expect(keyOfTemplate(templateName(k))).toBe(k);
   });
 
@@ -32,6 +33,13 @@ describe("catálogo de modelos da Meta", () => {
     expect(UTILITY_KEYS).toHaveLength(9);
     expect(TEMPLATES.aniversario.category).toBe("MARKETING");
     expect(UTILITY_KEYS).not.toContain("aniversario");
+  });
+
+  it("o código do agendamento é de autenticação e fica fora dos avisos de utilidade", () => {
+    expect(TEMPLATES.codigo.category).toBe("AUTHENTICATION");
+    expect(UTILITY_KEYS).not.toContain("codigo");
+    expect(isSendable("codigo", { status: "APPROVED", category: "AUTHENTICATION" })).toBe(true);
+    expect(isSendable("codigo", { status: "APPROVED", category: "UTILITY" })).toBe(false);
   });
 
   it("preenche o texto na ordem das variáveis", () => {

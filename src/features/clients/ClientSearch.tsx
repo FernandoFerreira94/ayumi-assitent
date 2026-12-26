@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+import { CampoBusca } from "@/components/ui/CampoBusca";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 /** Espera a pessoa parar de digitar antes de buscar. */
@@ -33,7 +34,7 @@ export function ClientSearch({ initial }: { initial: string }) {
         (document.activeElement as HTMLElement | null)?.blur();
       }}
     >
-      <input
+      <CampoBusca
         data-search
         name="q"
         value={value}
@@ -43,14 +44,14 @@ export function ClientSearch({ initial }: { initial: string }) {
           clearTimeout(timer.current);
           timer.current = setTimeout(() => go(q), DEBOUNCE_MS);
         }}
-        type="search"
         enterKeyHint="search"
         aria-label="Buscar cliente"
         aria-busy={pending}
+        pending={pending}
+        icone={pending ? <span className="spin absolute right-4 top-3.5" aria-hidden="true" /> : null}
         placeholder="Buscar por nome ou telefone"
         className="min-h-12 w-full rounded-full border px-4 pr-11 text-base font-semibold"
       />
-      {pending ? <span className="spin absolute right-4 top-3.5" aria-hidden="true" /> : null}
     </form>
   );
 }

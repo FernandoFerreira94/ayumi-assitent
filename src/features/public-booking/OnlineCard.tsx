@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useSyncExternalStore, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { Icon, IconTile, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { ERROR_MESSAGES } from "@/lib/errors";
@@ -93,9 +93,9 @@ export function OnlineCard({ settings }: { settings: PublicSettings }) {
         {locked ? (
           <>
             <p className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{ERROR_MESSAGES.WHATSAPP_REQUIRED}</p>
-            <Link href="/ajustes/whatsapp" className="btn-tint flex min-h-12 items-center justify-center rounded-full px-5 font-bold">
+            <BotaoLink href="/ajustes/whatsapp" className="btn-tint flex min-h-12 items-center justify-center rounded-full px-5 font-bold">
               Conectar o WhatsApp
-            </Link>
+            </BotaoLink>
           </>
         ) : null}
         {on && settings.slug ? (
@@ -107,9 +107,9 @@ export function OnlineCard({ settings }: { settings: PublicSettings }) {
               </span>
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={share} className="btn-tint min-h-12 flex-1 rounded-full px-5 font-bold">
+              <Botao type="button" onClick={share} className="btn-tint min-h-12 flex-1 rounded-full px-5 font-bold">
                 Compartilhar
-              </button>
+              </Botao>
               <button type="button" onClick={copy} className="min-h-12 flex-1 rounded-full border border-line px-5 font-bold">
                 Copiar link
               </button>

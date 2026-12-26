@@ -4,6 +4,7 @@ import type { BrowserContext } from "@playwright/test";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
+import { motorSemDesenho } from "./sem-webgl2";
 
 // O servidor de teste sobe com ADMIN_USER_IDS=e2e-admin (playwright.config.ts).
 const ADMIN = "e2e-admin";
@@ -12,6 +13,8 @@ test.describe.configure({ mode: "serial" });
 
 /** Troca o cookie do contexto por uma sessão do admin. */
 async function loginAsAdmin(context: BrowserContext) {
+  // O admin tem o vidro ligado; aqui o assunto é o painel
+  await motorSemDesenho(context);
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const token = randomUUID().replace(/-/g, "");
   const sid = randomUUID();

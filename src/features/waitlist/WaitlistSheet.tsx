@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
 import { ChipVidro } from "@/components/ui/ChipVidro";
@@ -187,7 +188,7 @@ export function WaitlistSheet({
             ) : null}
           </div>
           <div className="px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
-            <button
+            <Botao
               type="button"
               onClick={save}
               disabled={pending}
@@ -195,7 +196,7 @@ export function WaitlistSheet({
             >
               {pending ? <span className="spin" aria-hidden="true" /> : null}
               {pending ? "Colocando…" : "Colocar na lista"}
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>

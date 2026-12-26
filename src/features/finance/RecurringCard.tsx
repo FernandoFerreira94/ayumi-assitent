@@ -2,8 +2,9 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
 import { SaveButton } from "@/components/feedback/SaveButton";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
@@ -318,7 +319,7 @@ function EditRecurringSheet({
                   Salvar
                 </SaveButton>
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => status(shown.status === "paused" ? "active" : "paused")}
                     disabled={busy}
@@ -331,8 +332,8 @@ function EditRecurringSheet({
                       <Icon name={shown.status === "paused" ? "play" : "pause"} size={18} />
                     )}
                     {shown.status === "paused" ? "Retomar" : "Pausar"}
-                  </button>
-                  <button
+                  </Botao>
+                  <Botao
                     type="button"
                     onClick={() => status("ended")}
                     disabled={busy}
@@ -345,7 +346,7 @@ function EditRecurringSheet({
                       <Icon name="stop" size={18} />
                     )}
                     Encerrar
-                  </button>
+                  </Botao>
                 </div>
                 <p className="rounded-2xl bg-bg px-4 py-3 text-sm font-semibold text-muted">
                   Pausar: não lança nos próximos meses até você retomar. Encerrar: para de vez; as despesas já lançadas

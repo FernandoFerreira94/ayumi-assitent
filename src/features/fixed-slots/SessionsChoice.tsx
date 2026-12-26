@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { ResultBubble } from "@/components/feedback/ResultBubble";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";

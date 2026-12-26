@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { endOtherSessions } from "../actions";
 
@@ -42,17 +43,17 @@ export function EndSessions({ others }: { others: number }) {
       </p>
       {asking ? (
         <div className="grid gap-2 sm:grid-cols-2">
-          <button type="button" onClick={() => setAsking(false)} className="btn-glass min-h-12 rounded-2xl px-5 font-bold">
+          <Botao type="button" onClick={() => setAsking(false)} className="btn-glass min-h-12 rounded-2xl px-5 font-bold">
             Cancelar
-          </button>
+          </Botao>
           <SubmitButton type="button" pending={pending} pendingLabel="Encerrando…" onClick={run}>
             Desconectar os outros
           </SubmitButton>
         </div>
       ) : (
-        <button type="button" onClick={() => setAsking(true)} className="btn-glass min-h-12 rounded-2xl px-5 font-bold">
+        <Botao type="button" onClick={() => setAsking(true)} className="btn-glass min-h-12 rounded-2xl px-5 font-bold">
           Desconectar outros aparelhos
-        </button>
+        </Botao>
       )}
     </div>
   );

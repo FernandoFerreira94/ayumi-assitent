@@ -4,10 +4,12 @@ import { useId, useState } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 import { formatShortDate } from "@/lib/dates";
 import { Calendario, localToday } from "./Calendario";
+import { lugar } from "./Botao";
 import { Icon } from "./Icon";
+import { Vidro } from "./Vidro";
 
 /**
- * Campo de um dia só. Com a chave do vidro abre o calendário redondo do app; sem ela é o <input type="date"> de sempre,
+ * Campo de um dia só. Com a chave do vidro é um botão de vidro que abre o calendário redondo do app; sem ela é o <input type="date"> de sempre,
  * com a mesma `className`. Devolve o campo e o calendário lado a lado: num `grid` ou `flex-wrap`, o calendário ocupa a
  * linha de baixo inteira. O rótulo vai em `ariaLabel`: dentro de um <label>, tocar num dia reabriria o calendário.
  */
@@ -68,8 +70,11 @@ export function CampoDia({
           setShown(true);
           setOpen(!open);
         }}
-        className={`${className ?? ""} flex items-center gap-2 text-left ${invalid ? "text-fail" : ""}`}
+        data-glass-host=""
+        data-invalid={invalid || undefined}
+        className={`vidro vidro-claro campo-data ${lugar(className)}`}
       >
+        <Vidro parado />
         <Icon name="calendar" size={18} className="shrink-0 text-primary-text" />
         <span className="truncate">{value ? formatShortDate(value) : "Escolher dia"}</span>
       </button>

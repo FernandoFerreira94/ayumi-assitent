@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { Mascot, type MascotMood } from "@/components/brand/Mascot";
+import { BotaoLink } from "@/components/ui/Botao";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
@@ -62,12 +63,12 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
 
       {linkDead ? (
         <div className="login-view grid gap-3">
-          <Link
+          <BotaoLink
             href="/login?esqueci=1"
             className="btn-tint flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
           >
             Pedir um novo link
-          </Link>
+          </BotaoLink>
           <Link href="/login" className="flex min-h-11 items-center justify-center text-sm font-bold text-muted">
             Voltar para entrar
           </Link>

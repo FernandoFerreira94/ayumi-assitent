@@ -3,8 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setGlass } from "@/features/glass/useGlass";
 
 const dismiss = vi.fn();
+const curtir = vi.fn();
 const erro = vi.fn();
-vi.mock("@/features/support/actions", () => ({ dismissPlatformNotice: (id: string) => dismiss(id) }));
+vi.mock("@/features/support/actions", () => ({
+  dismissPlatformNotice: (id: string) => dismiss(id),
+  likePlatformNotice: (...a: unknown[]) => curtir(...a),
+}));
 vi.mock("@/components/feedback/toast", () => ({ notify: { error: (...a: unknown[]) => erro(...a) } }));
 vi.mock("@/components/ui/vidro-motor", () => ({ GlassLayer: () => <canvas />, followGlass: vi.fn() }));
 
@@ -16,6 +20,7 @@ const notices = [
 afterEach(() => {
   setGlass(false);
   dismiss.mockReset();
+  curtir.mockReset();
   erro.mockReset();
 });
 
@@ -42,6 +47,25 @@ describe("avisos no topo do Painel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ver todos" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.getByRole("link", { name: /chamado #12/ })).toHaveAttribute("href", "/ajustes/suporte?chamado=12");
+  });
+
+  it("curtir só com a chave e fora dos importantes; se falhar, o coração volta", async () => {
+    const { unmount } = render(<NoticeList notices={[notices[0]]} news={null} />);
+    expect(screen.queryByRole("button", { name: /Curtir/ })).toBeNull();
+    unmount();
+    setGlass(true);
+    curtir.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, code: "INTERNAL" });
+    render(<NoticeList notices={notices} news={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    const heart = await screen.findByRole("button", { name: /Curtir/ });
+    expect(heart).toHaveAccessibleName("Curtir aviso: Bloqueie vários dias");
+    fireEvent.click(heart);
+    expect(curtir).toHaveBeenLastCalledWith("a", true);
+    expect(heart).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(heart);
+    expect(curtir).toHaveBeenLastCalledWith("a", false);
+    await waitFor(() => expect(erro).toHaveBeenCalled());
+    expect(heart).toHaveAttribute("aria-pressed", "true");
   });
 
   it("fechar tira o aviso; se falhar, ele volta", async () => {

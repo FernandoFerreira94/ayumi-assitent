@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { BotaoLink } from "@/components/ui/Botao";
 import { AdminBlock, AdminBlockBody } from "./AdminBlock";
 
 /**
@@ -13,9 +13,9 @@ export function BillingPending({ what, headingId = "billing-pending" }: { what: 
         <p className="text-sm font-semibold text-muted">
           {what} aparecem aqui quando o Mercado Pago for ligado. Até lá não mostramos número nenhum para não enganar.
         </p>
-        <Link href="/admin/uso" className="btn-glass flex min-h-11 w-fit items-center gap-2 rounded-2xl px-4 text-sm font-bold">
+        <BotaoLink href="/admin/uso" className="btn-glass flex min-h-11 w-fit items-center gap-2 rounded-2xl px-4 text-sm font-bold">
           Ver o uso real dos estabelecimentos <Icon name="arrowRight" size={16} />
-        </Link>
+        </BotaoLink>
       </AdminBlockBody>
     </AdminBlock>
   );

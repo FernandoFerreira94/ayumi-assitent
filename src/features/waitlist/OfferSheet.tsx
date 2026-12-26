@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { initials } from "@/components/nav/AppMenu";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile, TileTitle } from "@/components/ui/Icon";
@@ -250,7 +251,7 @@ export function OfferSheet({
           </div>
           <div className="grid gap-1 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] md:px-0 md:pb-0">
             {composing ? (
-              <button
+              <Botao
                 type="button"
                 onClick={send}
                 disabled={!canSend}
@@ -259,9 +260,9 @@ export function OfferSheet({
               >
                 {pending ? <span className="spin" aria-hidden="true" /> : null}
                 {pending ? "Enviando…" : "Enviar pelo WhatsApp"}
-              </button>
+              </Botao>
             ) : entries.length > 1 ? (
-              <button
+              <Botao
                 type="button"
                 onClick={() => {
                   setPickedId(entries[1].id);
@@ -270,7 +271,7 @@ export function OfferSheet({
                 className="btn-tint flex min-h-13 w-full items-center justify-center rounded-full px-5 font-bold"
               >
                 Oferecer a outra pessoa
-              </button>
+              </Botao>
             ) : null}
             {onOpenWhatsApp && picked ? (
               <button

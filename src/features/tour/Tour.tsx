@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { Botao } from "@/components/ui/Botao";
 import { finishTour } from "./actions";
 import { TOUR_STEPS, unionBox, type Box, type TourStep } from "./steps";
 
@@ -238,14 +239,14 @@ function Balloons({ steps, onClose }: PlayerProps) {
           {tapping ? (
             <p className="tour-hint text-sm font-bold text-primary-text">Toque no destaque</p>
           ) : (
-            <button
+            <Botao
               ref={primaryRef}
               type="button"
               onClick={last ? onClose : next}
               className="btn-tint min-h-11 rounded-full px-5 text-sm font-bold"
             >
               {last ? "Entendi" : "Próximo"}
-            </button>
+            </Botao>
           )}
         </div>
       </div>

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { lazy, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { CampoLista } from "@/components/ui/CampoLista";
+import { CampoBusca } from "@/components/ui/CampoBusca";
 import { useGlass } from "@/features/glass/useGlass";
 import { filterSubscribers, sortSubscribers, TABS, type SortKey, type Tab } from "../filters";
 import type { OverviewRow, PaymentMethod, PlanKind } from "../types";
@@ -85,39 +87,56 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
       <AdminBlockBody className="sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         <label className="relative">
           <span className="sr-only">Buscar estabelecimento ou responsável</span>
-          <Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
+          <CampoBusca
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar estabelecimento ou responsável"
+            icone={<Icon name="search" size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />}
             className={`${adminInput} min-h-11 pl-11`}
           />
         </label>
         <label>
           <span className="sr-only">Tipo de plano</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as PlanKind | "")} className={`${select} w-full`}>
-            <option value="">Todos os planos</option>
-            <option value="individual">Individual</option>
-            <option value="empresa">Empresa</option>
-          </select>
+          <CampoLista<PlanKind | "">
+            ariaLabel="Tipo de plano"
+            value={kind}
+            onChange={setKind}
+            className={`${select} w-full`}
+            opcoes={[
+              { value: "", label: "Todos os planos" },
+              { value: "individual", label: "Individual" },
+              { value: "empresa", label: "Empresa" },
+            ]}
+          />
         </label>
         <label>
           <span className="sr-only">Forma de pagamento</span>
-          <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod | "")} className={`${select} w-full`}>
-            <option value="">Cartão e Pix</option>
-            <option value="card">Cartão</option>
-            <option value="pix">Pix</option>
-          </select>
+          <CampoLista<PaymentMethod | "">
+            ariaLabel="Forma de pagamento"
+            value={method}
+            onChange={setMethod}
+            className={`${select} w-full`}
+            opcoes={[
+              { value: "", label: "Cartão e Pix" },
+              { value: "card", label: "Cartão" },
+              { value: "pix", label: "Pix" },
+            ]}
+          />
         </label>
         <label>
           <span className="sr-only">Ordenar por</span>
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className={`${select} w-full`}>
-            <option value="salao">Ordem: estabelecimento</option>
-            <option value="valor">Ordem: maior valor</option>
-            <option value="vencimento">Ordem: vencimento</option>
-            <option value="atraso">Ordem: mais atrasado</option>
-          </select>
+          <CampoLista<SortKey>
+            ariaLabel="Ordenar por"
+            value={sort}
+            onChange={setSort}
+            className={`${select} w-full`}
+            opcoes={[
+              { value: "salao", label: "Ordem: estabelecimento" },
+              { value: "valor", label: "Ordem: maior valor" },
+              { value: "vencimento", label: "Ordem: vencimento" },
+              { value: "atraso", label: "Ordem: mais atrasado" },
+            ]}
+          />
         </label>
       </AdminBlockBody>
 

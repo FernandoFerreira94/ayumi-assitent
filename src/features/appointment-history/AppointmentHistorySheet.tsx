@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { loadAppointmentHistory, type HistoryView } from "./actions";
@@ -60,9 +61,9 @@ export function AppointmentHistorySheet({
             {error ? (
               <div role="alert" className="grid gap-3 rounded-2xl bg-fail-bg p-4 text-base font-semibold text-fail">
                 {messageFor(error)}
-                <button type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
+                <Botao type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
                   Tentar de novo
-                </button>
+                </Botao>
               </div>
             ) : !view ? (
               <div className="grid gap-2" aria-busy="true" aria-label="Carregando o histórico">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
+import { Botao } from "@/components/ui/Botao";
 
 export type GuideStep = {
   /** Ilustração (SVG inline). Decorativa: o texto do passo é a descrição, então ela fica fora do leitor de tela. */
@@ -91,7 +92,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
       </div>
       {steps.length > 1 ? (
         <div className="flex items-center justify-between gap-2">
-          <button
+          <Botao
             type="button"
             className={nav}
             onClick={() => go(index - 1)}
@@ -99,7 +100,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             aria-label="Passo anterior"
           >
             <Chevron dir="left" />
-          </button>
+          </Botao>
           <div className="flex items-center gap-1">
             {steps.map((_, i) => (
               <button
@@ -119,7 +120,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
               </button>
             ))}
           </div>
-          <button
+          <Botao
             type="button"
             className={nav}
             onClick={() => go(index + 1)}
@@ -127,7 +128,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             aria-label="Próximo passo"
           >
             <Chevron dir="right" />
-          </button>
+          </Botao>
         </div>
       ) : null}
       <p className="sr-only" aria-live="polite">

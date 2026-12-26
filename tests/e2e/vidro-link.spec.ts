@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { expect as baseExpect, test as base, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { lastCodeSentTo } from "./fake-whatsapp";
+import { motorSemDesenho } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -59,6 +60,14 @@ async function identify(page: Page) {
   return { masked: `(11) 9${n.slice(0, 4)}-${n.slice(4, 8)}`, e164: `+55119${n}` };
 }
 
+/** Celular lembrado: a linha no banco (só o hash) e o cookie do link. */
+async function remember(page: Page, id: string, slug: string, phone: string) {
+  const token = randomBytes(32).toString("base64url");
+  await sql`insert into public_booking_devices (tenant_id, phone_e164, token_hash, expires_at)
+    values (${id}, ${phone}, ${createHash("sha256").update(`ticket:${token}`).digest("hex")}, now() + interval '30 days')`;
+  await page.context().addCookies([{ name: `bb_s_${slug}`, value: token, domain: "localhost", path: `/s/${slug}` }]);
+}
+
 /** Serviço, amanhã às 09:00, telefone, código errado e certo, nome e Agendar. */
 async function bookWithGlass(page: Page, slug: string, name = "") {
   const phone = await identify(page);
@@ -106,7 +115,8 @@ test("agenda do começo ao fim no vidro", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("tela estreita (360 px): agenda sem nada passar da largura", async ({ page }) => {
+test("tela estreita (360 px): agenda sem nada passar da largura", async ({ page, context }) => {
+  await motorSemDesenho(context);
   await page.setViewportSize({ width: 360, height: 740 });
   const { id, slug } = await seed();
   await bookWithGlass(page, slug, "360");
@@ -128,17 +138,15 @@ test("sem WebGL2 e com movimento reduzido também agenda", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("quem volta remarca pelas ações em vidro", async ({ page }) => {
+test("quem volta remarca pelas ações em vidro", async ({ page, context }) => {
+  await motorSemDesenho(context);
   const { id, slug, service } = await seed();
   const phone = await identify(page);
   const [cli] = await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Bia Souza', ${phone.e164}) returning id`;
   const start = new Date(Math.ceil((Date.now() + 3 * 86_400_000) / 86_400_000) * 86_400_000 + 13 * 3_600_000);
   const [appt] = await sql`insert into appointments (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status)
     values (${id}, ${cli.id}, ${service}, ${start}, ${new Date(start.getTime() + 3_600_000)}, 12000, 'confirmed') returning id`;
-  const token = randomBytes(32).toString("base64url");
-  await sql`insert into public_booking_devices (tenant_id, phone_e164, token_hash, expires_at)
-    values (${id}, ${phone.e164}, ${createHash("sha256").update(`ticket:${token}`).digest("hex")}, now() + interval '30 days')`;
-  await page.context().addCookies([{ name: `bb_s_${slug}`, value: token, domain: "localhost", path: `/s/${slug}` }]);
+  await remember(page, id, slug, phone.e164);
   await page.goto(`/s/${slug}`);
   await expect(page.getByRole("heading", { name: "Olá, Bia" })).toBeVisible();
   await shot(page, "acoes");
@@ -151,6 +159,25 @@ test("quem volta remarca pelas ações em vidro", async ({ page }) => {
   await expect(page.getByRole("status").getByText("Pronto, seu horário foi remarcado.")).toBeVisible();
   const [row] = await sql`select starts_at from appointments where id = ${appt.id}`;
   expect(row.starts_at.getTime()).not.toBe(start.getTime());
+});
+
+test("quem volta dá a nota da última visita, uma vez", async ({ page, context }) => {
+  await motorSemDesenho(context);
+  const { id, slug, service } = await seed();
+  const phone = await identify(page);
+  const [cli] = await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Bia Souza', ${phone.e164}) returning id`;
+  await sql`insert into appointments (tenant_id, client_id, service_id, starts_at, ends_at, price_cents, status)
+    values (${id}, ${cli.id}, ${service}, now() - interval '2 days', now() - interval '47 hours', 12000, 'done')`;
+  await remember(page, id, slug, phone.e164);
+  await page.goto(`/s/${slug}`);
+  const stars = page.getByRole("radiogroup", { name: "Como foi o atendimento?" });
+  await stars.getByRole("radio", { name: "4 de 5" }).click();
+  await expect(page.getByText("Obrigado pela nota!")).toBeVisible();
+  await shot(page, "nota");
+  await expect.poll(async () => (await sql`select stars from appointment_ratings where tenant_id = ${id}`).map((r) => r.stars)).toEqual([4]);
+  await page.reload();
+  await expect(page.getByText("Suas visitas")).toBeVisible();
+  await expect(stars).toHaveCount(0);
 });
 
 test("link de outro estabelecimento segue no tema atual e não baixa o motor", async ({ page }) => {

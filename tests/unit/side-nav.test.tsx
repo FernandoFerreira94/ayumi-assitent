@@ -1,6 +1,6 @@
 // tests/unit/side-nav.test.tsx
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { openNewAppointment } = vi.hoisted(() => ({ openNewAppointment: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/clientes/42" }));
@@ -9,6 +9,7 @@ vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment }));
 vi.mock("@/features/push/use-push-state", () => ({ usePushState: () => "on" }));
 
 import { SideNav } from "@/components/nav/SideNav";
+import { setGlass } from "@/features/glass/useGlass";
 
 describe("SideNav", () => {
   it("lista as telas da dona de salão solo, marca a atual e mostra a contagem de pendências", () => {
@@ -103,5 +104,32 @@ describe("SideNav", () => {
   it("menu já recolhido vindo do servidor", () => {
     render(<SideNav studioName={null} pendencias={0} collapsed />);
     expect(screen.getByRole("navigation", { name: "Navegação principal" })).toHaveAttribute("data-collapsed", "true");
+  });
+});
+
+describe("SideNav em vidro", () => {
+  beforeEach(() => setGlass(true));
+  afterEach(() => setGlass(false));
+
+  it("mesmas telas e nomes, com a marca da gota só na tela atual", () => {
+    const { container } = render(<SideNav studioName="Estúdio Lua" pendencias={3} />);
+    const nav = screen.getByRole("navigation", { name: "Navegação principal" });
+    expect(nav).toHaveClass("sidenav-vidro");
+    expect(within(nav).getAllByRole("link")).toHaveLength(16);
+    expect(within(nav).getByRole("link", { name: "Pendências 3" })).toHaveAttribute("href", "/pendencias");
+    const marcas = container.querySelectorAll("[data-glass-highlight]");
+    expect(marcas).toHaveLength(1);
+    expect(marcas[0].closest("a")).toHaveAttribute("aria-current", "page");
+    // A pílula do tema atual sai: quem mostra a tela é a gota
+    expect(container.querySelector(".sidenav-indicator")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Novo agendamento" }));
+    expect(openNewAppointment).toHaveBeenCalled();
+  });
+
+  it("sem a chave, nada do vidro entra no menu", () => {
+    setGlass(false);
+    const { container } = render(<SideNav studioName={null} pendencias={0} collapsed />);
+    expect(container.querySelector("[data-glass-host], [data-glass-highlight], [data-fino], .sidenav-vidro")).toBeNull();
+    expect(container.querySelector(".sidenav-indicator")).not.toBeNull();
   });
 });

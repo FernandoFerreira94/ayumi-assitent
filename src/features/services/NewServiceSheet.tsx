@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import type { CatalogService } from "./catalog";
 import { ServiceForm } from "./ServiceForm";
 
@@ -30,9 +31,9 @@ export function NewServiceSheet({
         if (o) setKey((k) => k + 1);
       }}
     >
-      <Drawer.Trigger className="btn-tint inline-flex min-h-11 shrink-0 items-center rounded-full px-5 text-sm font-bold">
+      <Botao como={Drawer.Trigger} className="btn-tint inline-flex min-h-11 shrink-0 items-center rounded-full px-5 text-sm font-bold">
         {label}
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content className={sheetClass(side, "fixed inset-x-0 bottom-0 mx-auto max-h-[min(86dvh,calc(100dvh-env(safe-area-inset-top)-28px))] max-w-[520px] rounded-t-3xl pt-4 outline-none", "sheet z-50 flex flex-col")}>

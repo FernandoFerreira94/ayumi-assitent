@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
@@ -116,7 +117,7 @@ export function BirthdayOfferCard({
             onClose={() => setAsking(false)}
             actions={
               <>
-                <button
+                <Botao
                   type="button"
                   className="btn-tint min-h-13 rounded-full px-5 font-bold"
                   onClick={() => {
@@ -125,7 +126,7 @@ export function BirthdayOfferCard({
                   }}
                 >
                   Ligar aniversário
-                </button>
+                </Botao>
                 <button type="button" className="min-h-11 rounded-full px-5 font-bold text-primary-text" onClick={() => setAsking(false)}>
                   Deixar desligado
                 </button>

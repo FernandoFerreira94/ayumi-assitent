@@ -35,6 +35,9 @@ test("Calendário abre no mês, com as semanas", async ({ page }) => {
   await page.goto("/calendario");
   await expect(page.getByRole("heading", { name: "Calendário" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Voltar para o ano de/ })).toBeVisible();
+  // siglas dos dias: uma linha só, acima da rolagem
+  await expect(page.locator(".cal-wk")).toHaveCount(1);
+  await expect(page.locator(".cal-scroll .cal-wk")).toHaveCount(0);
 });
 
 test("Calendário: setas e deslizar trocam o mês sem recarregar a página", async ({ page }) => {

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import {
   MP_FEES_URL,
@@ -284,7 +285,8 @@ function Step({
             </p>
           ))}
           {step.id === "conta" ? (
-            <a
+            <Botao
+              como="a"
               href={MP_SITE}
               target="_blank"
               rel="noopener noreferrer"
@@ -292,16 +294,17 @@ function Step({
             >
               <Icon name="external" size={18} />
               Abrir o Mercado Pago
-            </a>
+            </Botao>
           ) : null}
           {step.id === "conectar" && !active ? (
-            <a
+            <Botao
+              como="a"
               href={connectHref}
               className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold"
             >
               <Icon name="link" size={18} />
               Conectar Mercado Pago
-            </a>
+            </Botao>
           ) : null}
         </div>
       ) : null}

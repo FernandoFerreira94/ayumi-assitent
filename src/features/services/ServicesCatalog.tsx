@@ -2,8 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { CampoBusca } from "@/components/ui/CampoBusca";
+import { useGlass } from "@/features/glass/useGlass";
+import { Botao } from "@/components/ui/Botao";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL } from "@/lib/dates";
@@ -59,6 +62,7 @@ export function ServicesCatalog({
   const side = useSheetSide();
   const router = useRouter();
   // Cópia local: reordenar e excluir aparecem na hora; o servidor manda a lista nova depois
+  const glass = useGlass();
   const [list, setList] = useState(services);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [synced, setSynced] = useState(services);
@@ -247,13 +251,13 @@ export function ServicesCatalog({
           description="Cadastre o que você atende, com duração e valor, para agendar e mostrar vagas."
           action={
             readOnly ? undefined : (
-              <button
+              <Botao
                 type="button"
                 onClick={() => openSheet({ kind: "service", preset: newPreset() })}
                 className="btn-tint inline-flex min-h-11 items-center rounded-full px-5 text-sm font-bold"
               >
                 Criar serviço
-              </button>
+              </Botao>
             )
           }
         />
@@ -275,6 +279,9 @@ export function ServicesCatalog({
           </dl>
 
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+            {glass ? (
+              <CampoBusca value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar serviço" aria-label="Buscar serviço" />
+            ) : (
             <label className="flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-muted focus-within:border-primary">
               <svg
                 viewBox="0 0 24 24"
@@ -299,9 +306,10 @@ export function ServicesCatalog({
                 className="min-w-0 flex-1 bg-transparent text-base text-fg outline-none"
               />
             </label>
+            )}
 
             {readOnly ? null : (
-            <button
+            <Botao
               type="button"
               onClick={() => openSheet({ kind: "service", preset: newPreset() })}
               className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full font-bold lg:px-6"
@@ -319,7 +327,7 @@ export function ServicesCatalog({
                 <path d="M12 5v14M5 12h14" />
               </svg>
               Criar serviço
-            </button>
+            </Botao>
             )}
           </div>
 

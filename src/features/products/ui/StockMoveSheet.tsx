@@ -2,11 +2,13 @@
 
 import { useActionState, useState } from "react";
 import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
 import { SaveButton } from "@/components/feedback/SaveButton";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { Nivel } from "@/components/ui/Nivel";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -154,44 +156,49 @@ function MoveForm({
             </div>
           ) : null}
 
-          <div className="grid gap-1">
-            <label htmlFor="move-qty" className="text-sm font-bold">
-              {kind === "count" ? "Quantas tem na prateleira" : "Quantidade"}
-            </label>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Diminuir"
-                onClick={() => setQty(qty - 1)}
-                disabled={qty <= min}
-                className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
-              >
-                <Icon name="minus" />
-              </button>
-              <input
-                id="move-qty"
-                name="qty"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={qtyText}
-                onChange={(e) => setQtyText(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                className={`${fieldClass} text-center text-xl tabular-nums`}
-                aria-invalid={err?.field === "qty"}
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                aria-label="Aumentar"
-                onClick={() => setQty(qty + 1)}
-                disabled={qty >= max}
-                className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
-              >
-                <Icon name="plus" />
-              </button>
-            </div>
+          <div className={kind === "count" ? "flex items-center gap-4" : "contents"}>
             {kind === "count" ? (
-              <p className="text-sm font-semibold text-muted">Tem mais do que isso? Use “Chegou mercadoria”.</p>
+              <Nivel label="Nível na prateleira" icon="box" value={Math.min(qty, max)} max={max} onChange={setQty} />
             ) : null}
+            <div className="grid min-w-0 flex-1 gap-1">
+              <label htmlFor="move-qty" className="text-sm font-bold">
+                {kind === "count" ? "Quantas tem na prateleira" : "Quantidade"}
+              </label>
+              <div className="flex items-center gap-2">
+                <Botao
+                  type="button"
+                  aria-label="Diminuir"
+                  onClick={() => setQty(qty - 1)}
+                  disabled={qty <= min}
+                  className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
+                >
+                  <Icon name="minus" />
+                </Botao>
+                <input
+                  id="move-qty"
+                  name="qty"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={qtyText}
+                  onChange={(e) => setQtyText(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  className={`${fieldClass} text-center text-xl tabular-nums`}
+                  aria-invalid={err?.field === "qty"}
+                  autoComplete="off"
+                />
+                <Botao
+                  type="button"
+                  aria-label="Aumentar"
+                  onClick={() => setQty(qty + 1)}
+                  disabled={qty >= max}
+                  className="btn-glass grid size-13 shrink-0 place-items-center rounded-2xl disabled:opacity-50"
+                >
+                  <Icon name="plus" />
+                </Botao>
+              </div>
+              {kind === "count" ? (
+                <p className="text-sm font-semibold text-muted">Tem mais do que isso? Use “Chegou mercadoria”.</p>
+              ) : null}
+            </div>
           </div>
 
           {isPurchase ? (

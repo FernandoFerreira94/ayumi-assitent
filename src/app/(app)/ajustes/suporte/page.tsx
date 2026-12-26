@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageShell } from "@/components/ui/PageShell";
+import { Botao } from "@/components/ui/Botao";
 import { withTenant } from "@/db/client";
 import { SUPPORT_EMAIL } from "@/lib/legal";
 import { getTicket, listTickets } from "@/features/chamados/core";
@@ -56,20 +57,20 @@ export default async function SuportePage({
           Outros contatos
         </h2>
         <div className="grid gap-3 sm:grid-cols-2">
-          <a
+          <Botao como="a"
             href={supportWhatsappUrl(supportPhone, "Olá! Preciso de ajuda com o Bubbly.")}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold"
           >
             WhatsApp do suporte
-          </a>
-          <a
+          </Botao>
+          <Botao como="a"
             href={`mailto:${SUPPORT_EMAIL}`}
             className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 font-bold"
           >
             Mandar e-mail
-          </a>
+          </Botao>
         </div>
       </section>
     </PageShell>

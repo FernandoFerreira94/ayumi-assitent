@@ -7,7 +7,7 @@ import { weekdayOf } from "../../src/features/hours/slots";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { preencheAgendar } from "./agendar";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -120,6 +120,7 @@ test("horário reservado: folha solta com X; Outro dia recolhe ao escolher", asy
 });
 
 test("com o motor ligado: a onda passa e revela o resultado", async ({ page, context }) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000);
   await estudio(context);
   await agendar(page, { hora: "14:00", motor: true });

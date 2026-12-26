@@ -1,6 +1,7 @@
 "use client";
 
 import { GoalBar } from "@/features/finance/GoalBar";
+import { Cartao } from "@/components/ui/Cartao";
 import { useValuesHidden } from "@/features/finance/hide-values";
 import { formatBRL } from "@/lib/dates";
 import type { Dashboard } from "./data";
@@ -40,15 +41,15 @@ export function PeriodCards({
   const prevName = MONTHS[(Number(month.label.slice(5, 7)) + 10) % 12];
   return (
     <>
-      <section aria-label="Ganhos da semana" className={BOX}>
+      <Cartao aria-label="Ganhos da semana" className={BOX}>
         <h2 className={BOX_TITLE}>Semana</h2>
         <p className="truncate text-2xl font-bold tabular-nums" data-money>{money(week.received)}</p>
         <p className="truncate text-xs font-semibold text-muted">
           {plural(week.count, "atendimento", "atendimentos")} · previsto <span data-money>{money(week.forecast)}</span>
         </p>
         <Bar pct={week.forecast ? week.received / week.forecast : 0} />
-      </section>
-      <section aria-label={`Ganhos de ${name}`} className={BOX}>
+      </Cartao>
+      <Cartao aria-label={`Ganhos de ${name}`} className={BOX}>
         <h2 className={BOX_TITLE}>{name.charAt(0).toUpperCase() + name.slice(1)}</h2>
         <p className="truncate text-2xl font-bold tabular-nums" data-money>{money(month.received)}</p>
         <p className="truncate text-xs font-semibold text-muted">
@@ -66,8 +67,8 @@ export function PeriodCards({
         ) : (
           <Bar pct={month.forecast ? month.received / month.forecast : 0} />
         )}
-      </section>
-      <section aria-label="Confirmações de hoje" className={BOX}>
+      </Cartao>
+      <Cartao aria-label="Confirmações de hoje" className={BOX}>
         <h2 className={BOX_TITLE}>Confirmações</h2>
         <p className="text-2xl font-bold tabular-nums">
           {confirm.confirmed} <span className="text-base text-muted">de {confirm.total}</span>
@@ -83,7 +84,7 @@ export function PeriodCards({
                 .join(" · ") || "Todos confirmaram"}
         </p>
         <Bar pct={confirm.total ? confirm.confirmed / confirm.total : 0} tone="var(--ok)" />
-      </section>
+      </Cartao>
     </>
   );
 }

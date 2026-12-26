@@ -2,7 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { CampoDia } from "@/components/ui/CampoDia";
-import { Drawer } from "vaul";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { RoletaHora, type RoletaRef } from "@/components/ui/RoletaHora";
@@ -205,14 +206,14 @@ function OtherSlot({ start, onAdd }: { start: { date: string; time: string }; on
         />
       </div>
       <RoletaHora ref={roleta} inicio={start.time} />
-      <button
+      <Botao
         type="button"
         disabled={!date || date < today}
         onClick={async () => onAdd({ date, time: (await roleta.current?.horario()) ?? start.time, exact: false })}
         className="btn-tint min-h-11 rounded-full px-4 text-base font-bold disabled:opacity-60"
       >
         Adicionar
-      </button>
+      </Botao>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2, vidroLigado } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -121,6 +121,7 @@ test("sem internet, salvar avisa e não perde o que foi escrito", async ({ page,
   await semWebGL2(context);
   await estudio(context);
   await page.goto("/clientes");
+  await vidroLigado(page);
   await page.getByRole("button", { name: /^Maria Souza/ }).click();
   await page.getByRole("button", { name: "Mais", exact: true }).click();
   await page.getByRole("menuitem", { name: "Editar" }).click();
@@ -136,9 +137,11 @@ test("sem internet, salvar avisa e não perde o que foi escrito", async ({ page,
 });
 
 test("abas de Produtos e calendário do período", async ({ page, context }, testInfo) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000);
   await estudio(context, "empresa");
   await page.goto("/produtos");
+  await vidroLigado(page);
   const estoque = page.getByRole("tab", { name: "Estoque" });
   await estoque.click();
   await expect(estoque).toHaveAttribute("aria-selected", "true");

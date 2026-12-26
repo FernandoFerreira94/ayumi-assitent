@@ -26,11 +26,17 @@ const obj = (v: unknown): Obj | null => (v && typeof v === "object" && !Array.is
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-type Media = { id: string; mime: string; caption: string | null };
+/** A Gupshup manda o endereço do arquivo; `url` de outro host (a Meta também pode mandar) não troca o id. */
+const gupshupUrl = (v: unknown) => {
+  const url = str(v);
+  return url?.startsWith("https://filemanager.gupshup.io/") ? url : null;
+};
+
+type Media = { id: string; url: string | null; mime: string; caption: string | null };
 const media = (v: unknown): Media | null => {
   const o = obj(v);
   const id = str(o?.id);
-  return id ? { id, mime: (str(o?.mime_type) ?? "").split(";")[0].trim().toLowerCase(), caption: str(o?.caption) } : null;
+  return id ? { id, url: gupshupUrl(o?.url), mime: (str(o?.mime_type) ?? "").split(";")[0].trim().toLowerCase(), caption: str(o?.caption) } : null;
 };
 
 /** Uma mensagem recebida da Meta no formato que o resto do sistema já entende; null = tipo que ignoramos. */
@@ -62,7 +68,7 @@ function toInbound(tenantId: string, m: Obj): InboundText | null {
     const kind = f.mime === "application/pdf" ? "pdf" : f.mime.startsWith("image/") ? "image" : null;
     // Outros arquivos (zip, planilha...) seguem ignorados, como na Evolution
     if (!kind) return null;
-    const attachment = { kind, mime: kind === "pdf" ? "application/pdf" : f.mime, externalId: f.id } as const;
+    const attachment = { kind, mime: kind === "pdf" ? "application/pdf" : f.mime, externalId: f.url ?? f.id } as const;
     const caption = f.caption?.trim();
     if (caption) return { ...base, text: caption, attachment };
     return { ...base, text: kind === "pdf" ? "[documento]" : "[foto]", media: true, attachment };
@@ -115,7 +121,8 @@ export async function parseMetaWebhook(
       }
       for (const raw of arr(value.statuses)) {
         const s = obj(raw);
-        const id = str(s?.id);
+        // Gupshup: o envio foi gravado com o id dela (`gs_id`); a Meta só manda `id`
+        const id = str(s?.gs_id) ?? str(s?.id);
         const delivery = STATUS[str(s?.status) ?? ""];
         if (id && delivery) deliveries.push({ tenantId, externalId: id, delivery });
       }

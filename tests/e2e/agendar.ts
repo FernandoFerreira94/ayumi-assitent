@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { escolheHora } from "./hora";
 
 /**
  * Preenche o agendar em passos (Para quem? → Qual serviço? → Quando? → Tudo certo?) a partir da folha já aberta.
@@ -29,12 +30,12 @@ export async function preencheAgendar(
     // O botão Agendar da agenda sugere um horário, mas sempre pergunta "Quando?"
     await expect(sheet.getByRole("heading", { name: "Quando?" })).toBeVisible();
     // Na virada da meia hora o horário sugerido já passou para o servidor: o seletor livre abre sozinho, sem o botão
-    const seletor = sheet.getByLabel("Horário");
+    const seletor = sheet.getByRole("combobox", { name: "Horário" }).or(sheet.getByRole("group", { name: "Horário", exact: true }));
     await expect(async () => {
       if (!(await seletor.isVisible())) await sheet.getByRole("button", { name: /Outro horário/ }).click({ timeout: 1000 });
       await expect(seletor).toBeVisible({ timeout: 1000 });
     }).toPass();
-    await seletor.selectOption(o.hora);
+    await escolheHora(sheet, "Horário", o.hora);
     await sheet.getByRole("button", { name: "Continuar" }).click();
   }
   await expect(sheet.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();

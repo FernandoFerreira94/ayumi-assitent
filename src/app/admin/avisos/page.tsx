@@ -5,7 +5,7 @@ import { requireAdmin } from "@/features/admin/guard";
 import { AdminBlock, AdminBlockBody, AdminCount, adminRow, adminRows } from "@/features/admin/ui/AdminBlock";
 import { AdminShell } from "@/features/admin/ui/AdminShell";
 import { fmtDate } from "@/features/admin/ui/format";
-import { listNotices, noticeDismissCounts } from "@/features/support/admin";
+import { listNotices, noticeDismissCounts, noticeLikeCounts } from "@/features/support/admin";
 import { isNoticeLive } from "@/features/support/rules";
 import { EndNoticeButton, NoticeComposer } from "@/features/support/ui/NoticeComposer";
 
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Avisos" };
 export default async function AdminNoticesPage() {
   const { userId } = await requireAdmin();
   await logAdminAccess({ userId, action: "view_notices" });
-  const [notices, dismissed] = await Promise.all([listNotices(), noticeDismissCounts()]);
+  const [notices, dismissed, likes] = await Promise.all([listNotices(), noticeDismissCounts(), noticeLikeCounts()]);
   const now = new Date();
   const live = notices.filter((n) => isNoticeLive(n, now));
   const past = notices.filter((n) => !isNoticeLive(n, now));
@@ -44,6 +44,7 @@ export default async function AdminNoticesPage() {
                       <Icon name="eye" size={14} />
                       <strong className="font-brand text-sm text-fg">{dismissed[n.id] ?? 0}</strong>{" "}
                       {(dismissed[n.id] ?? 0) === 1 ? "pessoa fechou" : "pessoas fecharam"}
+                      {likes[n.id] ? ` · ${likes[n.id]} ${likes[n.id] === 1 ? "curtiu" : "curtiram"}` : null}
                     </span>
                     <EndNoticeButton id={n.id} title={n.title} />
                   </div>
@@ -59,6 +60,7 @@ export default async function AdminNoticesPage() {
                     <p className="break-words font-bold">{n.title}</p>
                     <p className="text-xs font-semibold text-muted">
                       {fmtDate(n.createdAt)} até {fmtDate(n.endedAt ?? n.endsAt)} · {dismissed[n.id] ?? 0} fecharam
+                      {likes[n.id] ? ` · ${likes[n.id]} ${likes[n.id] === 1 ? "curtiu" : "curtiram"}` : null}
                     </p>
                   </li>
                 ))}

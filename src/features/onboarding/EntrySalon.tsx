@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { MultiSelect } from "@/components/ui/MultiSelect";
@@ -104,7 +105,8 @@ export function EntrySalon({
     for (const s of parsed.data.segments) fd.append("segments", s);
     for (const [k, v] of Object.entries(address)) fd.set(k, v);
     const res = await saveOnboardingSalon(fd).catch(() => null);
-    setBusy(false);
+    // Na hora: com o <fieldset> ainda desligado, o foco no campo com erro não pegaria
+    flushSync(() => setBusy(false));
     if (!res?.ok) {
       if (res && res.code === "VALIDATION") {
         const key = res.field ?? "name";

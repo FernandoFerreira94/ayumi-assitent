@@ -16,8 +16,8 @@ const GlassLens = lazy(() => import("@/components/liquid-glass/glass-lens").then
 const GlassStepper = lazy(() => import("@/components/liquid-glass/glass-stepper"));
 const GlassChips = lazy(() => import("@/components/liquid-glass/glass-chips"));
 /** Baixa as casas do código antes de elas aparecerem: trocar o campo com a pessoa digitando tiraria o foco. */
-export const loadCodeField = () => import("@/components/liquid-glass/glass-code-input");
-const GlassCodeInput = lazy(loadCodeField);
+export const loadCodeField = () => import("@/components/ui/TecladoCodigo");
+const TecladoCodigo = lazy(loadCodeField);
 
 /** Sobre cartão branco o vidro claro padrão parece afundado e cinza: menos sombra por dentro e uma linha fina na borda. */
 const LIGHT = {
@@ -240,7 +240,7 @@ export function CodeField({ value, onChange, onComplete, disabled, className }: 
     <Reserva fallback={plain}>
       <div className="grid gap-2 text-sm font-bold">
         <span aria-hidden="true">{CODE}</span>
-        <GlassCodeInput aria-label={CODE} name="code" value={value} onValueChange={onChange} onComplete={onComplete} disabled={disabled} tint={0.86} className="link-codigo" />
+        <TecladoCodigo label={CODE} name="code" value={value} onChange={onChange} onComplete={onComplete} disabled={disabled} />
         {hint}
       </div>
     </Reserva>

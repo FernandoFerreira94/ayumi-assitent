@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, useEffect, useRef } from "react";
+import { useDespedida } from "./despedida";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useSurfaceGlass } from "./GlassFill";
 import { Reserva } from "@/components/ui/Reserva";
@@ -40,6 +41,7 @@ export function Pergunta({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
+  useDespedida(ref);
   const cancelar = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const el = ref.current;

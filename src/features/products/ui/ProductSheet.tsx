@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SaveButton } from "@/components/feedback/SaveButton";
+import { Botao } from "@/components/ui/Botao";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -112,22 +113,22 @@ export function ProductSheet({
             <div className={SHEET_SCROLL}>
               {product ? (
                 <div className="mb-4 grid grid-cols-2 gap-2">
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => onMove(product.id, "purchase")}
                     className="btn-tint inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-base font-bold"
                   >
                     <Icon name="plus" size={18} />
                     Chegou mercadoria
-                  </button>
-                  <button
+                  </Botao>
+                  <Botao
                     type="button"
                     onClick={() => onMove(product.id, "internal_use")}
                     className="btn-glass inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl px-3 text-base font-bold text-primary-text"
                   >
                     <Icon name="minus" size={18} />
                     Tirar do estoque
-                  </button>
+                  </Botao>
                 </div>
               ) : null}
               {open ? (

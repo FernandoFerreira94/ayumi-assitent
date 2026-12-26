@@ -7,6 +7,7 @@ import { FEEDBACK_MOOD, type FeedbackKind } from "@/components/brand/moods";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { haptic } from "@/features/native/haptics";
 import { useGlass } from "@/features/glass/useGlass";
+import { contaAviso } from "./ultimo-aviso";
 import { getToastSink, type ToastPayload } from "./toast-sink";
 import { Reserva } from "@/components/ui/Reserva";
 
@@ -49,6 +50,7 @@ export function AppToaster() {
 type ShowOptions = Omit<ToastPayload, "kind" | "title">;
 
 function show(kind: ToastKind, title: string, opts: ShowOptions = {}) {
+  contaAviso(kind);
   // No app da loja, o resultado também vibra (sucesso, aviso, erro)
   if (kind === "success" || kind === "warning" || kind === "error") haptic(kind);
   const sink = getToastSink();

@@ -6,7 +6,7 @@ import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { weekdayOf } from "../../src/features/hours/slots";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -119,6 +119,7 @@ test("conversa em uma peça só: as mensagens passam por trás do campo e o Envi
 });
 
 test("com o motor ligado, o campo não sai do lugar e a conversa não passa do fim", async ({ page, context }) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000); // WebGL em software no CI
   const tenant = await estudio(context);
   await recados(tenant);

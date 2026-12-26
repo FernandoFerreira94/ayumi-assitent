@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { Mascot } from "@/components/brand/Mascot";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { isNativeShell } from "@/features/install/platform";
@@ -88,12 +89,14 @@ export function StoreUpdateNotice() {
               Tem uma versão nova na Play Store. Leva um minuto e seus dados continuam aqui.
             </Drawer.Description>
             <div className="grid gap-2">
-              <a
+              <Botao
+                como="a"
+                acao
                 href={PLAY_STORE_URL}
                 className="flex min-h-12 items-center justify-center rounded-full bg-primary px-5 font-bold text-on-primary"
               >
                 Atualizar
-              </a>
+              </Botao>
               <button type="button" onClick={later} className="min-h-11 px-4 text-sm font-bold text-muted">
                 Agora não
               </button>

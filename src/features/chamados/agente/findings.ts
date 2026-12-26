@@ -51,8 +51,8 @@ export function dbFindingsDeps(): FindingsDeps {
     async waState(tenantId) {
       const wa = await loadWaTenant(getDb(), tenantId);
       if (!wa) throw new Error("tenant_not_found");
-      // Gupshup ainda não tem como ser consultado: melhor não conferir do que dizer "nunca conectado"
-      if (wa.provider === "gupshup") throw new Error("wa_state_unsupported");
+      // Na Gupshup a conta fica depois de desconectar: caiu, não é "nunca conectado"
+      if (wa.provider === "gupshup" && wa.gupshup?.disconnectedAt) return "close";
       if (!isWhatsAppConnected(wa)) return "none";
       const admin = adminForTenant(wa);
       if (!admin) throw new Error("wa_admin_unavailable");

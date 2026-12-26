@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { CampoBusca } from "@/components/ui/CampoBusca";
+import { Botao } from "@/components/ui/Botao";
 import { Contador } from "@/components/ui/Contador";
 import { Icon } from "@/components/ui/Icon";
 import { Quantidade } from "@/components/ui/Quantidade";
@@ -220,8 +222,7 @@ export function ConcludeWithProductsSheet({
 
             {adding ? (
               <div className="mt-3 grid gap-2">
-                <input
-                  type="search"
+                <CampoBusca
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Buscar produto"
@@ -274,7 +275,7 @@ export function ConcludeWithProductsSheet({
                 </ul>
               </div>
             ) : (
-              <button
+              <Botao
                 type="button"
                 disabled={catalog === null}
                 onClick={() => setAdding(true)}
@@ -282,7 +283,7 @@ export function ConcludeWithProductsSheet({
               >
                 <Icon name="plus" size={18} />
                 Adicionar produto
-              </button>
+              </Botao>
             )}
 
             {items.length > 0 ? (
@@ -304,22 +305,22 @@ export function ConcludeWithProductsSheet({
             ) : null}
 
             <div className="mt-4 grid gap-2">
-              <button
+              <Botao
                 type="button"
                 disabled={pending || catalog === null}
                 onClick={() => conclude(items)}
                 className="btn-tint inline-flex min-h-12 items-center justify-center rounded-full px-5 text-base font-bold disabled:opacity-60"
               >
                 {pending ? "Salvando…" : "Concluir"}
-              </button>
-              <button
+              </Botao>
+              <Botao
                 type="button"
                 disabled={pending}
                 onClick={() => conclude([])}
                 className="btn-glass inline-flex min-h-12 items-center justify-center rounded-full px-5 text-base font-bold disabled:opacity-60"
               >
                 Concluir sem produtos
-              </button>
+              </Botao>
             </div>
           </div>
         </Drawer.Content>

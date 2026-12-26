@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Dica } from "@/components/ui/Dica";
+import { Botao } from "@/components/ui/Botao";
+import { BotaoTopo } from "@/components/ui/GrupoTopo";
 import { notify } from "@/components/feedback/toast";
 import { Mascot } from "@/components/brand/Mascot";
 import { Icon } from "@/components/ui/Icon";
@@ -91,7 +94,8 @@ export function InstallSheet({
               {store === "google" ? <PlayBadge width={240} className="mx-auto" /> : null}
               {store === "apple" ? <AppStoreBadge height={62} className="mx-auto" /> : null}
               {canPrompt && !store ? (
-                <button
+                <Botao
+                  acao
                   type="button"
                   onClick={() => {
                     void prompt();
@@ -101,7 +105,7 @@ export function InstallSheet({
                 >
                   <Icon name="download" size={20} />
                   Instalar agora
-                </button>
+                </Botao>
               ) : null}
               {guides.map((g) => (
                 <section key={g} aria-label={STEPS[g].title} className="grid gap-2">
@@ -167,7 +171,7 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
   }
   const trigger = (
     <InstallSheet install={install}>
-      <Drawer.Trigger
+      <Botao como={Drawer.Trigger}
         className={
           compact
             ? "mx-auto min-h-11 px-3 text-sm font-bold text-primary-text"
@@ -175,7 +179,7 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
         }
       >
         Como instalar o app no celular
-      </Drawer.Trigger>
+      </Botao>
     </InstallSheet>
   );
   // Computador nos ajustes: os selos já à vista, acima do botão
@@ -221,13 +225,14 @@ export function InstallHeaderButton() {
   if (!install) return null;
   return (
     <InstallSheet install={install} open={open} onOpenChange={setOpen}>
-      <Drawer.Trigger
+      <Dica text="Instalar o app">
+      <BotaoTopo como={Drawer.Trigger}
         aria-label="Instalar o app"
         data-tour="install"
-        className="btn-glass grid size-11 shrink-0 place-content-center rounded-full"
       >
         <Icon name="download" size={24} />
-      </Drawer.Trigger>
+      </BotaoTopo>
+      </Dica>
     </InstallSheet>
   );
 }

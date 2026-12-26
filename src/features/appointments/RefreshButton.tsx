@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Dica } from "@/components/ui/Dica";
 import { Icon } from "@/components/ui/Icon";
 import { Vidro } from "@/components/ui/Vidro";
 import { refreshAgenda } from "./actions";
@@ -32,7 +33,7 @@ export function RefreshButton({ className = "", vidro = false }: { className?: s
   const icon = (
     <Icon name="refresh" size={vidro ? 18 : 16} className={busy ? "animate-spin motion-reduce:[animation-duration:3s]" : undefined} />
   );
-  return (
+  const botao = (
     <button
       type="button"
       onClick={run}
@@ -56,4 +57,5 @@ export function RefreshButton({ className = "", vidro = false }: { className?: s
       )}
     </button>
   );
+  return vidro ? <Dica text="Atualizar a agenda">{botao}</Dica> : botao;
 }

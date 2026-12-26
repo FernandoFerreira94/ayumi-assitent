@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { addDays, formatBRL } from "@/lib/dates";
 import { maskMoney } from "@/lib/money";
 import { linkDayLabel, LINK_HOURS, packageLinkDays } from "@/features/payments/link-schedule";
@@ -265,14 +266,14 @@ export function PackagePaySheet(p: Props) {
       title="Pagamento do pacote"
       description={`Total ${formatBRL(totalCents)}${split ? ` · sugestão ${p.depositPct}%` : ""}`}
       footer={
-        <button
+        <Botao
           type="button"
           disabled={bad}
           onClick={save}
           className="btn-tint min-h-13 w-full rounded-full font-bold disabled:opacity-50"
         >
           Pronto
-        </button>
+        </Botao>
       }
     >
       <Seg

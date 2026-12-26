@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { SaveButton } from "@/components/feedback/SaveButton";
 import { useSalvo } from "@/components/feedback/useSalvo";
@@ -153,7 +154,7 @@ export function EditExpenseSheet({
                 >
                   {fixed ? "Salvar este mês" : "Salvar"}
                 </SaveButton>
-                <button
+                <Botao
                   type="button"
                   onClick={remove}
                   disabled={removing}
@@ -162,7 +163,7 @@ export function EditExpenseSheet({
                 >
                   {removing ? <span className="spin" aria-hidden="true" /> : <Icon name="trash" size={18} />}
                   {fixed ? "Tirar deste mês" : "Apagar despesa"}
-                </button>
+                </Botao>
               </form>
             ) : null}
           </div>

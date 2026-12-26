@@ -33,4 +33,12 @@ d("retenção de dados (Postgres real)", () => {
     expect((await admin`select body from messages`).map((m) => m.body)).toEqual(["nova"]);
     expect(await admin`select id from access_log`).toHaveLength(1);
   });
+
+  it("apaga a tradução de ids da Gupshup com mais de 90 dias", async () => {
+    const [{ id }] = await admin`insert into tenants (name) values ('G') returning id`;
+    await admin`insert into whatsapp_gupshup_ids (tenant_id, wamid, gs_id, created_at)
+      values (${id}, 'velho', 'gs-1', '2026-08-01T00:00:00Z'), (${id}, 'novo', 'gs-2', '2026-10-01T00:00:00Z')`;
+    expect(await runRetention(new Date("2026-11-13T12:00:00Z"))).toMatchObject({ gupshupIds: 1 });
+    expect((await admin`select wamid from whatsapp_gupshup_ids`).map((r) => r.wamid)).toEqual(["novo"]);
+  });
 });

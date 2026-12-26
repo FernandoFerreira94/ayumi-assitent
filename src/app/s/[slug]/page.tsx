@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { cache, Suspense } from "react";
 import { linkGlass } from "@/features/public-booking/glass";
 import { loadClientHome } from "@/features/public-booking/home";
+import { pendingRating } from "@/features/public-booking/rating";
 import { deviceCookieName } from "@/features/public-booking/identity";
 import { loadPublicPage } from "@/features/public-booking/public";
 import { BookingFlow } from "./BookingFlow";
@@ -44,6 +45,7 @@ async function Body({
   // O token do aparelho lembrado fica só no servidor: o cliente recebe apenas o resumo (`home`)
   const token = (await cookies()).get(deviceCookieName(slug))?.value;
   const [home, glass] = await Promise.all([token ? loadClientHome(slug, token, new Date()) : null, linkGlass(page.tenantId)]);
+  const rating = glass && token && home ? await pendingRating(slug, token, new Date()) : null;
   const preselect = parsePreselect(await searchParams);
   // O id do estabelecimento fica no servidor: o cliente só recebe o que a tela precisa
   return (
@@ -57,6 +59,7 @@ async function Body({
         services={page.services}
         info={page.info}
         home={home}
+        rating={rating}
         preselect={preselect}
       />
     </LinkGlassProvider>

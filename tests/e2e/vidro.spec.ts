@@ -3,6 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
+import { escolheHora } from "./hora";
 import { perfilCompleto } from "./perfil-salao";
 import { semWebGL2 } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
@@ -46,8 +47,8 @@ async function avisoComDesfazer(page: Page, hora: number) {
   await sql.end();
   await page.goto(`/calendario?d=${todayStr()}`);
   await page.getByRole("button", { name: "Bloquear" }).click();
-  await page.getByLabel("Início").selectOption(`${hora}:00`);
-  await page.getByLabel("Fim").selectOption(`${hora + 1}:00`);
+  await escolheHora(page, "Início", `${hora}:00`);
+  await escolheHora(page, "Fim", `${hora + 1}:00`);
   await page.getByLabel("Motivo (opcional)").fill(`Vidro ${hora}`);
   await page.getByRole("button", { name: "Bloquear", exact: true }).last().click();
   await page.getByRole("button", { name: new RegExp(`Bloqueado · Vidro ${hora}`) }).click();

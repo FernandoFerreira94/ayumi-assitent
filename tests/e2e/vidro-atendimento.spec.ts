@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -160,6 +160,7 @@ test("Calendário: Hoje fica entre as setas e volta ao mês de hoje", async ({ p
 });
 
 test("com o motor ligado, as ações viram vidro e respondem ao toque", async ({ page, context }) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000); // WebGL em software no CI: cada toque espera a página
   await estudio(context);
   const acoes = await abrir(page);

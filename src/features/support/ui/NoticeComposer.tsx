@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { CampoLista } from "@/components/ui/CampoLista";
+import { Botao } from "@/components/ui/Botao";
 import { createPlatformNotice, endPlatformNotice } from "../admin-actions";
 
 const FIELD = "min-h-12 w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-base font-semibold";
@@ -79,13 +81,20 @@ export function NoticeComposer() {
       </fieldset>
       <label className="grid gap-1 text-sm font-bold">
         Sai sozinho depois de
-        <select value={days} onChange={(e) => setDays(e.target.value)} aria-invalid={error === "days"} className={FIELD}>
-          <option value="">Só quando eu encerrar</option>
-          <option value="1">1 dia</option>
-          <option value="3">3 dias</option>
-          <option value="7">7 dias</option>
-          <option value="30">30 dias</option>
-        </select>
+        <CampoLista
+          ariaLabel="Sai sozinho depois de"
+          value={days}
+          onChange={setDays}
+          aria-invalid={error === "days"}
+          className={FIELD}
+          opcoes={[
+            { value: "", label: "Só quando eu encerrar" },
+            { value: "1", label: "1 dia" },
+            { value: "3", label: "3 dias" },
+            { value: "7", label: "7 dias" },
+            { value: "30", label: "30 dias" },
+          ]}
+        />
       </label>
       {title || body ? (
         <div aria-label="Prévia" className="rounded-2xl border border-dashed border-line p-3">
@@ -96,9 +105,9 @@ export function NoticeComposer() {
           <p className="whitespace-pre-line text-sm font-semibold text-muted">{body || "Texto"}</p>
         </div>
       ) : null}
-      <button type="submit" disabled={pending} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
+      <Botao type="submit" disabled={pending} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
         {pending ? "Publicando…" : "Publicar para todos"}
-      </button>
+      </Botao>
     </form>
   );
 }
@@ -113,7 +122,7 @@ export function EndNoticeButton({ id, title }: { id: string; title: string }) {
     });
   }
   return (
-    <button
+    <Botao
       type="button"
       onClick={end}
       disabled={pending}
@@ -121,6 +130,6 @@ export function EndNoticeButton({ id, title }: { id: string; title: string }) {
       className="btn-glass min-h-11 rounded-xl px-3 text-sm font-bold disabled:opacity-60"
     >
       {pending ? "Encerrando…" : "Encerrar"}
-    </button>
+    </Botao>
   );
 }

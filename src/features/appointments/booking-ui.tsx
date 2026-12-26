@@ -1,6 +1,6 @@
 "use client";
 
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { METHOD_LABEL, PAYMENT_METHODS, type PaymentMethod } from "./payment";
 

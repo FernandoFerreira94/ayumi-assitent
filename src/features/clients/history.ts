@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNotNull, isNull, sql, type AnyColumn } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, clientLedger, clientPackages, clients, promotions, services } from "@/db/schema";
+import { appointmentRatings, appointments, clientLedger, clientPackages, clients, promotions, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import type { Status } from "@/features/appointments/schema";
 import { clientMoves, paidCentsSql } from "@/features/wallet/core";
@@ -30,6 +30,8 @@ export type VisitEvent = {
   packageName: string | null;
   promotionName: string | null;
   notes: string | null;
+  /** Nota que o cliente deu pelo link (1 a 5) */
+  stars: number | null;
 };
 export type PackageEvent = {
   type: "package";
@@ -106,11 +108,13 @@ function visits(tx: Tx, clientId: string, filter: HistoryFilter, c: Cursor | nul
       packageName: clientPackages.name,
       promotionName: promotions.name,
       notes: appointments.notes,
+      stars: appointmentRatings.stars,
     })
     .from(appointments)
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .leftJoin(clientPackages, eq(clientPackages.id, appointments.clientPackageId))
     .leftJoin(promotions, eq(promotions.id, appointments.promotionId))
+    .leftJoin(appointmentRatings, eq(appointmentRatings.appointmentId, appointments.id))
     .where(where)
     .orderBy(desc(appointments.startsAt), desc(appointments.id))
     .limit(limit)

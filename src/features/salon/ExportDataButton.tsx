@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { IconTile } from "@/components/ui/Icon";
 import { exportMyData } from "./actions";
 import { TileTitle } from "@/components/ui/Icon";
@@ -55,7 +56,7 @@ export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row
         Seus dados
       </TileTitle>
       <p className="text-sm font-semibold text-muted">Baixe seus clientes, agendamentos, despesas e equipe em planilhas.</p>
-      <button
+      <Botao
         type="button"
         onClick={() => void run()}
         disabled={busy}
@@ -64,7 +65,7 @@ export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row
       >
         {busy ? <span className="spin" aria-hidden="true" /> : null}
         {busy ? "Preparando…" : "Baixar meus dados"}
-      </button>
+      </Botao>
     </section>
   );
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
@@ -201,9 +201,9 @@ export function SettingsSheet({
                 ) : (
                   <>
                     <p className="text-sm font-semibold text-muted">Conecte o Mercado Pago para o cliente pagar pelo link.</p>
-                    <Link href="/pagamentos?aba=configurar" className="btn-tint flex min-h-12 items-center justify-center rounded-full px-5 font-bold">
+                    <BotaoLink href="/pagamentos?aba=configurar" className="btn-tint flex min-h-12 items-center justify-center rounded-full px-5 font-bold">
                       Conectar Mercado Pago
-                    </Link>
+                    </BotaoLink>
                   </>
                 )}
               </Block>
@@ -309,7 +309,7 @@ export function SettingsSheet({
             >
               Cancelar
             </button>
-            <button
+            <Botao
               type="button"
               onClick={save}
               disabled={!canSave}
@@ -317,7 +317,7 @@ export function SettingsSheet({
             >
               {pending ? <span className="spin" aria-hidden="true" /> : null}
               {pending ? "Salvando…" : "Salvar"}
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>

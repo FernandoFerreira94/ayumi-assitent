@@ -41,6 +41,21 @@ export function templateAlert(templateName: string): PushPayload {
   };
 }
 
+/** `daysLeft` 0 = o token geral venceu ou não deu para ler; `usd` = saldo da carteira. */
+export type GupshupAlert = { kind: "token"; daysLeft: number } | { kind: "wallet"; usd: number };
+
+/** O que para o WhatsApp de todos os salões na Gupshup: token geral vencendo ou carteira baixa. */
+export function gupshupAlert(a: GupshupAlert): PushPayload {
+  const renew = "Gere outro no portal da Gupshup e troque GUPSHUP_PARTNER_TOKEN no app e no worker.";
+  const body =
+    a.kind === "wallet"
+      ? `A carteira da Gupshup está com US$ ${a.usd.toFixed(2).replace(".", ",")}. Recarregue para os salões não pararem de enviar.`
+      : a.daysLeft
+        ? `O token geral da Gupshup vence em ${plural(a.daysLeft, "dia", "dias")}. ${renew}`
+        : `O token geral da Gupshup venceu ou não pôde ser lido. ${renew}`;
+  return { title: "Bubbly Admin · atenção", body, url: "/admin/uso", tag: `admin-gupshup-${a.kind}` };
+}
+
 /** `unreachable` = o servidor do WhatsApp nem respondeu; reconectar o número não resolve. */
 export type SupportWaAlertKind = "down" | "unreachable" | "up";
 

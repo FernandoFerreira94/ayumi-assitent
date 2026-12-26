@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { CampoBusca } from "@/components/ui/CampoBusca";
 import { Icon } from "@/components/ui/Icon";
 import { SummaryCard, type SummaryTone } from "@/components/ui/SummaryCard";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -357,16 +358,15 @@ export function DepositAgenda({
           </Abas>
         ) : null}
         <div className="relative md:ml-auto md:w-72">
-          <input
-            type="search"
+          <CampoBusca
             enterKeyHint="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             aria-label="Buscar cliente"
             placeholder="Buscar cliente"
+            icone={<Icon name="search" size={18} className="pointer-events-none absolute right-4 top-3.5 text-muted" />}
             className="min-h-12 w-full rounded-full border px-4 pr-11 text-base font-semibold"
           />
-          <Icon name="search" size={18} className="pointer-events-none absolute right-4 top-3.5 text-muted" />
         </div>
       </div>
 

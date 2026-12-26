@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 import { Pergunta } from "@/components/ui/Pergunta";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
@@ -158,13 +159,13 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
       {!missing && (!confirming || glass) ? (
         <div className="flex flex-wrap gap-2">
           {!connected ? (
-            <button type="button" className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold" onClick={generate} disabled={pending} aria-busy={pending}>
+            <Botao type="button" className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold" onClick={generate} disabled={pending} aria-busy={pending}>
               {pending ? "Gerando código…" : pairing ? "Gerar novo código" : "Conectar"}
-            </button>
+            </Botao>
           ) : (
-            <button type="button" className={btn} onClick={() => setConfirming(true)} disabled={pending}>
+            <Botao type="button" className={btn} onClick={() => setConfirming(true)} disabled={pending}>
               Desconectar
-            </button>
+            </Botao>
           )}
         </div>
       ) : null}
@@ -186,9 +187,9 @@ export function SupportWhatsAppCard({ initial }: { initial: SupportWaInitial }) 
             A IA de suporte para de responder até você conectar de novo.
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" className={btn} onClick={() => setConfirming(false)} disabled={pending} autoFocus>
+            <Botao type="button" className={btn} onClick={() => setConfirming(false)} disabled={pending} autoFocus>
               Cancelar
-            </button>
+            </Botao>
             <button
               type="button"
               className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"

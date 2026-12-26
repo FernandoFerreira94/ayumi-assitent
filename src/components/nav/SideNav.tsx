@@ -3,11 +3,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
+import { TabMark, TabsLens } from "@/components/ui/TabsLens";
+import { Vidro } from "@/components/ui/Vidro";
+import { seguirVidro } from "@/components/ui/seguirVidro";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import type { Role } from "@/features/team/permissions";
 import { openSearch } from "@/features/search/open";
+import { useMediaQuery } from "@/lib/use-media";
+import { NovoVidro, PainelVidro } from "./MenuVidro";
 import { NAV_ICONS } from "./nav-icons";
 import type { WhatsAppState } from "@/features/shell/status";
 import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry, type NavIconKey } from "./nav-items";
@@ -19,6 +25,9 @@ import { useNavIndicator } from "./useNavIndicator";
 
 /** Cookie do estado do menu lateral (recolhido ou aberto). */
 export const SIDENAV_COOKIE = "bubbly-sidenav";
+
+/** Faixa do alto e do pé da lista em que o item some no degradê. */
+const BORDA_PX = 16;
 
 function NavIcon({ name }: { name: NavIconKey }) {
   return (
@@ -42,6 +51,8 @@ function NavIcon({ name }: { name: NavIconKey }) {
  * ícones (76 px; o nome fica no title e no leitor de tela); a partir de 1280 px mostra os nomes (248 px).
  * As telas vêm em categorias (`navFor`: papel e tamanho da equipe) com título; no trilho o título vira um tracinho.
  * Só a lista rola: topo, Novo agendamento e perfil ficam sempre à vista. No celular fica escondida: quem navega é a barra do rodapé.
+ * Com a chave do vidro (`.sidenav-vidro`) é uma placa só de Liquid Glass, a gota corre até a tela atual e todo botão tem
+ * 46 px e canto de pílula, com os nomes à vista ou não.
  */
 export function SideNav({
   role = "owner",
@@ -87,14 +98,32 @@ export function SideNav({
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const glass = useSurfaceGlass();
+  // Só com nomes a partir de 1280 px; o vidro muda com isso (a gota do Novo agendamento some no trilho)
+  const larga = useMediaQuery("(min-width: 80rem)");
+  const fino = collapsed || !larga;
   const toggle = () => {
     const next = !collapsed;
     setCollapsed(next);
+    // O CSS desliza a largura: o vidro acompanha até parar
+    if (glass)
+      navRef.current?.parentElement
+        ?.querySelectorAll(".sidenav-vidro, .sidenav-vidro > [data-glass-host]")
+        .forEach(seguirVidro);
     // Cookie (não localStorage): o servidor lê e já desenha o menu do jeito certo, sem pular na carga
     document.cookie = `${SIDENAV_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
   };
   const navRef = useRef<HTMLElement>(null);
   const listRef = useNavIndicator<HTMLDivElement>(pathname);
+  // A tela atual fica inteira à vista na lista (só ela rola: scrollIntoView moveria a página)
+  useLayoutEffect(() => {
+    const box = listRef.current;
+    const on = glass ? box?.querySelector('[aria-current="page"]') : null;
+    if (!box || !on) return;
+    const [b, o] = [box.getBoundingClientRect(), on.getBoundingClientRect()];
+    if (o.bottom > b.bottom - BORDA_PX) box.scrollTop += o.bottom - b.bottom + BORDA_PX;
+    else if (o.top < b.top + BORDA_PX) box.scrollTop += o.top - b.top - BORDA_PX;
+  }, [glass, listRef, pathname]);
 
   const link = (item: NavEntry) => {
     const on = isNavActive(pathname, item.href);
@@ -108,6 +137,7 @@ export function SideNav({
           aria-current={on ? "page" : undefined}
           className="sidenav-link"
         >
+          {glass ? <TabMark on={on} /> : null}
           <NavIcon name={item.icon} />
           <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
             {item.label}
@@ -154,14 +184,30 @@ export function SideNav({
     </li>
   );
 
+  const secoes = navFor(role, activePros, ownsOffers);
+  const grupos = secoes.map((g) => (
+    // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
+    // dos formulários (getByLabel). O título fica como texto lido antes da lista.
+    <div key={g.group} className="sidenav-group">
+      <p className="sidenav-label">{g.label}</p>
+      <ul className="sidenav-list">
+        {g.items.map(link)}
+        {g.group === "conta" && isAdmin ? adminLink : null}
+      </ul>
+    </div>
+  ));
+
   return (
     <nav
       ref={navRef}
       aria-label="Navegação principal"
       data-tour="sidenav"
       data-collapsed={collapsed ? "true" : undefined}
-      className="sidenav"
+      data-fino={glass && fino ? "" : undefined}
+      data-glass-host={glass ? "" : undefined}
+      className={glass ? "sidenav sidenav-vidro" : "sidenav"}
     >
+      {glass ? <PainelVidro /> : null}
       <SideNavBrand href="/agenda" label="Bubbly, início" subtitle={userName} />
       <button
         type="button"
@@ -169,8 +215,10 @@ export function SideNav({
         title="Buscar (Ctrl K)"
         data-tip-title="Buscar no Bubbly"
         data-tip-hint="Telas, seções e folhas do app."
+        data-glass-host={glass ? "" : undefined}
         onClick={() => openSearch()}
       >
+        {glass ? <Vidro /> : null}
         <Icon name="search" size={22} className="sidenav-icon" />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
           Buscar no Bubbly
@@ -179,8 +227,22 @@ export function SideNav({
           Ctrl K
         </kbd>
       </button>
-      <button type="button" className="sidenav-new" title="Novo agendamento (N)" onClick={() => openNewAppointment()}>
-        <NavIcon name="novo" />
+      <button
+        type="button"
+        className="sidenav-new"
+        title="Novo agendamento (N)"
+        data-glass-host={glass ? "" : undefined}
+        data-glass-tempo={glass ? "quick" : undefined}
+        onClick={() => openNewAppointment()}
+      >
+        {glass ? <NovoVidro gota={!fino} /> : null}
+        {glass ? (
+          <span className="sidenav-gota" data-glass-drop={fino ? undefined : ""}>
+            <NavIcon name="novo" />
+          </span>
+        ) : (
+          <NavIcon name="novo" />
+        )}
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
           Novo agendamento
         </span>
@@ -189,18 +251,18 @@ export function SideNav({
         </kbd>
       </button>
       <div ref={listRef} className="sidenav-scroll">
-        <span aria-hidden="true" className="sidenav-indicator" />
-        {navFor(role, activePros, ownsOffers).map((g) => (
-          // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
-          // dos formulários (getByLabel). O título fica como texto lido antes da lista.
-          <div key={g.group} className="sidenav-group">
-            <p className="sidenav-label">{g.label}</p>
-            <ul className="sidenav-list">
-              {g.items.map(link)}
-              {g.group === "conta" && isAdmin ? adminLink : null}
-            </ul>
+        {glass ? (
+          // A gota mede e corre sobre a lista inteira, não só sobre a parte à vista
+          <div data-glass-host="" className="sidenav-itens">
+            <TabsLens value={secoes.flatMap((g) => g.items).find((i) => isNavActive(pathname, i.href))?.href ?? ""} />
+            {grupos}
           </div>
-        ))}
+        ) : (
+          <>
+            <span aria-hidden="true" className="sidenav-indicator" />
+            {grupos}
+          </>
+        )}
       </div>
       <div className="sidenav-foot">
         <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} hasAddress={hasAddress} />

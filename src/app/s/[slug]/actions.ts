@@ -17,6 +17,7 @@ import { loadClientHome, type ClientHome } from "@/features/public-booking/home"
 import { DEVICE_DAYS, deviceCookieName, forgetDevice } from "@/features/public-booking/identity";
 import { requestCode, verifyCode } from "@/features/public-booking/otp";
 import { loadPublicSlots, tenantBySlug } from "@/features/public-booking/public";
+import { rateVisit } from "@/features/public-booking/rating";
 import { todayStr } from "@/lib/dates";
 import { fail, type ActionResult } from "@/lib/errors";
 
@@ -91,6 +92,17 @@ export async function loadVisitsAction(slug: string): Promise<ActionResult<Clien
   const token = (await cookies()).get(deviceCookieName(p.data))?.value;
   const home = token ? await loadClientHome(p.data, token, new Date(), { visitsLimit: 50 }) : null;
   return home ? { ok: true, data: home.visits } : fail("TICKET_INVALID");
+}
+
+/** Nota da última visita (1 a 5). O navegador manda só o dia que viu; quem é e qual visita saem do cookie, aqui. */
+export async function rateVisitAction(slug: string, date: string, stars: number): Promise<ActionResult> {
+  const p = z
+    .object({ slug: slugSchema, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), stars: z.number().int().min(1).max(5) })
+    .safeParse({ slug, date, stars });
+  if (!p.success) return fail("VALIDATION");
+  const token = (await cookies()).get(deviceCookieName(p.data.slug))?.value;
+  if (!token) return fail("TICKET_INVALID");
+  return rateVisit(p.data.slug, token, { date: p.data.date, stars: p.data.stars }, new Date());
 }
 
 /** Sem `ticket`, quem agenda é o aparelho lembrado (cookie); sem nenhum dos dois, TICKET_INVALID (decidido em `bookPublic`). */

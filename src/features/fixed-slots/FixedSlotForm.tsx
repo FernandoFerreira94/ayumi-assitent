@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { weekdayOf } from "@/features/hours/slots";
 import { addDays, toInstant, todayStr } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
@@ -390,10 +391,10 @@ export function FixedSlotForm({
           </p>
         ) : null}
         {slotId ? <p className="text-center text-sm font-semibold text-muted">Vale para os próximos.</p> : null}
-        <button type="button" onClick={() => onSubmit(rule)} disabled={pending || !ready} className={primaryButton}>
+        <Botao type="button" onClick={() => onSubmit(rule)} disabled={pending || !ready} className={primaryButton}>
           {pending ? <span className="spin" aria-hidden="true" /> : null}
           {pending ? "Marcando…" : `Fixar ${fixedLabel(rule)}`}
-        </button>
+        </Botao>
       </div>
     </div>
   );

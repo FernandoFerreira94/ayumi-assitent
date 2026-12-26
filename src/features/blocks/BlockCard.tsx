@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { createBlock, deleteBlock } from "./actions";
 import { daysLabel, periodText, type DayRange } from "./days";
@@ -83,14 +84,14 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
           </>
         )}
       </div>
-      <button
+      <Botao
         type="button"
         onClick={remove}
         disabled={pending}
         className={`btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60 ${range ? "w-full" : ""}`}
       >
         {pending ? "Removendo…" : removeLabel}
-      </button>
+      </Botao>
     </li>
   );
 }

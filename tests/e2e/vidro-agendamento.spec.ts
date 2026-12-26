@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { lastCodeSentTo } from "./fake-whatsapp";
 import { expect as baseExpect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
+import { motorSemDesenho } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -79,6 +80,7 @@ async function shot(page: Page, name: string, fullPage = false) {
 const card = (page: Page) => page.getByRole("region", { name: "Como você recebe" });
 
 test("cadastra o Pix, liga o sinal e tudo fica depois de recarregar", async ({ page, context }) => {
+  await motorSemDesenho(context);
   // Ajustes e link do cliente no mesmo teste, com o WebGL em software
   test.setTimeout(240_000);
   const errors: string[] = [];
@@ -149,6 +151,7 @@ test("primeira vez: endereço sugerido pelo nome; sem o WhatsApp conectado ao vi
 });
 
 test("Aprovar em vidro cobra o sinal", async ({ page, context }) => {
+  await motorSemDesenho(context);
   const id = await seed(context, `vidro-ap-${randomUUID().slice(0, 6)}`);
   await sql`update tenants set public_needs_ok = true, deposit_mode = 'pix_key', pix_key = 'maria@studio.com', deposit_pct = 30 where id = ${id}`;
   const [svc] = await sql`select id from services where tenant_id = ${id}`;

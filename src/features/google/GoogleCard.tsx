@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { authClient } from "@/lib/auth-client";
 import { TileTitle } from "@/components/ui/Icon";
 import { disconnectGoogle } from "./actions";
@@ -134,17 +135,17 @@ export function GoogleCard({
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold" onClick={cancel}>
+            <Botao type="button" className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold" onClick={cancel}>
               Agora não
-            </button>
-            <button
+            </Botao>
+            <Botao
               type="button"
               className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold"
               onClick={() => setPasswordOpen(true)}
               autoFocus
             >
               Criar senha
-            </button>
+            </Botao>
           </div>
         </div>
         {sheet}
@@ -166,7 +167,7 @@ export function GoogleCard({
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <button
+            <Botao
               type="button"
               className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
               onClick={cancel}
@@ -174,7 +175,7 @@ export function GoogleCard({
               autoFocus
             >
               Cancelar
-            </button>
+            </Botao>
             <button
               type="button"
               className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"

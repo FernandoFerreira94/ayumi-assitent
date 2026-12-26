@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
@@ -54,9 +55,9 @@ export function CourtesySheet({ row, choices }: { row: OverviewRow; choices: rea
         setOpen(o);
       }}
     >
-      <Drawer.Trigger className="btn-glass mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 font-bold">
+      <Botao como={Drawer.Trigger} className="btn-glass mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-4 font-bold">
         <Icon name="sparkles" size={18} /> Conceder cortesia
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-[60] bg-black/30" />
         <Drawer.Content
@@ -106,9 +107,9 @@ export function CourtesySheet({ row, choices }: { row: OverviewRow; choices: rea
               </p>
             </div>
             <div className="px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-3 md:px-0 md:pb-0">
-              <button type="submit" disabled={pending || !reason.trim()} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60">
+              <Botao type="submit" disabled={pending || !reason.trim()} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60">
                 {pending ? "Concedendo…" : `Conceder ${courtesyLabel(days)} grátis`}
-              </button>
+              </Botao>
             </div>
           </form>
         </Drawer.Content>

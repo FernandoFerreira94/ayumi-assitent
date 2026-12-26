@@ -34,6 +34,13 @@ Parte da ficha [Agendamento online](../agendamento-online.md).
 - `home.ts`: `loadClientHome(slug, token, now)` (token cru do cookie) → `{ firstName, next, address, visits (2 done), total }` ou null (aparelho inválido ou sem ficha). `next` = status vivo (pendente, confirmado, remarcação pedida) futuro: `{ date, time, service, professional, durationMin, priceCents, state, asked, actions, depositAtRisk }`, sem id. `findNext` é a fonte única da tela e da gravação. A tela usa isso na "Página do cliente v2" (abaixo).
 - Testes: `tests/db/public-device.test.ts`, `tests/db/public-home.test.ts`.
 
+### Nota do atendimento (26/12, só no link em vidro)
+- "Como foi o atendimento?" (`VisitRating.tsx`) acima de "Suas visitas": só sobre a última visita concluída, até 30 dias depois e uma vez; um toque grava e dá para trocar enquanto a página está aberta.
+- `features/public-booking/rating.ts`: `pendingRating` (tela) e `rateVisit` (gravação). O navegador manda só o dia que viu; se outra visita foi concluída no meio tempo, recusa. Sem a chave do estabelecimento, `NOT_FOUND`.
+- Tabela `appointment_ratings` (migration `0169`, uma por agendamento, `stars` 1 a 5, RLS). O salão vê no Histórico do cliente e no cartão do atendimento. Sem aviso no sino nem WhatsApp.
+- Antes de abrir para todos: uma linha na página de privacidade.
+- Testes: `tests/db/ratings.test.ts`, `tests/unit/visit-rating.test.tsx`, `tests/e2e/vidro-link.spec.ts`.
+
 ## Ações do cliente no horário
 - Regras puras em `change-rules.ts` (`clientActions`), gravação em `change.ts` (`reschedulePublic`, `swapServicePublic`, `requestCancelPublic`; leituras `loadChangeSlots`, `loadSwapOptions`). Sempre recalculadas no servidor.
 - **Na hora** = o link não exige aprovação E faltam pelo menos `cancel_notice_hours` para o horário E não há pedido em aberto. Remarcar: na hora move (mesmo serviço, valor, duração e profissional); senão vira pedido com dia e horário, e o horário atual segue reservado. Cancelar é sempre pedido; quem já pediu não vê a ação.

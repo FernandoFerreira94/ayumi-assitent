@@ -168,6 +168,7 @@ function Month({
   return (
     <div
       className="dias-mes"
+      data-passa-nao=""
       data-fechando={closing || undefined}
       style={{ "--linhas": rows.length, "--linha": row } as React.CSSProperties}
       onAnimationEnd={(e) => {

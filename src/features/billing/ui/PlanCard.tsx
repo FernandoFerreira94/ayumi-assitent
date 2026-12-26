@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Icon, IconTile } from "@/components/ui/Icon";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
 import { getPlan } from "../plans";
 import { payHref } from "../site-choice";
@@ -48,9 +48,9 @@ export function PlanCard({
   // Teste ou sem plano: o convite a cadastrar o cartão, com o dia em que ele é cobrado
   const register = checkoutOpen ? (
     <>
-      <Link href={payHref()} className={primary}>
+      <BotaoLink acao href={payHref()} className={primary}>
         Cadastrar pagamento
-      </Link>
+      </BotaoLink>
       <p className="text-sm text-muted">
         {chargeOn
           ? `Já pode cadastrar o cartão: a primeira cobrança é só em ${chargeOn}.`
@@ -121,9 +121,9 @@ export function PlanCard({
             </span>
           </div>
           {checkoutOpen ? (
-            <Link href={payHref()} className={primary}>
+            <BotaoLink acao href={payHref()} className={primary}>
               Continuar
-            </Link>
+            </BotaoLink>
           ) : null}
         </div>
       );
@@ -139,14 +139,14 @@ export function PlanCard({
               <span className="text-sm font-semibold text-muted">O Mercado Pago tenta de novo nos próximos dias.</span>
             </span>
           </div>
-          <a
+          <Botao como="a"
             href={MP_SUBSCRIPTIONS}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-2xl px-5 font-bold"
           >
             Trocar cartão no Mercado Pago <Icon name="external" size={16} />
-          </a>
+          </Botao>
         </div>
       );
       break;
@@ -187,15 +187,15 @@ export function PlanCard({
           {view.state === "canceled" && checkoutOpen ? (
             <>
               <p className="text-sm font-semibold text-muted">{resubscribeNote(chargeOn)}</p>
-              <Link href={previousPlanHref(view)} className={primary}>
+              <BotaoLink acao href={previousPlanHref(view)} className={primary}>
                 Assinar de novo
-              </Link>
+              </BotaoLink>
             </>
           ) : null}
           {view.state === "active" && !ending && checkoutOpen ? (
-            <Link href={payHref()} className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
+            <BotaoLink href={payHref()} className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
               Mudar plano ou período
-            </Link>
+            </BotaoLink>
           ) : null}
           {view.state === "active" && !ending ? (
             <button

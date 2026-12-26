@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { CampoDia } from "@/components/ui/CampoDia";
+import { Botao } from "@/components/ui/Botao";
 import { RoletaHora, type RoletaRef } from "@/components/ui/RoletaHora";
 import { useGlass } from "@/features/glass/useGlass";
 import { notify } from "@/components/feedback/toast";
@@ -74,14 +75,14 @@ export function ClientFixedCard({
     if (!pkg) return null;
     return (
       <>
-        <button
+        <Botao
           type="button"
           onClick={() => setSheet("create")}
           className="btn-tint flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
         >
           <Icon name="calendar" size={16} />
           Agendar sessões do pacote
-        </button>
+        </Botao>
         {sheet === "create" ? (
           <PackageScheduleSheet
             clientId={clientId}
@@ -224,22 +225,22 @@ function Miss({
       ) : null}
       <div className="flex gap-2">
         {picking ? null : (
-          <button
+          <Botao
             type="button"
             onClick={() => setPicking(true)}
             className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold"
           >
             Escolher outro
-          </button>
+          </Botao>
         )}
-        <button
+        <Botao
           type="button"
           onClick={() => resolve("skip")}
           disabled={pending}
           className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
         >
           Pular
-        </button>
+        </Botao>
       </div>
     </li>
   );
@@ -294,14 +295,14 @@ function Pick({
         )}
       </div>
       {glass ? <RoletaHora ref={roleta} inicio={slot.rule.time} /> : null}
-      <button
+      <Botao
         type="button"
         onClick={async () => onPick({ date, time: (await roleta.current?.horario()) ?? time })}
         disabled={pending}
         className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold disabled:opacity-60"
       >
         Marcar
-      </button>
+      </Botao>
     </div>
   );
 }

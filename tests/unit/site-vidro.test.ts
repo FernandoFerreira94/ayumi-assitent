@@ -22,7 +22,7 @@ describe("prévia do vidro no site", () => {
 
   it("?vidro=1 liga e fica ligado nas outras páginas; ?vidro=0 desliga", () => {
     expect(abre("?vidro=1").on).toBe(true);
-    expect(abre("").pedidos).toEqual(["/css/vidro.css?v=1", "/js/vidro.js?v=1"]);
+    expect(abre("").pedidos).toEqual(["/css/vidro.css?v=2", "/js/vidro.js?v=2"]);
     expect(abre("?vidro=0")).toEqual({ on: false, pedidos: [] });
     expect(abre("").on).toBe(false);
   });

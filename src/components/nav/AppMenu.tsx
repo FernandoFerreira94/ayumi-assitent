@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
+import { BotaoLink } from "@/components/ui/Botao";
+import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import type { WhatsAppState } from "@/features/shell/status";
 import type { Role } from "@/features/team/permissions";
 import { NAV_ICONS } from "./nav-icons";
 import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry } from "./nav-items";
 import { ConnectionTiles } from "./ConnectionTiles";
 import { useConnections } from "./connections";
+import { CardVidro } from "./MenuVidro";
 import { SignOutButton } from "./SignOutButton";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 
@@ -33,6 +36,8 @@ const ADMIN_ITEM: Pick<NavEntry, "href" | "label" | "icon" | "admin"> = ADMIN_NA
 
 /** Arrastar a folha para cima mais que isso fecha; menos, ela volta. */
 const DRAG_CLOSE_PX = 60;
+/** Fim da subida da folha (.app-menu, 0,45 s): só então o vidro dos cards é desmontado. */
+const LEAVE_MS = 500;
 
 export function initials(name: string | null | undefined): string {
   const parts = name?.trim().split(/\s+/).filter(Boolean) ?? [];
@@ -86,6 +91,17 @@ export function AppMenu({
   // Conexão que pede ação (hoje: WhatsApp caiu): ponto âmbar no avatar e em Ajustes, para ver sem abrir nada
   const attention = whatsapp === "other";
 
+  // Vidro nos cards só com o menu na tela: são mais de 15 peças
+  const glass = useSurfaceGlass();
+  const [shown, setShown] = useState(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+
+  const open = () => {
+    clearTimeout(leaving.current);
+    setShown(true);
+    ref.current?.showModal();
+  };
   const close = () => ref.current?.close();
   const follow = (dy: number) => {
     // Só acompanha o dedo para cima; para baixo a folha já está no lugar
@@ -105,7 +121,7 @@ export function AppMenu({
         type="button"
         aria-label={attention ? "Abrir menu, uma conexão pede atenção" : "Abrir menu"}
         aria-haspopup="dialog"
-        onClick={() => ref.current?.showModal()}
+        onClick={open}
         className="avatar relative grid size-11 shrink-0 place-content-center rounded-full text-sm font-bold text-white"
       >
         {abbr}
@@ -142,7 +158,10 @@ export function AppMenu({
         }}
         onPointerUp={(e) => endDrag(e.clientY)}
         onPointerCancel={() => endDrag(dragFrom.current ?? 0)}
-        className="app-menu"
+        onClose={() => {
+          leaving.current = setTimeout(() => setShown(false), LEAVE_MS);
+        }}
+        className={glass ? "app-menu app-menu-vidro" : "app-menu"}
       >
         <div className="status-fill" aria-hidden="true" />
         {/* Coluna minmax(0,1fr): sem ela o nome longo (truncate) alarga o grid além da tela e empurra tudo à direita */}
@@ -162,13 +181,13 @@ export function AppMenu({
             </div>
             <Mascot idle size={64} className="shrink-0" />
           </Link>
-          <Link
+          <BotaoLink
             href="/perfil"
             onClick={close}
             className="btn-tint flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-bold"
           >
             Meu perfil
-          </Link>
+          </BotaoLink>
           {/* Grupos por intenção (prancha gestão v2, tela 1): título pequeno e cartões de 3 em 3 */}
           <div className="grid gap-1">
             {navFor(role, activePros, ownsOffers).map((g) => (
@@ -181,6 +200,7 @@ export function AppMenu({
                   {(g.group === "conta" && isAdmin ? [...g.items, ADMIN_ITEM] : g.items).map((item) => {
                     const badge = item.href === "/pendencias" && pendencias > 0 ? pendencias : 0;
                     const alert = item.href === "/ajustes" && attention;
+                    const on = isNavActive(pathname, item.href);
                     return (
                       <li key={item.href}>
                         <Link
@@ -188,13 +208,19 @@ export function AppMenu({
                           onClick={close}
                           // /admin registra cada visita: não pré-carregar
                           prefetch={item.href === ADMIN_ITEM.href ? false : undefined}
-                          aria-current={isNavActive(pathname, item.href) ? "page" : undefined}
-                          className="relative flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface px-1 py-3 text-center text-[13px] font-semibold shadow-[0_6px_16px_-6px_rgba(40,24,110,0.28)] hover:bg-soft aria-[current=page]:bg-soft"
+                          aria-current={on ? "page" : undefined}
+                          data-glass-host={glass ? "" : undefined}
+                          className={
+                            glass
+                              ? "menu-card"
+                              : "relative flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface px-1 py-3 text-center text-[13px] font-semibold shadow-[0_6px_16px_-6px_rgba(40,24,110,0.28)] hover:bg-soft aria-[current=page]:bg-soft"
+                          }
                         >
+                          {glass && shown ? <CardVidro on={on} /> : null}
                           {icon(NAV_ICONS[item.icon])}
                           {item.label}
                           {item.admin ? (
-                            <span className="absolute right-1.5 top-1.5 rounded-full bg-wait-bg px-1.5 text-[11px] font-bold leading-4 text-wait">
+                            <span className={`absolute rounded-full bg-wait-bg px-1.5 text-[11px] font-bold leading-4 text-wait ${glass ? "-top-1.5 right-2" : "right-1.5 top-1.5"}`}>
                               <span aria-hidden="true">Admin</span>
                               <span className="sr-only">, só Admin</span>
                             </span>

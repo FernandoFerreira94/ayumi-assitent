@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
+import { motorSemDesenho } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -47,6 +48,7 @@ async function semWebGL2(page: Page) {
 }
 
 test("alerta em vidro pergunta primeiro e só depois abre as perguntas", async ({ page, context }) => {
+  await motorSemDesenho(context);
   test.slow(); // WebGL em software no CI
   await comVidro(context);
   await page.goto("/agenda");

@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { CampoDia } from "@/components/ui/CampoDia";
-import { Drawer } from "vaul";
+import { CampoHora } from "@/components/ui/CampoHora";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
@@ -331,9 +333,9 @@ export function EditDetailsSheet({
             <div className={SHEET_SCROLL}>
               <div role="alert" className="grid gap-3 rounded-2xl bg-fail-bg p-4 text-sm font-semibold text-fail">
                 {messageFor(loadError)}
-                <button type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
+                <Botao type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
                   Tentar de novo
-                </button>
+                </Botao>
               </div>
             </div>
           ) : !data || !next ? (
@@ -438,18 +440,15 @@ export function EditDetailsSheet({
                         invalid={error === "SLOT_TAKEN"}
                         className={`min-w-0 flex-1 bg-transparent text-base font-bold ${glass ? "min-h-11" : ""}`}
                       />
-                      <select
+                      <CampoHora
+                        ariaLabel="Horário"
                         required
                         value={time}
-                        onChange={(e) => setTime(e.target.value)}
-                        aria-label="Horário"
+                        onChange={setTime}
+                        opcoes={timeOptions({ include: start })}
                         aria-invalid={error === "SLOT_TAKEN" || undefined}
                         className="h-11 shrink-0 rounded-xl bg-soft px-2 text-base font-bold text-primary-text"
-                      >
-                        {timeOptions({ include: start }).map((t) => (
-                          <option key={t}>{t}</option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   ) : null}
                   <div className="flex min-h-14 items-center gap-3 px-4" role="group" aria-label="Duração">
@@ -705,14 +704,14 @@ export function EditDetailsSheet({
                       </span>
                       <b className="text-[28px] leading-tight tabular-nums text-primary-text">{formatBRL(next.priceCents)}</b>
                     </div>
-                    <button
+                    <Botao
                       type="submit"
                       disabled={pending || badDiscount || (!!kind && !discountRaw) || rows.some((r) => !r.id)}
                       className="btn-tint flex min-h-13 shrink-0 items-center justify-center gap-2 rounded-full px-8 text-[17px] font-bold disabled:opacity-60"
                     >
                       {pending ? <span className="spin" aria-hidden="true" /> : null}
                       {pending ? "Salvando…" : "Salvar"}
-                    </button>
+                    </Botao>
                   </div>
                 )}
               </footer>

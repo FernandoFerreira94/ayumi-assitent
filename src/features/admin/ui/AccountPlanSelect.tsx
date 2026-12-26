@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { CampoLista } from "@/components/ui/CampoLista";
+import { Botao } from "@/components/ui/Botao";
 import { setAccountPlanAdminAction } from "../account-plan-actions";
 import { planLabel, type UsageRow } from "../usage-rules";
 
@@ -26,28 +28,23 @@ export function AccountPlanSelect({ tenantId, name, plan }: { tenantId: string; 
 
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <select
-        aria-label={`Plano de ${name}`}
+      <CampoLista
+        ariaLabel={`Plano de ${name}`}
         value={choice}
         disabled={pending}
-        onChange={(e) => setChoice(e.target.value as UsageRow["plan"])}
+        onChange={setChoice}
+        opcoes={PLANS.map((p) => ({ value: p, label: planLabel(p) }))}
         className="min-h-11 w-34 rounded-2xl border-[1.5px] border-line bg-surface px-3 text-base font-semibold focus:border-primary"
-      >
-        {PLANS.map((p) => (
-          <option key={p} value={p}>
-            {planLabel(p)}
-          </option>
-        ))}
-      </select>
+      />
       {choice !== plan ? (
-        <button
+        <Botao
           type="button"
           onClick={apply}
           disabled={pending}
           className="btn-tint min-h-11 rounded-2xl px-4 font-bold disabled:opacity-60"
         >
           {pending ? "Aplicando…" : "Aplicar"}
-        </button>
+        </Botao>
       ) : null}
     </span>
   );

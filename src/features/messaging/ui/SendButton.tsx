@@ -1,4 +1,5 @@
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 
 export type SendState = "idle" | "sending" | "done" | "failed";
 
@@ -19,7 +20,7 @@ export function SendButton({
 }) {
   if (state === "sending")
     return (
-      <button
+      <Botao
         type="button"
         disabled
         aria-busy="true"
@@ -27,7 +28,7 @@ export function SendButton({
       >
         <span className="spin" aria-hidden />
         Enviando…
-      </button>
+      </Botao>
     );
   if (state === "done")
     return (
@@ -57,15 +58,10 @@ export function SendButton({
       </button>
     );
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`${base} ${sent ? "btn-glass" : "btn-tint"}`}
-    >
+    <Botao type="button" disabled={disabled} onClick={onClick} className={`${base} ${sent ? "btn-glass" : "btn-tint"}`}>
       <Icon name={sent ? "refresh" : "message"} size={18} />
       {sent ? "Reenviar" : "Enviar agora"}
-    </button>
+    </Botao>
   );
 }
 

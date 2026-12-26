@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { NewPromotionSheet } from "./DiscountPromos";
 import { NewTemplateSheet } from "./PackageSheets";
@@ -39,9 +40,12 @@ export function CreateOffer({
   return (
     <>
       <Drawer.Root direction={side} open={asking} onOpenChange={setAsking} repositionInputs={false}>
-        <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-bold">
+        <Botao
+          como={Drawer.Trigger}
+          className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-bold"
+        >
           + Criar oferta
-        </Drawer.Trigger>
+        </Botao>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
           <Drawer.Content

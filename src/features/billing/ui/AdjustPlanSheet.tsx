@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
 import { changePlanAction } from "../actions";
@@ -109,7 +110,7 @@ export function AdjustPlanSheet({
 
         {warning ? <p className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-bold">{warning}</p> : null}
 
-        <button
+        <Botao
           type="button"
           onClick={() => void save()}
           disabled={busy || unchanged}
@@ -122,7 +123,7 @@ export function AdjustPlanSheet({
           ) : (
             "Salvar ajuste"
           )}
-        </button>
+        </Botao>
       </div>
     </PlanSheetShell>
   );

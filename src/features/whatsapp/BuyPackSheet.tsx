@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { buyPackAction } from "@/features/billing/pack-actions";
 import { packs, type PackId } from "@/features/billing/packs";
 import { Spinner } from "@/features/billing/ui/PlanSheetShell";
@@ -72,7 +73,7 @@ export function BuyPackSheet({ open, onClose, lastDay }: { open: boolean; onClos
               {messageFor(failure)}
             </p>
           ) : null}
-          <button
+          <Botao
             type="button"
             onClick={() => void pay()}
             disabled={busy}
@@ -86,7 +87,7 @@ export function BuyPackSheet({ open, onClose, lastDay }: { open: boolean; onClos
             ) : (
               `Pagar ${formatBRL(pack.cents)}`
             )}
-          </button>
+          </Botao>
           <p className="text-center text-xs font-semibold text-muted">
             Pagamento único pelo Mercado Pago. O saldo entra quando o pagamento é confirmado.
           </p>

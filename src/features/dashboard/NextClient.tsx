@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { Cartao } from "@/components/ui/Cartao";
 import { EditAppointmentSheet } from "@/features/appointments/EditAppointmentSheet";
 import { useValuesHidden } from "@/features/finance/hide-values";
 import { CHAT_BUTTON, ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
@@ -20,12 +21,12 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
   const masked = useValuesHidden() !== false;
   if (!next) {
     return (
-      <section aria-label={isToday ? "Próximo cliente" : "Primeiro cliente do dia"} className={BOX}>
+      <Cartao aria-label={isToday ? "Próximo cliente" : "Primeiro cliente do dia"} className={BOX}>
         <h2 className={BOX_TITLE}>{isToday ? "Próximo cliente" : "Primeiro cliente do dia"}</h2>
         <p className="py-3 text-sm font-semibold text-muted">
           {isToday ? "Ninguém mais para hoje. Aproveite para chamar quem está no retorno." : "Nenhum atendimento nesse dia."}
         </p>
-      </section>
+      </Cartao>
     );
   }
   const status = NEXT_STATUS[next.status];
@@ -36,7 +37,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
   const title = !isToday ? "Primeiro cliente do dia" : next.current ? "Atendendo agora" : "Próximo cliente";
 
   return (
-    <section aria-label={title} className={BOX}>
+    <Cartao aria-label={title} className={BOX}>
       <h2 className={BOX_TITLE}>
         {title}
         <Link href={`/clientes?q=${encodeURIComponent(next.clientName)}`} className={BOX_LINK}>
@@ -132,6 +133,6 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
           triggerClassName={`${btn} btn-glass`}
         />
       </div>
-    </section>
+    </Cartao>
   );
 }

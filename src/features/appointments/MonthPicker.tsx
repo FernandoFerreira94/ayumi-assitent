@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { formatMonthYear } from "@/lib/dates";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -94,25 +95,25 @@ export function MonthPicker({ date, today, base = "/calendario" }: { date: strin
           <Drawer.Title className="pb-1 text-xl font-bold">Escolher mês</Drawer.Title>
           <Drawer.Description className="sr-only">A agenda abre no primeiro dia do mês escolhido.</Drawer.Description>
           <div className="flex items-center justify-between pb-3">
-            <button
+            <Botao
               type="button"
               onClick={() => setYear((y) => y - 1)}
               aria-label="Ano anterior"
               className="btn-glass grid size-11 place-content-center rounded-full"
             >
               {chevron("M15 5l-7 7 7 7")}
-            </button>
+            </Botao>
             <p className="text-lg font-bold tabular-nums" aria-live="polite">
               {year}
             </p>
-            <button
+            <Botao
               type="button"
               onClick={() => setYear((y) => y + 1)}
               aria-label="Próximo ano"
               className="btn-glass grid size-11 place-content-center rounded-full"
             >
               {chevron("M9 5l7 7-7 7")}
-            </button>
+            </Botao>
           </div>
           <ul className="grid grid-cols-3 gap-2 pb-2">
             {MONTHS.map((label, i) => {

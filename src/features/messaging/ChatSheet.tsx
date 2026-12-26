@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { CorpoConversa } from "@/components/ui/CorpoConversa";
 import { useGlass } from "@/features/glass/useGlass";
@@ -371,7 +371,8 @@ export function ChatSheet({
               className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-line md:hidden"
               aria-hidden="true"
             />
-            {/* No celular a folha não tem X: este botão sai da conversa se ela abriu sem querer (no PWA não há voltar do navegador) */}
+            {/* No tema atual a folha do celular não tem X: este botão sai da conversa se ela abriu sem querer (no PWA não há voltar do navegador) */}
+            {glass ? null : (
             <Drawer.Close
               aria-label="Voltar"
               className="btn-glass mt-2 grid size-11 shrink-0 place-content-center rounded-full focus-visible:outline-2 focus-visible:outline-primary md:hidden"
@@ -389,6 +390,7 @@ export function ChatSheet({
                 <path d="M15 5l-7 7 7 7" />
               </svg>
             </Drawer.Close>
+            )}
             <span
               className="mt-2 grid size-11 shrink-0 place-content-center rounded-full bg-soft font-bold text-primary-text"
               aria-hidden="true"
