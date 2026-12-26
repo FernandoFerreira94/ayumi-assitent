@@ -4,7 +4,7 @@ import type { MascotMood } from "./Mascot";
 export type FeedbackKind = "success" | "error" | "warning" | "info" | "loading";
 
 /**
- * Registro único: tipo de retorno → expressão do mascote. Vale para os 8 mascotes (o rosto é o mesmo em todos),
+ * Registro único: tipo de retorno → expressão do mascote. Vale para todos os mascotes (os de rosto próprio desenham as mesmas expressões),
  * então trocar o tema em Meu perfil troca o corpo e as cores, e a expressão continua dizendo o que aconteceu.
  */
 export const FEEDBACK_MOOD: Record<FeedbackKind, MascotMood> = {

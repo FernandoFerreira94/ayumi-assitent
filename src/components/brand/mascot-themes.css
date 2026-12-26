@@ -549,6 +549,52 @@
   --m-x: #3f3f46;
 }
 
+[data-mascot="capivara"] {
+  --bg: #fbf8f5;
+  --page: #f5efe9;
+  --fg: #241a13;
+  --line: #ece3da;
+  --primary: #6f4e37;
+  --primary-text: #6f4e37;
+  --on-primary: #ffffff;
+  --soft: #f3e9df;
+  --accent: #ffb057;
+  --m-rim-0: #8a5d3b;
+  --m-rim-1: #d9b48f;
+  --m-rim-2: #ffb057;
+  --m-rim-3: #5b3a22;
+  --m-rim-4: #b98556;
+  --m-body-0: #f0d6b8;
+  --m-body-1: #c99c70;
+  --m-eye: #2e1a0e;
+  --m-paw: #d9b48f;
+  --m-cheek: #ff9d7a;
+  --m-x: #8f6240;
+}
+
+[data-mascot="papagaio"] {
+  --bg: #f8fbf3;
+  --page: #eff6e6;
+  --fg: #18200f;
+  --line: #e3ecd8;
+  --primary: #3f7d0a;
+  --primary-text: #3a7309;
+  --on-primary: #ffffff;
+  --soft: #ebf6d8;
+  --accent: #ff6b4a;
+  --m-rim-0: #3f8a0c;
+  --m-rim-1: #b7e26a;
+  --m-rim-2: #ffd23d;
+  --m-rim-3: #1f6b2a;
+  --m-rim-4: #7cc42a;
+  --m-body-0: #d9f59a;
+  --m-body-1: #8fd13f;
+  --m-eye: #1d2b12;
+  --m-paw: #b7e26a;
+  --m-cheek: #ff8f7a;
+  --m-x: #3f9a1f;
+}
+
 /* Abertura (Splash.tsx): só o mascote escolhido aparece */
 .splash-kind {
   display: none;
@@ -576,6 +622,8 @@
 [data-mascot="dino"] .splash-kind[data-k="dino"],
 [data-mascot="tubarao"] .splash-kind[data-k="tubarao"],
 [data-mascot="polvo"] .splash-kind[data-k="polvo"],
-[data-mascot="gorila"] .splash-kind[data-k="gorila"] {
+[data-mascot="gorila"] .splash-kind[data-k="gorila"],
+[data-mascot="capivara"] .splash-kind[data-k="capivara"],
+[data-mascot="papagaio"] .splash-kind[data-k="papagaio"] {
   display: block;
 }
