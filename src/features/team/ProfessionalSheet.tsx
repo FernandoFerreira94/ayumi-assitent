@@ -17,6 +17,7 @@ import { canOwnOffers } from "@/features/wallet/offer-scope";
 import { formatBRL } from "@/lib/dates";
 import { PAYROLL_PERIODS, type PayrollPeriodKind } from "@/features/payroll/period";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import { SeatUpgradeSheet } from "./SeatUpgradeSheet";
 import { maskMoney } from "@/lib/money";
 import {
@@ -965,6 +966,7 @@ function ActiveSection({
   const [busy, setBusy] = useState(false);
 
   async function deactivate(plan: Plan) {
+    if (!(await confirmIdentity("Desativar o profissional"))) return;
     setBusy(true);
     const res = await orOffline(removeProfessional(pro.id, plan));
     setBusy(false);

@@ -1,6 +1,6 @@
 # Apps da loja (Android e iPhone)
 
-Atualizado em 24/12/2026.
+Atualizado em 26/12/2026.
 
 **Em linguagem simples:** são as versões do Bubbly para baixar na Google Play e na App Store. É o mesmo app de sempre dentro de uma casca de celular: o que muda no site chega ao app sozinho, e o app ganha avisos, contatos do celular e vibração.
 
@@ -42,6 +42,17 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - Manifesto: receiver `AgendaWidget` (`exported=false`), service `WidgetSyncJob` (`BIND_JOB_SERVICE`) e permissão `ACCESS_NETWORK_STATE`. Sem permissão nova de dado do usuário.
 - **Segurança dos dados (Play):** o aparelho guarda uma chave de leitura do widget (escopo `widget`) e a última agenda (primeiro nome do cliente, serviço, horário) em `SharedPreferences` privado (`bubbly_widget`). Ela fica **fora de qualquer cópia de segurança**: excluída em `backup_rules.xml` (`fullBackupContent`) e em `data_extraction_rules.xml` (nuvem e transferência entre aparelhos). Sai do aparelho só para `GET /api/v1/widget/agenda` no domínio do app: o release só aceita o https do próprio host do app (`server.url`); `http://localhost` e `10.0.2.2` só em build debug. Na declaração de Segurança dos dados, o widget cabe em "dados do app (nomes de clientes cadastrados pela própria usuária), coletados para a função do app, não compartilhados"; **conferir** o texto da declaração antes de publicar o build com o widget. Sair da conta apaga a chave e a agenda do aparelho.
 - Lojas: o build com o widget só entra por Codemagic com OK do Fernando. O `android-debug` agora roda `./gradlew testDebugUnitTest` (passo "Testes do widget") antes do `Build`.
+
+## Bloqueio do app
+Pede Face ID, digital, rosto ou a senha do celular para abrir o app e antes de cancelar ou excluir. Desenho: `docs/superpowers/specs/2026-12-26-bloqueio-biometria-design.md`.
+- **Plugin local `BubblyLock`** (contrato em `features/native/lock.ts`, cartão `LockCard.tsx` em Ajustes > Este aparelho). Android, em `br/app/bubbly/lock/`: `LockPlugin`, `AppLock` (capa e pedido, ligado ao ciclo de vida na `MainActivity`), `LockPolicy` (5 minutos), `LockStore` (`bubbly_lock`, fora das cópias de segurança), com `androidx.biometric` 1.1.0. iPhone, em `ios/App/App/Lock/`: `LockPlugin.swift` (registrado em `MainViewController`), `AppLock.swift` (avisado pelo `SceneDelegate`), `LockStore.swift` (`UserDefaults`), `NSFaceIDUsageDescription`.
+- **Opções** (do aparelho, desligadas no começo): "Ao abrir o app" e "Ao cancelar e excluir". Ligar ou desligar pede confirmação, feita no nativo. Sair da conta, aceitar convite saindo da conta atual e excluir a conta desligam as duas (`resetLock`).
+- **Ao abrir:** a capa nativa cobre a página ao abrir do zero e ao voltar depois de 5 minutos ou mais, por relógio que conta o celular dormindo e ignora ajuste de hora. Um pedido automático por vez; cancelou, só pelo botão "Desbloquear".
+- **Ninguém fica trancado:** biometria falhou, vale a senha do celular. Celular sem senha desliga o bloqueio sozinho e o cartão pede para criar uma.
+- **Pede confirmação** (`confirmIdentity`): cancelar horário, venda de pacote e assinatura; encerrar horário fixo e despesa fixa; cancelar a reserva de outra cliente para usar o horário (`ReservedAsk`); excluir cliente (um ou vários), serviço, produto, despesa, categoria, lista de horários, pacote, promoção e a conta; desativar profissional. **Não pede:** remarcar, faltou, concluir, desfazer, liberar bloqueio, tirar da espera, cancelar convite. Sem o plugin (navegador, PWA, app antigo) libera direto.
+- **Siri e widget:** as consultas da Siri não abrem o app e seguem respondendo (o Resumo com valores pede o iPhone desbloqueado); "Novo agendamento" abre o app e passa pela capa. O widget do Android continua mostrando o próximo horário.
+- **Limites hoje:** no Android 12 ou anterior a lista de apps recentes ainda mostra a agenda; no iPhone, o seletor de apps aberto de dentro do app também (a capa entra quando o app vai para o fundo). É possível, não conferido em aparelho, que no Android 12 ou anterior a agenda apareça por um instante ao voltar depois de 5 minutos, antes da capa. Protege o aparelho, não a conta no servidor. Só funciona com versão nova nas lojas; nas antigas não há cartão.
+- **Testado** só em emulador Android 16. O código do iPhone ainda não foi compilado nem testado.
 
 ## Levar o Android à loja (22/12/2026, PR 458)
 O app Android está publicado (`br.app.bubbly`); quem usa Android no navegador é levado a ele. Desenho: `docs/superpowers/specs/2026-12-22-android-play-store-design.md`.

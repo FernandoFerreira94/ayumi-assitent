@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { resetLock } from "@/features/native/lock";
 import { setLeaving } from "@/features/native/widget-core";
 import { confirmInvite, declineInvite } from "@/features/team/actions";
 import { authClient } from "@/lib/auth-client";
@@ -40,7 +41,8 @@ export function EmailMismatch({ token, expected, current }: { token: string; exp
     setPending(true);
     await unlinkDeviceOnSignOut();
     try {
-      await authClient.signOut();
+      const res = await authClient.signOut();
+      if (!res.error) await resetLock();
     } catch {
       setLeaving(false);
       setPending(false);
