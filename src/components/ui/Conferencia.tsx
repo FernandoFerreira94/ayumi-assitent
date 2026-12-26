@@ -48,15 +48,15 @@ const BTN = "flex min-h-13 items-center justify-center gap-2 rounded-full px-5 t
 
 /**
  * Resumo completo antes de uma ação importante: nada acontece antes do último botão, que só vale 500 ms depois de
- * ficar disponível (toque duplo na tela anterior não confirma). Só linhas e itens rolam; efeitos, caixa e botões
- * ficam sempre à vista.
+ * ficar disponível (toque duplo na tela anterior não confirma). Título, caixa e botões ficam sempre à vista; o
+ * resto rola no meio, para nada sair da tela em aparelho baixo ou com fonte ampliada.
  */
 export function Conferencia(props: Props) {
   const { open, nested = false, estado = "ready", ocupado = false, onBack } = props;
   const side = useSheetSide();
   // No celular a folha fica solta das bordas, em vidro. No computador segue no painel ao lado
   const glass = useSurfaceGlass() && side !== "right";
-  const armado = useArmado(open && estado === "ready" && !ocupado);
+  const armado = useArmado(open && estado === "ready" && !ocupado, props.aviso);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   return (
     <Root
@@ -122,44 +122,48 @@ function Corpo({
       {/* Folga à direita para o X do painel não cobrir o título */}
       <Drawer.Title className={`shrink-0 pb-3 text-xl font-bold ${side === "right" ? "pr-12" : ""}`}>{titulo}</Drawer.Title>
 
-      {pronta && aviso ? (
-        <p role="alert" className="mb-3 shrink-0 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-bold text-wait">
-          {aviso}
-        </p>
-      ) : null}
+      {/* A rolagem fica num filho: o vaul põe touch-action: none na folha e, se ela mesma rolar, o iPhone trava */}
+      <div
+        role="region"
+        aria-label="Resumo"
+        tabIndex={0}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain"
+      >
+        {pronta && aviso ? (
+          <p role="alert" className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-bold text-wait">
+            {aviso}
+          </p>
+        ) : null}
 
-      {pronta && (linhas.length > 0 || itens.length > 0) ? (
-        <div className="mb-3 min-h-0 overflow-y-auto overscroll-contain">
-          {linhas.length > 0 ? (
-            <dl className="grid gap-2">
-              {linhas.map((l) => (
-                <div key={l.label} className="flex items-baseline justify-between gap-4">
-                  <dt className="shrink-0 text-sm font-semibold text-muted">{l.label}</dt>
-                  <dd className="min-w-0 text-right text-base font-bold break-words">
-                    {l.antes ? <del className="block text-sm font-semibold text-muted">{l.antes}</del> : null}
-                    {l.value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-          {itens.length > 0 ? (
-            <ul className={`grid gap-2 ${linhas.length > 0 ? "mt-3" : ""}`}>
-              {itens.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-2">
-                  <span className="min-w-0">
-                    <span className="block text-base font-bold break-words">{i.titulo}</span>
-                    <span className="block text-sm font-semibold text-muted">{i.detalhe}</span>
-                  </span>
-                  {i.valor ? <span className="shrink-0 text-base font-bold">{i.valor}</span> : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+        {pronta && linhas.length > 0 ? (
+          <dl className="grid gap-2">
+            {linhas.map((l) => (
+              <div key={l.label} className="flex items-baseline justify-between gap-4">
+                <dt className="shrink-0 text-sm font-semibold text-muted">{l.label}</dt>
+                <dd className="min-w-0 text-right text-base font-bold break-words">
+                  {l.antes ? <del className="block text-sm font-semibold text-muted">{l.antes}</del> : null}
+                  {l.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
 
-      <div className="grid shrink-0 gap-3">
+        {pronta && itens.length > 0 ? (
+          // Altura própria: os efeitos aparecem logo depois da lista, não no fim de 50 itens
+          <ul aria-label="Itens" tabIndex={0} className="max-h-[35dvh] space-y-2 overflow-y-auto">
+            {itens.map((i) => (
+              <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-2">
+                <span className="min-w-0">
+                  <span className="block text-base font-bold break-words">{i.titulo}</span>
+                  <span className="block text-sm font-semibold text-muted">{i.detalhe}</span>
+                </span>
+                {i.valor ? <span className="shrink-0 text-base font-bold">{i.valor}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
         <Drawer.Description asChild>
           <div className="grid gap-2">
             {estado === "loading" ? (
@@ -170,7 +174,9 @@ function Corpo({
                 </div>
               </LoadingRegion>
             ) : estado === "error" ? (
-              <p className="rounded-2xl bg-fail-bg px-4 py-3 text-base font-bold text-fail">{erro}</p>
+              <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-base font-bold text-fail">
+                {erro}
+              </p>
             ) : (
               lista.map((e) => (
                 <p key={e.texto} className={`rounded-2xl px-4 py-3 text-base font-semibold ${TOM[e.tom]}`}>
@@ -180,7 +186,9 @@ function Corpo({
             )}
           </div>
         </Drawer.Description>
+      </div>
 
+      <div className="grid shrink-0 gap-3 pt-3">
         {pronta && caixa ? (
           <label className="flex min-h-13 cursor-pointer items-center gap-3 rounded-2xl bg-soft px-4 py-3 text-base font-semibold">
             <input
@@ -197,7 +205,9 @@ function Corpo({
 
         <div className="grid gap-2">
           {estado !== "error" ? (
+            // Chaves distintas: o foco de "Tentar de novo" não pode cair no botão que confirma
             <button
+              key="confirmar"
               type="button"
               disabled={!pronta || ocupado}
               aria-busy={ocupado}
@@ -207,7 +217,7 @@ function Corpo({
               {ocupado ? (ocupadoLabel ?? confirmar) : confirmar}
             </button>
           ) : onRetry ? (
-            <button type="button" onClick={onRetry} className={`${BTN} btn-tint`}>
+            <button key="tentar" type="button" onClick={onRetry} className={`${BTN} btn-tint`}>
               Tentar de novo
             </button>
           ) : null}

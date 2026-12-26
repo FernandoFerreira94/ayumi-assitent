@@ -145,16 +145,73 @@ describe("Conferencia", () => {
     expect(onBack).not.toHaveBeenCalled();
   });
 
-  it("50 itens: lista com rolagem própria, botões fora dela", () => {
+  const clicaAposTrava = () => {
+    wait(499);
+    fireEvent.click(final());
+    expect(onConfirm).not.toHaveBeenCalled();
+    wait(1);
+    fireEvent.click(final());
+    expect(onConfirm).toHaveBeenCalledOnce();
+  };
+
+  it("a trava rearma depois de ocupado", () => {
+    const { update } = show();
+    wait(2000);
+    update({ ocupado: true });
+    update({ ocupado: false });
+    clicaAposTrava();
+  });
+
+  it("a trava rearma depois de reabrir", () => {
+    const { update } = show();
+    wait(2000);
+    update({ open: false });
+    update({ open: true });
+    clicaAposTrava();
+  });
+
+  it("a trava rearma quando o aviso aparece e quando muda", () => {
+    const { update } = show();
+    wait(2000);
+    update({ aviso: "Esse horário mudou." });
+    clicaAposTrava();
+    onConfirm.mockClear();
+    update({ aviso: "O sinal foi pago." });
+    clicaAposTrava();
+  });
+
+  it("o texto do erro é um alerta", () => {
+    show({ estado: "error", erro: "Sem internet." });
+    expect(screen.getByRole("alert")).toHaveTextContent("Sem internet.");
+  });
+
+  it("o foco de Tentar de novo não passa para o botão final", () => {
+    const { update } = show({ estado: "error", onRetry: vi.fn() });
+    const retry = screen.getByRole("button", { name: "Tentar de novo" });
+    retry.focus();
+    update({ estado: "loading" });
+    update({ estado: "ready" });
+    expect(retry).not.toBeInTheDocument();
+    expect(final()).not.toHaveFocus();
+  });
+
+  it("50 itens: o meio rola com aviso, itens e efeitos; título, caixa e botões ficam fora", () => {
     const itens = Array.from({ length: 50 }, (_, i) => ({ id: String(i), titulo: `Cliente ${i}`, detalhe: "Escova", valor: "R$ 80,00" }));
-    show({ itens });
-    const lista = screen.getByRole("list");
+    show({ itens, aviso: "Esse horário mudou.", caixa: "Avisar no WhatsApp" });
+    const meio = screen.getByRole("region", { name: "Resumo" });
+    expect(meio).toHaveClass("flex-1", "min-h-0", "overflow-y-auto", "overscroll-contain");
+    expect(meio).toHaveAttribute("tabindex", "0");
+    for (const dentro of [screen.getByRole("alert"), screen.getByText("Ana Souza"), screen.getByText("O horário fica livre.")])
+      expect(meio).toContainElement(dentro);
+    for (const fora of [screen.getByText("Cancelar o horário?"), screen.getByRole("checkbox"), final(), back()])
+      expect(meio).not.toContainElement(fora);
+
+    const lista = within(meio).getByRole("list");
     expect(within(lista).getAllByRole("listitem")).toHaveLength(50);
-    const rolagem = lista.parentElement!;
-    expect(rolagem).toHaveClass("overflow-y-auto", "overscroll-contain", "min-h-0");
-    expect(rolagem).not.toContainElement(final());
-    expect(rolagem).not.toContainElement(back());
-    expect(rolagem).not.toContainElement(screen.getByText("O horário fica livre."));
+    expect(lista).toHaveClass("max-h-[35dvh]", "overflow-y-auto");
+    // Sem contain: no fim da lista o gesto segue para a área do meio
+    expect(lista).not.toHaveClass("overscroll-contain");
+    expect(lista).toHaveAttribute("tabindex", "0");
   });
 
   it("sem a chave não há data-glass-host; com a chave há, e o papel e o nome são iguais", async () => {
