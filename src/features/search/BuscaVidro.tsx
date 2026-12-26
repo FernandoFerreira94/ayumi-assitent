@@ -10,15 +10,13 @@ import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { CLEAR } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
-import { searchDataAction } from "./actions";
 import { CATALOG, type SearchItem } from "./catalog";
-import type { Found, FoundData } from "./data-core";
+import type { Found } from "./data-core";
 import { nearMiss, searchCatalog } from "./match";
 import { pushRecent } from "./recent";
+import { useData, wait } from "./use-search-data";
 
 const MAX_QUERY = 200;
-/** Espera a pessoa parar de digitar antes de ir ao servidor. */
-const DEBOUNCE_MS = 200;
 /** Quanto as telas, que já estão no aparelho, esperam pela resposta do servidor. */
 const TOGETHER_MS = 3000;
 /** Os filtros saem do campo logo que ele fica vazio, em foco (na prancha, 400 ms). */
@@ -31,43 +29,6 @@ const screenRow = (i: SearchItem): GlassSearchItem => ({
   icon: <Icon name={i.icon} size={20} />,
 });
 const foundRow = (f: Found): GlassSearchItem => ({ value: f.id, label: f.title, description: f.subtitle });
-
-const wait = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((done, stop) => {
-    const t = setTimeout(done, ms);
-    signal.addEventListener("abort", () => {
-      clearTimeout(t);
-      stop(new DOMException("aborted", "AbortError"));
-    });
-  });
-
-/** Uma ida ao servidor por texto: Clientes e Serviços perguntam ao mesmo tempo e dividem a mesma resposta. */
-function useData() {
-  const last = useRef<{ query: string; result: Promise<FoundData> } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const ask = async (query: string, signal: AbortSignal) => {
-    if (query) await wait(DEBOUNCE_MS, signal);
-    if (last.current?.query !== query) {
-      last.current = {
-        query,
-        result: searchDataAction(query).then((r) => {
-          if (!r.ok) throw new Error(r.code);
-          return r.data;
-        }),
-      };
-    }
-    try {
-      const data = await last.current.result;
-      if (!signal.aborted) setFailed(false);
-      return data;
-    } catch (e) {
-      last.current = null;
-      if (!signal.aborted) setFailed(true);
-      throw e;
-    }
-  };
-  return { ask, failed };
-}
 
 /**
  * Lupa em vidro (prancha 13): um campo que acha clientes, serviços e telas. Vazio e em foco, os três filtros saem dele;
@@ -164,9 +125,7 @@ export function BuscaVidro({
         className="busca-vidro w-full! shrink-0"
         empty={
           <span className="grid justify-items-center gap-3">
-            <span className="busca-arte">
-              <Mascot mood="thinking" size={64} season={null} />
-            </span>
+            <Mascot mood="thinking" size={64} season={null} />
             {typed ? (
               <>
                 <b className="text-base">{failed ? "Nenhuma tela" : "Nada"} com &ldquo;{typed}&rdquo;</b>

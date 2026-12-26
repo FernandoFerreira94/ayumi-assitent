@@ -81,7 +81,8 @@ test("a lupa acha cliente, serviço e tela", async ({ page, context }) => {
   const maria = await estudio(context);
   await page.goto("/ajustes");
   let campo = await lupa(page);
-  await expect(page.getByRole("heading", { name: "Mais usados" })).toBeVisible();
+  // Computador: título da lupa em vidro. Celular: grupo da lista
+  await expect(page.getByRole("heading", { name: "Mais usados" }).or(page.getByRole("group", { name: "Mais usados" }))).toBeVisible();
   await campo.fill("mária");
   await page.getByRole("option", { name: /Maria Souza/ }).click();
   await expect(page).toHaveURL(new RegExp(`/clientes(\\?c=${maria})?$`));
@@ -96,12 +97,12 @@ test("a lupa acha cliente, serviço e tela", async ({ page, context }) => {
   campo = await lupa(page);
   await campo.fill("nota fiscal");
   await expect(page.getByRole("link", { name: "Pedir ao suporte" })).toHaveAttribute("href", /texto=nota%20fiscal/);
-  const { violations } = await new AxeBuilder({ page }).include(".busca-vidro").analyze();
+  const { violations } = await new AxeBuilder({ page }).include("[role=dialog], dialog[open]").analyze();
   expect(violations).toEqual([]);
 });
 
-// Bug: a lista da lupa media a tela inteira; com o teclado ela passava por baixo dele e a folha toda rolava
-test("com o teclado aberto, os resultados da lupa cabem acima dele", async ({ page, context }, info) => {
+// Bug: a lista da lupa media a tela inteira e passava por baixo do teclado. No celular o campo fica colado nele
+test("com o teclado aberto, o campo da lupa fica logo acima dele e os resultados acima do campo", async ({ page, context }, info) => {
   test.skip(info.project.name !== "iphone-15", "teclado na tela só no celular");
   await semWebGL2(context);
   await tecladoFalso(context);
@@ -115,18 +116,25 @@ test("com o teclado aberto, os resultados da lupa cabem acima dele", async ({ pa
   await campo.fill("a");
   await expect(page.getByRole("option", { name: /Ana Lima/ })).toBeVisible();
 
-  const sobra = () =>
+  const medir = () =>
     page.evaluate((px) => {
-      const topoDoTeclado = window.innerHeight - px;
       const folha = document.querySelector<HTMLElement>("[data-vaul-drawer]")!;
-      const caixa = folha.querySelector(".busca-vidro [data-glass-host]")!.getBoundingClientRect();
-      return { caixa: Math.round(caixa.bottom - topoDoTeclado), folha: folha.scrollHeight - folha.clientHeight };
+      const caixa = folha.querySelector("[role=combobox]")!.getBoundingClientRect();
+      const lista = folha.querySelector("[data-vaul-no-drag]")!.getBoundingClientRect();
+      return {
+        vao: Math.round(window.innerHeight - px - caixa.bottom),
+        listaAcima: Math.round(caixa.top - lista.bottom),
+        folha: folha.scrollHeight - folha.clientHeight,
+      };
     }, teclado);
-  // A caixa cresce com mola: medir só depois de assentar
-  await page.waitForTimeout(1500);
-  // A caixa de vidro termina antes do teclado e a folha não tem o que rolar: só a lista rola
-  await expect.poll(async () => (await sobra()).caixa).toBeLessThanOrEqual(0);
-  expect((await sobra()).folha).toBeLessThanOrEqual(1);
+  // A folha sobe com o teclado numa transição
+  await page.waitForTimeout(1000);
+  await expect.poll(async () => (await medir()).vao).toBeGreaterThanOrEqual(0);
+  const { vao, listaAcima, folha } = await medir();
+  expect(vao).toBeLessThanOrEqual(24);
+  expect(listaAcima).toBeGreaterThanOrEqual(0);
+  // Só a lista rola
+  expect(folha).toBeLessThanOrEqual(1);
 });
 
 test("áudio do cliente toca na conversa e, se não baixar, dá para tentar de novo",async ({ page, context }) => {
