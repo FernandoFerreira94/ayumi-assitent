@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { payeeChoice, updatePayment } from "./actions";
@@ -187,7 +188,7 @@ export function PaymentSheet({
                   {messageFor(error)}
                 </p>
               ) : null}
-              <button
+              <Botao
                 type="button"
                 onClick={save}
                 disabled={pending}
@@ -195,7 +196,7 @@ export function PaymentSheet({
               >
                 {pending ? <span className="spin" aria-hidden="true" /> : null}
                 {pending ? "Salvando…" : "Salvar"}
-              </button>
+              </Botao>
             </div>
           </div>
         </Drawer.Content>

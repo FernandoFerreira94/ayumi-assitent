@@ -4,9 +4,13 @@ import Link from "next/link";
 import { useLayoutEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { PainelVidro } from "@/components/nav/MenuVidro";
 import { SideNavBrand } from "@/components/nav/SideNavBrand";
 import { SideNavSignOut } from "@/components/nav/SideNavSignOut";
 import { useNavIndicator } from "@/components/nav/useNavIndicator";
+import { useSurfaceGlass } from "@/components/ui/GlassFill";
+import { TabMark, TabsLens } from "@/components/ui/TabsLens";
+import { useMediaQuery } from "@/lib/use-media";
 
 type Item = { href: string; label: string; icon: IconName };
 
@@ -35,6 +39,8 @@ const isOn = (pathname: string, href: string) =>
 export function AdminNav({ supportUnread = 0 }: { supportUnread?: number }) {
   const pathname = usePathname();
   const navRef = useNavIndicator<HTMLElement>(pathname);
+  const glass = useSurfaceGlass();
+  const fino = !useMediaQuery("(min-width: 80rem)");
   const stripRef = useRef<HTMLDivElement>(null);
   // Mexe só na rolagem da faixa: scrollIntoView também moveria a página
   useLayoutEffect(() => {
@@ -49,35 +55,54 @@ export function AdminNav({ supportUnread = 0 }: { supportUnread?: number }) {
         <span className="sr-only"> sem resposta</span>
       </span>
     ) : null;
+  const lista = (
+    <ul className="sidenav-list">
+      {ADMIN_NAV.map((i) => (
+        <li key={i.href}>
+          <Link
+            href={i.href}
+            title={i.label}
+            aria-current={isOn(pathname, i.href) ? "page" : undefined}
+            className="sidenav-link"
+          >
+            {glass ? <TabMark on={isOn(pathname, i.href)} /> : null}
+            <span className="relative">
+              <Icon name={i.icon} size={22} />
+              {supportUnread > 0 && i.href === "/admin/suporte" ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 size-2.5 rounded-full bg-primary xl:hidden"
+                />
+              ) : null}
+            </span>
+            <span className="sr-only xl:not-sr-only xl:flex-1">{i.label}</span>
+            <span className="hidden xl:inline">{badge(i.href)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <>
-      <nav ref={navRef} aria-label="Painel do dono" className="sidenav">
-        <span aria-hidden="true" className="sidenav-indicator" />
+      <nav
+        ref={navRef}
+        aria-label="Painel do dono"
+        data-fino={glass && fino ? "" : undefined}
+        data-glass-host={glass ? "" : undefined}
+        className={glass ? "sidenav sidenav-vidro" : "sidenav"}
+      >
+        {glass ? <PainelVidro /> : <span aria-hidden="true" className="sidenav-indicator" />}
         <SideNavBrand href="/admin" label="Bubbly Admin, início" subtitle="Painel do dono" />
-        <ul className="sidenav-list">
-          {ADMIN_NAV.map((i) => (
-            <li key={i.href}>
-              <Link
-                href={i.href}
-                title={i.label}
-                aria-current={isOn(pathname, i.href) ? "page" : undefined}
-                className="sidenav-link"
-              >
-                <span className="relative">
-                  <Icon name={i.icon} size={22} />
-                  {supportUnread > 0 && i.href === "/admin/suporte" ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -right-1 -top-1 size-2.5 rounded-full bg-primary xl:hidden"
-                    />
-                  ) : null}
-                </span>
-                <span className="sr-only xl:not-sr-only xl:flex-1">{i.label}</span>
-                <span className="hidden xl:inline">{badge(i.href)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {glass ? (
+          <div className="sidenav-scroll">
+            <div data-glass-host="" className="sidenav-itens">
+              <TabsLens value={ADMIN_NAV.find((i) => isOn(pathname, i.href))?.href ?? ""} />
+              {lista}
+            </div>
+          </div>
+        ) : (
+          lista
+        )}
         <Link href="/agenda" className="sidenav-link sidenav-profile" title="Voltar ao Painel">
           <Icon name="arrowLeft" size={22} />
           <span className="sr-only xl:not-sr-only xl:flex-1">Voltar ao Painel</span>

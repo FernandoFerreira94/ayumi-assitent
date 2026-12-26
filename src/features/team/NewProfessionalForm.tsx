@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { HoursForm } from "@/features/hours/HoursForm";
 import type { Day } from "@/features/hours/slots";
@@ -382,9 +383,9 @@ export function NewProfessionalForm({
             {error.text}
           </p>
         ) : null}
-        <button type="submit" disabled={busy} className={primary}>
+        <Botao acao type="submit" disabled={busy} className={primary}>
           {busy ? "Enviando…" : "Salvar e enviar convite"}
-        </button>
+        </Botao>
       </div>
     </form>
   );

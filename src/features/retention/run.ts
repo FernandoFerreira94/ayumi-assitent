@@ -18,6 +18,8 @@ export const PAYROLL_RECEIPT_YEARS = 5;
 export const ADMIN_AUDIT_DAYS = 365;
 /** Falhas de envio do WhatsApp (diagnóstico dos chamados): 30 dias. */
 export const SEND_FAILURE_DAYS = 30;
+/** Tradução wamid/gs_id (só serve à resposta citada e aos avisos de entrega): 90 dias. */
+export const GUPSHUP_ID_DAYS = 90;
 
 /** Chamado resolvido: 12 meses com conta; sem conta, 90 dias. */
 export const TICKET_DAYS = 365;
@@ -36,6 +38,7 @@ export async function runRetention(
   bolha: number;
   tickets: number;
   sendFailures: number;
+  gupshupIds: number;
 }> {
   const db = getDb();
   const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -67,6 +70,9 @@ export async function runRetention(
   const sendFailures = await db.execute(
     sql`delete from message_send_failures where last_at < ${before(SEND_FAILURE_DAYS * DAY)} returning appointment_id`,
   );
+  const gupshupIds = await db.execute(
+    sql`delete from whatsapp_gupshup_ids where created_at < ${before(GUPSHUP_ID_DAYS * DAY)} returning wamid`,
+  );
   // Conversas da Bolha (potenciais clientes): 90 dias, e o contato que ficou sem mensagem
   const bolha = await purgeBolha(now);
   return {
@@ -79,5 +85,6 @@ export async function runRetention(
     bolha,
     tickets: tickets.length,
     sendFailures: sendFailures.length,
+    gupshupIds: gupshupIds.length,
   };
 }

@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PayrollPeriodKind } from "@/features/payroll/period";
@@ -105,14 +106,14 @@ export function PayrollPeriodRow({ kind }: { kind: PayrollPeriodKind }) {
                   </label>
                 ))}
               </div>
-              <button
+              <Botao
                 type="button"
                 disabled={busy}
                 onClick={() => void save()}
                 className="btn-tint mb-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-full font-bold disabled:opacity-60"
               >
                 {busy ? "Salvando…" : "Salvar"}
-              </button>
+              </Botao>
             </div>
           </Drawer.Content>
         </Drawer.Portal>

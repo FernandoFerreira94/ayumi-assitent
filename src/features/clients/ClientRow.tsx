@@ -2,8 +2,9 @@
 
 import { lazy, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useSalvo } from "@/components/feedback/useSalvo";
+import { Botao } from "@/components/ui/Botao";
 import { SaveButton } from "@/components/feedback/SaveButton";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
@@ -226,7 +227,7 @@ export function ClientRow({
         className="absolute inset-y-0 left-0 flex overflow-hidden rounded-l-2xl"
         style={{ width: Math.max(x, 0), transition: dragging ? "none" : "width 0.32s var(--spring)" }}
       >
-        <button
+        <Botao
           type="button"
           tabIndex={x > 0 ? 0 : -1}
           onClick={() => {
@@ -241,7 +242,7 @@ export function ClientRow({
             <path d="M8 3v3.5M16 3v3.5M12 10.5v6M9 13.5h6" />
           </svg>
           Agendar
-        </button>
+        </Botao>
       </div>
 
       {/* Editar e Excluir (revelados ao arrastar para a esquerda) */}
@@ -492,14 +493,14 @@ export function DeleteSheet({
             ) : (
               plainDelete
             )}
-            <button
+            <Botao
               type="button"
               onClick={() => onOpenChange(false)}
               disabled={busy}
               className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
             >
               Cancelar
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>
@@ -734,7 +735,7 @@ export function ClientCardContent({
                 </span>
                 {data.ret.late ? <span className="block text-xs font-bold text-wait">Já passou da data</span> : null}
               </p>
-              <button
+              <Botao
                 type="button"
                 onClick={() => {
                   onLeave();
@@ -743,7 +744,7 @@ export function ClientCardContent({
                 className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
               >
                 Ver horários
-              </button>
+              </Botao>
             </div>
           ) : null}
           {data.waitlist.length ? (
@@ -818,7 +819,7 @@ export function ClientCardContent({
       )}
 
       <div className="grid gap-2">
-        <button
+        <Botao
           type="button"
           onClick={() => {
             onLeave();
@@ -827,7 +828,7 @@ export function ClientCardContent({
           className={`btn-tint ${action}`}
         >
           Agendar
-        </button>
+        </Botao>
         <div className="grid grid-cols-2 gap-2">
           <ChatSheet
             clientId={client.id}
@@ -850,9 +851,9 @@ export function ClientCardContent({
                   </span>
                 }
                 failed={
-                  <button type="button" onClick={() => setHistory(true)} className={`btn-glass w-full ${action}`}>
+                  <Botao type="button" onClick={() => setHistory(true)} className={`btn-glass w-full ${action}`}>
                     Histórico
-                  </button>
+                  </Botao>
                 }
               >
                 <ClientMenu onHistory={() => setHistory(true)} onEdit={onEdit} onDelete={onDelete} />
@@ -870,12 +871,12 @@ export function ClientCardContent({
         </div>
         {glass ? null : (
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={onEdit} className={`btn-glass ${action}`}>
+          <Botao type="button" onClick={onEdit} className={`btn-glass ${action}`}>
             Editar
-          </button>
-          <button type="button" onClick={onDelete} className={`btn-glass ${action} text-fail`}>
+          </Botao>
+          <Botao type="button" onClick={onDelete} className={`btn-glass ${action} text-fail`}>
             Excluir
-          </button>
+          </Botao>
         </div>
         )}
       </div>
@@ -912,14 +913,14 @@ function WaitlistLine({
         </span>
         <span className={`mt-1 inline-block ${tagClass(entry.tag.tone)}`}>{entry.tag.label}</span>
       </p>
-      <button
+      <Botao
         type="button"
         onClick={remove}
         disabled={pending}
         className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-70"
       >
         {pending ? "Tirando…" : "Tirar da lista"}
-      </button>
+      </Botao>
     </div>
   );
 }
@@ -943,13 +944,13 @@ function WaitlistJoinLine({
         <span className="block text-xs font-bold uppercase tracking-wide text-muted">Lista de espera</span>
         <span className="block font-semibold text-muted">Avisa você quando abrir um horário</span>
       </p>
-      <button
+      <Botao
         type="button"
         onClick={() => setOpen(true)}
         className="btn-tint min-h-11 shrink-0 rounded-full px-4 text-sm font-bold"
       >
         Colocar na lista
-      </button>
+      </Botao>
       <WaitlistSheet
         open={open}
         onOpenChange={setOpen}

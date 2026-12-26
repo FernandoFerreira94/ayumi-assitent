@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile } from "@/components/ui/Icon";
 import { LetterPicker, type PickerOption } from "@/components/ui/LetterPicker";
@@ -44,7 +45,7 @@ function QueueRow({ item }: { item: QueueItem }) {
         </span>
       </div>
       <span className={tagClass(tag.tone)}>{tag.label}</span>
-      <button
+      <Botao
         type="button"
         onClick={remove}
         disabled={pending}
@@ -52,7 +53,7 @@ function QueueRow({ item }: { item: QueueItem }) {
         className="btn-glass min-h-11 shrink-0 rounded-full px-3 text-sm font-bold disabled:opacity-70"
       >
         {pending ? "Tirando…" : "Tirar"}
-      </button>
+      </Botao>
     </li>
   );
 }

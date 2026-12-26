@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { formatBRL, todayStr } from "@/lib/dates";
 import type { ActionResult } from "@/lib/errors";
 import {
@@ -181,23 +182,23 @@ export function PackagePayBadge({
               ))}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" disabled={pending} onClick={back} className={btnGlass}>
+              <Botao type="button" disabled={pending} onClick={back} className={btnGlass}>
                 Voltar
-              </button>
-              <button type="button" disabled={pending || !method} onClick={received} className={btnTint}>
+              </Botao>
+              <Botao type="button" disabled={pending || !method} onClick={received} className={btnTint}>
                 {pending ? "Salvando…" : "Confirmar"}
-              </button>
+              </Botao>
             </div>
           </div>
         ) : (
           <div className="flex flex-wrap gap-2">
             <PayoutChip payout={payout} className="basis-full" />
             {canSend ? (
-              <button type="button" disabled={pending} onClick={send} className={btnTint}>
+              <Botao type="button" disabled={pending} onClick={send} className={btnTint}>
                 {pending ? "Enviando…" : "Mandar link do restante"}
-              </button>
+              </Botao>
             ) : null}
-            <button
+            <Botao
               type="button"
               disabled={pending}
               data-act="received"
@@ -208,7 +209,7 @@ export function PackagePayBadge({
               className={btnGlass}
             >
               Restante recebido
-            </button>
+            </Botao>
           </div>
         )}
       </div>
@@ -238,10 +239,10 @@ export function PackagePayBadge({
         <div data-block className="grid gap-2">
           <LinkWhenPicker value={when} onChange={setWhen} />
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={pending} onClick={back} className={btnGlass}>
+            <Botao type="button" disabled={pending} onClick={back} className={btnGlass}>
               Voltar
-            </button>
-            <button
+            </Botao>
+            <Botao
               type="button"
               disabled={pending || !when}
               onClick={() =>
@@ -250,7 +251,7 @@ export function PackagePayBadge({
               className={btnTint}
             >
               {pending ? "Salvando…" : "Salvar"}
-            </button>
+            </Botao>
           </div>
         </div>
       ) : confirming ? (
@@ -266,9 +267,9 @@ export function PackagePayBadge({
               : "Cancelar essa venda? O link já enviado deixa de valer."}
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={pending} onClick={back} className={btnGlass}>
+            <Botao type="button" disabled={pending} onClick={back} className={btnGlass}>
               Voltar
-            </button>
+            </Botao>
             <button
               type="button"
               disabled={pending}
@@ -284,10 +285,10 @@ export function PackagePayBadge({
           <PayoutChip className="basis-full" />
           {scheduled ? (
             <>
-              <button type="button" disabled={pending} onClick={sendNow} className={btnTint}>
+              <Botao type="button" disabled={pending} onClick={sendNow} className={btnTint}>
                 Enviar agora
-              </button>
-              <button
+              </Botao>
+              <Botao
                 type="button"
                 disabled={pending}
                 data-act="edit"
@@ -302,22 +303,22 @@ export function PackagePayBadge({
                 className={btnGlass}
               >
                 Mudar horário
-              </button>
+              </Botao>
               {canCancel ? (
-                <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
+                <Botao type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
                   Cancelar
-                </button>
+                </Botao>
               ) : null}
             </>
           ) : (
             <>
-              <button type="button" disabled={pending} onClick={resend} className={btnTint}>
+              <Botao type="button" disabled={pending} onClick={resend} className={btnTint}>
                 Reenviar link
-              </button>
+              </Botao>
               {canCancel ? (
-                <button type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
+                <Botao type="button" disabled={pending} data-act="cancel" onClick={() => open("cancel")} className={btnGlass}>
                   Cancelar venda
-                </button>
+                </Botao>
               ) : null}
             </>
           )}

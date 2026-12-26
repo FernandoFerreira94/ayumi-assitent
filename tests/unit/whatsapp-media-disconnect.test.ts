@@ -12,8 +12,8 @@ vi.mock("@/features/messaging/provider", async (orig) => ({
 const { fetchMedia } = await import("@/features/deposit-proofs/media");
 const { disconnectTenantWa } = await import("@/features/messaging/provider");
 
-const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null });
-const meta: WaTenant = { id: "t2", provider: "meta", instance: null, meta: { phoneNumberId: "1", wabaId: null, accessToken: "x", disconnectedAt: null } };
+const evo = (instance: string | null): WaTenant => ({ id: "t1", provider: "evolution", instance, meta: null, gupshup: null });
+const meta: WaTenant = { id: "t2", provider: "meta", instance: null, gupshup: null, meta: { phoneNumberId: "1", wabaId: null, accessToken: "x", disconnectedAt: null } };
 
 describe("fetchMedia(tenantId, id)", () => {
   beforeEach(() => {

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SUPPORT_MAX_LEN } from "@/features/support/rules";
 import type { ErrorCode } from "@/lib/errors";
 import { approveSuggestionAction, rejectSuggestionAction } from "../admin-actions";
@@ -169,7 +170,7 @@ export function SuggestionCard({
           {s.result === "resolvido" || s.result === "nada_errado" ? (
             <p className="px-1 text-xs font-semibold text-muted">O envio termina com &quot;Deu certo por aí?&quot;.</p>
           ) : null}
-          <button
+          <Botao
             type="button"
             onClick={() => decide(s.id, () => approveSuggestionAction({ runId: s.id, body: text.trim() }), "Resposta enviada")}
             disabled={pending || !text.trim()}
@@ -177,15 +178,15 @@ export function SuggestionCard({
             className={`btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60 ${FOCUS}`}
           >
             {!suggested ? "Enviar" : edited ? "Enviar com a minha edição" : "Aprovar e enviar"}
-          </button>
-          <button
+          </Botao>
+          <Botao
             type="button"
             onClick={() => decide(s.id, () => rejectSuggestionAction(s.id), "Sugestão descartada")}
             disabled={pending}
             className={`btn-glass min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60 ${FOCUS}`}
           >
             Descartar
-          </button>
+          </Botao>
         </>
       ) : null}
 

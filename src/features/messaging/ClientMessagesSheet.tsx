@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
@@ -215,7 +216,7 @@ export function ClientMessagesSheet({
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange}>
-      <Drawer.Trigger className="btn-glass action-tile flex min-h-14 w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2 text-left">
+      <Botao como={Drawer.Trigger} className="btn-glass action-tile flex min-h-14 w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2 text-left">
         <IconTile name="message" tint="lavender" />
         <span className="min-w-0 flex-1">
           <span className="block text-base font-bold text-fg">Mensagens ao cliente</span>
@@ -231,7 +232,7 @@ export function ClientMessagesSheet({
           </span>
         </span>
         <Icon name="arrowRight" size={18} className="text-muted" />
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content
@@ -250,9 +251,9 @@ export function ClientMessagesSheet({
             {loadError ? (
               <div role="alert" className="grid gap-3 rounded-2xl bg-fail-bg p-4 text-base font-semibold text-fail">
                 {messageFor(loadError)}
-                <button type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
+                <Botao type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
                   Tentar de novo
-                </button>
+                </Botao>
               </div>
             ) : !data ? (
               <div className="grid gap-3" aria-busy="true" aria-label="Carregando as mensagens">
@@ -523,12 +524,12 @@ function Item({
             Mandar de novo? Já foi enviada para {first} {sentLabel}.
           </p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => onSend(which)} className={`${btn} btn-tint`}>
+            <Botao type="button" onClick={() => onSend(which)} className={`${btn} btn-tint`}>
               Reenviar
-            </button>
-            <button type="button" autoFocus onClick={() => onAsk(null)} className={`${btn} btn-glass`}>
+            </Botao>
+            <Botao type="button" autoFocus onClick={() => onAsk(null)} className={`${btn} btn-glass`}>
               Voltar
-            </button>
+            </Botao>
           </div>
         </div>
       ) : (

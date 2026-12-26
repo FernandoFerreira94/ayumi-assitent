@@ -16,4 +16,17 @@ describe("templatePayload", () => {
     });
     expect(TEMPLATES.lembrete.example).toHaveLength(5);
   });
+
+  it("codigo: modelo de autenticação, com o texto fixo da Meta, validade e botão de copiar", () => {
+    expect(templatePayload("codigo")).toEqual({
+      name: "bubbly_codigo",
+      language: "pt_BR",
+      category: "AUTHENTICATION",
+      components: [
+        { type: "BODY", add_security_recommendation: true },
+        { type: "FOOTER", code_expiration_minutes: 10 },
+        { type: "BUTTONS", buttons: [{ type: "OTP", otp_type: "COPY_CODE", text: "Copiar código" }] },
+      ],
+    });
+  });
 });

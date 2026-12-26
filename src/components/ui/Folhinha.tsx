@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useDespedida } from "./despedida";
 import { GlassFill } from "./GlassFill";
 import { seguirVidro } from "./seguirVidro";
 
@@ -27,6 +28,7 @@ export function Folhinha({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  useDespedida(ref);
   useLayoutEffect(() => {
     const el = ref.current;
     const botao = ancora.current;

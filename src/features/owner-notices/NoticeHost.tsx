@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { loadNotice } from "./actions";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 
@@ -81,7 +82,7 @@ export function NoticeHost() {
               {greet ? "Quer mandar um carinho aos clientes? Ajuste o texto se quiser." : notice.body}
             </p>
           </div>
-          <button
+          <Botao
             type="button"
             onClick={close}
             aria-label="Fechar"
@@ -98,7 +99,7 @@ export function NoticeHost() {
             >
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
-          </button>
+          </Botao>
         </div>
         <div className="overflow-y-auto">
           {greet ? (
@@ -118,22 +119,23 @@ export function NoticeHost() {
         </div>
         {greet ? (
           <div className="grid gap-2">
-            <a
+            <Botao
+              como="a"
               href={`https://wa.me/?text=${encodeURIComponent(text)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-tint flex min-h-12 items-center justify-center rounded-full px-4 font-bold"
             >
               Abrir no WhatsApp
-            </a>
-            <button type="button" onClick={copy} className="btn-glass min-h-12 rounded-full px-4 font-bold">
+            </Botao>
+            <Botao type="button" onClick={copy} className="btn-glass min-h-12 rounded-full px-4 font-bold">
               Copiar mensagem
-            </button>
+            </Botao>
           </div>
         ) : (
-          <button type="button" onClick={close} className="btn-tint min-h-12 rounded-full px-4 font-bold">
+          <Botao type="button" onClick={close} className="btn-tint min-h-12 rounded-full px-4 font-bold">
             Boa semana!
-          </button>
+          </Botao>
         )}
       </div>
     </dialog>

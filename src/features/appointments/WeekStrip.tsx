@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BotaoLink } from "@/components/ui/Botao";
 import { useState } from "react";
 import { formatCalendarTitle, formatMonthYear } from "@/lib/dates";
 import { useCalendarNav } from "@/features/calendar/nav";
@@ -50,7 +51,7 @@ export function WeekStrip({
     <div className="mb-3">
       <div className="mb-1 flex min-h-11 items-center justify-between gap-3 px-1">
         {calendar ? (
-          <Link
+          <BotaoLink
             href={`/calendario?v=mes&m=${date.slice(0, 7)}`}
             scroll={false}
             onClick={(e) => {
@@ -74,18 +75,18 @@ export function WeekStrip({
               <path d="M15 5l-7 7 7 7" />
             </svg>
             {formatMonthYear(date).split(" de ")[0]}
-          </Link>
+          </BotaoLink>
         ) : (
           <MonthPicker date={date} today={today} base={base} />
         )}
-        <Link
+        <BotaoLink
           href={calendar ? `${base}?d=${today}` : base}
           scroll={false}
           onClick={() => setSel(today)}
           className="btn-glass min-h-11 rounded-full px-4 text-[13px] font-bold leading-[44px] text-primary-text"
         >
           Hoje
-        </Link>
+        </BotaoLink>
       </div>
       <nav aria-label="Dias da semana" className="wk-days glass">
         <WeekScroller date={date} today={today} weeks={weeks} base={base} calendar={calendar} sel={sel} onSel={setSel} />

@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { CampoLista } from "@/components/ui/CampoLista";
+import { Botao } from "@/components/ui/Botao";
 import type { PaymentMethod, PaymentRow, PaymentStatus } from "../types";
 import { fmtDate, formatBRL, METHOD_LABEL, PAY_STATUS } from "./format";
 import { PaymentBadge } from "./StatusBadge";
@@ -31,30 +33,38 @@ export function PaymentsView({ payments, exportHref }: { payments: PaymentRow[];
       icon="list"
       tint="lavender"
       aside={
-        <a href={exportHref} download className="btn-glass flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm font-bold">
+        <Botao como="a" href={exportHref} download className="btn-glass flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm font-bold">
           <Icon name="download" size={18} /> Exportar CSV
-        </a>
+        </Botao>
       }
     >
       <AdminBlockBody className="grid-cols-2 sm:max-w-md">
         <label>
           <span className="sr-only">Situação</span>
-          <select value={status} onChange={(e) => setStatus(e.target.value as PaymentStatus | "")} className={select}>
-            <option value="">Todas as situações</option>
-            {(Object.keys(PAY_STATUS) as PaymentStatus[]).map((s) => (
-              <option key={s} value={s}>
-                {PAY_STATUS[s].label}
-              </option>
-            ))}
-          </select>
+          <CampoLista<PaymentStatus | "">
+            ariaLabel="Situação"
+            value={status}
+            onChange={setStatus}
+            className={select}
+            opcoes={[
+              { value: "", label: "Todas as situações" },
+              ...(Object.keys(PAY_STATUS) as PaymentStatus[]).map((s) => ({ value: s, label: PAY_STATUS[s].label })),
+            ]}
+          />
         </label>
         <label>
           <span className="sr-only">Forma de pagamento</span>
-          <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod | "")} className={select}>
-            <option value="">Cartão e Pix</option>
-            <option value="card">Cartão</option>
-            <option value="pix">Pix</option>
-          </select>
+          <CampoLista<PaymentMethod | "">
+            ariaLabel="Forma de pagamento"
+            value={method}
+            onChange={setMethod}
+            className={select}
+            opcoes={[
+              { value: "", label: "Cartão e Pix" },
+              { value: "card", label: "Cartão" },
+              { value: "pix", label: "Pix" },
+            ]}
+          />
         </label>
       </AdminBlockBody>
 

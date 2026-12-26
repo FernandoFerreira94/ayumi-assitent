@@ -3,8 +3,9 @@
 import dynamic from "next/dynamic";
 import { lazy, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
@@ -367,7 +368,10 @@ export function NewAppointmentSheet({
       }}
     >
       {openKey === undefined ? (
-        <Drawer.Trigger className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+        <Botao
+          como={Drawer.Trigger}
+          className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
+        >
           <svg
             viewBox="0 0 24 24"
             className="size-5"
@@ -381,7 +385,7 @@ export function NewAppointmentSheet({
             <path d="M8 3v3.5M16 3v3.5M12 10.5v6M9 13.5h6" />
           </svg>
           Agendar
-        </Drawer.Trigger>
+        </Botao>
       ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
@@ -461,17 +465,17 @@ export function NewAppointmentSheet({
                       : "Cadastre ao menos um cliente (em Clientes)."}
                 </p>
                 {noClients ? (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => setNewClient(true)}
                     className="btn-tint mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold"
                   >
                     <Icon name="plus" size={18} />
                     Novo cliente
-                  </button>
+                  </Botao>
                 ) : null}
                 {noServices ? (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => {
                       setServiceKey((k) => k + 1);
@@ -481,7 +485,7 @@ export function NewAppointmentSheet({
                   >
                     <Icon name="plus" size={18} />
                     Criar serviço
-                  </button>
+                  </Botao>
                 ) : null}
               </div>
             ) : (

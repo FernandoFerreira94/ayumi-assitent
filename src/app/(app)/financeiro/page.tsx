@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { BotaoLink } from "@/components/ui/Botao";
 import { getMenuData } from "@/components/nav/menu-data";
 import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
@@ -74,23 +74,23 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
       aria-label="Mês"
       className="glass grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2"
     >
-      <Link
+      <BotaoLink
         href={monthHref(-1)}
         scroll={false}
         aria-label="Mês anterior"
         className="btn-glass grid size-11 place-items-center rounded-full"
       >
         <Chevron dir="l" />
-      </Link>
+      </BotaoLink>
       <p className="text-center font-bold">{label}</p>
-      <Link
+      <BotaoLink
         href={monthHref(1)}
         scroll={false}
         aria-label="Próximo mês"
         className="btn-glass grid size-11 place-items-center rounded-full"
       >
         <Chevron dir="r" />
-      </Link>
+      </BotaoLink>
     </nav>
   );
   const header = showTabs ? (

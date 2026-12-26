@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { keepLooseRequestAction, loadLooseRequests } from "./actions";
 import type { LooseRequest } from "./core";
@@ -136,30 +137,30 @@ export function LooseRequestHost() {
         </div>
 
         <div className="grid gap-2">
-          <button
+          <Botao
             type="button"
             disabled={pending}
             onClick={() => go("/pendencias")}
             className="btn-tint min-h-12 rounded-full px-4 font-bold disabled:opacity-60"
           >
             Resolver em Pendências
-          </button>
-          <button
+          </Botao>
+          <Botao
             type="button"
             disabled={pending}
             onClick={() => go(`/agenda?conversa=${item.clientId}`)}
             className="btn-glass min-h-12 rounded-full px-4 font-bold"
           >
             Ver conversa
-          </button>
-          <button
+          </Botao>
+          <Botao
             type="button"
             disabled={pending}
             onClick={keep}
             className="btn-glass min-h-12 rounded-full px-4 font-bold disabled:opacity-60"
           >
             {pending ? "Salvando…" : confirmKeep ? "Toque de novo para manter o horário" : "Manter o horário"}
-          </button>
+          </Botao>
           <div className="flex items-center justify-center pt-1 text-sm font-bold text-muted">
             <button type="button" disabled={pending} onClick={later} className="min-h-11 px-2">
               Decidir depois

@@ -1,8 +1,9 @@
 "use client";
 
 import { lazy, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { useGlass } from "@/features/glass/useGlass";
 import { messageFor } from "@/lib/errors";
@@ -106,7 +107,7 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
                   {error}
                 </p>
               ) : null}
-              <button
+              <Botao
                 type="submit"
                 disabled={pending}
                 aria-busy={pending}
@@ -114,16 +115,16 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
               >
                 {pending ? <span className="spin" aria-hidden="true" /> : null}
                 {pending ? "Salvando…" : "Salvar meta"}
-              </button>
+              </Botao>
               {goalCents !== null ? (
-                <button
+                <Botao
                   type="button"
                   disabled={pending}
                   onClick={() => submit("", "Meta removida")}
                   className="btn-glass min-h-12 rounded-full px-4 text-sm font-bold text-fail disabled:opacity-70"
                 >
                   Remover meta
-                </button>
+                </Botao>
               ) : null}
             </form>
           </div>

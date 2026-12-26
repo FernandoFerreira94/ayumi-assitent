@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { MascotProgress, type Step } from "@/components/feedback/MascotProgress";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { ResultBubble } from "@/components/feedback/ResultBubble";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 
@@ -75,14 +75,14 @@ export function BookingOverlay({
                 <span className="font-semibold text-muted">Lembrete programado no WhatsApp.</span>
               </div>
               {glass ? null : (
-                <button
+                <Botao
                   type="button"
                   autoFocus
                   onClick={() => onDone(result.id)}
                   className="btn-tint min-h-13 rounded-full px-5 font-bold"
                 >
                   Ver na agenda
-                </button>
+                </Botao>
               )}
             </>
           ) : result.kind === "warn" ? (
@@ -92,22 +92,22 @@ export function BookingOverlay({
                   ? "O WhatsApp está desconectado, então o lembrete não vai sair. O horário já está na agenda."
                   : "Não deu para conferir o WhatsApp agora, então o lembrete pode não sair. O horário já está na agenda."}
               </p>
-              <Link
+              <BotaoLink
                 href="/ajustes/whatsapp"
                 autoFocus={!glass}
                 onClick={() => onDone(result.id)}
                 className={`${glass ? "vidro vidro-claro" : "btn-tint"} flex min-h-13 items-center justify-center rounded-full px-5 font-bold`}
               >
                 Reconectar WhatsApp
-              </Link>
+              </BotaoLink>
               {glass ? null : (
-                <button
+                <Botao
                   type="button"
                   onClick={() => onDone(result.id)}
                   className="btn-glass min-h-12 rounded-full px-5 font-bold"
                 >
                   Fechar
-                </button>
+                </Botao>
               )}
             </>
           ) : (
@@ -116,22 +116,22 @@ export function BookingOverlay({
                 {failText(result.code)}
               </p>
               {glass ? null : (
-                <button
+                <Botao
                   type="button"
                   autoFocus
                   onClick={result.code === "SLOT_TAKEN" ? onPickAnother : onRetry}
                   className="btn-tint min-h-13 rounded-full px-5 font-bold"
                 >
                   {result.code === "SLOT_TAKEN" ? "Escolher outro horário" : "Tentar de novo"}
-                </button>
+                </Botao>
               )}
-              <button
+              <Botao
                 type="button"
                 onClick={onClose}
                 className={`${glass ? "text-primary-text" : "btn-glass"} min-h-12 rounded-full px-5 font-bold`}
               >
                 Fechar
-              </button>
+              </Botao>
             </>
           )}
         </div>

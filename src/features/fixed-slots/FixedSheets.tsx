@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { messageFor, type ActionResult, type ErrorCode } from "@/lib/errors";
@@ -313,14 +314,14 @@ export function EndFixedSheet({
           {pending ? <span className="spin" aria-hidden="true" /> : null}
           {pending ? "Encerrando…" : "Encerrar"}
         </button>
-        <button
+        <Botao
           type="button"
           onClick={() => sheet.onOpenChange(false)}
           disabled={pending}
           className="btn-glass min-h-12 rounded-full px-5 font-bold"
         >
           Voltar
-        </button>
+        </Botao>
       </div>
     </Sheet>
   );

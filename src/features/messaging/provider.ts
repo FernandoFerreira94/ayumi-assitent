@@ -1,16 +1,19 @@
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { readToken } from "@/features/google/token-crypto";
-import { tenants, whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
-import { adminFromEnv, type WaState } from "./evolution-admin";
+import { tenants, whatsappGupshupAccounts, whatsappMetaAccounts } from "@/db/schema";
+import { adminFromEnv, WhatsAppAdminError, type WaState } from "./evolution-admin";
 import { messagingForInstance } from "./evolution";
+import { gupshupTransport } from "./gupshup";
+import { gupshupAdmin } from "./gupshup-admin";
+import { appToken, dropAppToken, GupshupTokenError } from "./gupshup-token";
 import { metaMessaging } from "./meta";
 import { metaAdmin } from "./meta-admin";
 import { meteredPort } from "./metered";
-import { MessagingTransientError, type MessagingPort } from "./port";
-import { isSendable } from "./templates";
+import { officialRules } from "./official-account";
+import { officialPort } from "./official-port";
+import type { MessagingPort } from "./port";
 import { reserveUsage, settleUsage } from "./usage";
-import { isWindowOpen, lastInboundAt } from "./window";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -21,6 +24,7 @@ export type WaTenant = {
   instance: string | null;
   /** Token cifrado (`writeToken`); só é decifrado na hora de enviar. */
   meta: { phoneNumberId: string; wabaId: string | null; accessToken: string; disconnectedAt: Date | null } | null;
+  gupshup: { appId: string; connectedAt: Date | null; disconnectedAt: Date | null } | null;
 };
 
 const waTenantColumns = {
@@ -31,6 +35,9 @@ const waTenantColumns = {
   wabaId: whatsappMetaAccounts.wabaId,
   accessToken: whatsappMetaAccounts.accessToken,
   disconnectedAt: whatsappMetaAccounts.disconnectedAt,
+  gupshupAppId: whatsappGupshupAccounts.appId,
+  gupshupConnectedAt: whatsappGupshupAccounts.connectedAt,
+  gupshupDisconnectedAt: whatsappGupshupAccounts.disconnectedAt,
 };
 
 /** Provedor desconhecido não cai na Evolution: o salão enviaria pelo caminho errado. */
@@ -47,6 +54,9 @@ function toWaTenant(r: {
   wabaId: string | null;
   accessToken: string | null;
   disconnectedAt: Date | null;
+  gupshupAppId: string | null;
+  gupshupConnectedAt: Date | null;
+  gupshupDisconnectedAt: Date | null;
 }): WaTenant {
   return {
     id: r.id,
@@ -55,6 +65,9 @@ function toWaTenant(r: {
     meta: r.phoneNumberId && r.accessToken
         ? { phoneNumberId: r.phoneNumberId, wabaId: r.wabaId, accessToken: r.accessToken, disconnectedAt: r.disconnectedAt }
         : null,
+    gupshup: r.gupshupAppId
+      ? { appId: r.gupshupAppId, connectedAt: r.gupshupConnectedAt, disconnectedAt: r.gupshupDisconnectedAt }
+      : null,
   };
 }
 
@@ -63,6 +76,7 @@ export async function loadWaTenant(db: Db | Tx, tenantId: string): Promise<WaTen
     .select(waTenantColumns)
     .from(tenants)
     .leftJoin(whatsappMetaAccounts, eq(whatsappMetaAccounts.tenantId, tenants.id))
+    .leftJoin(whatsappGupshupAccounts, eq(whatsappGupshupAccounts.tenantId, tenants.id))
     .where(eq(tenants.id, tenantId));
   return r ? toWaTenant(r) : null;
 }
@@ -73,12 +87,16 @@ export async function loadWaTenants(db: Db | Tx, where?: SQL): Promise<WaTenant[
     .select(waTenantColumns)
     .from(tenants)
     .leftJoin(whatsappMetaAccounts, eq(whatsappMetaAccounts.tenantId, tenants.id))
+    .leftJoin(whatsappGupshupAccounts, eq(whatsappGupshupAccounts.tenantId, tenants.id))
     .where(where);
   return rows.map(toWaTenant);
 }
 
+/** Gupshup conectado: a ligação terminou e não foi encerrada (a linha fica para reconectar). */
+const gupshupConnected = (account: WaTenant["gupshup"]) => !!account?.connectedAt && !account.disconnectedAt;
+
 export function isWhatsAppConnected(t: WaTenant): boolean {
-  if (t.provider === "gupshup") return false;
+  if (t.provider === "gupshup") return gupshupConnected(t.gupshup);
   return t.provider === "meta" ? t.meta !== null : t.instance !== null;
 }
 
@@ -87,6 +105,11 @@ export const waConnectedSql: SQL = sql`(
   (${tenants.whatsappProvider} = 'evolution' and ${tenants.whatsappInstance} is not null)
   or (${tenants.whatsappProvider} = 'meta' and exists (
     select 1 from ${whatsappMetaAccounts} where ${whatsappMetaAccounts.tenantId} = ${tenants.id}
+  ))
+  or (${tenants.whatsappProvider} = 'gupshup' and exists (
+    select 1 from ${whatsappGupshupAccounts}
+    where ${whatsappGupshupAccounts.tenantId} = ${tenants.id}
+      and ${whatsappGupshupAccounts.connectedAt} is not null and ${whatsappGupshupAccounts.disconnectedAt} is null
   ))
 )`;
 
@@ -108,39 +131,25 @@ export async function messagingForTenant(t: WaTenant, env = process.env): Promis
 /** A porta do provedor do salão, sem a conferência de saldo. */
 async function providerPort(t: WaTenant, env: NodeJS.ProcessEnv): Promise<MessagingPort | null> {
   if (t.provider === "evolution") return t.instance ? messagingForInstance(t.instance, env) : null;
-  // Gupshup ainda sem adaptador: sem porta, e a instância antiga da Evolution não vale
-  if (t.provider === "gupshup") return null;
+  // A instância antiga da Evolution não vale para salão gupshup, com ou sem porta
+  if (t.provider === "gupshup") return gupshupPort(t, env);
   // Meta: só com a chave geral ligada e a versão da Graph API configurada (senão o salão fica sem porta)
   const graphVersion = env.META_GRAPH_VERSION;
   if (env.WHATSAPP_META_ENABLED !== "1" || !graphVersion || !t.meta || t.meta.disconnectedAt) return null;
   const accessToken = await readToken(t.meta.accessToken).catch(() => null);
   if (!accessToken) return null;
-  return metaMessaging({
-    graphVersion,
-    phoneNumberId: t.meta.phoneNumberId,
-    accessToken,
-    // Falha do banco aqui não é recusa da Meta: o envio volta para a fila em vez de subir erro sem classe
-    windowOpen: async (to) => {
-      try {
-        return isWindowOpen(await withTenant(t.id, (tx) => lastInboundAt(tx, t.id, to)), new Date());
-      } catch {
-        throw new MessagingTransientError("window_lookup", true);
-      }
-    },
-    templateReady: async (kind) => {
-      try {
-        const [row] = await withTenant(t.id, (tx) =>
-          tx
-            .select({ status: whatsappMetaTemplates.status, category: whatsappMetaTemplates.category })
-            .from(whatsappMetaTemplates)
-            .where(and(eq(whatsappMetaTemplates.tenantId, t.id), eq(whatsappMetaTemplates.key, kind))),
-        );
-        return isSendable(kind, row);
-      } catch {
-        throw new MessagingTransientError("template_lookup", true);
-      }
-    },
+  return metaMessaging({ graphVersion, phoneNumberId: t.meta.phoneNumberId, accessToken, ...officialRules(t.id) });
+}
+
+/** Só com a chave geral ligada e o salão conectado. O token é pedido a cada envio, não ao montar a porta. */
+function gupshupPort(t: WaTenant, env: NodeJS.ProcessEnv): MessagingPort | null {
+  if (env.WHATSAPP_GUPSHUP_ENABLED !== "1" || !t.gupshup || !gupshupConnected(t.gupshup)) return null;
+  const transport = gupshupTransport({
+    appId: t.gupshup.appId,
+    token: () => appToken(t.id, new Date(), { env }),
+    onUnauthorized: () => dropAppToken(t.id, new Date()),
   });
+  return officialPort(transport, officialRules(t.id));
 }
 
 /**
@@ -205,10 +214,58 @@ function metaAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin 
   };
 }
 
-/** null = sem como administrar (Evolution sem configuração no ambiente; Meta sem versão da Graph API). */
+/**
+ * Na hora de desconectar: 403 ou 404 ao pedir o token = o app não é mais nosso, não há inscrição a cancelar. Qualquer
+ * outra falha (inclusive 401, que é o nosso token geral inválido) deixa o salão conectado, para tentar de novo.
+ */
+function noTokenToCancel(e: unknown): null {
+  const status = e instanceof GupshupTokenError ? e.status : undefined;
+  if (status === 403 || status === 404) return null;
+  throw new WhatsAppAdminError(e instanceof GupshupTokenError ? e.message : "gupshup_token");
+}
+
+/**
+ * Administração do salão na Gupshup. Com a chave geral desligada não há chamada para ler estado ou número;
+ * desconectar não exige a chave (sempre pode).
+ */
+function gupshupAdminForTenant(t: WaTenant, env: NodeJS.ProcessEnv): TenantWaAdmin | null {
+  const account = t.gupshup;
+  if (!account) return null;
+  const evo = adminFromEnv(env);
+  const enabled = env.WHATSAPP_GUPSHUP_ENABLED === "1";
+  const token = () => appToken(t.id, new Date(), { env });
+  const build = (getToken: () => Promise<string | null>) =>
+    gupshupAdmin({
+      appId: account.appId,
+      token: getToken,
+      // A linha fica: o app_id é necessário para reconectar
+      markOff: () =>
+        withTenant(t.id, async (tx) => {
+          await tx
+            .update(whatsappGupshupAccounts)
+            .set({ disconnectedAt: new Date(), disconnectReason: "OWNER", appToken: null, appTokenExpiresAt: null })
+            .where(eq(whatsappGupshupAccounts.tenantId, t.id));
+        }),
+      legacyEvolution: evo && t.instance ? { admin: evo, instance: t.instance } : undefined,
+    });
+  return {
+    // Desconectado ou ligação pela metade: nem pede token
+    state: async () => {
+      // Erro, não estado: quem chama lê como indisponível, não como queda
+      if (!enabled) throw new WhatsAppAdminError("gupshup_disabled");
+      if (account.disconnectedAt) return "close";
+      return account.connectedAt ? build(token).state() : "connecting";
+    },
+    number: async () => (!enabled || account.disconnectedAt ? null : build(token).number()),
+    // Sem conta ou sem token geral (null) o salão ainda precisa poder ser desconectado
+    disconnect: async () => build(() => token().catch(noTokenToCancel)).disconnect(),
+  };
+}
+
+/** null = sem como administrar (Evolution sem configuração; Meta sem versão da Graph API; Gupshup sem conta). */
 export function adminForTenant(t: WaTenant, env = process.env): TenantWaAdmin | null {
   if (t.provider === "meta") return metaAdminForTenant(t, env);
-  if (t.provider === "gupshup") return null;
+  if (t.provider === "gupshup") return gupshupAdminForTenant(t, env);
   const admin = adminFromEnv(env);
   if (!admin) return null;
   const instance = t.instance;

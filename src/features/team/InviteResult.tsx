@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { deliveryView, type Delivery } from "@/features/messaging/delivery-state";
@@ -115,17 +116,17 @@ export function InviteResult({
           {emailSent ? (
             <p className="text-sm font-semibold text-muted">Convite enviado para {result.email!.masked}</p>
           ) : null}
-          <button type="button" onClick={onDone} className={primary}>
+          <Botao acao type="button" onClick={onDone} className={primary}>
             Pronto
-          </button>
+          </Botao>
           {copyButton}
         </>
       ) : !waWanted ? (
         <>
           <p className="text-sm font-semibold text-muted">O e-mail não saiu. Tente de novo ou mande o link.</p>
-          <button type="button" disabled={busy} onClick={resend} className={primary}>
+          <Botao acao type="button" disabled={busy} onClick={resend} className={primary}>
             {busy ? "Enviando…" : "Reenviar e-mail"}
-          </button>
+          </Botao>
           {copyButton}
         </>
       ) : offline ? (
@@ -152,9 +153,9 @@ export function InviteResult({
               {error}
             </p>
           ) : null}
-          <button type="button" disabled={busy} onClick={resend} className={primary}>
+          <Botao acao type="button" disabled={busy} onClick={resend} className={primary}>
             {busy ? "Enviando…" : "Corrigir e reenviar"}
-          </button>
+          </Botao>
           {openWhatsapp}
           {copyButton}
         </>

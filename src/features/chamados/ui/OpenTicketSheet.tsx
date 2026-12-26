@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { SUPPORT_MAX_LEN } from "@/features/support/rules";
 import { openTicketAction } from "../actions";
@@ -83,9 +84,9 @@ function TicketForm({ initialText, onOpened }: { initialText: string; onOpened: 
           className="w-full resize-none rounded-2xl border border-line bg-bg px-3 py-2.5 text-base font-semibold"
         />
       </label>
-      <button type="submit" disabled={pending || !text.trim()} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
+      <Botao type="submit" disabled={pending || !text.trim()} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
         {pending ? "Enviando…" : "Enviar chamado"}
-      </button>
+      </Botao>
     </form>
   );
 }

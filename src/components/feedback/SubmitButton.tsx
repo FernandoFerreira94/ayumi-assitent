@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { useFormStatus } from "react-dom";
 
 type Props = {
@@ -34,7 +35,7 @@ export function SubmitButton({ children, pendingLabel, pending, className = "", 
 
   return (
     <div className="grid gap-1">
-      <button
+      <Botao
         {...rest}
         type={rest.type ?? "submit"}
         disabled={busy || rest.disabled}
@@ -43,7 +44,7 @@ export function SubmitButton({ children, pendingLabel, pending, className = "", 
       >
         {busy ? <span className="spin" aria-hidden="true" /> : null}
         <span>{busy ? pendingLabel : children}</span>
-      </button>
+      </Botao>
       <p role="status" className="min-h-4 text-center text-xs text-muted">
         {busy && slow ? "Está demorando mais que o normal…" : ""}
       </p>

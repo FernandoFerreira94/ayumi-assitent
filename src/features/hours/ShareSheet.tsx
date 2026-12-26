@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
 import { buildShareBody, composeShareText, markKey, shareFooters, shareTitles, type ShareFormat } from "./share-text";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
@@ -152,7 +153,7 @@ export function ShareSheet({
   return (
     <>
       {defaultOpen ? null : (
-        <button
+        <Botao
           type="button"
           aria-haspopup="dialog"
           onClick={() => {
@@ -176,7 +177,7 @@ export function ShareSheet({
             <path d="M15.5 8.5V6.5a2.5 2.5 0 0 0-2.5-2.5H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2" />
           </svg>
           Divulgar
-        </button>
+        </Botao>
       )}
       <dialog
         ref={ref}
@@ -197,14 +198,14 @@ export function ShareSheet({
                 <h2 className="text-xl font-bold">Texto para divulgar</h2>
                 <p className="text-sm font-semibold text-muted">Toque numa sugestão ou escreva do seu jeito.</p>
               </div>
-              <button
+              <Botao
                 type="button"
                 onClick={close}
                 aria-label="Fechar"
                 className="btn-glass grid size-11 shrink-0 place-content-center rounded-full"
               >
                 <Icon name="close" />
-              </button>
+              </Botao>
             </div>
 
             <div className="-mx-1 grid content-start gap-3 overflow-y-auto overscroll-contain px-1 pb-1">
@@ -369,7 +370,7 @@ export function ShareSheet({
               )}
             </div>
 
-            <button
+            <Botao
               type="button"
               onClick={copy}
               disabled={!text || busy}
@@ -378,7 +379,7 @@ export function ShareSheet({
             >
               {busy ? <span className="spin" aria-hidden="true" /> : null}
               {busy ? "Copiando…" : "Copiar texto"}
-            </button>
+            </Botao>
           </div>
         ) : null}
       </dialog>

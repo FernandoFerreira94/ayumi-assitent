@@ -3117,14 +3117,6 @@ main:has(> .cal-layer[data-view="month"]) {
   overflow-anchor: none;
   padding-bottom: 9rem;
 }
-.cal-wk-stick {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
 .cal-sec {
   padding-top: 14px;
 }
@@ -5648,6 +5640,157 @@ html[data-tema-vidro] .escolha:is(.gap-1, .gap-1\.5)::before {
 
 /* ===== Liquid Glass: agendar ===== */
 /* O vidro tinge com esta cor; o verde entra quando a onda passa */
+/* Faixa de dias do Novo agendamento: o escolhido tem o corpo de vidro roxo; os outros, só a cara */
+[data-dia-vidro],
+html[data-tema-vidro] .escolha[data-glass-host] {
+  position: relative;
+  isolation: isolate;
+}
+[data-dia-vidro]:not([aria-pressed="true"]) {
+  border-color: rgb(139 120 230 / 0.35);
+  background: linear-gradient(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.6));
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -3px 6px rgb(40 24 110 / 0.06);
+}
+/* As três ações do + da barra */
+.fab-barra [data-glass-fab-action] button {
+  min-height: 52px;
+  color: var(--fg);
+  font-weight: 700;
+}
+.fab-barra [data-glass-fab-action] svg {
+  color: var(--primary-text);
+}
+.cartao-vidro {
+  position: relative;
+  isolation: isolate;
+}
+/* Folhas em Liquid Glass: o X de fechar, com o título sem passar por baixo dele */
+.folha-x {
+  z-index: 11;
+}
+[data-vaul-drawer]:has(> .folha-x) .folha-titulo {
+  padding-inline-end: 52px;
+}
+[data-vaul-drawer]:has(> .folha-x) .folha-titulo + p {
+  padding-inline-end: 44px;
+}
+/* Peça que a tela já tirou, só fazendo a saída (`ui/despedida.ts`) */
+[data-saindo] {
+  pointer-events: none;
+}
+dialog[data-saindo] {
+  z-index: 100;
+  animation: sai 0.24s ease forwards;
+}
+dialog[data-saindo] .notif-panel {
+  animation: sai-painel 0.24s ease forwards;
+}
+.folhinha[data-saindo] {
+  z-index: 100;
+  animation: sai-painel 0.2s ease forwards;
+}
+@keyframes sai {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sai-painel {
+  to {
+    opacity: 0;
+    transform: scale(0.92) translateY(12px);
+  }
+}
+/* Botão de ação (`ui/Botao`): o corpo e, no fim, a gota com o ícone. Medidas do Action Button da biblioteca (48 px).
+   O fundo é de uma peça só até o motor desenhar */
+.botao-vidro {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 48px;
+  padding: 4px 78px 4px 24px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.3s var(--ease);
+}
+.botao-vidro:not([data-junto]) .botao-rotulo {
+  white-space: nowrap;
+}
+.botao-rotulo {
+  min-width: 0;
+}
+.botao-rotulo .spin {
+  display: none;
+}
+.botao-texto {
+  display: inline-block;
+  animation: botao-texto 0.25s var(--ease);
+}
+@keyframes botao-texto {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+.botao-gota {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-content: center;
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
+}
+.botao-gota svg {
+  width: 18px;
+  height: 18px;
+}
+.botao-vidro[data-junto] {
+  gap: 8px;
+  padding-inline: 14px;
+}
+.botao-vidro[data-junto] .botao-gota {
+  position: static;
+  order: -1;
+  width: 18px;
+  height: 18px;
+}
+.botao-vidro[data-estado="certo"] {
+  background: var(--ok);
+}
+.botao-vidro[data-estado="parado"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.botao-vidro:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* Os botões brancos ficam do tamanho de sempre: só o corpo muda (o desfoque é do motor) */
+.vidro-solto {
+  position: relative;
+  isolation: isolate;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.vidro-solto[data-glass-ready] {
+  border-color: transparent;
+  box-shadow: none;
+}
+
 .agendar-vidro {
   background: var(--primary);
   color: var(--on-primary);
@@ -5738,6 +5881,39 @@ html[data-tema-vidro] .escolha:is(.gap-1, .gap-1\.5)::before {
   font-size: 16px;
   font-weight: 600;
 }
+/* Dia e horário (`CampoDia`, `DateRangeField`, `CampoHora`) */
+.campo-data {
+  min-width: 0;
+  min-height: 48px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 16px;
+  border-radius: 999px;
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+.campo-data.is-vazio {
+  color: var(--muted);
+}
+.campo-data:disabled {
+  opacity: 0.5;
+}
+.campo-data[data-invalid] {
+  box-shadow: 0 0 0 2px var(--fail) !important;
+  color: var(--fail);
+}
+.folhinha.is-hora {
+  width: min(280px, 100vw - 24px);
+}
+/* A roleta não tem fundo próprio: sem este, os números disputam com o que passa por trás do vidro */
+.folhinha.is-hora > .folhinha-corpo {
+  padding: 8px;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.72);
+}
 /* No lugar de um campo de formulário: largura e altura iguais às dos vizinhos */
 .select-curto.is-campo {
   width: 100%;
@@ -5772,6 +5948,46 @@ html[data-tema-vidro] .escolha:is(.gap-1, .gap-1\.5)::before {
 }
 .campo-vidro {
   border-radius: 999px;
+}
+/* Buscar pelo nome (`ui/CampoBusca`): o campo da lupa nas telas */
+.campo-vidro.campo-busca {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  color: var(--fg);
+}
+.campo-vidro.campo-busca input:not([type="hidden"]) {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding-inline: 46px 48px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.campo-busca input::-webkit-search-cancel-button {
+  display: none;
+}
+.campo-busca-lupa {
+  position: absolute;
+  left: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.campo-busca-x,
+.campo-busca-roda {
+  position: absolute;
+  right: 2px;
+}
+.campo-busca-x {
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: var(--muted);
+}
+.campo-busca-roda {
+  right: 16px;
 }
 /* A tela onde o vidro é desenhado passa do campo para baixo: sem cortar, a conversa rolava além do fim */
 .campo-preso {
@@ -5837,4 +6053,393 @@ html[data-tema-vidro] .escolha:is(.gap-1, .gap-1\.5)::before {
 .paginas-vidro [role="radio"] {
   min-width: 32px;
   height: 40px;
+}
+
+/* Liquid Glass: menu lateral em painel único (`.sidenav-vidro`, prancha de 26/12). Todo botão tem 46 px de altura e canto de
+   pílula, e o ícone não sai do lugar quando os nomes somem (trilho de 768 a 1279 px, ou recolhido): fica uma bola de 46 px. */
+@media (min-width: 48rem) {
+  .sidenav.sidenav-vidro {
+    isolation: isolate;
+    align-items: stretch;
+    gap: 8px;
+    padding: 14px;
+    overflow: visible;
+    border-radius: 30px;
+  }
+  .sidenav-vidro .sidenav-brand.sidenav-brand {
+    justify-content: flex-start;
+    margin: 0 0 4px;
+    padding: 0;
+  }
+  .sidenav-vidro .sidenav-mascot {
+    width: 46px;
+    height: 46px;
+  }
+  .sidenav.sidenav-vidro .sidenav-link.sidenav-link.sidenav-link,
+  .sidenav.sidenav-vidro .sidenav-new.sidenav-new.sidenav-new {
+    flex: none;
+    justify-content: flex-start;
+    width: 100%;
+    height: 46px;
+    min-height: 46px;
+    margin: 0;
+    padding: 0 11px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .sidenav.sidenav-vidro .sidenav-foot .sidenav-conn.sidenav-conn {
+    flex: 1 1 0;
+    width: auto;
+  }
+  .sidenav.sidenav-vidro .sidenav-foot .sidenav-toggle.sidenav-toggle {
+    width: 46px;
+  }
+  .sidenav.sidenav-vidro .sidenav-profile.sidenav-profile:has(.sidenav-avatar) {
+    padding: 0 5px;
+  }
+  .sidenav-vidro .sidenav-avatar {
+    width: 34px;
+    height: 34px;
+    box-shadow: none;
+  }
+  .sidenav.sidenav-vidro .sidenav-search.sidenav-search.sidenav-search {
+    border-color: color-mix(in srgb, var(--primary) 14%, var(--line));
+    background: rgb(255 255 255 / 0.7);
+    color: var(--muted);
+  }
+  /* Novo agendamento: o texto no meio e o + na gota do fim */
+  .sidenav.sidenav-vidro .sidenav-new.sidenav-new.sidenav-new {
+    padding: 0;
+    /* Cor chapada: é dela que o motor tira a cor do vidro */
+    background: var(--primary);
+    color: var(--on-primary);
+    box-shadow: none;
+  }
+  .sidenav-vidro .sidenav-new [data-sn-text] {
+    position: relative;
+    z-index: 2;
+    padding-right: 54px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .sidenav-gota {
+    position: absolute;
+    top: -1px;
+    right: -1px;
+    z-index: 2;
+    display: grid;
+    place-content: center;
+    width: 46px;
+    height: 46px;
+  }
+  .sidenav-vidro .sidenav-new .sidenav-kbd {
+    display: none;
+  }
+  /* A gota incha ao correr: respiro dos lados para a rolagem não cortar */
+  .sidenav-vidro .sidenav-scroll {
+    width: auto;
+    margin-inline: -12px;
+    padding: 4px 12px 12px;
+  }
+  .sidenav-itens {
+    position: relative;
+    isolation: isolate;
+  }
+  .sidenav-vidro .sidenav-list {
+    gap: 2px;
+    padding: 0;
+  }
+  .sidenav-vidro .sidenav-group {
+    z-index: auto;
+    margin-top: 10px;
+  }
+  .sidenav-vidro .sidenav-group:first-of-type {
+    margin-top: 0;
+  }
+  .sidenav-vidro .sidenav-group + .sidenav-group {
+    padding-top: 0;
+    border: 0;
+  }
+  /* Sem nomes, o título é um tracinho, recolhido ou no trilho */
+  .sidenav.sidenav-vidro[data-fino] .sidenav-group .sidenav-label.sidenav-label {
+    width: 24px;
+    height: 1px;
+    margin: 0 auto 8px;
+    padding: 0;
+    background: var(--line);
+  }
+  .sidenav.sidenav-vidro[data-fino] .sidenav-group:first-of-type .sidenav-label.sidenav-label {
+    margin-bottom: 0;
+  }
+  .sidenav.sidenav-vidro .sidenav-link.sidenav-link[aria-current="page"] {
+    background: none;
+    color: var(--on-primary);
+  }
+  .sidenav.sidenav-vidro [data-glass-traveling] .sidenav-link.sidenav-link[aria-current="page"] {
+    color: var(--fg);
+  }
+  .sidenav-vidro .abas-marca {
+    z-index: -1;
+  }
+  .sidenav-vidro [aria-current="page"] .sidenav-count {
+    color: var(--primary-text);
+    background: #fff;
+  }
+  .sidenav-vidro .sidenav-foot {
+    margin: 0;
+  }
+  /* A gota desenha o texto por onde passa: o que só o leitor de tela lê não pode ocupar lugar */
+  .sidenav-vidro .sr-only:not([class*="not-sr-only"]),
+  .sidenav-vidro[data-fino] [class*="not-sr-only"],
+  .sidenav-vidro[data-fino] [class*="not-sr-only"] * {
+    font-size: 0;
+  }
+  .sidenav-vidro[data-fino] .sidenav-link,
+  .sidenav-vidro[data-fino] .sidenav-new {
+    gap: 0;
+  }
+  .sidenav-vidro[data-fino] .sidenav-link > [class*="not-sr-only"] {
+    max-width: 0;
+    padding: 0;
+    opacity: 0;
+  }
+  .sidenav-vidro[data-fino] .sidenav-new [data-sn-text] {
+    padding: 0;
+  }
+  .sidenav.sidenav-vidro[data-fino] .sidenav-count.sidenav-count {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    font-size: 11px;
+    box-shadow: none;
+  }
+}
+
+/* Liquid Glass: cards do menu do celular. Todos com 66 px de altura e o mesmo canto; o menu ganha cor de leve por trás deles */
+.app-menu-vidro {
+  background:
+    radial-gradient(300px 260px at 0 22%, #d9ceff 0, transparent 72%),
+    radial-gradient(320px 300px at 104% 62%, #ffd3e3 0, transparent 72%),
+    radial-gradient(260px 220px at 20% 100%, #cfe0ff 0, transparent 72%),
+    var(--surface);
+}
+.menu-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 66px;
+  padding: 0 2px;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.7);
+  font-size: clamp(11.5px, 3.3vw, 13px);
+  font-weight: 700;
+  text-align: center;
+}
+.menu-card > svg {
+  width: 22px;
+  height: 22px;
+}
+.menu-card > :not(canvas) {
+  z-index: 2;
+}
+.menu-card[aria-current="page"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.menu-card[aria-current="page"] > svg {
+  color: inherit;
+}
+
+/* Liquid Glass: lupa, sino e instalar numa peça só (Button Group). O vidro é do grupo; o botão só responde ao toque */
+.grupo-topo {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  padding: 2px;
+  /* Ocupa os 44 px dos botões soltos: a tela não desce quando o vidro liga */
+  margin-block: -3px;
+  border: 1px solid rgb(23 20 43 / 0.08);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.7);
+}
+.topo-item {
+  position: relative;
+  color: var(--primary-text);
+  transition:
+    background-color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.topo-item:active {
+  transform: scale(0.92);
+}
+.topo-item:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  .topo-item:hover {
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+}
+
+/* Liquid Glass: bloco de ligar e desligar (Control Tile), como na central de controle: a bolinha é a chave, o nome abre */
+.bloco-chave {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 72px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid rgb(23 20 43 / 0.08);
+  border-radius: 26px;
+  background: rgb(255 255 255 / 0.7);
+  text-align: left;
+}
+.bloco-bolha {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgb(23 20 43 / 0.1);
+  color: var(--muted);
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.bloco-bolha[data-on] {
+  color: #fff;
+}
+.bloco-bolha:is(button):active {
+  transform: scale(0.92);
+}
+.bloco-texto {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 56px;
+  border-radius: 14px;
+  text-align: left;
+}
+.bloco-texto > svg {
+  flex: none;
+  color: var(--muted);
+}
+.bloco-chave :is(.bloco-nome, .bloco-estado) {
+  display: block;
+}
+.bloco-nome {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.bloco-estado {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.bloco-previa {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bloco-previa:not(.hidden) {
+  display: block;
+}
+/* Arrastar o Painel de lado (`nav/PassaTela`): a gota da próxima tela vem da direita. --passa: 0 = fora, 1 = vale soltar */
+html[data-passa] body {
+  touch-action: pan-y pinch-zoom;
+}
+.passa-gota {
+  --passa: 0;
+  position: fixed;
+  z-index: 40;
+  right: 14px;
+  top: clamp(120px, var(--passa-y, 50vh), calc(100vh - 190px));
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 22px 10px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 10px 30px -12px rgba(40, 24, 110, 0.35);
+  color: var(--fg);
+  pointer-events: none;
+  /* Passou do limite, a gota ainda cede um pouco, sem fugir do dedo */
+  translate: calc((1 - min(var(--passa), 1)) * (100% + 28px) - max(var(--passa) - 1, 0) * 26px) -50%;
+}
+.passa-gota:not([data-fase]) {
+  visibility: hidden;
+}
+.passa-gota[data-fase="volta"] {
+  transition: translate 0.32s var(--ease);
+}
+.passa-icone {
+  display: grid;
+  place-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--primary-text);
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    scale 0.3s var(--ease);
+}
+.passa-icone svg {
+  width: 22px;
+  height: 22px;
+}
+.passa-gota:is([data-fase="solta"], [data-fase="abre"]) .passa-icone {
+  background: var(--primary);
+  color: var(--on-primary);
+  scale: 1.08;
+}
+.passa-texto {
+  display: grid;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.passa-texto small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.passa-texto b {
+  font-size: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .passa-gota {
+    translate: 0 -50%;
+    opacity: min(var(--passa), 1);
+  }
+  .passa-gota[data-fase="volta"] {
+    transition: opacity 0.2s;
+  }
 }

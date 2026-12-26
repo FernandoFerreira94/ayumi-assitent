@@ -374,7 +374,7 @@ ${TOPO(p.slug)}
 ${corpo}
 </main>
 ${RODAPE()}
-<script src="/js/vidro-liga.js?v=1" defer></script>
+<script src="/js/vidro-liga.js?v=2" defer></script>
 <script src="/js/lugar3d.js?v=${VERSAO_JS}" defer></script>
 <script src="/js/ceu.js?v=1" defer></script>
 <script src="/js/paginas.js?v=${VERSAO_JS}" defer></script>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { Botao } from "@/components/ui/Botao";
 import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import type { ProductRow } from "../core";
@@ -196,20 +197,20 @@ export function ProductsPage({
           description="Cadastre o que você vende e o que usa no atendimento para acompanhar o estoque."
           action={
             <div className="grid gap-2">
-              <button
+              <Botao
                 type="button"
                 onClick={() => setSuggesting(true)}
                 className="btn-tint min-h-12 rounded-full px-5 text-base font-bold"
               >
                 Começar com sugestões
-              </button>
-              <button
+              </Botao>
+              <Botao
                 type="button"
                 onClick={() => setCreating(true)}
                 className="btn-glass min-h-12 rounded-full px-5 text-base font-bold text-primary-text"
               >
                 Cadastrar produto
-              </button>
+              </Botao>
             </div>
           }
         />
@@ -248,14 +249,14 @@ export function ProductsPage({
           ) : (
             <p className="px-2 py-6 text-center text-base font-semibold text-muted">Nenhum produto nesse filtro.</p>
           )}
-          <button
+          <Botao
             type="button"
             onClick={() => setCreating(true)}
             className="btn-glass inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full px-5 text-base font-bold text-primary-text lg:justify-self-start"
           >
             <Icon name="plus" size={18} />
             Cadastrar produto
-          </button>
+          </Botao>
         </div>
       ) : (
         <div role="tabpanel" id="painel-estoque" aria-labelledby="tab-estoque" className="grid gap-4">

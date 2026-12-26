@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { lazy, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { Mascot } from "@/components/brand/Mascot";
-import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
+import { BotaoLink } from "@/components/ui/Botao";
+import { FecharVidro, SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
@@ -236,13 +236,13 @@ function ScreenSearch({ onClose, closeButton }: PanelProps) {
             <p className="text-sm font-semibold text-muted">
               Conte pra gente o que você precisa. A equipe recebe o pedido.
             </p>
-            <Link
+            <BotaoLink
               href={`/ajustes/suporte?texto=${encodeURIComponent(q.trim().slice(0, MAX_QUERY))}`}
               onClick={onClose}
               className="btn-tint inline-flex min-h-12 items-center justify-center rounded-full px-6 text-base font-bold"
             >
               Pedir ao suporte
-            </Link>
+            </BotaoLink>
             {near ? (
               <div className="grid w-full gap-2 pt-2 text-left">
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">Talvez seja isto</h3>
@@ -262,6 +262,7 @@ function ScreenSearch({ onClose, closeButton }: PanelProps) {
  */
 export function SearchHost() {
   const wide = useIsWide();
+  const glass = useSurfaceGlass();
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -288,7 +289,9 @@ export function SearchHost() {
     if (!open && el.open) el.close();
   }, [open, wide]);
 
-  const closeButton = (
+  const closeButton = glass ? (
+    <FecharVidro onClose={hide} className="" />
+  ) : (
     <button type="button" onClick={hide} className="min-h-12 shrink-0 rounded-full px-3 text-base font-bold text-primary-text">
       Fechar
     </button>

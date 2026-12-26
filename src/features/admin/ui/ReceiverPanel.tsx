@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
@@ -118,9 +118,9 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
 
         {!connected || refused ? (
           <>
-            <button type="button" disabled={!view.canConnect} onClick={() => setCodeOpen(true)} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60">
+            <Botao type="button" disabled={!view.canConnect} onClick={() => setCodeOpen(true)} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60">
               {refused ? "Conectar de novo" : "Conectar Mercado Pago"}
-            </button>
+            </Botao>
             <p className="text-sm font-semibold text-muted">
               {view.canConnect
                 ? "Você entra no site do Mercado Pago e autoriza a Bubbly. Nenhuma senha passa por aqui."
@@ -138,9 +138,9 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
             Só dá para trocar quando não houver assinatura ativa no cartão. As do Pix passam a cair na conta nova no
             próximo pagamento.
           </p>
-          <button type="button" onClick={askChange} className="btn-glass min-h-12 w-full rounded-2xl px-4 font-bold">
+          <Botao type="button" onClick={askChange} className="btn-glass min-h-12 w-full rounded-2xl px-4 font-bold">
             Trocar conta
-          </button>
+          </Botao>
           </AdminBlockBody>
         </AdminBlock>
       ) : null}
@@ -178,9 +178,9 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
                 ) : null}
               </div>
               <div className="px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-3 md:px-0 md:pb-0">
-                <button type="submit" disabled={pending || code.replace(/\s/g, "").length !== 6} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60">
+                <Botao type="submit" disabled={pending || code.replace(/\s/g, "").length !== 6} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60">
                   {pending ? "Confirmando…" : "Continuar"}
-                </button>
+                </Botao>
               </div>
             </form>
           </Drawer.Content>
@@ -204,10 +204,10 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
                 <Row label="Assinaturas no cartão" value={String(view.cards)} />
                 <Row label="No Pix" value={String(view.pix)} />
               </dl>
-              <Link href="/admin/assinantes" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-4 font-bold">
+              <BotaoLink href="/admin/assinantes" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-4 font-bold">
                 Ver assinantes
-              </Link>
-              <Drawer.Close className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold">Fechar</Drawer.Close>
+              </BotaoLink>
+              <Botao como={Drawer.Close} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold">Fechar</Botao>
             </div>
           </Drawer.Content>
         </Drawer.Portal>

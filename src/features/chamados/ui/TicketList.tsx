@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Botao } from "@/components/ui/Botao";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import type { TicketDetail, TicketRow } from "../core";
@@ -57,9 +58,9 @@ export function TicketList({
 
   return (
     <div className="grid gap-3">
-      <button type="button" onClick={() => setOpening(true)} className="btn-tint min-h-12 rounded-2xl px-4 font-bold">
+      <Botao type="button" onClick={() => setOpening(true)} className="btn-tint min-h-12 rounded-2xl px-4 font-bold">
         Abrir chamado
-      </button>
+      </Botao>
       {tickets.length ? (
         <section aria-labelledby="chamados" className="mt-2 grid gap-2">
           <h2 id="chamados" className="px-3 text-xs font-bold uppercase tracking-wide text-muted">
@@ -92,9 +93,9 @@ export function TicketList({
             </ul>
           ) : null}
           {shown.length < tickets.length ? (
-            <button type="button" onClick={() => setShowResolved(true)} className="btn-glass min-h-12 rounded-2xl px-4 font-bold">
+            <Botao type="button" onClick={() => setShowResolved(true)} className="btn-glass min-h-12 rounded-2xl px-4 font-bold">
               Ver resolvidos
-            </button>
+            </Botao>
           ) : null}
         </section>
       ) : null}
