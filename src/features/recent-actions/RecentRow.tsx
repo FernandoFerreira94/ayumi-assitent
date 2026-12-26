@@ -63,6 +63,7 @@ const PILL: Record<StatusTone, string> = {
 
 export function RecentRow({
   source,
+  list,
   next,
   outcome,
   appointment,
@@ -74,6 +75,8 @@ export function RecentRow({
   onChanged,
 }: {
   source: RecentAction;
+  /** A lista na tela: quando muda, a recarga chegou */
+  list: RecentAction[];
   /** A ação criada pelo último Desfazer/Refazer, quando a lista recarregada já a trouxe */
   next?: RecentAction;
   outcome?: Outcome;
@@ -96,19 +99,23 @@ export function RecentRow({
   const undoRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const headRef = useRef<HTMLButtonElement>(null);
-  /** Quem recebe o foco de volta quando a pergunta fecha ou a chamada termina */
-  const refocus = useRef<typeof undoRef | null>(null);
-  // A cada desenho: o botão focado também some depois, quando a lista recarregada chega
+  /**
+   * Pedido de devolver o foco, que vale uma vez. `until` = a lista que estava na tela ao agir: o botão focado ainda
+   * pode sumir quando a recarregada chegar, então o pedido espera por ela
+   */
+  const refocus = useRef<{ target: typeof undoRef; until?: RecentAction[]; focused?: boolean } | null>(null);
   useEffect(() => {
+    const request = refocus.current;
+    if (busy || asking || !request) return;
+    const waiting = request.until === list;
+    if (waiting && request.focused) return;
     const head = headRef.current;
-    const wanted = refocus.current;
-    if (busy || asking || !wanted || !head) return;
+    const target = request.target.current ?? head;
     const active = document.activeElement;
-    // Foco perdido: caiu no body ou na própria folha (é para onde ele vai quando o botão some)
-    if (active && !(active !== head && active.contains(head))) return;
-    if (wanted.current) return wanted.current.focus();
-    head.focus();
-    refocus.current = null;
+    // Só com o foco perdido (no body ou na própria folha): nunca tira de onde a pessoa o pôs
+    if (!active || (head && active !== head && active.contains(head))) target?.focus({ preventScroll: true });
+    if (waiting) request.focused = true;
+    else refocus.current = null;
   });
 
   // Depois de agir, a situação e o que dá para fazer vêm da ação nova
@@ -134,7 +141,7 @@ export function RecentRow({
 
   const undo = (id: string, notifyClient: boolean) =>
     run("undo", async () => {
-      refocus.current = undoRef;
+      refocus.current = { target: undoRef, until: list };
       const res = await orOffline(undoRecent(id, notifyClient));
       if (!res.ok) {
         notify.error(res.code);
@@ -151,7 +158,7 @@ export function RecentRow({
 
   const cancel = (id: string, notifyClient: boolean) =>
     run("cancel", async () => {
-      refocus.current = cancelRef;
+      refocus.current = { target: cancelRef, until: list };
       const res = await orOffline(updateStatus(id, "cancelled", notifyClient));
       if (!res.ok) notify.error(res.code);
       else {
@@ -163,7 +170,7 @@ export function RecentRow({
     });
 
   const closeAsk = () => {
-    refocus.current = asking === "cancel" ? cancelRef : undoRef;
+    refocus.current = { target: asking === "cancel" ? cancelRef : undoRef };
     setAsking(null);
   };
 
@@ -204,7 +211,7 @@ export function RecentRow({
             <button
               ref={headRef}
               type="button"
-              aria-expanded={expandable && source.appointment ? open : undefined}
+              aria-expanded={expandable && source.appointment ? open && !!appointment : undefined}
               disabled={!!busy}
               onClick={() => {
                 setAsking(null);

@@ -281,6 +281,8 @@ describe("folha Últimas ações", () => {
     await click(botao("Desfazer"));
     expect(screen.queryByText("Aguardando confirmação")).not.toBeInTheDocument();
     semBotao("Editar");
+    // Sem painel na tela, a linha não se diz aberta
+    expect(linha("Agendamento de Ana cancelado")).toHaveAttribute("aria-expanded", "false");
   });
 
   describe("o foco volta para o botão da linha quando o botão focado some", () => {
@@ -305,6 +307,18 @@ describe("folha Últimas ações", () => {
       lista([desfeita("e:1")]);
       await toca(botao("Cancelar horário"));
       expect(linha("Marcou Ana Lima")).toHaveFocus();
+    });
+
+    it("uma vez só: depois da recarga a linha não puxa o foco de novo", async () => {
+      const outra = item("e:2", { title: "Marcou Bia Reis" });
+      lista([item("e:1"), outra]);
+      await abre();
+      lista([item("e:9", { title: "Cancelou Ana Lima" }), desfeita("e:1"), outra]);
+      await toca(screen.getAllByRole("button", { name: "Desfazer" })[0]!);
+      const folha = screen.getByRole("dialog");
+      act(() => folha.focus());
+      await click(linha("Marcou Bia Reis"));
+      expect(folha).toHaveFocus();
     });
 
     it("erro que trava a linha", async () => {

@@ -88,6 +88,7 @@ export function RecentList({
             <RecentRow
               key={row.id}
               source={row}
+              list={items}
               next={outcome ? items.find((i) => i.id === outcome.nextId) : undefined}
               outcome={outcome}
               appointment={done ? currentAppointment(done, items) : row.appointment}
