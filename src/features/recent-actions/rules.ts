@@ -40,7 +40,10 @@ export type ApptState = {
   serviceName: string;
   professionalId: string | null;
   startsAt: Date;
+  /** Fim do atendimento em si: a duração é `endsAt - startsAt` */
   endsAt: Date;
+  /** `endsAt` mais o intervalo depois do atendimento: até onde o horário ocupa a agenda */
+  blockedUntil: Date;
   status: Status;
   lastEventId: number;
   /** Última mensagem enviada ao cliente sobre este horário */
@@ -49,6 +52,7 @@ export type ApptState = {
 
 /** Linhas do mesmo horário gravadas na mesma transação; num lote, os eventos de todos os horários. */
 export type RawAction = { id: string; at: Date; appointmentId: string; events: EventRow[]; payment: PaymentRow | null };
+/** Faixa ocupada da agenda (com o intervalo depois); o `end` não é o fim do atendimento. */
 export type Span = { start: Date; end: Date; professionalId: string | null; appointmentId?: string };
 
 export type RecentAction = {
@@ -121,6 +125,21 @@ export function groupActions(events: readonly EventRow[], payments: readonly Pay
   );
 }
 
+/**
+ * Deixa eventos e pagamentos valendo a partir do mesmo instante. Cada lista (da mais nova para a mais antiga) que
+ * chegou ao limite vem inteira até o instante do corte; a outra perde o que for mais antigo que ele, senão uma ação
+ * apareceria só com os eventos ou só com o pagamento.
+ */
+export function wholeWindow<E extends { createdAt: Date }, P extends { createdAt: Date }>(
+  events: E[],
+  payments: P[],
+  max: number,
+): [E[], P[]] {
+  const cut = Math.max(0, ...[events, payments].filter((l) => l.length >= max).map((l) => l.at(-1)!.createdAt.getTime()));
+  const inside = (r: { createdAt: Date }) => r.createdAt.getTime() >= cut;
+  return [events.filter(inside), payments.filter(inside)];
+}
+
 /** Mesmo instante e mesmo último tipo em horários diferentes (horário fixo, Concluir todos) = uma linha só. */
 function mergeBatches(actions: RawAction[]): RawAction[] {
   const groups = new Map<string, RawAction[]>();
@@ -140,9 +159,14 @@ function mergeBatches(actions: RawAction[]): RawAction[] {
 
 const moveOf = (a: RawAction) => a.events.find((e) => e.kind === "moved" || e.kind === "professional_changed");
 
+/** Sair de cancelado direto para concluído ou falta grava `reopened`; para quem fez, concluiu ou marcou falta. */
+const shownKind = (e: EventRow): EventKind =>
+  e.kind === "reopened" && (e.toStatus === "done" || e.toStatus === "no_show") ? e.toStatus : e.kind;
+
 /** O tipo que dá nome à ação quando a transação gravou mais de um (mudar e confirmar juntos = mudança). */
 export function primaryKind(a: RawAction): EventKind | null {
-  return (moveOf(a) ?? a.events.find((e) => e.kind === "created") ?? a.events.at(-1))?.kind ?? null;
+  const e = moveOf(a) ?? a.events.find((x) => x.kind === "created") ?? a.events.at(-1);
+  return e ? shownKind(e) : null;
 }
 
 /** Horário para onde voltaria; null se desfazer não muda de lugar. */
@@ -153,13 +177,13 @@ export function returnSpan(a: RawAction, s: ApptState): Span | null {
     const start = move.fromStartsAt ?? s.startsAt;
     return {
       start,
-      end: new Date(start.getTime() + (s.endsAt.getTime() - s.startsAt.getTime())),
+      end: new Date(start.getTime() + (s.blockedUntil.getTime() - s.startsAt.getTime())),
       professionalId: move.fromProfessionalId ?? s.professionalId,
       appointmentId: s.id,
     };
   }
   return primaryKind(a) === "cancelled"
-    ? { start: s.startsAt, end: s.endsAt, professionalId: s.professionalId, appointmentId: s.id }
+    ? { start: s.startsAt, end: s.blockedUntil, professionalId: s.professionalId, appointmentId: s.id }
     : null;
 }
 
@@ -173,11 +197,14 @@ function changedSince(a: RawAction, s: ApptState): boolean {
   if (a.payment?.reversed) return true;
   const last = a.events.at(-1);
   if (!last) return s.status === "cancelled" || s.status === "no_show";
+  // O aviso de horário novo (SCHEDULE_RESET, reschedule-send.ts) volta o confirmado arrastado para aguardar
+  // confirmação segundos depois, sem registro e mesmo com o aviso desligado: não é outra pessoa mexendo
+  const resetByNotice = last.kind === "moved" && last.toStatus === "confirmed" && s.status === "pending_confirmation";
   return (
     last.id !== s.lastEventId ||
     last.toStartsAt.getTime() !== s.startsAt.getTime() ||
     last.toProfessionalId !== s.professionalId ||
-    last.toStatus !== s.status
+    (last.toStatus !== s.status && !resetByNotice)
   );
 }
 
@@ -235,7 +262,7 @@ const METHOD_TEXT: Record<PaymentMethod, string> = {
 
 function batchTitle(a: RawAction): string {
   const n = appointmentCount(a);
-  switch (a.events.at(-1)!.kind) {
+  switch (shownKind(a.events.at(-1)!)) {
     case "done":
       return `Concluiu ${n} atendimentos`;
     case "created":

@@ -10,6 +10,7 @@ import {
   returnSpan,
   UNDO_WINDOW_MS,
   undoCancels,
+  wholeWindow,
   type ApptState,
   type PaymentRow,
   type RawAction,
@@ -56,6 +57,7 @@ const state: ApptState = {
   professionalId: "ana",
   startsAt: at("10:00"),
   endsAt: at("11:00"),
+  blockedUntil: at("11:00"),
   status: "pending_confirmation",
   lastEventId: 1,
   lastToldAt: null,
@@ -72,7 +74,7 @@ const movedEv = ev({
   fromStatus: "confirmed",
 });
 const moved = one([movedEv]);
-const stMoved: ApptState = { ...state, startsAt: at("15:00"), endsAt: at("16:00"), lastEventId: 2 };
+const stMoved: ApptState = { ...state, startsAt: at("15:00"), endsAt: at("16:00"), blockedUntil: at("16:00"), lastEventId: 2 };
 const cancelled = one([
   ev({ id: 3, kind: "cancelled", fromStartsAt: at("10:00"), fromProfessionalId: "ana", fromStatus: "confirmed", toStatus: "cancelled" }),
 ]);
@@ -147,7 +149,7 @@ describe("groupActions", () => {
 
 describe("returnSpan", () => {
   it("mudança volta ao dia e à profissional de antes, com a duração atual", () => {
-    expect(returnSpan(moved, { ...stMoved, endsAt: at("16:30"), professionalId: "bia" })).toEqual({
+    expect(returnSpan(moved, { ...stMoved, endsAt: at("16:30"), blockedUntil: at("16:30"), professionalId: "bia" })).toEqual({
       start: at("10:00"),
       end: at("11:30"),
       professionalId: "ana",
@@ -157,6 +159,11 @@ describe("returnSpan", () => {
 
   it("cancelamento volta para o horário atual", () => {
     expect(returnSpan(cancelled, stCancelled)).toEqual({ start: at("10:00"), end: at("11:00"), professionalId: "ana", appointmentId: "A1" });
+  });
+
+  it("o alvo vai até o fim do intervalo depois do atendimento", () => {
+    expect(returnSpan(moved, { ...stMoved, blockedUntil: at("16:15") })!.end).toEqual(at("11:15"));
+    expect(returnSpan(cancelled, { ...stCancelled, blockedUntil: at("11:15") })!.end).toEqual(at("11:15"));
   });
 
   it("marcar e pagar não mudam de lugar", () => {
@@ -208,6 +215,19 @@ describe("blockReason", () => {
     expect(blockReason(booked!, state, [], now)).toBeNull();
     expect(blockReason(payment!, state, [], now)).toBe("changed");
   });
+
+  it("arraste de confirmado continua desfazível depois que o aviso volta a aguardar confirmação", () => {
+    const drag = one([{ ...movedEv, toStatus: "confirmed" }]);
+    expect(blockReason(drag, { ...stMoved, status: "pending_confirmation" }, [], now)).toBeNull();
+    expect(blockReason(drag, { ...stMoved, status: "cancelled" }, [], now)).toBe("changed");
+    const booked = one([ev({ toStatus: "confirmed" })]);
+    expect(blockReason(booked, { ...state, status: "pending_confirmation" }, [], now)).toBe("changed");
+  });
+
+  it("o intervalo depois do atendimento também não pode encostar", () =>
+    expect(
+      blockReason(cancelled, { ...stCancelled, blockedUntil: at("11:15") }, [{ start: at("11:00"), end: at("12:00"), professionalId: "ana" }], now),
+    ).toBe("busy"));
 
   it("bloqueio do salão todo ocupa", () =>
     expect(blockReason(cancelled, stCancelled, [{ start: at("10:00"), end: at("11:00"), professionalId: null }], now)).toBe("busy"));
@@ -290,6 +310,16 @@ describe("actionTitle", () => {
     expect(title({ kind: "refused" }).title).toBe("Recusou Ana Souza");
   });
 
+  it("reabrir direto para concluído ou falta usa o verbo do que ficou", () => {
+    const done = one([ev({ kind: "reopened", fromStatus: "cancelled", toStatus: "done" })]);
+    const missed = one([ev({ kind: "reopened", fromStatus: "cancelled", toStatus: "no_show" })]);
+    expect(actionTitle(done, state, names).title).toBe("Concluiu Ana Souza");
+    expect(actionTitle(missed, state, names).title).toBe("Marcou falta de Ana Souza");
+    expect([primaryKind(done), primaryKind(missed)]).toEqual(["done", "no_show"]);
+    // Desfazer ainda cancela o horário
+    expect([undoCancels(done), undoCancels(missed)]).toEqual([true, true]);
+  });
+
   it("mudança no mesmo dia mostra só as horas", () => {
     expect(actionTitle(moved, stMoved, names)).toEqual({ title: "Mudou Ana Souza", detail: "De 10h para 15h" });
   });
@@ -314,5 +344,23 @@ describe("actionTitle", () => {
     expect(p({ method: "dinheiro" }).detail).toBe(`${formatBRL(12000)} em dinheiro`);
     expect(p({ method: "cartao" }).detail).toBe(`${formatBRL(12000)} no cartão`);
     expect(p({ method: null }).detail).toBe(formatBRL(12000));
+  });
+});
+
+describe("wholeWindow", () => {
+  // As consultas trazem inteiro o instante do corte; aqui as duas listas passam a valer a partir do mesmo ponto
+  const rows = (...seconds: number[]) => seconds.map((n) => ({ createdAt: new Date(T0.getTime() + n * 1000) }));
+
+  it("sem corte, nada sai", () => {
+    expect(wholeWindow(rows(3, 2), rows(1), 3)).toEqual([rows(3, 2), rows(1)]);
+  });
+
+  it("um lote maior que o limite fica inteiro", () => {
+    expect(wholeWindow(rows(5, 5, 5, 5), rows(), 3)).toEqual([rows(5, 5, 5, 5), rows()]);
+  });
+
+  it("a outra lista é cortada no mesmo instante, para nenhuma ação aparecer pela metade", () => {
+    expect(wholeWindow(rows(5, 4, 3), rows(4, 3, 2), 3)).toEqual([rows(5, 4, 3), rows(4, 3)]);
+    expect(wholeWindow(rows(9, 1), rows(5, 4, 3), 3)).toEqual([rows(9), rows(5, 4, 3)]);
   });
 });

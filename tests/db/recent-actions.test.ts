@@ -188,6 +188,45 @@ d("lista das últimas ações (Postgres real)", () => {
     ]);
   });
 
+  it("sem permissão de registrar pagamento naquele horário, o pagamento não aparece", async () => {
+    const ME = { userId: "u-carla", role: "professional", professionalId: ana } as const;
+    const id = await book(CARLA);
+    await paid(id, "pix");
+    expect((await list(ME)).map((i) => i.id.slice(0, 2))).toEqual(["p:", "e:"]);
+    await admin`update appointments set professional_id = ${bia} where id = ${id}`;
+    expect(await list(ME)).toEqual([]);
+  });
+
+  it("lote com um horário que passou para outra some para a profissional", async () => {
+    const [first, second] = [await book(SYSTEM), await book(SYSTEM)];
+    await run(async (tx) => {
+      for (const id of [first, second]) await core.setStatus(tx, id, "done", LATER, "u-carla");
+    });
+    const ME = { userId: "u-carla", role: "professional", professionalId: ana } as const;
+    expect(await list(ME)).toMatchObject([{ title: "Concluiu 2 atendimentos", blocked: "Vários de uma vez" }]);
+    await admin`update appointments set professional_id = ${bia} where id = ${second}`;
+    expect(await list(ME)).toEqual([]);
+    expect(await list()).toMatchObject([{ title: "Concluiu 2 atendimentos" }]);
+  });
+
+  it("falta no caminho = horário já ocupado", async () => {
+    const date = nextDate();
+    const id = await book(CARLA, date);
+    await status(id, "cancelled");
+    const missed = await book(BIA, date, C2);
+    await run((tx) => core.setStatus(tx, missed, "no_show", LATER, "u-bia"), BIA);
+    expect((await list())[0]).toMatchObject({ title: "Cancelou Lia Souza", blocked: "Horário já ocupado" });
+  });
+
+  it("mensagem que falhou não conta como avisada", async () => {
+    const id = await book(CARLA);
+    await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, delivery)
+      values (${T}, ${C}, ${id}, 'out', 'booking', 'x', 'failed')`;
+    expect((await list())[0]).toMatchObject({ asks: false });
+    await admin`update messages set delivery = 'sent' where appointment_id = ${id}`;
+    expect((await list())[0]).toMatchObject({ asks: true });
+  });
+
   it("busySpans junta horários vivos, com o intervalo depois, e bloqueios", async () => {
     const date = nextDate();
     const id = await book(CARLA, date);

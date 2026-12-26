@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointmentEvents, appointments, blocks, clientLedger, clients, messages, services } from "@/db/schema";
 import { professionalNames } from "@/features/appointment-history/store";
@@ -22,6 +22,7 @@ import {
   REASON_TEXT,
   returnSpan,
   undoCancels,
+  wholeWindow,
   type ApptState,
   type PaymentRow,
   type RawAction,
@@ -31,16 +32,28 @@ import {
 
 type Me = Actor & { userId: string };
 
-const myEvents = (tx: Tx, me: Me, where: SQL, limit: number): Promise<EventRow[]> =>
+const eventsBy = (me: Me) =>
+  and(eq(appointmentEvents.authorKind, "staff"), eq(appointmentEvents.authorUserId, me.userId));
+
+/** Pagamentos marcados à mão pela pessoa: fora o do Mercado Pago, o automático de concluir e as anulações. */
+const paymentsBy = (me: Me) =>
+  and(
+    eq(clientLedger.kind, "payment"),
+    gt(clientLedger.amountCents, 0),
+    eq(clientLedger.createdBy, me.userId),
+    isNotNull(clientLedger.appointmentId),
+    isNull(clientLedger.externalId),
+    sql`${clientLedger.reason} is distinct from ${AUTO_DONE_REASON}`,
+  );
+
+const myEvents = (tx: Tx, me: Me, where: SQL | undefined): Promise<EventRow[]> =>
   tx
     .select()
     .from(appointmentEvents)
-    .where(and(eq(appointmentEvents.authorKind, "staff"), eq(appointmentEvents.authorUserId, me.userId), where))
-    .orderBy(desc(appointmentEvents.createdAt), desc(appointmentEvents.id))
-    .limit(limit);
+    .where(and(eventsBy(me), where))
+    .orderBy(desc(appointmentEvents.createdAt), desc(appointmentEvents.id));
 
-/** Pagamentos marcados à mão pela pessoa: fora o do Mercado Pago, o automático de concluir e as anulações. */
-async function myPayments(tx: Tx, me: Me, where: SQL, limit: number): Promise<PaymentRow[]> {
+async function myPayments(tx: Tx, me: Me, where: SQL | undefined): Promise<PaymentRow[]> {
   const rows = await tx
     .select({
       id: clientLedger.id,
@@ -54,27 +67,26 @@ async function myPayments(tx: Tx, me: Me, where: SQL, limit: number): Promise<Pa
         and r.appointment_id = client_ledger.appointment_id and r.created_at = client_ledger.created_at)`,
     })
     .from(clientLedger)
-    .where(
-      and(
-        eq(clientLedger.kind, "payment"),
-        gt(clientLedger.amountCents, 0),
-        eq(clientLedger.createdBy, me.userId),
-        isNull(clientLedger.externalId),
-        sql`${clientLedger.reason} is distinct from ${AUTO_DONE_REASON}`,
-        where,
-      ),
-    )
-    .orderBy(desc(clientLedger.createdAt))
-    .limit(limit);
-  return rows.filter((r): r is typeof r & { appointmentId: string } => r.appointmentId !== null);
+    .where(and(paymentsBy(me), where))
+    .orderBy(desc(clientLedger.createdAt));
+  return rows as PaymentRow[]; // o `isNotNull` do filtro garante o appointmentId
 }
 
-/** No corte do limite o instante mais antigo pode vir pela metade (um lote pareceria uma ação só): sai inteiro. */
-function wholeInstants<T extends { createdAt: Date }>(rows: T[], limit: number): T[] {
-  if (rows.length < limit) return rows;
-  const oldest = rows.at(-1)!.createdAt.getTime();
-  const kept = rows.filter((r) => r.createdAt.getTime() !== oldest);
-  return kept.length ? kept : rows;
+/*
+ * Corte da lista sem partir ação nem lote: em vez de `limit`, tudo desde o instante da linha número `max`
+ * (o instante vem inteiro, por maior que seja o lote). Com menos linhas que isso, vale só o `since`.
+ * Na subconsulta os nomes apontam para a tabela de dentro: ela não depende da linha de fora.
+ */
+function recentEvents(tx: Tx, me: Me, since: Date, max: number) {
+  const at = appointmentEvents.createdAt;
+  const nth = tx.select({ at }).from(appointmentEvents).where(eventsBy(me)).orderBy(desc(at)).offset(max - 1).limit(1);
+  return and(gte(at, since), sql`${at} >= coalesce(${nth}, '-infinity')`);
+}
+
+function recentPayments(tx: Tx, me: Me, since: Date, max: number) {
+  const at = clientLedger.createdAt;
+  const nth = tx.select({ at }).from(clientLedger).where(paymentsBy(me)).orderBy(desc(at)).offset(max - 1).limit(1);
+  return and(gte(at, since), sql`${at} >= coalesce(${nth}, '-infinity')`);
 }
 
 /** Como o horário está agora, por id. `extra` é o que só a lista mostra. */
@@ -90,12 +102,14 @@ async function loadStates(tx: Tx, ids: string[]) {
       professionalId: appointments.professionalId,
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
+      blockedUntil: appointments.blockedUntil,
       status: appointments.status,
       lastEventId: sql`coalesce((select max(e.id) from appointment_events e where e.appointment_id = appointments.id), 0)`.mapWith(
         Number,
       ),
       lastToldAt: sql<Date | null>`(select max(m.created_at) from messages m
-        where m.appointment_id = appointments.id and m.direction = 'out' and m.kind <> 'promo')`.mapWith(messages.createdAt),
+        where m.appointment_id = appointments.id and m.direction = 'out' and m.kind <> 'promo'
+        and m.delivery is distinct from 'failed')`.mapWith(messages.createdAt),
       depositRequestedCents: appointments.depositRequestedCents,
       cancelAskedAt: appointments.cancelAskedAt,
       paidAt: appointments.paidAt,
@@ -120,7 +134,10 @@ async function loadStates(tx: Tx, ids: string[]) {
 
 type Loaded = Awaited<ReturnType<typeof loadStates>> extends Map<string, infer V> ? V : never;
 
-/** O que ocupa os horários `targets` hoje: atendimentos vivos (com o intervalo depois) e bloqueios. */
+/**
+ * O que ocupa os horários `targets` hoje: atendimentos não cancelados, com o intervalo depois (a mesma faixa da trava
+ * `appointments_no_overlap`, então a falta também ocupa), e bloqueios.
+ */
 export async function busySpans(tx: Tx, targets: readonly Span[]): Promise<Span[]> {
   if (!targets.length) return [];
   const rows = await tx
@@ -133,7 +150,7 @@ export async function busySpans(tx: Tx, targets: readonly Span[]): Promise<Span[
     .from(appointments)
     .where(
       and(
-        notInArray(appointments.status, ["cancelled", "no_show"]),
+        ne(appointments.status, "cancelled"),
         or(...targets.map((t) => and(lt(appointments.startsAt, t.end), gt(appointments.blockedUntil, t.start)))),
       ),
     )
@@ -163,8 +180,8 @@ export async function findRawAction(tx: Tx, me: Me, id: string): Promise<{ actio
   const at = eventId
     ? sql`(select x.created_at from appointment_events x where x.id = ${Number(eventId)} and x.author_user_id = ${me.userId})`
     : sql`(select x.created_at from client_ledger x where x.id = ${ledgerId} and x.created_by = ${me.userId})`;
-  const events = await myEvents(tx, me, eq(appointmentEvents.createdAt, at), 1000);
-  const payments = await myPayments(tx, me, eq(clientLedger.createdAt, at), 1000);
+  const events = await myEvents(tx, me, eq(appointmentEvents.createdAt, at));
+  const payments = await myPayments(tx, me, eq(clientLedger.createdAt, at));
   const action = groupActions(events, payments).find((a) => a.id === id);
   if (!action) return null;
   const loaded = (await loadStates(tx, [action.appointmentId])).get(action.appointmentId);
@@ -223,9 +240,9 @@ function appointmentView({ state: s, extra }: Loaded, now: Date): NonNullable<Re
 export async function loadRecentActions(tx: Tx, me: Me, now: Date, limit = LIST_MAX): Promise<RecentAction[]> {
   const since = new Date(now.getTime() - LIST_DAYS * 24 * 3_600_000);
   const max = LIST_MAX * 3;
-  const events = await myEvents(tx, me, gte(appointmentEvents.createdAt, since), max);
-  const payments = await myPayments(tx, me, gte(clientLedger.createdAt, since), max);
-  const actions = groupActions(wholeInstants(events, max), wholeInstants(payments, max));
+  const events = await myEvents(tx, me, recentEvents(tx, me, since, max));
+  const payments = await myPayments(tx, me, recentPayments(tx, me, since, max));
+  const actions = groupActions(...wholeWindow(events, payments, max));
   const idsOf = (a: RawAction) => [a.appointmentId, ...a.events.map((e) => e.appointmentId)];
   const states = await loadStates(tx, [...new Set(actions.flatMap(idsOf))]);
 
