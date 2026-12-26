@@ -5,7 +5,7 @@ import { appointments, clients, professionals, services, tenants } from "@/db/sc
 import { serviceLabel } from "@/features/appointments/core";
 import type { Status } from "@/features/appointments/schema";
 import { lockTenant } from "@/features/blocks/core";
-import { paidCentsSql, temSessaoReservada } from "@/features/wallet/core";
+import { autoDonePaidCents, paidCentsSql, temSessaoReservada } from "@/features/wallet/core";
 import type { Outcome } from "@/features/wallet/rules";
 
 class Desfaz {
@@ -41,6 +41,8 @@ export type Horario = {
   priceCents: number;
   paidCents: number;
   temPacote: boolean;
+  /** Recebimento lançado ao concluir: sair de "concluído" o desfaz (mesmo filtro da anulação). */
+  baixaCents: number;
   awaitingOwner: boolean;
   hasPhone: boolean;
   cancelNoticeOn: boolean;
@@ -86,6 +88,7 @@ export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
     endsAt: endsAt.toISOString(),
     hasPhone: !!phone,
     temPacote: await temSessaoReservada(tx, id),
+    baixaCents: a.status === "done" ? await autoDonePaidCents(tx, id) : 0,
     cancelNoticeOn: t.cancelNotice,
   };
 }

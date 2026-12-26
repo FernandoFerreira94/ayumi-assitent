@@ -149,13 +149,14 @@ d("conferir antes de confirmar (Postgres real)", () => {
     }
   });
 
-  it("pacote: sessionBack true ao cancelar", async () => {
-    const [{ id: dona }] = await admin`insert into clients (tenant_id,name) values (${T},'Carla') returning id`;
+  /** Cliente nova (sem telefone) com um pacote de 4 sessões pago. */
+  async function comPacote(nome: string) {
+    const [{ id: dona }] = await admin`insert into clients (tenant_id,name) values (${T},${nome}) returning id`;
     const packages = await import("@/features/wallet/packages");
     await withTenant(T, async (tx) => {
       const templateId = await packages.createTemplate(tx, T, {
         kind: "sessions",
-        name: "4 unhas",
+        name: `4 unhas de ${nome}`,
         serviceIds: [svc],
         sessionsPaid: null,
         sessionsTotal: 4,
@@ -167,6 +168,11 @@ d("conferir antes de confirmar (Postgres real)", () => {
       const sold = await packages.sellPackage(tx, { tenantId: T, clientId: dona, templateId: templateId!, method: "pix", today: todayStr() });
       if (!sold.ok) throw new Error(sold.reason);
     });
+    return dona as string;
+  }
+
+  it("pacote: sessionBack true ao cancelar", async () => {
+    const dona = await comPacote("Carla");
     const id = await agendar({ clientId: dona, date: addDays(todayStr(), 10) });
     const c = await resumo(id);
     expect(c.horario.hasPhone).toBe(false);
@@ -176,11 +182,48 @@ d("conferir antes de confirmar (Postgres real)", () => {
     if (r.ok) expect(r.data.wallet).toEqual(c.wallet);
   });
 
+  it.each([
+    ["Dora", true, false, 11],
+    ["Elis", false, true, 12],
+  ])("falta em sessão de pacote (%s, consome: %s): sessão devolvida: %s", async (nome, consome, devolve, dias) => {
+    const dona = await comPacote(nome);
+    const id = await agendar({ clientId: dona, date: addDays(todayStr(), dias) });
+    // A sessão é reservada ao agendar; depois o horário vai para o passado para poder marcar falta
+    await admin`update appointments set starts_at = starts_at - interval '10 years', ends_at = ends_at - interval '10 years'
+      where id = ${id}`;
+    await admin`update tenants set no_show_uses_session = ${consome} where id = ${T}`;
+    try {
+      const c = await resumo(id, "no_show");
+      expect(c.horario.temPacote).toBe(true);
+      expect(c.wallet).toMatchObject({ toCredit: 0, retained: 0, sessionBack: devolve });
+      const r = await actions.updateStatus(id, "no_show", false, c.selo);
+      expect(r).toMatchObject({ ok: true });
+      if (r.ok) expect(r.data.wallet).toEqual(c.wallet);
+      expect(await admin`select 1 from client_ledger where appointment_id = ${id} and kind = 'session_return'`).toHaveLength(
+        devolve ? 1 : 0,
+      );
+    } finally {
+      await admin`update tenants set no_show_uses_session = true where id = ${T}`;
+    }
+  });
+
+  it("concluído que vira falta: a baixa do resumo é a anulada; o sinal segue a regra", async () => {
+    const id = await agendar({ passado: true, pago: 3000 });
+    expect(await actions.updateStatus(id, "done")).toMatchObject({ ok: true });
+    const c = await resumo(id, "no_show");
+    expect(c.horario).toMatchObject({ status: "done", paidCents: 9000, baixaCents: 6000, temPacote: false });
+    expect(c.wallet).toMatchObject({ toCredit: 300, retained: 2700 });
+    expect(await actions.updateStatus(id, "no_show", false, c.selo)).toMatchObject({ ok: true });
+    const [{ total }] = await admin`select sum(amount_cents)::int as total from client_ledger
+      where appointment_id = ${id} and reason = 'Saiu de concluído'`;
+    expect(total).toBe(-6000);
+  });
+
   it("concluído com baixa automática: wallet null", async () => {
     const id = await agendar({ passado: true });
     expect(await actions.updateStatus(id, "done")).toMatchObject({ ok: true });
     const c = await resumo(id);
-    expect(c.horario).toMatchObject({ status: "done", paidCents: 9000 });
+    expect(c.horario).toMatchObject({ status: "done", paidCents: 9000, baixaCents: 9000 });
     // A baixa do concluir é anulada antes do acerto: nada dela vira crédito
     expect(c.wallet).toBeNull();
     expect(await actions.updateStatus(id, "cancelled", false, c.selo)).toMatchObject({ ok: true, data: { wallet: null } });

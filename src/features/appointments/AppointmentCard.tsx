@@ -257,6 +257,8 @@ export function AppointmentCard({
     }
   }
 
+  // Algo mudou no servidor com a conferência aberta: o cartão atrás dela está velho
+  const cartaoVelho = useRef(false);
   // O botão que abriu a conferência: é para ele que o foco volta
   const abridor = useRef<HTMLElement | null>(null);
   const devolver = useRef(false);
@@ -268,6 +270,11 @@ export function AppointmentCard({
   function voltar() {
     devolver.current = true;
     setConferindo(null);
+    // Só ao voltar: recarregar antes pode tirar o cartão da lista e levar junto a conferência e o aviso
+    if (cartaoVelho.current) {
+      cartaoVelho.current = false;
+      router.refresh();
+    }
   }
   // Depois do render: aberta, a conferência segura o foco dentro dela
   useEffect(() => {
@@ -276,8 +283,8 @@ export function AppointmentCard({
     abridor.current?.focus();
   }, [conferindo]);
 
-  function confirmar(para: Conferida, selo: string, avisar: boolean) {
-    const antes = status;
+  /** `antes`: o status que o resumo conferiu. O do cartão pode estar velho, e o Desfazer voltaria para ele. */
+  function confirmar(para: Conferida, antes: Status, selo: string, avisar: boolean) {
     // Já ocupado antes de chamar: o segundo toque de um toque duplo não grava de novo
     setBusy(para);
     setAviso(undefined);
@@ -287,11 +294,16 @@ export function AppointmentCard({
       if (!res.ok) {
         // Fica aberta: o aviso de baixo não recebe toque com a folha em cima
         setAviso(messageFor(res.code));
-        if (res.code === "CHANGED") conferencia.recarregar();
+        if (res.code === "CHANGED") {
+          cartaoVelho.current = true;
+          conferencia.recarregar();
+        }
         return;
       }
       // Fecha já na tela, antes de `onSettled`: o Desfazer precisa receber o toque
       flushSync(() => setConferindo(null));
+      // A ação já revalida as telas: não há o que recarregar depois
+      cartaoVelho.current = false;
       feito(para, res.data, para === "confirmed" ? undefined : antes);
     });
   }
@@ -717,7 +729,7 @@ export function AppointmentCard({
         ocupado={!!conferindo && busy === conferindo}
         ocupadoLabel={texto?.ocupado}
         danger={texto?.danger}
-        onConfirm={(avisar) => resumo && conferindo && confirmar(conferindo, resumo.selo, avisar)}
+        onConfirm={(avisar) => resumo && conferindo && confirmar(conferindo, resumo.horario.status, resumo.selo, avisar)}
         onBack={voltar}
         onRetry={conferencia.recarregar}
       />

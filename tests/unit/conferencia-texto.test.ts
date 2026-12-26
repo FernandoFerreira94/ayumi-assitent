@@ -18,6 +18,7 @@ const horario: Horario = {
   priceCents: 9000,
   paidCents: 3000,
   temPacote: false,
+  baixaCents: 0,
   awaitingOwner: false,
   hasPhone: true,
   cancelNoticeOn: true,
@@ -87,6 +88,16 @@ describe("efeitos", () => {
   it("faltou com pacote devolvido", () => {
     expect(texto("no_show", { ...horario, temPacote: true }, w({ sessionBack: true }))).toEqual([
       ["wait", "A sessão volta para o pacote. Nenhuma mensagem é enviada."],
+    ]);
+  });
+
+  it.each([
+    ["cancelled", "O horário fica livre. ", ""],
+    ["no_show", "", " Nenhuma mensagem é enviada."],
+  ] as const)("concluído que vira %s: diz que a baixa do concluir é desfeita", (para, antes, depois) => {
+    const concluido = { ...horario, status: "done" as const, paidCents: 9000, baixaCents: 6000 };
+    expect(efeitosDoStatus(para, concluido, w({ retained: 3000 })).map((e) => e.texto)).toEqual([
+      `${antes}O sinal de ${R30} fica para o estabelecimento. O recebimento de ${formatBRL(6000)} lançado ao concluir é desfeito.${depois}`,
     ]);
   });
 

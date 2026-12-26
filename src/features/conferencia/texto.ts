@@ -35,12 +35,14 @@ export function efeitosDoStatus(para: Para, h: Horario, w: Outcome | null): Efei
     w && w.retained > 0 ? `O sinal de ${formatBRL(w.retained)} fica para o estabelecimento.` : "",
     w?.sessionBack ? "A sessão volta para o pacote." : "",
   ];
+  const baixa = h.baixaCents > 0 ? `O recebimento de ${formatBRL(h.baixaCents)} lançado ao concluir é desfeito.` : "";
   const frases =
     para === "cancelled"
-      ? ["O horário fica livre.", ...dinheiro]
+      ? ["O horário fica livre.", ...dinheiro, baixa]
       : [
           ...dinheiro,
           h.temPacote && !w?.sessionBack ? "A sessão do pacote conta como usada." : "",
+          baixa,
           "Nenhuma mensagem é enviada.",
         ];
   return [{ tom: para === "cancelled" ? "fail" : "wait", texto: frases.filter(Boolean).join(" ") }];

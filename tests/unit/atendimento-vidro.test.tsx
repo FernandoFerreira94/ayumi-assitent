@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const update = vi.fn();
 const conferir = vi.fn();
 const desfazer = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => refresh() }) }));
 vi.mock("@/components/ui/vidro-motor", () => ({ GlassLayer: () => <canvas data-testid="vidro" />, followGlass: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { error: vi.fn(), success: vi.fn(), undoable: (...a: unknown[]) => desfazer(...a) } }));
 vi.mock("@/features/appointments/actions", () => ({ updateStatus: (...a: unknown[]) => update(...a) }));
@@ -40,7 +41,7 @@ const cancelar = () => within(grupo()).getByRole("button", { name: "Cancelar", h
 const horario: Horario = {
   id: "a1", clientId: "c1", clientName: "Ana Souza", service: "Escova", professionalId: null, professional: null,
   startsAt: "2090-01-10T17:00:00.000Z", endsAt: "2090-01-10T18:00:00.000Z", status: "confirmed", priceCents: 9000,
-  paidCents: 0, temPacote: false, awaitingOwner: false, hasPhone: true, cancelNoticeOn: true,
+  paidCents: 0, temPacote: false, baixaCents: 0, awaitingOwner: false, hasPhone: true, cancelNoticeOn: true,
 };
 const resumo = (extra: Partial<Horario> = {}) => ({ ok: true, data: { horario: { ...horario, ...extra }, wallet: null, selo: "selo-1" } });
 const gravado = { ok: true, data: { sync: { status: "off" }, wallet: null, told: false } };
@@ -166,6 +167,37 @@ describe("conferir antes de confirmar no cartão", () => {
     await waitFor(() => expect(update).toHaveBeenLastCalledWith("a1", "confirmed", false));
     expect(aberta()).toBeNull();
     expect(conferir).toHaveBeenCalledOnce();
+  });
+
+  it("o Desfazer volta ao status que o resumo conferiu, não ao do cartão", async () => {
+    conferir.mockResolvedValue(resumo({ status: "done" }));
+    show({ status: "confirmed" });
+    await abre(cancelar(), "Cancelar horário");
+    passa();
+    fireEvent.click(botao("Cancelar horário"));
+    await waitFor(() => expect(desfazer).toHaveBeenCalled());
+    act(() => (desfazer.mock.calls[0][1] as () => void)());
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith("a1", "done", false));
+  });
+
+  it("depois de CHANGED, Voltar busca o cartão novo; antes disso a tela fica como está", async () => {
+    update.mockResolvedValueOnce({ ok: false, code: "CHANGED" });
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    passa();
+    fireEvent.click(botao("Cancelar horário"));
+    await waitFor(() => expect(conferir).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(botao("Cancelar horário")).toBeEnabled());
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(botao("Voltar"));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("Voltar sem mudança não recarrega a página", async () => {
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    fireEvent.click(botao("Voltar"));
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it.each([
