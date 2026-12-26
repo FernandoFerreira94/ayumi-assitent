@@ -232,7 +232,7 @@ function ProductForm({
               role="radio"
               aria-checked={useKind === k.id}
               onClick={() => setUseKind(k.id)}
-              className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+              className="escolha btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
             >
               {k.label}
             </button>
@@ -288,7 +288,7 @@ function ProductForm({
                 setNewCategory(false);
                 setCategory(category === c ? "" : c);
               }}
-              className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+              className="escolha btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
             >
               {c}
             </button>
@@ -301,7 +301,7 @@ function ProductForm({
               setNewCategory(true);
               setCategory("");
             }}
-            className="btn-glass inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+            className="escolha btn-glass inline-flex min-h-11 items-center gap-1 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
           >
             <Icon name="plus" size={16} />
             Nova categoria

@@ -8,6 +8,7 @@ import { PLANS, priceCents, type PlanId } from "@/features/billing/plans";
 import { payHref } from "@/features/billing/site-choice";
 import { PlanSheetShell } from "@/features/billing/ui/PlanSheetShell";
 import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 const TEAM = PLANS.filter((p) => p.kind === "empresa");
 const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6", empresa_7_10: "7 a 10" };
@@ -119,20 +120,27 @@ export function SeatUpgradeSheet({
       <>
         <div className="grid gap-2">
           <span className="text-sm font-bold text-muted">Quantas pessoas atendem, contando você?</span>
-          <div role="radiogroup" aria-label="Tamanho da equipe" className="grid grid-cols-3 gap-1 rounded-full bg-soft p-1">
+          <Abas
+            papel="radiogroup"
+            label="Tamanho da equipe"
+            value={size}
+            antes="grid grid-cols-3 gap-1 rounded-full bg-soft p-1"
+            className="grid grid-cols-3"
+          >
             {TEAM.map((p) => (
-              <button
+              <Aba
                 key={p.id}
-                type="button"
+                on={size === p.id}
                 role="radio"
                 aria-checked={size === p.id}
                 onClick={() => setSize(p.id)}
-                className={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                antes={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                className="px-2 text-sm"
               >
                 {SIZE[p.id] ?? p.name}
-              </button>
+              </Aba>
             ))}
-          </div>
+          </Abas>
         </div>
         {band(size)}
         <p className="text-sm font-semibold text-muted">Você conclui a troca na página de pagamento.</p>

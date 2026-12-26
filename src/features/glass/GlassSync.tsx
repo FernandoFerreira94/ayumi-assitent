@@ -8,8 +8,13 @@ import { setGlass } from "./useGlass";
 export function GlassSync({ on }: { on: boolean }) {
   useEffect(() => {
     setGlass(on);
+    // Para o que muda só em CSS (pílulas de escolha)
+    document.documentElement.toggleAttribute("data-tema-vidro", on);
     document.cookie = `${GLASS_COOKIE}=${on ? 1 : ""}; path=/; max-age=${on ? 31536000 : 0}; samesite=lax`;
-    return () => setGlass(false);
+    return () => {
+      setGlass(false);
+      document.documentElement.removeAttribute("data-tema-vidro");
+    };
   }, [on]);
   return null;
 }

@@ -29,7 +29,7 @@ const CoresVidro = lazy(() => import("@/components/ui/CoresVidro").then((m) => (
 const label = "grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted";
 const field =
   "min-h-12 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold normal-case tracking-normal text-fg outline-none focus:border-primary aria-invalid:border-fail";
-const pill = "min-h-11 rounded-full border border-line bg-surface px-3.5 text-sm font-bold normal-case tracking-normal";
+const pill = "escolha min-h-11 rounded-full border border-line bg-surface px-3.5 text-sm font-bold normal-case tracking-normal";
 const pressed = "aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 type Draft = Omit<CatalogService, "id" | "upcoming" | "priceCents"> & { price: string };

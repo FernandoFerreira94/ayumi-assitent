@@ -6,6 +6,7 @@ import { formatBRL } from "@/lib/dates";
 import { maskMoney, parseMoney } from "@/lib/money";
 import type { ProLite, ServiceLink } from "./by-professional";
 import { formatDuration } from "./catalog";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 /** `price` vazio e `durationMin` null = igual ao serviço. */
 type Own = { price: string; durationMin: number | null };
@@ -87,18 +88,32 @@ export function WhoDoesSection({
       <span id="svc-who" className="text-xs font-bold uppercase tracking-wide text-muted">
         Quem faz
       </span>
-      <div
-        role="group"
-        aria-labelledby="svc-who"
-        className="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface p-1"
+      <Abas
+        papel="group"
+        labelledBy="svc-who"
+        value={String(value.all)}
+        antes="grid grid-cols-2 gap-1 rounded-full border border-line bg-surface p-1"
+        className="grid grid-cols-2"
       >
-        <button type="button" aria-pressed={value.all} onClick={() => onChange({ ...value, all: true })} className={segment}>
+        <Aba
+          on={value.all}
+          aria-pressed={value.all}
+          onClick={() => onChange({ ...value, all: true })}
+          antes={segment}
+          className="text-sm"
+        >
           Todas
-        </button>
-        <button type="button" aria-pressed={!value.all} onClick={() => onChange({ ...value, all: false })} className={segment}>
+        </Aba>
+        <Aba
+          on={!value.all}
+          aria-pressed={!value.all}
+          onClick={() => onChange({ ...value, all: false })}
+          antes={segment}
+          className="text-sm"
+        >
           Escolher
-        </button>
-      </div>
+        </Aba>
+      </Abas>
       {showList ? (
         <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
           {team.map((p) => {

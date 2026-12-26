@@ -164,7 +164,7 @@ export default async function VagasPage({ searchParams }: PageProps<"/vagas">) {
               // troca de serviço não entra no histórico: a seta de voltar sai da tela, não volta ao serviço anterior
               replace
               aria-current={x.id === service.id ? "true" : undefined}
-              className={`min-h-11 shrink-0 rounded-full px-4 py-2.5 text-sm font-bold ${x.id === service.id ? "btn-tint" : "btn-glass"}`}
+              className={`escolha min-h-11 shrink-0 rounded-full px-4 py-2.5 text-sm font-bold ${x.id === service.id ? "btn-tint" : "btn-glass"}`}
             >
               {x.name}
             </Link>

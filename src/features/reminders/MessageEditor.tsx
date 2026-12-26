@@ -15,8 +15,11 @@ import { fallbackOf, lockedPart, previewFor, templateOf, type MessageDraft } fro
 import { InsertBar, keepFocus, TemplateField, useTemplateField } from "./TemplateField";
 import { varsFor } from "./template-insert";
 import { repeatsDayWord, TEMPLATE_MAX, type SalonMessageOpts } from "./text";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 const HOUR_PRESETS = [12, 24, 48];
+const segment =
+  "min-h-11 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary";
 
 /** Folha de uma mensagem: quando sai (só o 1º aviso) e o texto. Ligar e desligar fica na lista. */
 export function MessageEditor({
@@ -111,27 +114,33 @@ export function MessageEditor({
         {timed ? (
           <div className="grid gap-2">
             <p className="text-sm font-bold">Quanto tempo antes</p>
-            <div role="radiogroup" aria-label="Quanto tempo antes" className="flex gap-1 rounded-full bg-soft p-1">
+            <Abas
+              papel="radiogroup"
+              label="Quanto tempo antes"
+              value={custom ? "Outro" : hours}
+              antes="flex gap-1 rounded-full bg-soft p-1"
+            >
               {[...HOUR_PRESETS.map(String), "Outro"].map((v) => {
                 const other = v === "Outro";
                 const checked = other ? custom : !custom && hours === v;
                 return (
-                  <button
+                  <Aba
                     key={v}
-                    type="button"
+                    on={checked}
                     role="radio"
                     aria-checked={checked}
                     onClick={() => {
                       setCustom(other);
                       if (!other) setHours(v);
                     }}
-                    className="min-h-11 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary"
+                    antes={segment}
+                    className="flex-1 px-2 text-sm"
                   >
                     {other ? v : `${v} h`}
-                  </button>
+                  </Aba>
                 );
               })}
-            </div>
+            </Abas>
             {custom ? (
               <label className="flex items-center justify-between gap-3 text-sm font-bold">
                 Horas antes
@@ -181,25 +190,31 @@ export function MessageEditor({
         {showPreview && !panel ? (
           <>
             {timed ? (
-              <div role="radiogroup" aria-label="Prévia para" className="flex gap-1 rounded-full bg-soft p-1">
+              <Abas
+                papel="radiogroup"
+                label="Prévia para"
+                value={String(confirmed)}
+                antes="flex gap-1 rounded-full bg-soft p-1"
+              >
                 {(
                   [
                     [false, "Não confirmou"],
                     [true, "Já confirmou"],
                   ] as const
                 ).map(([v, text]) => (
-                  <button
+                  <Aba
                     key={text}
-                    type="button"
+                    on={confirmed === v}
                     role="radio"
                     aria-checked={confirmed === v}
                     onClick={() => setConfirmed(v)}
-                    className="min-h-11 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary"
+                    antes={segment}
+                    className="flex-1 px-2 text-sm"
                   >
                     {text}
-                  </button>
+                  </Aba>
                 ))}
-              </div>
+              </Abas>
             ) : null}
             <div className="grid gap-1.5 rounded-2xl bg-chat-bg p-3">
               <p

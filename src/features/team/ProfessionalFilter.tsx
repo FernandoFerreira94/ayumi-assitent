@@ -36,7 +36,7 @@ export function ProfessionalFilter({
         type="button"
         aria-pressed={on}
         onClick={() => pick(id)}
-        className={`min-h-9 shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${on ? "bg-primary text-on-primary" : "bg-soft text-primary-text"}`}
+        className={`escolha min-h-9 shrink-0 rounded-full px-4 py-1.5 text-sm font-bold ${on ? "bg-primary text-on-primary" : "bg-soft text-primary-text"}`}
       >
         {id && dots?.[id] ? (
           <span aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full" style={{ background: dots[id] }} />

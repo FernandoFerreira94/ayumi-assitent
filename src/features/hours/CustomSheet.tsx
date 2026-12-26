@@ -18,6 +18,7 @@ import {
 import { Part, ShareSheet } from "./ShareSheet";
 import { toRanges } from "./share-text";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Service = { id: string; name: string };
 type Kind = CustomConfig["period"]["kind"];
@@ -57,7 +58,7 @@ function Chip({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={`flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold disabled:opacity-40 ${on ? "btn-tint" : "btn-glass"}`}
+      className={`escolha escolha-seca flex min-h-11 items-center gap-1 rounded-full px-3.5 text-sm font-bold disabled:opacity-40 ${on ? "btn-tint" : "btn-glass"}`}
     >
       {on ? <Icon name="check" size={16} /> : null}
       {children}
@@ -288,23 +289,26 @@ export function CustomSheet({
               ) : null}
 
               <Part icon="calendar" tint="blue" title="Período">
-                <div
-                  role="group"
-                  aria-label="Tipo de período"
-                  className="grid grid-cols-3 gap-1 rounded-full bg-white/60 p-1"
+                <Abas
+                  papel="group"
+                  label="Tipo de período"
+                  value={config.period.kind}
+                  antes="grid grid-cols-3 gap-1 rounded-full bg-white/60 p-1"
+                  className="grid grid-cols-3"
                 >
                   {KINDS.map(([value, label]) => (
-                    <button
+                    <Aba
                       key={value}
-                      type="button"
+                      on={config.period.kind === value}
                       aria-pressed={config.period.kind === value}
                       onClick={() => setKind(value)}
-                      className={`min-h-11 rounded-full px-2 text-sm font-bold ${config.period.kind === value ? "btn-tint" : "text-muted"}`}
+                      antes={`min-h-11 rounded-full px-2 text-sm font-bold ${config.period.kind === value ? "btn-tint" : "text-muted"}`}
+                      className="px-2 text-sm"
                     >
                       {label}
-                    </button>
+                    </Aba>
                   ))}
-                </div>
+                </Abas>
                 <ul className="-mx-3.5 flex gap-2 overflow-x-auto px-3.5 pb-0.5" aria-label="Mês">
                   {MONTH_CHOICES.map((o) => (
                     <li key={o} className="shrink-0">

@@ -91,7 +91,7 @@ export function PaymentsMoves({ moves, now }: { moves: PayMove[]; now: Date }) {
               type="button"
               aria-pressed={on}
               onClick={() => setFilter(f.id)}
-              className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-base font-bold transition-colors ${
+              className={`escolha inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-base font-bold transition-colors ${
                 on ? "border-primary bg-primary text-on-primary" : "border-line bg-surface/80 text-muted"
               }`}
             >

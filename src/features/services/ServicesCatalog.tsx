@@ -325,7 +325,7 @@ export function ServicesCatalog({
                   type="button"
                   aria-pressed={filter === id}
                   onClick={() => setFilter(id)}
-                  className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-sm font-bold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
+                  className="escolha min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-sm font-bold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
                 >
                   {name}
                 </button>

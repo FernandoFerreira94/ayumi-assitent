@@ -77,6 +77,7 @@ import {
   planValue,
 } from "./package-pay";
 import type { PackageSalePlan } from "@/features/wallet/package-sale";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 /**
  * Agendar em passos curtos, uma pergunta por vez (prancha aprovada em 23/11): Para quem? → (Empresa, com 2+
@@ -1618,7 +1619,7 @@ function WhenStep({
                         type="button"
                         aria-pressed={!custom && t === time}
                         onClick={() => onTime(t, true)}
-                        className={`${chip} px-0 tabular-nums`}
+                        className={`${chip} escolha-seca px-0 tabular-nums`}
                       >
                         {t}
                       </button>
@@ -2386,27 +2387,34 @@ function DiscountSheet({
         </div>
       }
     >
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1" role="group" aria-label="Tipo de desconto">
+      <Abas
+        papel="group"
+        label="Tipo de desconto"
+        value={kind}
+        antes="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1"
+        className="grid grid-cols-2"
+      >
         {(
           [
             ["pct", "Em %"],
             ["brl", "Em R$"],
           ] as const
         ).map(([k, label]) => (
-          <button
+          <Aba
             key={k}
-            type="button"
+            on={kind === k}
             aria-pressed={kind === k}
             onClick={() => {
               setKind(k);
               setRaw("");
             }}
-            className="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+            antes="min-h-11 rounded-xl text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+            className="text-sm"
           >
             {label}
-          </button>
+          </Aba>
         ))}
-      </div>
+      </Abas>
       <input
         inputMode={kind === "pct" ? "numeric" : "decimal"}
         autoComplete="off"
@@ -2661,17 +2669,22 @@ function DepositSheet({
           {draft.choice === "request" && canScheduleLink && linkDays.length > 0 ? (
             <div className="grid gap-2 pt-4" role="group" aria-label="Quando mandar o link?">
               <p className="text-sm font-bold">Quando mandar o link?</p>
-              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1">
-                <button
-                  type="button"
+              <Abas
+                value={String(later)}
+                antes="grid grid-cols-2 gap-1 rounded-2xl bg-soft p-1"
+                className="grid grid-cols-2"
+              >
+                <Aba
+                  on={!later}
                   aria-pressed={!later}
                   onClick={() => setDraft({ ...draft, linkDate: "", linkTime: "" })}
-                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  antes="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  className="px-1 text-sm"
                 >
                   Agora
-                </button>
-                <button
-                  type="button"
+                </Aba>
+                <Aba
+                  on={later}
                   aria-pressed={later}
                   onClick={() =>
                     setDraft({
@@ -2680,11 +2693,12 @@ function DepositSheet({
                       linkTime: draft.linkTime || linkDays[0]!.hours[0]!,
                     })
                   }
-                  className="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  antes="min-h-11 rounded-xl px-1 text-sm font-bold text-primary-text aria-pressed:bg-surface aria-pressed:text-fg aria-pressed:shadow-sm"
+                  className="px-1 text-sm"
                 >
                   Escolher dia
-                </button>
-              </div>
+                </Aba>
+              </Abas>
               {later ? (
                 <>
                   <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Dia do link">

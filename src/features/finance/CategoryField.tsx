@@ -352,7 +352,7 @@ function ManageSheet({
                             role="radio"
                             aria-checked={moveTo === c.id}
                             onClick={() => setMoveTo(c.id)}
-                            className={`min-h-11 rounded-full px-4 text-sm font-bold ${
+                            className={`escolha min-h-11 rounded-full px-4 text-sm font-bold ${
                               moveTo === c.id
                                 ? "bg-soft text-primary-text shadow-[inset_0_0_0_1.5px_var(--primary)]"
                                 : "bg-white"

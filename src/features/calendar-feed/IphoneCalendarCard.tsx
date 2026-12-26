@@ -19,6 +19,7 @@ import {
   saveIcloudCalendar,
   setCalendarHideNames,
 } from "./actions";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Tab = "out" | "in";
 
@@ -477,31 +478,38 @@ export function IphoneCalendarCard({
             </Drawer.Description>
 
             {icloud ? (
-              <div role="tablist" aria-label="Direção" className="glass mt-3 grid grid-cols-2 gap-1 rounded-full p-1">
+              <Abas
+                papel="tablist"
+                label="Direção"
+                value={tab}
+                antes="glass mt-3 grid grid-cols-2 gap-1 rounded-full p-1"
+                className="mt-3 grid grid-cols-2"
+              >
                 {(
                   [
                     { id: "in", icon: "download", label: "Trazer do iPhone", on: icloudOn },
                     { id: "out", icon: "calendar", label: "Ver no iPhone", on: enabled },
                   ] as const
                 ).map((t) => (
-                  <button
+                  <Aba
                     key={t.id}
-                    type="button"
+                    on={tab === t.id}
                     role="tab"
                     id={`cal-tab-${t.id}`}
                     aria-selected={tab === t.id}
                     aria-controls={`cal-panel-${t.id}`}
                     onClick={() => setTab(t.id)}
-                    className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-bold transition-colors duration-200 ${
+                    antes={`flex min-h-11 items-center justify-center gap-1.5 rounded-full px-2 text-sm font-bold transition-colors duration-200 ${
                       tab === t.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"
                     }`}
+                    className="px-2 text-sm"
                   >
                     <Icon name={t.icon} size={18} />
                     {t.label}
                     {t.on ? <span className="size-2 rounded-full bg-[#34c759]" aria-label="ligado" role="img" /> : null}
-                  </button>
+                  </Aba>
                 ))}
-              </div>
+              </Abas>
             ) : null}
 
             {tab === "out" || !icloud ? (

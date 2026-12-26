@@ -31,6 +31,7 @@ import {
 } from "./deposit-list";
 import type { Status } from "./schema";
 import { statusLabel } from "./status-label";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 export type AgendaItem = DepositItem & {
   minutes: number;
@@ -70,7 +71,7 @@ const chip =
 
 /** Chip de profissional: o escolhido fica escuro. */
 const proChip =
-  "flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface text-sm font-bold [box-shadow:var(--card-shadow)] aria-pressed:bg-fg aria-pressed:text-surface";
+  "escolha flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-surface text-sm font-bold [box-shadow:var(--card-shadow)] aria-pressed:bg-fg aria-pressed:text-surface";
 
 /** Lista ou colunas: a escolha fica no aparelho. */
 type View = "list" | "pros";
@@ -320,38 +321,40 @@ export function DepositAgenda({
 
       <div className="grid gap-2 md:flex md:flex-wrap md:items-center">
         {fixedRange ? null : (
-          <div role="group" aria-label="Período" className="flex gap-1 rounded-full bg-soft p-1 md:w-auto">
+          <Abas papel="group" label="Período" value={period} antes="flex gap-1 rounded-full bg-soft p-1 md:w-auto">
             {PERIODS.map((p) => (
-              <button
+              <Aba
                 key={p}
-                type="button"
+                on={period === p}
                 aria-pressed={period === p}
                 onClick={() => {
                   setPeriod(p);
                   syncUrl(p, group, pro);
                 }}
-                className={`${chip} flex-1`}
+                antes={`${chip} flex-1`}
+                className="flex-1 whitespace-nowrap px-4 text-sm"
               >
                 {PERIOD_LABEL[p]}
-              </button>
+              </Aba>
             ))}
-          </div>
+          </Abas>
         )}
         {team && wide ? (
-          <div role="group" aria-label="Visão" className="flex gap-1 rounded-full bg-soft p-1">
+          <Abas papel="group" label="Visão" value={view} antes="flex gap-1 rounded-full bg-soft p-1">
             {VIEWS.map((v) => (
-              <button
+              <Aba
                 key={v.id}
-                type="button"
+                on={view === v.id}
                 aria-pressed={view === v.id}
                 onClick={() => chooseView(v.id)}
-                className={chip}
+                antes={chip}
+                className="whitespace-nowrap px-4 text-sm"
               >
                 <Icon name={v.icon} size={16} />
                 {v.label}
-              </button>
+              </Aba>
             ))}
-          </div>
+          </Abas>
         ) : null}
         <div className="relative md:ml-auto md:w-72">
           <input

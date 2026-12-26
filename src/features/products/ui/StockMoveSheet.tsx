@@ -140,7 +140,7 @@ function MoveForm({
                   role="radio"
                   aria-checked={kind === k.id}
                   onClick={() => pickKind(k.id)}
-                  className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+                  className="escolha btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
                 >
                   {k.label}
                 </button>
