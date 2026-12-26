@@ -2,7 +2,7 @@
 
 import { Duracao, Quantidade } from "@/components/ui/Quantidade";
 import { useGlass } from "@/features/glass/useGlass";
-import { lazy, Suspense, useActionState, useState } from "react";
+import { lazy, useActionState, useState } from "react";
 import { SaveButton } from "@/components/feedback/SaveButton";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
@@ -24,6 +24,7 @@ import {
   type CatalogService,
 } from "./catalog";
 import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 const CoresVidro = lazy(() => import("@/components/ui/CoresVidro").then((m) => ({ default: m.CoresVidro })));
 
@@ -359,9 +360,9 @@ export function ServiceForm({
       <div className={label}>
         <span id="svc-color">Cor no calendário</span>
         {glass ? (
-          <Suspense fallback={<div className="h-11" />}>
+          <Reserva fallback={<div className="h-11" />}>
             <CoresVidro label="Cor no calendário" value={isServiceColor(d.color) ? d.color : null} onChange={(c) => set("color", c)} />
-          </Suspense>
+          </Reserva>
         ) : (
           <div role="group" aria-labelledby="svc-color" className="flex flex-wrap gap-2">
             {Object.entries(SERVICE_COLORS).map(([k, name]) => (

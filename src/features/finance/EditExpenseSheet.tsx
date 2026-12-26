@@ -17,6 +17,7 @@ import { catalog, type CustomCategoryRow } from "./category-ui";
 import { categoryLabel, type ExpenseRow } from "./expenses";
 import { input } from "./NewExpenseSheet";
 import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
 
 const toMask = (cents: number) => maskMoney(String(cents));
 
@@ -107,7 +108,7 @@ export function EditExpenseSheet({
           </div>
           <div className={SHEET_SCROLL}>
             {shown ? (
-              <form key={shown.id} action={action} className="grid gap-3">
+              <form key={shown.id} action={action} onReset={keepTyped} className="grid gap-3">
                 <input type="hidden" name="id" value={shown.id} />
                 <label className="grid gap-1 text-sm font-bold">
                   {fixed ? "Valor deste mês (R$)" : "Valor (R$)"}

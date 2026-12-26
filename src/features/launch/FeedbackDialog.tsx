@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState, useTransition } from "react";
+import { lazy, useEffect, useRef, useState, useTransition } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { notify } from "@/components/feedback/toast";
 import { useGlass } from "@/features/glass/useGlass";
@@ -9,6 +9,7 @@ import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useMediaQuery } from "@/lib/use-media";
 import { sendLaunchFeedback, skipLaunchFeedback } from "./actions";
 import { FEEDBACK_MAX_LEN, FEEDBACK_QUESTIONS } from "./feedback";
+import { Reserva } from "@/components/ui/Reserva";
 
 const DialogGlass = lazy(() => import("./DialogGlass"));
 
@@ -91,9 +92,9 @@ export function FeedbackDialog() {
         className="notif-panel relative grid max-h-[min(88dvh,760px)] w-[min(92vw,420px)] rounded-[38px]"
       >
         {glass ? (
-          <Suspense fallback={null}>
+          <Reserva fallback={null}>
             <DialogGlass />
-          </Suspense>
+          </Reserva>
         ) : null}
         <div className="relative z-10 grid min-h-0 gap-4 overflow-y-auto overscroll-contain rounded-[inherit] p-5">
           <div className={answering ? "grid gap-1" : "grid justify-items-center gap-1 text-center"}>

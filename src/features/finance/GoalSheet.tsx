@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useState, useTransition } from "react";
+import { lazy, useState, useTransition } from "react";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -9,6 +9,7 @@ import { messageFor } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
 import { saveMonthlyGoal } from "./actions";
 import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GoalInput = lazy(() => import("./GoalInput").then((m) => ({ default: m.GoalInput })));
 
@@ -94,9 +95,9 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
               }}
             >
               {glass ? (
-                <Suspense fallback={field}>
+                <Reserva fallback={field}>
                   <GoalInput value={value} onChange={setValue} invalid={error !== null} />
-                </Suspense>
+                </Reserva>
               ) : (
                 field
               )}

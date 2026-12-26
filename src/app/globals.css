@@ -5528,15 +5528,25 @@ html[data-select] .tabbar {
   }
 }
 
+/* Busca dentro da tela: a moldura redonda já é o campo; sem isto a regra geral desenha outro retângulo por dentro */
+html[data-tema-vidro] label > input[type="search"].bg-transparent {
+  background: transparent;
+  box-shadow: none;
+}
+
 /* Lupa em vidro (prancha 13): o campo é da biblioteca; aqui só a letra e o alvo de toque do Bubbly */
 .busca-vidro {
   color: var(--fg);
 }
-.busca-vidro input {
+/* O campo é o vidro em volta: sem a caixa que os outros campos do app têm */
+.busca-vidro input:not([type="hidden"]) {
   border: 0;
   background: none;
   box-shadow: none;
   font-weight: 600;
+}
+.busca-vidro [data-glass-host] > div:has(input:focus-visible) {
+  outline-color: var(--primary);
 }
 .busca-vidro [data-glass-pick] {
   height: 44px;

@@ -18,6 +18,7 @@ import { DueDayField } from "./DueDayField";
 import { NewExpenseSheet, input } from "./NewExpenseSheet";
 import { allLaunched, dueLabel, monthlyTotal, type RecurringRow, type RecurringStatus } from "./recurring";
 import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
 
 /** Quantas aparecem no cartão; o resto fica em "Ver todas". */
 const PREVIEW = 3;
@@ -262,7 +263,7 @@ function EditRecurringSheet({
           </div>
           <div className={SHEET_SCROLL}>
             {shown && !ended ? (
-              <form key={shown.id} action={action} className="grid gap-3">
+              <form key={shown.id} action={action} onReset={keepTyped} className="grid gap-3">
                 <input type="hidden" name="id" value={shown.id} />
                 <label className="grid gap-1 text-sm font-bold">
                   Valor (R$)

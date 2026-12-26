@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { lazy, Suspense, useLayoutEffect, useRef } from "react";
+import { lazy, useLayoutEffect, useRef } from "react";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { canOpenPath } from "@/features/team/access";
 import type { Role } from "@/features/team/permissions";
 import { useGlass } from "@/features/glass/useGlass";
 import { useMediaQuery } from "@/lib/use-media";
 import { isNavActive } from "./nav-items";
+import { Reserva } from "@/components/ui/Reserva";
 
 // Vidro só com a chave da conta: quem não tem não baixa o motor
 const BarGlass = lazy(() => import("./BarGlass"));
@@ -128,9 +129,9 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
   const glass = useGlass() && !opaque;
   const vidro = (part: "bar" | "plus") =>
     glass ? (
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         <BarGlass part={part} />
-      </Suspense>
+      </Reserva>
     ) : null;
 
   // Mede a aba atual e move a lente até ela (só transform/width, sem reflow da barra)

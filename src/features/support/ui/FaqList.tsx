@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 import { FAQ } from "./faq";
+import { Reserva } from "@/components/ui/Reserva";
 
 const FaqGlass = lazy(() => import("./FaqGlass").then((m) => ({ default: m.FaqGlass })));
 
@@ -12,9 +13,9 @@ export function FaqList() {
   const lista = <Lista />;
   if (!useGlass()) return lista;
   return (
-    <Suspense fallback={lista}>
+    <Reserva fallback={lista}>
       <FaqGlass />
-    </Suspense>
+    </Reserva>
   );
 }
 

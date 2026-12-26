@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { Mascot } from "@/components/brand/Mascot";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
@@ -15,6 +15,7 @@ import { CATALOG, POPULAR_IDS, type SearchItem } from "./catalog";
 import { nearMiss, normalize, searchCatalog, type Hit } from "./match";
 import { OPEN_SEARCH_EVENT } from "./open";
 import { pushRecent, readRecent } from "./recent";
+import { Reserva } from "@/components/ui/Reserva";
 
 const BuscaVidro = lazy(() => import("./BuscaVidro").then((m) => ({ default: m.BuscaVidro })));
 
@@ -123,11 +124,11 @@ function SearchPanel(props: PanelProps) {
   const glass = useSurfaceGlass();
   if (!glass) return <ScreenSearch {...props} />;
   return (
-    <Suspense fallback={<div className="flex justify-end">{props.closeButton}</div>}>
+    <Reserva fallback={<div className="flex justify-end">{props.closeButton}</div>} failed={<ScreenSearch {...props} />}>
       <BuscaVidro {...props}>
         <Suggestions onClose={props.onClose} />
       </BuscaVidro>
-    </Suspense>
+    </Reserva>
   );
 }
 

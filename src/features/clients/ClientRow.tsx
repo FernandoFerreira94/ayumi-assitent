@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { lazy, useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { SaveButton } from "@/components/feedback/SaveButton";
 import { Drawer } from "vaul";
@@ -29,6 +29,8 @@ import { CheckMark, useBulk } from "./BulkSelect";
 import { Icon } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
+import { Reserva } from "@/components/ui/Reserva";
 
 const ClientMenu = lazy(() => import("./ClientGlass").then((m) => ({ default: m.ClientMenu })));
 const HoldDelete = lazy(() => import("./ClientGlass").then((m) => ({ default: m.HoldDelete })));
@@ -390,7 +392,7 @@ export function EditSheet({
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             Os agendamentos dela continuam como estão.
           </Drawer.Description>
-          <form action={action} className="grid gap-3">
+          <form action={action} onReset={keepTyped} className="grid gap-3">
             <label className="grid gap-1 text-sm font-bold">
               Nome
               <input
@@ -445,6 +447,18 @@ export function DeleteSheet({
     }
   }
 
+  const plainDelete = (
+    <button
+      type="button"
+      onClick={() => void confirm()}
+      disabled={busy}
+      aria-busy={busy}
+      className="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-fail px-5 font-bold text-white disabled:opacity-70"
+    >
+      {busy ? <span className="spin" aria-hidden="true" /> : null}
+      {busy ? "Excluindo…" : "Excluir cliente"}
+    </button>
+  );
   return (
     <Drawer.Root
       direction={side}
@@ -472,20 +486,11 @@ export function DeleteSheet({
           </Drawer.Description>
           <div className="grid gap-2">
             {glass ? (
-              <Suspense fallback={<div className="skel h-13 rounded-2xl" />}>
+              <Reserva fallback={<div className="skel h-13 rounded-2xl" />} failed={plainDelete}>
                 <HoldDelete busy={busy} onConfirm={() => void confirm()} />
-              </Suspense>
+              </Reserva>
             ) : (
-            <button
-              type="button"
-              onClick={() => void confirm()}
-              disabled={busy}
-              aria-busy={busy}
-              className="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-fail px-5 font-bold text-white disabled:opacity-70"
-            >
-              {busy ? <span className="spin" aria-hidden="true" /> : null}
-              {busy ? "Excluindo…" : "Excluir cliente"}
-            </button>
+              plainDelete
             )}
             <button
               type="button"
@@ -837,7 +842,7 @@ export function ClientCardContent({
           {glass ? (
             <>
               {/* Enquanto o vidro carrega, o botão já ocupa o lugar */}
-              <Suspense
+              <Reserva
                 fallback={
                   <span aria-hidden="true" className={`btn-glass w-full ${action}`}>
                     <Icon name="more" size={18} />
@@ -846,7 +851,7 @@ export function ClientCardContent({
                 }
               >
                 <ClientMenu onHistory={() => setHistory(true)} onEdit={onEdit} onDelete={onDelete} />
-              </Suspense>
+              </Reserva>
               <HistorySheet clientId={client.id} clientName={client.name} nested={nested} open={history} onOpenChange={setHistory} />
             </>
           ) : (

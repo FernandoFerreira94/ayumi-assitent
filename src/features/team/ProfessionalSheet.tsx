@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, useEffect, useId, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import { SelectCurto } from "@/components/ui/SelectCurto";
@@ -46,6 +46,7 @@ import {
 import type { ProClients } from "./ProClientsBlock";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
 import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 export { Dot } from "./Dot";
 
@@ -413,9 +414,9 @@ export function ProfessionalSheet({
             Cor
           </span>
           {glass ? (
-            <Suspense fallback={null}>
+            <Reserva fallback={null}>
               <GlassColors value={color} onChange={setColor} />
-            </Suspense>
+            </Reserva>
           ) : (
             <div role="group" aria-labelledby={`cor-${pro.id}`} className="flex flex-wrap gap-2">
               {(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => (

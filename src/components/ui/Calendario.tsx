@@ -76,7 +76,12 @@ export function Calendario({
     <div
       id={id}
       inert={!open}
-      onTransitionEnd={(e) => e.target === e.currentTarget && !open && onClosed?.()}
+      onTransitionEnd={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (!open) onClosed?.();
+        // Perto do fim da folha ele abriria escondido
+        else if (glass) e.currentTarget.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }}
       className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"} ${className}`}
     >
       <div className="min-h-0 overflow-hidden">

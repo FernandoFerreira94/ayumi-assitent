@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, useMemo, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 import { filterSubscribers, sortSubscribers, TABS, type SortKey, type Tab } from "../filters";
@@ -10,6 +10,7 @@ import { fmtShort, formatBRL, METHOD_LABEL } from "./format";
 import { StatusBadge } from "./StatusBadge";
 import { adminFigure, adminInput } from "./styles";
 import { AdminBlock, AdminBlockBody, AdminCount, adminRow, adminRows } from "./AdminBlock";
+import { Reserva } from "@/components/ui/Reserva";
 
 const select =
   "min-h-11 rounded-2xl border-[1.5px] border-line bg-surface px-3 text-base font-semibold focus:border-primary focus:outline-none";
@@ -194,9 +195,9 @@ export function SubscribersView({ rows }: { rows: OverviewRow[] }) {
           </div>
           {paged ? (
             <div className="min-h-17 border-t border-line">
-              <Suspense fallback={null}>
+              <Reserva fallback={null}>
                 <Paginas total={pages} page={page} onPage={(p) => setAt({ view, page: p })} />
-              </Suspense>
+              </Reserva>
             </div>
           ) : null}
         </>

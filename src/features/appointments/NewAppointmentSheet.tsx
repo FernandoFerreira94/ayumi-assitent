@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { lazy, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -26,6 +26,7 @@ import { packageToast } from "./package-pay";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { createAppointment, loadBookingOptions } from "./actions";
 import { orOffline } from "@/lib/or-offline";
+import { Reserva } from "@/components/ui/Reserva";
 
 const AgendarGlass = lazy(() => import("./AgendarGlass").then((m) => ({ default: m.AgendarGlass })));
 
@@ -541,7 +542,7 @@ export function NewAppointmentSheet({
               hidden={booking ? !glassRun : !footer.ready || !glassReady}
               className={`shrink-0 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),20px)] ${booking ? "" : "border-t border-line md:px-0 md:pb-0"}`}
             >
-              <Suspense fallback={null}>
+              <Reserva fallback={null}>
                 <AgendarGlass
                   ref={agendar}
                   result={booking?.result ?? null}
@@ -553,7 +554,7 @@ export function NewAppointmentSheet({
                   onNext={next}
                   onReady={setGlassReady}
                 />
-              </Suspense>
+              </Reserva>
             </div>
           ) : null}
         </Drawer.Content>

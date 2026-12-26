@@ -1,10 +1,11 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
 import { confirmInvite, requestInviteCode } from "@/features/team/actions";
 import { EmailMismatch, InviteLeave } from "./InviteConfirm";
+import { Reserva } from "@/components/ui/Reserva";
 
 const loadCode = () => import("@/components/liquid-glass/glass-code-input");
 const GlassCodeInput = lazy(loadCode);
@@ -126,7 +127,7 @@ export function InviteCode({ token, contacts, expected, current, glass = false }
       {sent ? (
         <>
           {glass ? (
-            <Suspense fallback={field}>
+            <Reserva fallback={field}>
               <div className="grid gap-2 text-center text-sm font-bold text-muted">
                 <span aria-hidden="true">Código de 6 dígitos</span>
                 <GlassCodeInput
@@ -139,7 +140,7 @@ export function InviteCode({ token, contacts, expected, current, glass = false }
                   className="link-codigo"
                 />
               </div>
-            </Suspense>
+            </Reserva>
           ) : (
             field
           )}

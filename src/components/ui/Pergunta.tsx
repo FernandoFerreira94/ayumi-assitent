@@ -1,8 +1,9 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, useEffect, useRef } from "react";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useSurfaceGlass } from "./GlassFill";
+import { Reserva } from "@/components/ui/Reserva";
 
 const DialogGlass = lazy(() => import("@/features/launch/DialogGlass"));
 
@@ -10,9 +11,9 @@ const DialogGlass = lazy(() => import("@/features/launch/DialogGlass"));
 export function VidroDialogo() {
   if (!useSurfaceGlass()) return null;
   return (
-    <Suspense fallback={null}>
+    <Reserva fallback={null}>
       <DialogGlass />
-    </Suspense>
+    </Reserva>
   );
 }
 

@@ -13,6 +13,7 @@ import { saveSalon } from "./actions";
 import { maskPhone } from "@/lib/phone";
 import { SEGMENTS, type Segment } from "./schema";
 import { orOffline } from "@/lib/or-offline";
+import { keepTyped } from "@/lib/keep-typed";
 
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
 
@@ -49,7 +50,7 @@ export function SalonForm({
 
   return (
     <>
-      <form action={action} className="grid gap-6">
+      <form action={action} onReset={keepTyped} className="grid gap-6">
         <section aria-label="Você" className="glass grid gap-3 rounded-[1.75rem] p-5">
           <TileTitle as="h2" icon="user" tint="lavender">
             Você

@@ -19,6 +19,8 @@ import { pushRecent } from "./recent";
 const MAX_QUERY = 200;
 /** Espera a pessoa parar de digitar antes de ir ao servidor. */
 const DEBOUNCE_MS = 200;
+/** Quanto as telas, que já estão no aparelho, esperam pela resposta do servidor. */
+const TOGETHER_MS = 900;
 /** Os filtros saem do campo logo que ele fica vazio, em foco (na prancha, 400 ms). */
 const LAYERS_AFTER_MS = 400;
 
@@ -112,7 +114,11 @@ export function BuscaVidro({
         label: "Telas",
         icon: <Icon name="compass" size={20} />,
         // Já vem escolhido e na ordem certa: sinônimo ("zap") a biblioteca não conhece
-        search: async (q) => (q.trim() ? searchCatalog(q).map((h) => h.item) : CATALOG).map(screenRow),
+        search: async (q, signal) => {
+          // Chega junto com clientes e serviços: sozinha, a primeira tela ficaria marcada para o Enter no meio da lista
+          await Promise.race([ask(q.trim(), signal).catch(() => null), wait(TOGETHER_MS, signal)]);
+          return (q.trim() ? searchCatalog(q).map((h) => h.item) : CATALOG).map(screenRow);
+        },
       },
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a biblioteca chama a versão mais nova por conta própria
