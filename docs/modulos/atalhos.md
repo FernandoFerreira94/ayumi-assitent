@@ -49,7 +49,7 @@ Atualizado em 26/12/2026 (branch `claude/siri-plano`, ainda não na main).
 
 ## Dados
 
-- Tabela `api_tokens` (migration `0047_api_tokens.sql`, RLS por estúdio): `token_hash` único, `scope` (`read`; `widget` desde a migration `0146_widget_token_scope.sql`; `siri` desde a `0169_siri_token_scope.sql`), `last4`, `name`, `user_id`, `last_used_at`, `revoked_at`. Separada do `tenants.calendar_token_hash`: desligar uma não derruba a outra.
+- Tabela `api_tokens` (migration `0047_api_tokens.sql`, RLS por estúdio): `token_hash` único, `scope` (`read`; `widget` desde a migration `0146_widget_token_scope.sql`; `siri` desde a `0170_siri_token_scope.sql`), `last4`, `name`, `user_id`, `last_used_at`, `revoked_at`. Separada do `tenants.calendar_token_hash`: desligar uma não derruba a outra.
 - `pairing_expires_at` (migration `0048`): preenchido = código de pareamento pendente (não abre a agenda, não conta no limite de 3, não aparece na lista). `redeemPairing` troca numa UPDATE atômica: grava o hash da chave nova e zera o prazo.
 - Uma chave só vale na rota do seu escopo: `/api/v1/atalhos/*` aceita `read`, `/api/v1/widget/agenda` aceita `widget`, `/api/v1/siri/*` aceita `siri`.
 - `activeTokenByHash` agora devolve também `scope` e `userId` (o widget usa o `userId` para achar o vínculo atual em `membershipOf` e filtrar pela profissional). `listApiTokens` lista só `read`, então chaves de widget não aparecem como "Atalhos". `OPEN` e `clientIp` passaram a ser exportados e o widget reaproveita `loadRows`, `allowIp`, `allowToken`. Detalhes em [widget.md](widget.md).
