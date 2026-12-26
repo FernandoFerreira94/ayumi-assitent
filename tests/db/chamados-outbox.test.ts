@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { OutboxDeps } from "@/features/chamados/outbox";
+import { noticeText } from "@/features/chamados/texts";
 import { assertTestDatabase } from "../db-guard";
 
 const url = process.env.DATABASE_URL;
@@ -100,6 +101,34 @@ d("avisos dos chamados: fila, encerramento e retenção (Postgres real)", () => 
     const history = await db`select phone, role, kind, text from bolha_messages where phone in ${db([phone!, jid])}`;
     expect(history).toEqual([{ phone: jid, role: "out", kind: "notice", text }]);
     expect((await db`select human_until from bolha_contacts where phone = ${jid}`)[0]!.human_until).toBeNull();
+  });
+
+  /** Chamado de salão respondido no sistema (`in_app`); `closed` = salão com a conta encerrada. */
+  async function inSystem({ inApp = true, closed = false } = {}) {
+    const [{ id: tid }] = await db`insert into tenants (name, closed_at)
+      values ('Salão Sistema', ${closed ? db`now()` : null}) returning id`;
+    tenants.push(tid);
+    const t = await ticket();
+    await db`update support_tickets set tenant_id = ${tid}, in_app = ${inApp} where id = ${t.id}`;
+    return t;
+  }
+
+  it.each(["reply", "ask", "check", "resolve"] as const)(
+    "%s de quem responde no sistema: aviso com link, sem o texto da equipe",
+    async (kind) => {
+      const { number, phone } = await inSystem();
+      await send(number, kind, "Segredo da equipe");
+      await outbox.runTicketOutbox(deps());
+      expect(sent).toEqual([[phone, noticeText(kind, number)]]);
+      expect(sent[0]![1]).not.toContain("Segredo da equipe");
+    },
+  );
+
+  it.each([{ inApp: false }, { closed: true }])("sem acesso ao sistema (%o): sai o texto da equipe", async (over) => {
+    const { number } = await inSystem(over);
+    await send(number, "reply", "Já voltou");
+    await outbox.runTicketOutbox(deps());
+    expect(sent.map(([, text]) => text)).toEqual([`Sobre o chamado #${number}:\nJá voltou`]);
   });
 
   it("o dono assumiu pelo celular depois de escrever no Admin: o silêncio continua", async () => {

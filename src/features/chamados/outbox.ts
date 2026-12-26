@@ -10,8 +10,9 @@ import { MessagingOfflineError, MessagingRejectedError, sendFailReason, type Mes
 import type { WaState } from "@/features/messaging/evolution-admin";
 import { phoneKey } from "@/features/suporte-ia/identify";
 import { errCode, log } from "@/lib/log";
+import { inAppSql } from "./access";
 import { askSeenAt, AUTO_CLOSE_DAYS, type Ask } from "./rules";
-import { autoClosedText, receivedText, teamText } from "./texts";
+import { autoClosedText, noticeText, receivedText, teamText } from "./texts";
 
 export type OutboxDeps = {
   state(): Promise<WaState>;
@@ -33,6 +34,8 @@ export type Claimed = {
   number: number;
   title: string;
   phone: string;
+  /** Respondido no sistema: sai só o aviso com o link. */
+  inApp: boolean;
 };
 type Settled = { status: "pending" | "sent" | "failed" | "skipped"; attempts: number; claimedAt: Date | null };
 
@@ -59,7 +62,8 @@ const DAY_MS = 86_400_000;
 const at = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 
 const textFor = (m: Claimed): string => {
-  if (m.kind === "received") return receivedText(m.number, m.title);
+  if (m.kind === "received") return receivedText(m.number);
+  if (m.inApp) return noticeText(m.kind, m.number);
   if (m.kind === "auto_close") return autoClosedText(m.number);
   return teamText(m.kind, m.number, m.body);
 };
@@ -182,9 +186,10 @@ export function dbOutboxStore(): OutboxStore {
           number: string | number;
           title: string;
           phone: string;
+          in_app: boolean;
         }>(sql`
           with next as (
-            select m.id, m.wa_claimed_at as retried_at, t.number, t.title, t.phone
+            select m.id, m.wa_claimed_at as retried_at, t.number, t.title, t.phone, ${inAppSql("t")} as in_app
             from support_ticket_messages m join support_tickets t on t.id = m.ticket_id
             where m.wa_status = 'pending' and m.wa_kind is not null and t.phone is not null ${skip}
               and not exists (select 1 from support_ticket_messages busy where busy.wa_status = 'sending')
@@ -198,7 +203,7 @@ export function dbOutboxStore(): OutboxStore {
           update support_ticket_messages u set wa_status = 'sending', wa_claimed_at = ${at(now)}
           from next where u.id = next.id
           returning u.id, u.wa_kind as kind, u.body, u.wa_attempts as attempts,
-            next.retried_at, next.number, next.title, next.phone`);
+            next.retried_at, next.number, next.title, next.phone, next.in_app`);
         if (!r) return null;
         return {
           id: r.id,
@@ -209,6 +214,7 @@ export function dbOutboxStore(): OutboxStore {
           number: Number(r.number),
           title: r.title,
           phone: r.phone,
+          inApp: r.in_app,
         };
       }),
 

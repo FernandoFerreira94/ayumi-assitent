@@ -542,7 +542,7 @@ describe("handleBolha com chamados", () => {
       },
       NOW,
     );
-    expect(s.sent()).toEqual([openedText(1042, "lembrete não está saindo")]);
+    expect(s.sent()).toEqual([openedText(1042, "lembrete não está saindo", false)]);
     expect(s.notifyTicket).toHaveBeenCalledWith(1042, "novo", "bug");
     expect(s.notifyHuman).not.toHaveBeenCalled();
     expect(s.contacts.get(PHONE)!.humanUntil).toBeNull();
@@ -572,7 +572,7 @@ describe("handleBolha com chamados", () => {
     await warm(s);
     await handleBolha(inbound(t), s.deps);
     expect(s.tickets.open.mock.calls[0]![0]).toMatchObject({ reason: "pediu_pessoa", title: null, tenantId: "t1", hinted: null });
-    expect(s.sent()).toEqual([openedText(1042, "lembrete não está saindo")]);
+    expect(s.sent()).toEqual([openedText(1042, "lembrete não está saindo", false)]);
     expect(s.notifyTicket).toHaveBeenCalledWith(1042, "novo", "pediu_pessoa");
     expect(s.contacts.get(PHONE)!.humanUntil).toEqual(HALF_HOUR);
   });
@@ -729,13 +729,13 @@ describe("handleBolha com chamados", () => {
   it.each([null, 1042])("confirmar + handoff (chamado %s) abre outro chamado e mostra o número", async (hinted) => {
     const s = await updateAndHandoff("confirmar", hinted);
     expect(s.tickets.open.mock.calls[0]![0].externalId).toBe("M2:handoff");
-    expect(s.sent()).toEqual([openedText(1043, "cobrança em dobro")]);
+    expect(s.sent()).toEqual([openedText(1043, "cobrança em dobro", false)]);
     expect(s.notifyTicket.mock.calls).toEqual([[1043, "novo", "dinheiro"]]);
   });
 
   it("responder num chamado + handoff de outro assunto: os dois avisos", async () => {
     const s = await updateAndHandoff("responder", null);
-    expect(s.sent()).toEqual([openedText(1043, "cobrança em dobro")]);
+    expect(s.sent()).toEqual([openedText(1043, "cobrança em dobro", false)]);
     expect(s.notifyTicket.mock.calls).toEqual([
       [1043, "novo", "dinheiro"],
       [1042, "resposta", "bug"],
@@ -849,7 +849,7 @@ describe("handleBolha com chamados", () => {
     await warm(s);
     s.sendText.mockClear();
     await handleBolha(inbound("123456"), s.deps);
-    expect(s.sent()).toEqual([`Por segurança, bloqueei novas tentativas por enquanto. ${openedText(1042, "lembrete não está saindo")}`]);
+    expect(s.sent()).toEqual([`Por segurança, bloqueei novas tentativas por enquanto. ${openedText(1042, "lembrete não está saindo", false)}`]);
   });
 
   it("código bloqueado sem chamado (banco fora) mantém o template", async () => {

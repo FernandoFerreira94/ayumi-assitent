@@ -6,7 +6,7 @@ import { phoneKey } from "@/features/suporte-ia/identify";
 import { SUPPORT_MAX_PER_HOUR } from "@/features/support/rules";
 import type { Role } from "@/features/team/permissions";
 import { canReopen, NEW_PER_DAY, nextStatus, titleFrom, type TicketStatus } from "./rules";
-import { receivedText } from "./texts";
+import { receivedBody } from "./texts";
 
 export type Viewer = { userId: string; role: Role };
 export type TicketRow = {
@@ -142,7 +142,7 @@ export async function openTicket(
     values (${ticket!.id}, ${tenantId}, 'customer', ${v.userId}, ${body})`);
   await tx.execute(sql`
     insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status)
-    values (${ticket!.id}, ${tenantId}, 'system', ${receivedText(number, title)}, 'received',
+    values (${ticket!.id}, ${tenantId}, 'system', ${receivedBody(number)}, 'received',
       ${phone ? "pending" : "none"})`);
   return { status: "opened", number };
 }

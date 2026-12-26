@@ -216,7 +216,7 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
       written && written.number !== opened?.number ? written.alert() : null,
     ]);
     if (opened) {
-      const text = opened.joined ? joinedText(opened.number) : openedText(opened.number, opened.title);
+      const text = opened.joined ? joinedText(opened.number) : openedText(opened.number, opened.title, false);
       await reply(blocked ? `${blocked.lead} ${text}` : text, kind);
     } else await reply(ticketing ? (blocked?.fallback ?? renderTemplate("passei_para_equipe", {})) : plain, kind);
     if (!ticketing || WAITS_TEAM.has(reason)) await waitForTeam();

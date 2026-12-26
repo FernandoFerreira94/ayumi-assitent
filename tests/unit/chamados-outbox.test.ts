@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runTicketOutbox, type OutboxDeps, type OutboxStore } from "@/features/chamados/outbox";
-import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError } from "@/features/messaging/port";
+import { noticeText } from "@/features/chamados/texts";
+import { MessagingOfflineError,MessagingRejectedError, MessagingTransientError } from "@/features/messaging/port";
 
 const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errCode: () => ({}) }));
@@ -18,6 +19,7 @@ type Row = {
   attempts: number;
   claimedAt: Date | null;
   createdAt: Date;
+  inApp: boolean;
 };
 
 const row = (o: Partial<Row> = {}): Row => ({
@@ -29,6 +31,7 @@ const row = (o: Partial<Row> = {}): Row => ({
   attempts: 0,
   claimedAt: null,
   createdAt: new Date(NOW.getTime() - 60_000),
+  inApp: false,
   ...o,
 });
 
@@ -55,8 +58,8 @@ function memory(rows: Row[]) {
       const retriedAt = next.claimedAt;
       next.status = "sending";
       next.claimedAt = now;
-      const { id, kind, body, attempts, ticket } = next;
-      return { id, kind, body, attempts, retriedAt, number: ticket, title: "Lembrete não sai", phone: PHONE };
+      const { id, kind, body, attempts, ticket, inApp } = next;
+      return { id, kind, body, attempts, retriedAt, number: ticket, title: "Lembrete não sai", phone: PHONE, inApp };
     },
     async settle(id, { status, attempts, claimedAt }) {
       Object.assign(rows.find((r) => r.id === id)!, { status, attempts, claimedAt });
@@ -105,7 +108,11 @@ describe("fila de avisos do chamado", () => {
   });
 
   it.each([
-    ["received", "Recebemos o chamado #1042: Lembrete não sai. Te aviso por aqui quando tiver novidade 🫧", null],
+    [
+      "received",
+      "Recebemos o chamado #1042. A resposta vai chegar dentro do sistema, e eu te aviso quando chegar 🫧\nhttps://app.bubbly.app.br/ajustes/suporte?chamado=1042",
+      null,
+    ],
     ["reply", "Sobre o chamado #1042:\nJá voltou", "m1"],
     ["ask", "Sobre o chamado #1042:\nJá voltou\n\nMe responde por aqui que eu encaminho.", "m1"],
     ["resolve", "Chamado #1042 resolvido ✅\nJá voltou\n\nDeu certo por aí?", "m1"],
@@ -117,6 +124,16 @@ describe("fila de avisos do chamado", () => {
     expect(sendText).toHaveBeenCalledWith(PHONE, text);
     expect(records).toEqual([{ phone: PHONE, text, answers }]);
   });
+
+  it.each(["reply", "ask", "resolve", "check", "auto_close"] as const)(
+    "%s de quem responde no sistema: só o aviso com link, sem o texto da equipe",
+    async (kind) => {
+      const { store } = memory([row({ kind, inApp: true })]);
+      await runTicketOutbox(deps(), store);
+      expect(sendText).toHaveBeenCalledWith(PHONE, noticeText(kind, 1042));
+      expect(JSON.stringify(sendText.mock.calls)).not.toContain("Já voltou");
+    },
+  );
 
   it("falha ao gravar no histórico não volta para a fila", async () => {
     const rows = [row()];
