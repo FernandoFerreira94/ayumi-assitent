@@ -5,6 +5,7 @@ import {
   falaPendentes,
   falaProxima,
   falaResumo,
+  falaResumoSalao,
   livresDoDia,
   numberWords,
   parseDia,
@@ -141,6 +142,14 @@ describe("frases da Siri", () => {
       row("18", "10:00", "11:00", "pending_confirmation", "Bia", 8050),
     ];
     expect(falaResumo("hoje", rows, false)).toBe("Hoje você tem dois clientes. Só Bia ainda não confirmou.");
+  });
+
+  it("resumo do salão: o dinheiro de quem aluga não soma; só com aluguel no dia, não fala valor", () => {
+    const dela = { ...row("18", "08:00", "09:00", "confirmed", "A", 5000), rentBond: true };
+    const daDona = { ...row("18", "10:00", "11:00", "confirmed", "B", 8000), rentBond: false };
+    expect(falaResumoSalao("hoje", [dela, daDona], true)).toBe("Hoje você tem dois clientes, com R$ 80 previstos.");
+    expect(falaResumoSalao("hoje", [dela], true)).toBe("Hoje você tem um cliente.");
+    expect(falaResumoSalao("hoje", [dela, { ...daDona, status: "no_show" }], true)).toBe("Hoje você tem um cliente.");
   });
 });
 

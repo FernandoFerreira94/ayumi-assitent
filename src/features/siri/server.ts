@@ -9,6 +9,7 @@ import {
   falaPendentes,
   falaProxima,
   falaResumo,
+  falaResumoSalao,
   livresDoDia,
 } from "@/features/atalhos/core";
 import { type DeviceAccess, resolveDevice } from "@/features/atalhos/device-key";
@@ -75,10 +76,8 @@ const livres =
 const resumo: Command = async (access, now) => {
   const { actor, professionalId } = access;
   const values = canAs(actor, professionalId ? "finance.own" : "finance.salon", professionalId);
-  let rows = await load(access, todayStr(now));
-  // No salão todo, o dinheiro de quem aluga é dela: o atendimento conta, o valor não
-  if (!professionalId) rows = rows.map((r) => (r.rentBond ? { ...r, priceCents: 0 } : r));
-  return falaResumo("hoje", rows, values);
+  const rows = await load(access, todayStr(now));
+  return (professionalId ? falaResumo : falaResumoSalao)("hoje", rows, values);
 };
 
 const COMMANDS: Record<string, Command> = {

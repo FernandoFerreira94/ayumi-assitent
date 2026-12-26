@@ -179,6 +179,13 @@ export function falaResumo(dia: Dia, rows: AtalhoRow[], comValores = true): stri
   return `${dia === "hoje" ? "Hoje" : "Amanhã"} você tem ${clientes(active.length)}${values}.${pendingLine(active)}`;
 }
 
+/** Resumo do salão todo: quem aluga conta no atendimento, mas o dinheiro é dela. Só com aluguel no dia, sem valor. */
+export function falaResumoSalao(dia: Dia, rows: (AtalhoRow & { rentBond: boolean })[], comValores: boolean): string {
+  const daDona = rows.some((r) => !r.rentBond && r.status !== "no_show");
+  const semAluguel = rows.map((r) => (r.rentBond ? { ...r, priceCents: 0 } : r));
+  return falaResumo(dia, semAluguel, comValores && daDona);
+}
+
 /** Quem não confirmou hoje (só o que ainda não terminou) e amanhã. */
 export function falaPendentes(hoje: AtalhoRow[], amanha: AtalhoRow[], now: Date): string {
   const line = (when: string, rows: AtalhoRow[]) => {
