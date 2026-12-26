@@ -7,7 +7,7 @@ import { addDays, dayRange, toInstant, todayStr } from "@/lib/dates";
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
-const USERS = ["u-dona-a", "u-prof-a", "u-dona-b", "u-sem-vinculo", "u-prof-sem", "u-recepcao-a"];
+const USERS = ["u-dona-a", "u-prof-a", "u-prof-bia", "u-dona-b", "u-sem-vinculo", "u-prof-sem", "u-recepcao-a"];
 
 d("chave de aparelho da Siri (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
@@ -45,6 +45,7 @@ d("chave de aparelho da Siri (Postgres real)", () => {
     for (const u of USERS) await admin`insert into "user" (id, name, email) values (${u}, ${u}, ${u + "@t.test"})`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-dona-a',${A},'owner')`;
     await admin`insert into memberships (user_id,tenant_id,role,professional_id) values ('u-prof-a',${A},'professional',${P1})`;
+    await admin`insert into memberships (user_id,tenant_id,role,professional_id) values ('u-prof-bia',${A},'professional',${P2})`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-dona-b',${B},'owner')`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-prof-sem',${A},'professional')`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-recepcao-a',${A},'reception')`;
@@ -159,17 +160,22 @@ d("chave de aparelho da Siri (Postgres real)", () => {
     }
   });
 
-  it("livres: o expediente e o bloqueio do dia inteiro chegam à frase", async () => {
+  it("livres: o expediente, os ocupados e os bloqueios são os da própria agenda", async () => {
     try {
+      // P2 não é a primeira do salão, e 10h–17h não é o expediente padrão
       for (let weekday = 0; weekday < 7; weekday++)
         await admin`insert into working_hours (tenant_id,professional_id,weekday,opens,closes)
-          values (${A},${P1},${weekday},'09:00','18:00')`;
-      // O atendimento da Bia amanhã é de outra agenda: não encurta o horário livre
-      expect(await fala("livres-amanha", "u-prof-a")).toBe("Amanhã você tem livre das nove às seis da noite.");
-      const [from, to] = dayRange(addDays(todayStr(), 1));
+          values (${A},${P2},${weekday},'10:00','17:00')`;
+      const date = addDays(todayStr(), 1);
+      // Bloqueio da P1: não vale para a P2
       await admin`insert into blocks (tenant_id,professional_id,starts_at,ends_at,reason)
-        values (${A},${P1},${from},${to},'Folga')`;
-      expect(await fala("livres-amanha", "u-prof-a")).toBe("Amanhã você não tem horário livre.");
+        values (${A},${P1},${toInstant(date, "13:00")},${toInstant(date, "14:00")},'Médico')`;
+      // Só o atendimento da Bia amanhã (10h às 11h) ocupa
+      expect(await fala("livres-amanha", "u-prof-bia")).toBe("Amanhã você tem livre das onze às cinco da tarde.");
+      const [from, to] = dayRange(date);
+      await admin`insert into blocks (tenant_id,professional_id,starts_at,ends_at,reason)
+        values (${A},${P2},${from},${to},'Folga')`;
+      expect(await fala("livres-amanha", "u-prof-bia")).toBe("Amanhã você não tem horário livre.");
     } finally {
       await admin`delete from blocks where tenant_id = ${A}`;
       await admin`delete from working_hours where tenant_id = ${A}`;
