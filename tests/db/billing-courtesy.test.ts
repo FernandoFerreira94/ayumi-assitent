@@ -113,7 +113,8 @@ d("cortesia por período (Postgres real)", () => {
 
   it("paused vindo do MP durante a cortesia não vira past_due e não desfaz a data empurrada", async () => {
     await C.grantCourtesy(db, gw, { tenantId: T, days: 14, source: "cancel_offer" }, now);
-    const r = await apply.applyPreapproval(db, mp("paused"), now);
+    // A proposta baixou o valor: o MP devolve o mesmo que a linha
+    const r = await apply.applyPreapproval(db, { ...mp("paused"), amountCents: 3391 }, now);
     expect(r.applied).toBe("unchanged");
     expect(await sub()).toMatchObject({ status: "active", next_payment_at: new Date("2027-01-21T12:00:00Z") });
   });
@@ -125,11 +126,78 @@ d("cortesia por período (Postgres real)", () => {
   it("depois da cortesia o MP volta a mandar a data e o fim do período acompanha a próxima cobrança", async () => {
     await C.grantCourtesy(db, gw, { tenantId: T, days: 14, source: "cancel_offer" }, now);
     const later = new Date("2027-01-22T00:00:00Z");
-    await apply.applyPreapproval(db, mp("authorized", new Date("2027-02-21T12:00:00Z")), later);
+    await apply.applyPreapproval(db, { ...mp("authorized", new Date("2027-02-21T12:00:00Z")), amountCents: 3391 }, later);
     expect(await sub()).toMatchObject({
       status: "active",
       next_payment_at: new Date("2027-02-21T12:00:00Z"),
       current_period_end: new Date("2027-02-21T12:00:00Z"),
+    });
+  });
+
+  describe("proposta ao cancelar: 15% em uma mensalidade", () => {
+    const accept = () => C.grantCourtesy(db, gw, { tenantId: T, days: 14, source: "cancel_offer" }, now);
+    const untouched = async () => {
+      expect(await grants()).toHaveLength(0);
+      expect(await sub()).toMatchObject({ amount_cents: 3990, pending_change: null, next_payment_at: new Date(NEXT) });
+    };
+
+    it("baixa o valor no MP antes de pausar e guarda a volta ao valor cheio", async () => {
+      await accept();
+      expect(gw.updatePreapprovalAmount).toHaveBeenCalledExactlyOnceWith("pre-live", 3391);
+      expect(gw.updatePreapprovalAmount.mock.invocationCallOrder[0]).toBeLessThan(gw.pausePreapproval.mock.invocationCallOrder[0]);
+      expect(await sub()).toMatchObject({
+        amount_cents: 3391,
+        pending_change: {
+          planId: "individual",
+          interval: "month",
+          autoAgenda: false,
+          amountCents: 3990,
+          requestedAt: now.toISOString(),
+          offer: { fullCents: 3990 },
+        },
+      });
+    });
+
+    it("o MP não baixa o valor: UNAVAILABLE, sem pausa e nada gravado", async () => {
+      gw.updatePreapprovalAmount.mockRejectedValueOnce(new Error("boom"));
+      await expect(accept()).rejects.toMatchObject({ code: "UNAVAILABLE" });
+      expect(gw.pausePreapproval).not.toHaveBeenCalled();
+      await untouched();
+    });
+
+    it("falha na pausa: restaura o valor, UNAVAILABLE e nada gravado", async () => {
+      gw.pausePreapproval.mockRejectedValueOnce(new Error("boom"));
+      await expect(accept()).rejects.toMatchObject({ code: "UNAVAILABLE" });
+      expect(gw.updatePreapprovalAmount).toHaveBeenLastCalledWith("pre-live", 3990);
+      await untouched();
+    });
+
+    it("uma vez por conta: outra assinatura da mesma conta não ganha de novo", async () => {
+      await accept();
+      await admin`update billing_subscriptions set status = 'canceled' where id = ${S}`;
+      await admin`insert into billing_subscriptions
+        (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, next_payment_at)
+        values (${T}, 'individual', 'month', 'active', 3990, 'pre-2', ${NEXT})`;
+      await expect(accept()).rejects.toMatchObject({ code: "OFFER_USED" });
+    });
+
+    it.each([
+      ["anual", () => admin`update billing_subscriptions set interval = 'year', amount_cents = 39900 where id = ${S}`],
+      [
+        "nova cobrança a 86 dias",
+        () => admin`update billing_subscriptions set next_payment_at = ${new Date(now.getTime() + 72 * 86_400_000)} where id = ${S}`,
+      ],
+    ])("%s: NOT_ELIGIBLE sem chamar o MP", async (_, arrange) => {
+      await arrange();
+      await expect(accept()).rejects.toMatchObject({ code: "NOT_ELIGIBLE" });
+      expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
+      expect(gw.pausePreapproval).not.toHaveBeenCalled();
+    });
+
+    it("cortesia do admin não mexe no valor", async () => {
+      await C.grantCourtesy(db, gw, { tenantId: T, days: 30, source: "admin" }, now);
+      expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
+      expect(await sub()).toMatchObject({ amount_cents: 3990, pending_change: null });
     });
   });
 

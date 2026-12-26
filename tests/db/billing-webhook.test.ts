@@ -352,6 +352,57 @@ d("webhook de assinaturas do Mercado Pago (Postgres real)", () => {
     expect(await admin`select 1 from billing_payments`).toHaveLength(0);
   });
 
+  describe("fim do desconto da proposta", () => {
+    const requestedAt = "2026-12-01T12:00:00.000Z";
+    const full = { planId: "individual", interval: "month", autoAgenda: false, amountCents: 3990, requestedAt, offer: { fullCents: 3990 } };
+    const accepted = async () => {
+      const id = await sub("active", { mp: "pre-1" });
+      await admin`update billing_subscriptions set amount_cents = 3391, pending_change = ${admin.json(full)} where id = ${id}`;
+      return id;
+    };
+    const charge = async (o: Partial<MpAuthorizedPayment> = {}) => {
+      const gw = gwWith(undefined, ap({ amountCents: 3391, ...o }));
+      const r = await wh.handleBillingWebhook(request({ topic: "subscription_authorized_payment", dataId: "ap-1" }), gw, env);
+      return { gw, result: r.result };
+    };
+
+    it("primeira cobrança aprovada: o valor cheio volta no MP e na linha", async () => {
+      const id = await accepted();
+      const { gw } = await charge();
+      expect(gw.updatePreapprovalAmount).toHaveBeenCalledWith("pre-1", 3990);
+      expect(await row(id)).toMatchObject({ amount_cents: 3990, pending_change: null });
+      expect(await admin`select amount_cents from billing_payments`).toEqual([{ amount_cents: 3391 }]);
+    });
+
+    it("cobrança recusada segue com desconto; a aprovação seguinte volta ao valor cheio", async () => {
+      const id = await accepted();
+      expect((await charge({ paymentStatus: "rejected" })).result).toBe("past_due");
+      expect(await row(id)).toMatchObject({ status: "past_due", amount_cents: 3391 });
+      await charge({ paymentId: "pay-2" });
+      expect(await row(id)).toMatchObject({ status: "active", amount_cents: 3990, pending_change: null });
+    });
+
+    it("com descida agendada para outra faixa: assume a faixa e o valor da descida", async () => {
+      const id = await accepted();
+      await admin`update billing_subscriptions set plan_id = 'empresa_2_3', amount_cents = 3391 where id = ${id}`;
+      await charge();
+      expect(await row(id)).toMatchObject({ plan_id: "individual", amount_cents: 3990, pending_change: null });
+    });
+
+    it("estorno da cobrança com desconto depois de o valor voltar: é registrado", async () => {
+      const id = await accepted();
+      await charge();
+      expect((await charge({ paymentStatus: "refunded" })).result).toBe("past_due");
+      expect((await admin`select status from billing_payments`)[0].status).toBe("refunded");
+      expect((await row(id)).status).toBe("past_due");
+    });
+
+    it("cobrança nova com valor diferente continua ignorada", async () => {
+      await accepted();
+      expect((await charge({ amountCents: 100 })).result).toBe("ignored");
+    });
+  });
+
   it("cobrança recusada chama o push injetado depois do commit", async () => {
     const id = await sub("active", { mp: "pre-1" });
     const notifyPastDue = vi.fn().mockResolvedValue(undefined);
