@@ -220,8 +220,16 @@ describe("cliente que pediu SAIR", () => {
     expect(bloco()).not.toHaveTextContent("recebe agora");
     expect(screen.queryByRole("checkbox", { name: "Avisar Ana agora" })).toBeNull();
     expect(within(bloco()).queryByRole("button", { name: "Ver mensagem" })).toBeNull();
-    await pedeSinal(true);
+    const sinal = screen.getByRole("button", { name: /^Sinal/, hidden: true });
+    fireEvent.click(sinal);
+    const folha = await screen.findByRole("dialog", { name: "Sinal" });
+    expect(folha).toHaveTextContent("combine o pagamento por onde vocês conversam");
+    expect(folha).toHaveTextContent("a receber");
+    expect(folha).not.toHaveTextContent(/Vai (um link )?(de pagamento )?no WhatsApp/);
+    expect(within(folha).queryByRole("button", { name: "Escolher dia" })).toBeNull();
+    fireEvent.click(within(folha).getByRole("button", { name: "Pronto" }));
     expect(bloco()).not.toHaveTextContent("O link do");
+    expect(sinal).not.toHaveTextContent("link");
     passa(500);
     fireEvent.submit(document.getElementById("f")!);
     expect(onSubmit.mock.calls[0]![0].get("notifyClient")).toBe("0");
@@ -245,6 +253,7 @@ describe("crédito do cliente", () => {
     await pedeSinal(true);
     await waitFor(() => expect(bloco()).toHaveTextContent("A confirmação do horário."));
     expect(bloco()).not.toHaveTextContent("sinal");
+    expect(screen.getByRole("button", { name: /^Sinal/, hidden: true })).not.toHaveTextContent("link");
     expect(await previa()).toHaveTextContent(/Sinal de R\$\s50,00 recebido/);
   });
 
@@ -300,6 +309,17 @@ describe("enquanto confere", () => {
     expect(confirmar()).toBeEnabled();
     fireEvent.click(within(bloco()).getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(bloco()).toHaveTextContent("Ana recebe agora no WhatsApp"));
+  });
+});
+
+describe("leitura falhou em evento de fora", () => {
+  it("sem pedido de sinal, diz que o aviso não vai sair", async () => {
+    clientInfo.mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    open({ fromBlockId: "b1" });
+    await waitFor(() => expect(bloco()).toHaveTextContent("Sem pedido de sinal, o aviso não será enviado."));
+    fireEvent.click(screen.getByRole("button", { name: /^Sinal/, hidden: true }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pronto" }));
+    await waitFor(() => expect(bloco()).not.toHaveTextContent("o aviso não será enviado"));
   });
 });
 

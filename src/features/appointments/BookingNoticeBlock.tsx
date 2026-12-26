@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 
 export type NoticeBlock =
   | { status: "loading" }
-  | { status: "failed"; onRetry: () => void }
+  | { status: "failed"; unsent: boolean; onRetry: () => void }
   | { status: "optedOut" }
   | {
       status: "ready";
@@ -34,6 +34,7 @@ export function BookingNoticeBlock({ first, notice }: { first: string; notice: N
         <>
           <p role="alert" className="text-sm font-semibold">
             Não deu para conferir o que sai no WhatsApp.
+            {notice.unsent ? " Sem pedido de sinal, o aviso não será enviado." : null}
           </p>
           <Botao type="button" onClick={notice.onRetry} className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold">
             Tentar de novo

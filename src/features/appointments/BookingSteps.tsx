@@ -597,6 +597,7 @@ export function BookingSteps(p: BookingStepsProps) {
 
   const hasPhone = !!client && !client.noPhone;
   const info = pkgs && pkgs.clientId === clientId ? pkgs : null;
+  const optedOut = !!info?.optedOut;
   const noticeFailed = extrasFailed || !!info?.failed;
   // Enquanto a mensagem não está à vista, não dá para confirmar; se a leitura falhou, dá
   const checking = hasPhone && !noticeFailed && (!extras || !info);
@@ -634,8 +635,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const linkAt =
     pay.choice === "request" &&
     !!extras?.message.sends &&
-    !!client &&
-    !client.noPhone &&
+    hasPhone &&
+    !optedOut &&
     !!pay.linkDate &&
     !!pay.linkTime &&
     isDateStr(date) &&
@@ -672,7 +673,6 @@ export function BookingSteps(p: BookingStepsProps) {
 
   // Horário que já passou o servidor não avisa
   const future = !!time && isDateStr(date) && toInstant(date, time) > new Date();
-  const optedOut = !!info?.optedOut;
   // Pedido que sobrou sai de qualquer jeito (leva o valor e o Pix), então não há o que escolher
   const askTell = !!p.fromBlockId && !!extras?.message.sends && hasPhone && !optedOut && !money.deposit && future;
   const tellKey = `${clientId}|${date}|${time}`;
@@ -691,6 +691,8 @@ export function BookingSteps(p: BookingStepsProps) {
   const noticeBlock: NoticeBlock = noticeFailed
     ? {
         status: "failed",
+        // Sem pedido de sinal nada obriga o envio, e sem a caixa "Avisar" vai notifyClient=0
+        unsent: !!p.fromBlockId && !money.deposit,
         onRetry: () => {
           if (extrasFailed) {
             setExtrasFailed(false);
@@ -1023,8 +1025,9 @@ export function BookingSteps(p: BookingStepsProps) {
                 pay={pay}
                 setPay={setPay}
                 today={today}
-                canScheduleLink={!!extras?.message.sends && !!client && !client.noPhone}
-                linkAt={linkAt}
+                canScheduleLink={!!extras?.message.sends && hasPhone && !optedOut}
+                linkAt={money.deposit ? linkAt : null}
+                optedOut={optedOut}
                 depositPct={p.depositPct}
                 depositError={errField === "depositAmount"}
                 notes={notes}
@@ -1818,6 +1821,8 @@ function ReviewStep(props: {
   canScheduleLink: boolean;
   /** Dia e hora do link já conferidos (null = sai na hora) */
   linkAt: { date: string; time: string } | null;
+  /** Respondeu SAIR: o pedido do sinal não vai no WhatsApp */
+  optedOut: boolean;
   depositPct: number;
   depositError: boolean;
   notes: string;
@@ -2251,6 +2256,7 @@ function ReviewStep(props: {
         today={props.today}
         canScheduleLink={props.canScheduleLink}
         noPhone={!!props.client?.noPhone}
+        optedOut={props.optedOut}
         serverError={props.depositError}
         onSave={props.setPay}
       />
@@ -2578,6 +2584,7 @@ function DepositSheet({
   today,
   canScheduleLink,
   noPhone,
+  optedOut,
   serverError,
   onSave,
 }: {
@@ -2592,6 +2599,8 @@ function DepositSheet({
   canScheduleLink: boolean;
   /** Cliente sem telefone: o pedido não vai no WhatsApp, a dona combina o Pix por fora */
   noPhone: boolean;
+  /** Respondeu SAIR: idem, combina por fora */
+  optedOut: boolean;
   serverError: boolean;
   onSave: (p: Pay) => void;
 }) {
@@ -2812,12 +2821,14 @@ function DepositSheet({
               <p className="text-center text-sm font-semibold text-muted">
                 {noPhone
                   ? "Ele não tem WhatsApp: combine o pagamento por onde vocês conversam."
+                  : optedOut
+                    ? "Nada vai no WhatsApp: combine o pagamento por onde vocês conversam."
                   : payout?.kind === "mercadopago"
                     ? "Vai um link de pagamento no WhatsApp. Pago, o horário confirma sozinho."
                     : payout?.kind === "pix"
                       ? "Vai no WhatsApp com a sua chave Pix."
                       : "Vai no WhatsApp."}{" "}
-                {payout?.kind === "mercadopago" && !noPhone ? null : (
+                {payout?.kind === "mercadopago" && !noPhone && !optedOut ? null : (
                   <>
                     Fica <b className="text-wait">a receber</b> até você marcar &quot;Sinal recebido&quot;.
                   </>
