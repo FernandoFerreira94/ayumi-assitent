@@ -74,8 +74,8 @@ describe("quem vê a proposta", () => {
   });
 
   it("nova cobrança a até 85 dias; com 86, não", () => {
-    // Nova cobrança = próxima + 14 dias
-    const at = (days: number) => ({ ...sub, nextPaymentAt: new Date(now.getTime() + (days - 14) * DAY) });
+    // Nova cobrança = próxima + 7 dias
+    const at = (days: number) => ({ ...sub, nextPaymentAt: new Date(now.getTime() + (days - 7) * DAY) });
     expect(offerFor(at(85), free, now)).not.toBeNull();
     expect(offerFor(at(86), free, now)).toBeNull();
   });

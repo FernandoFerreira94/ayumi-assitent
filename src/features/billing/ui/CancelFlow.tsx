@@ -74,7 +74,7 @@ export function CancelFlow({
   }, [step]);
 
   const purgeAt = closureDates(shown.usable).purgeAt;
-  // Mesma conta do servidor (`offerFor`): 14 dias depois da próxima cobrança, ou de agora se ela já passou
+  // Mesma conta do servidor (`offerFor`): os dias grátis depois da próxima cobrança, ou de agora se ela já passou
   const chargeAt = shown.charge ? new Date(shown.charge) : null;
   const newChargeAt = chargeAt ? new Date(Math.max(chargeAt.getTime(), shown.openedAt) + OFFER_DAYS * DAY_MS) : null;
 

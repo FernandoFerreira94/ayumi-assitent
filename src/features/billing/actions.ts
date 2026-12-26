@@ -446,8 +446,8 @@ export async function saveCancelFeedbackAction(input: {
 }
 
 /**
- * "Fica mais 14 dias grátis" (etapa 1 ou 2 de cancelar). Uma vez por assinatura: o segundo pedido (duplo clique,
- * outra aba, mês seguinte) não concede nada. A cobrança é pausada no MP e a próxima passa a ser daqui a 14 dias.
+ * Aceitar a proposta ao cancelar. Uma vez por assinatura: o segundo pedido (duplo clique,
+ * outra aba, mês seguinte) não concede nada. A cobrança é pausada no MP e a próxima passa a ser daqui a 7 dias.
  */
 export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextPaymentAt: string }>> {
   const me = await requireTenant();

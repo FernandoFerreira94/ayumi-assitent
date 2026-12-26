@@ -5,7 +5,7 @@
  *   node --env-file=.env.local scripts/mp-assinatura-desconto.mjs baixar <id> [valor, padrão 33.91]
  *   node --env-file=.env.local scripts/mp-assinatura-desconto.mjs pausar <id>
  *   node --env-file=.env.local scripts/mp-assinatura-desconto.mjs retomar <id>
- * Passa se há UMA cobrança, com o valor baixado, não antes do fim dos 14 dias, e a seguinte é um mês depois.
+ * Passa se há UMA cobrança, com o valor baixado, não antes do fim dos 7 dias, e a seguinte é um mês depois.
  * Lê só MP_TEST_ACCESS_TOKEN, nunca o token de produção. Não imprime token nem e-mail.
  */
 const API = "https://api.mercadopago.com";

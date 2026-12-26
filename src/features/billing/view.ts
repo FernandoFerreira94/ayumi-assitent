@@ -26,7 +26,7 @@ export type PlanView = {
   autoAgenda: boolean;
   /** Cortesia por período em curso: a cobrança volta nesta data (ISO). */
   courtesyUntil: string | null;
-  /** Proposta de quem vai cancelar (14 dias e desconto), se esta conta ainda pode recebê-la. */
+  /** Proposta de quem vai cancelar (dias grátis e desconto), se esta conta ainda pode recebê-la. */
   offer: { fullCents: number; discountedCents: number } | null;
   /** Valor cheio enquanto há desconto (`amountCents` é o cobrado); senão null. */
   discountFullCents: number | null;

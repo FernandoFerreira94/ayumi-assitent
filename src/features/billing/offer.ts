@@ -1,11 +1,11 @@
 /**
- * Proposta de quem vai cancelar: 14 dias grátis e 15% em uma mensalidade. Só tipos vêm do banco: a tela também usa
+ * Proposta de quem vai cancelar: 7 dias grátis e 15% em uma mensalidade. Só tipos vêm do banco: a tela também usa
  * as constantes daqui.
  */
 import type { billingSubscriptions, PendingPlanChange } from "@/db/schema";
 import { autoAgendaPriceCents } from "./plans";
 
-export const OFFER_DAYS = 14;
+export const OFFER_DAYS = 7;
 export const OFFER_PERCENT = 15;
 /** O Mercado Pago cancela a assinatura pausada há 90 dias: a nova cobrança fica a no máximo isto de agora. */
 export const OFFER_MAX_AHEAD_DAYS = 85;

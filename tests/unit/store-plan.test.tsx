@@ -103,7 +103,7 @@ describe("Meu plano no app do iPhone", () => {
       }
       await userEvent.click(await screen.findByRole("button", { name: "Quero ouvir a proposta" }));
       clean();
-      expect(document.body.textContent).toContain("14 dias grátis");
+      expect(document.body.textContent).toContain("7 dias grátis");
       if (android) expect(document.body.textContent).toContain("15% de desconto na próxima mensalidade");
       else expect(document.body.textContent).not.toMatch(/desconto|15%/);
       await userEvent.click(screen.getByRole("button", { name: "Continuar com o cancelamento" }));

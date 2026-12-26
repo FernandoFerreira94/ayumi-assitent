@@ -204,29 +204,29 @@ describe("PlanCard: cancelar segurando, convite e proposta", () => {
     expect(tl).toHaveTextContent("Até 07/01");
     expect(tl).toHaveTextContent("De 07/01 a 07/04");
     expect(tl).toHaveTextContent("Depois de 07/04");
-    expect(document.body.textContent).not.toMatch(/14 dias|15%/);
+    expect(document.body.textContent).not.toMatch(/7 dias grátis|15%/);
     expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
     expect(actions.acceptRetentionOfferAction).not.toHaveBeenCalled();
   });
 
   it("segurar com proposta: convite, sem contar a proposta e sem cancelar", async () => {
     await toInvite();
-    expect(document.body.textContent).not.toMatch(/14 dias|15%/);
+    expect(document.body.textContent).not.toMatch(/7 dias grátis|15%/);
     expect(screen.getByRole("button", { name: "Continuar com o cancelamento" })).toBeInTheDocument();
     expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
   });
 
   it("ouvir: nova data e valores; aceitar mostra 'Que bom que você ficou!' e não cancela", async () => {
-    vi.mocked(actions.acceptRetentionOfferAction).mockResolvedValue({ ok: true, data: { nextPaymentAt: "2027-01-21T12:00:00.000Z" } });
+    vi.mocked(actions.acceptRetentionOfferAction).mockResolvedValue({ ok: true, data: { nextPaymentAt: "2027-01-14T12:00:00.000Z" } });
     await toOffer();
-    expect(screen.getByText("14 dias grátis e 15% de desconto")).toBeInTheDocument();
-    expect(screen.getByText("21/01")).toBeInTheDocument();
+    expect(screen.getByText("7 dias grátis e 15% de desconto")).toBeInTheDocument();
+    expect(screen.getByText("14/01")).toBeInTheDocument();
     expect(screen.getByText("R$ 33,91")).toBeInTheDocument();
     expect(screen.getAllByText("R$ 39,90").length).toBeGreaterThan(0);
     await press("Aceitar a proposta");
     expect(await screen.findByText("Que bom que você ficou!")).toBeInTheDocument();
     const card = screen.getByTestId("stayed-card");
-    expect(card).toHaveTextContent("21/01/2027");
+    expect(card).toHaveTextContent("14/01/2027");
     expect(card).toHaveTextContent("R$ 33,91");
     expect(card).toHaveTextContent("R$ 39,90");
     expect(actions.acceptRetentionOfferAction).toHaveBeenCalledOnce();

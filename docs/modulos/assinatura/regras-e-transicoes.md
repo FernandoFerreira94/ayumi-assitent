@@ -18,7 +18,7 @@ Pagamento único no Checkout Pro, na conta das assinaturas. `buyPackAction` (só
 ## Proposta ao cancelar
 
 - **Quem vê** (`offer.ts#offerFor`): uma vez por conta, só mensal no cartão, em dia, sem cortesia em curso e com a nova cobrança a até 85 dias (o MP cancela a pausa de 90).
-- **Valor:** 14 dias grátis e 15% em uma mensalidade, só sobre o plano, preço final para baixo. Sem coluna nova: `amount_cents` recebe o valor com desconto e `pending_change` guarda a volta ao cheio (`offer.fullCents`), aplicada na primeira cobrança aprovada.
+- **Valor:** 7 dias grátis e 15% em uma mensalidade, só sobre o plano, preço final para baixo. Sem coluna nova: `amount_cents` recebe o valor com desconto e `pending_change` guarda a volta ao cheio (`offer.fullCents`), aplicada na primeira cobrança aprovada.
 - **Aceitar** (`courtesy.ts`): baixar o valor no MP, pausar, gravar, nesta ordem (pausada recusa valor novo). Pausa falhou: restaura o valor.
 - **Trocar de plano:** compara valor cheio com valor cheio; subir espera a cobrança com desconto (`BILLING_OFFER_ACTIVE`); descer e desfazer mantêm a volta.
 - **`billing-sync`:** assinatura em dia com valor no MP diferente do gravado é levada ao da linha (pausada sem cortesia é retomada antes); sem cortesia em curso, busca as cobranças e aplica como o aviso faria.

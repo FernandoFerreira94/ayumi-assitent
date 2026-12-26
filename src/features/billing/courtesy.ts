@@ -4,15 +4,15 @@ import { getDb } from "@/db/client";
 import { billingCourtesyGrants, billingSubscriptions, type PendingPlanChange } from "@/db/schema";
 import { errCode, log } from "@/lib/log";
 import { forTransaction, type BillingGateway } from "./gateway";
-import { offerFor, offerPendingChange } from "./offer";
+import { OFFER_DAYS, offerFor, offerPendingChange } from "./offer";
 import { cancelOrThrow, expireRow, readLink } from "./preapproval";
 
 type Db = ReturnType<typeof getDb>;
 
 export type CourtesySource = "cancel_offer" | "admin";
 export const COURTESY_DAYS = [14, 30, 60, 90] as const;
-/** Oferta da tela de cancelar: sempre 14 dias. */
-export const RETENTION_OFFER_DAYS = 14;
+/** Oferta da tela de cancelar. */
+export const RETENTION_OFFER_DAYS = OFFER_DAYS;
 
 const DAY_MS = 86_400_000;
 /** Cortesia que acabou há mais que isso não manda retomar nada: a pausa passa a ser de outra causa. */
@@ -52,7 +52,7 @@ export async function grantCourtesy(
   gw: BillingGateway,
   input: {
     tenantId: string;
-    days: (typeof COURTESY_DAYS)[number];
+    days: (typeof COURTESY_DAYS)[number] | typeof OFFER_DAYS;
     source: CourtesySource;
     reason?: string;
     grantedBy?: string;

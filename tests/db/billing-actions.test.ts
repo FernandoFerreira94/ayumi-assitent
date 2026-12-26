@@ -141,7 +141,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(await act.syncMySubscriptionAction()).toMatchObject({ ok: true });
     });
 
-    it("a oferta de 14 dias funciona", async () => {
+    it("a oferta de 7 dias funciona", async () => {
       await live();
       expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: true });
     });
@@ -786,7 +786,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     });
   });
 
-  describe("cancelar e oferta de 14 dias", () => {
+  describe("cancelar e oferta de 7 dias", () => {
     const cancel = () => act.cancelSubscriptionAction();
     const feedback = (o: Record<string, unknown> = {}) =>
       act.saveCancelFeedbackAction({ reason: "caro", marketingOptIn: false, ...o });
@@ -892,13 +892,13 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
     it("aceitar a oferta duas vezes seguidas: uma cortesia e uma pausa no MP", async () => {
       await live();
       const first = await act.acceptRetentionOfferAction();
-      expect(first).toEqual({ ok: true, data: { nextPaymentAt: "2027-01-21T12:00:00.000Z" } });
+      expect(first).toEqual({ ok: true, data: { nextPaymentAt: "2027-01-14T12:00:00.000Z" } });
       expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false, code: "BILLING_OFFER_USED" });
       expect(await grants()).toHaveLength(1);
       expect(gw.pausePreapproval).toHaveBeenCalledTimes(1);
       expect(gw.pausePreapproval).toHaveBeenCalledWith("pre-live");
       const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
-      expect(pv).toMatchObject({ offer: null, amountCents: 3391, discountFullCents: 3990, courtesyUntil: "2027-01-21T12:00:00.000Z" });
+      expect(pv).toMatchObject({ offer: null, amountCents: 3391, discountFullCents: 3990, courtesyUntil: "2027-01-14T12:00:00.000Z" });
     });
 
     it("duplo clique em paralelo: ainda uma só cortesia", async () => {
