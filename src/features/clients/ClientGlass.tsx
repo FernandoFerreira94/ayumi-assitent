@@ -4,7 +4,6 @@
 import { useEffect, useState } from "react";
 // Primeiro: desliga a fusão entre vidros vizinhos antes de o kit desenhar
 import "@/components/ui/vidro-motor";
-import { GlassHoldButton } from "@/components/liquid-glass/glass-hold-button";
 import { GlassMenu, GlassMenuContent, GlassMenuItem, GlassMenuTrigger } from "@/components/liquid-glass/glass-menu";
 import { Icon } from "@/components/ui/Icon";
 
@@ -45,20 +44,5 @@ export function ClientMenu({ onHistory, onEdit, onDelete }: { onHistory: () => v
         </GlassMenuItem>
       </GlassMenuContent>
     </GlassMenu>
-  );
-}
-
-/** Segurar cerca de um segundo exclui; quem não consegue segurar toca duas vezes. */
-export function HoldDelete({ busy, onConfirm }: { busy: boolean; onConfirm: () => void }) {
-  return (
-    <GlassHoldButton
-      onConfirm={onConfirm}
-      disabled={busy}
-      againLabel="Toque de novo para excluir"
-      fillClassName="bg-fail text-white"
-      className="segurar-excluir"
-    >
-      {busy ? "Excluindo…" : "Segure para excluir"}
-    </GlassHoldButton>
   );
 }

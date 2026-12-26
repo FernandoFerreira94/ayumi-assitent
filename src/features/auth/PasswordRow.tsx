@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import { CreatePasswordSheet } from "@/features/google/CreatePasswordSheet";
 import { ChangePasswordSheet } from "./ChangePasswordSheet";
 
@@ -10,14 +11,14 @@ export function PasswordRow({ hasPassword, onOpen }: { hasPassword: boolean; onO
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-sm font-bold">Senha</span>
-      <button
+      <Botao
         type="button"
         onClick={onOpen}
         aria-label={hasPassword ? "Trocar senha" : "Criar senha"}
         className="min-h-11 rounded-full bg-soft px-5 text-sm font-bold text-primary-text"
       >
         {hasPassword ? "Trocar" : "Criar"}
-      </button>
+      </Botao>
     </div>
   );
 }

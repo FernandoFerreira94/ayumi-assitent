@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
+import { Gatilho } from "@/components/ui/Gatilho";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { CorpoConversa } from "@/components/ui/CorpoConversa";
 import { useGlass } from "@/features/glass/useGlass";
@@ -358,9 +359,9 @@ export function ChatSheet({
   return (
     <Root direction={side} open={open} onOpenChange={setOpen} repositionInputs={false}>
       {children ? (
-        <Drawer.Trigger className={triggerClassName} aria-label={triggerLabel}>
+        <Gatilho className={triggerClassName} aria-label={triggerLabel}>
           {children}
-        </Drawer.Trigger>
+        </Gatilho>
       ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
