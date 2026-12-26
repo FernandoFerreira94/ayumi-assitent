@@ -50,10 +50,10 @@ export function QuickBook() {
     return () => window.removeEventListener(OPEN_NEW_APPOINTMENT, onOpen);
   }, []);
 
-  // ?novo=1 (link da Siri): abre e sai do endereço, senão recarregar ou voltar reabriria a folha.
+  // ?novo=1 no Painel (link da Siri; em /servicos o mesmo parâmetro é do novo serviço): abre e sai do endereço, senão recarregar ou voltar reabriria a folha.
   // Fica depois do efeito que escuta o evento, para ele já estar ouvindo.
   useEffect(() => {
-    if (params.get("novo") !== "1") return;
+    if (pathname !== "/agenda" || params.get("novo") !== "1") return;
     openNewAppointment();
     const rest = new URLSearchParams(params);
     rest.delete("novo");

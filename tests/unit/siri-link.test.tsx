@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
   platform: "ios",
@@ -18,12 +18,12 @@ const revoke = vi.hoisted(() => ({ widget: vi.fn(), siri: vi.fn() }));
 vi.mock("@/features/widget/actions", () => ({ linkWidget: vi.fn(), unlinkWidget: revoke.widget }));
 vi.mock("@/features/siri/actions", () => ({ linkSiri: vi.fn(), unlinkSiri: revoke.siri }));
 
-const nav = vi.hoisted(() => ({ search: "", replace: vi.fn(), sheet: vi.fn() }));
+const nav = vi.hoisted(() => ({ pathname: "/agenda", search: "", replace: vi.fn(), sheet: vi.fn() }));
 vi.mock("next/navigation", () => {
   let params = new URLSearchParams();
   const router = { replace: nav.replace };
   return {
-    usePathname: () => "/agenda",
+    usePathname: () => nav.pathname,
     useRouter: () => router,
     // Mesmo objeto enquanto o endereço não muda, como no Next
     useSearchParams: () => (params.toString() === nav.search ? params : (params = new URLSearchParams(nav.search))),
@@ -47,9 +47,12 @@ beforeEach(() => {
   native.platform = "ios";
   native.plugins = ["BubblySiri"];
   native.bridges = {};
+  nav.pathname = "/agenda";
   nav.search = "";
   vi.clearAllMocks();
 });
+
+afterEach(() => vi.useRealTimers());
 
 describe("siriPlugin", () => {
   it("existe no iPhone com o plugin", () => {
@@ -99,7 +102,6 @@ describe("unlinkDeviceOnSignOut", () => {
     void unlinkDeviceOnSignOut().then(() => (done = true));
     await vi.advanceTimersByTimeAsync(2_000);
     expect(done).toBe(true);
-    vi.useRealTimers();
   });
 });
 
@@ -119,6 +121,14 @@ describe("QuickBook com ?novo=1", () => {
     nav.search = "d=2026-12-30&novo=1";
     render(<QuickBook />);
     expect(nav.replace).toHaveBeenCalledWith("/agenda?d=2026-12-30");
+  });
+
+  it("em outra tela o ?novo=1 é dela (em /servicos abre o novo serviço)", () => {
+    nav.pathname = "/servicos";
+    nav.search = "novo=1";
+    render(<QuickBook />);
+    expect(openKey()).toBe(0);
+    expect(nav.replace).not.toHaveBeenCalled();
   });
 
   it("sem o parâmetro não abre", () => {

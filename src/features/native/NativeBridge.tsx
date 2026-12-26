@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { isNativeShell } from "@/features/install/platform";
 import { safeAppPath } from "@/features/push/native-core";
 import { backAction, OPEN_LAYER } from "./back";
-import { APP_LINK_PREFIX, appPathFromLink } from "./links";
+import { APP_LINK_PREFIX, appPathFromLink, needsNavigation } from "./links";
 import { siteUrlToOverlay } from "./site-links";
 
 /**
@@ -32,10 +32,10 @@ export function NativeBridge() {
       const { App } = await import("@capacitor/app");
       handles.push(
         await App.addListener("appUrlOpen", async ({ url }) => {
-          // Toque no widget ou comando da Siri: vai para a tela, sem recarregar se já está nela
+          // Toque no widget ou comando da Siri: vai para a tela; needsNavigation decide se precisa
           const path = appPathFromLink(url);
           if (path) {
-            if (location.pathname + location.search !== path) location.assign(path);
+            if (needsNavigation(path, location)) location.assign(path);
             return;
           }
           if (url.startsWith(`${APP_LINK_PREFIX}google`)) {
