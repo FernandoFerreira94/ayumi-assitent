@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { SaveButton } from "@/components/feedback/SaveButton";
+import { CampoVidro } from "@/components/ui/CampoVidro";
 import { TileTitle } from "@/components/ui/Icon";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { PasswordRow, PasswordSheet } from "@/features/auth/PasswordRow";
@@ -57,14 +58,16 @@ export function SalonForm({
           </TileTitle>
           <label className="grid gap-1 text-sm font-bold">
             Seu nome
-            <input
-              name="ownerName"
-              defaultValue={initial.ownerName}
-              autoComplete="name"
-              placeholder="Ex.: Yumi Tanaka"
-              className={input}
-              aria-invalid={field === "ownerName"}
-            />
+            <CampoVidro>
+              <input
+                name="ownerName"
+                defaultValue={initial.ownerName}
+                autoComplete="name"
+                placeholder="Ex.: Yumi Tanaka"
+                className={input}
+                aria-invalid={field === "ownerName"}
+              />
+            </CampoVidro>
           </label>
           <AccountEmail email={email} />
           <PasswordRow hasPassword={hasPassword} onOpen={() => setPasswordOpen(true)} />
@@ -76,14 +79,16 @@ export function SalonForm({
           </TileTitle>
           <label className="grid gap-1 text-sm font-bold">
             Nome do estabelecimento
-            <input
-              name="name"
-              required
-              defaultValue={initial.name}
-              placeholder="Ex.: Studio Yumi"
-              className={input}
-              aria-invalid={field === "name"}
-            />
+            <CampoVidro>
+              <input
+                name="name"
+                required
+                defaultValue={initial.name}
+                placeholder="Ex.: Studio Yumi"
+                className={input}
+                aria-invalid={field === "name"}
+              />
+            </CampoVidro>
             {field === "name" ? (
               <span role="alert" className="text-xs text-primary-text">
                 Dê um nome ao estabelecimento
@@ -92,18 +97,20 @@ export function SalonForm({
           </label>
           <label className="grid gap-1 text-sm font-bold">
             Telefone comercial
-            <input
-              name="businessPhone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => setPhone(maskPhone(e.target.value))}
-              placeholder="(11) 98765-4321"
-              className={input}
-              aria-invalid={field === "businessPhone"}
-              aria-describedby="phone-hint"
-            />
+            <CampoVidro>
+              <input
+                name="businessPhone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(maskPhone(e.target.value))}
+                placeholder="(11) 98765-4321"
+                className={input}
+                aria-invalid={field === "businessPhone"}
+                aria-describedby="phone-hint"
+              />
+            </CampoVidro>
             {field === "businessPhone" ? (
               <span role="alert" className="text-xs font-semibold text-primary-text">
                 Confira o telefone com DDD
