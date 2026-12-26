@@ -86,6 +86,8 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Para mostrar o tempo e os feriados da sua cidade nos avisos do dia. A localização só é usada para descobrir a cidade.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Para confirmar que é você ao abrir o app e antes de cancelar ou excluir. A Bubbly não recebe seu rosto.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Para você escolher contatos da agenda e cadastrá-los como clientes. Só quem você marcar é salvo no Bubbly.</string>
 	<!-- Volta do login do Google (navegador do sistema → br.app.bubbly://auth?code=...) -->
