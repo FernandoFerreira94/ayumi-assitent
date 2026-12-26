@@ -65,6 +65,13 @@ async function myPayments(tx: Tx, me: Me, where: SQL | undefined): Promise<Payme
       reversed: sql<boolean>`exists (select 1 from client_ledger r where r.reverses_id = client_ledger.id)`,
       corrected: sql<boolean>`exists (select 1 from client_ledger r where r.reverses_id is not null
         and r.appointment_id = client_ledger.appointment_id and r.created_at = client_ledger.created_at)`,
+      // Comparado no banco, que guarda microssegundos. Vem junto de cada pagamento, sem consulta por linha
+      later: sql<PaymentRow["later"]>`(select coalesce(json_agg(json_build_object('kind', e.kind, 'authorKind', e.author_kind)
+        order by e.id), '[]'::json) from appointment_events e
+        where e.appointment_id = client_ledger.appointment_id and (e.created_at > client_ledger.created_at
+          or (e.created_at = client_ledger.created_at and e.kind in ('approved', 'refused'))))`,
+      paidLater: sql<boolean>`exists (select 1 from client_ledger n where n.appointment_id = client_ledger.appointment_id
+        and n.kind = 'payment' and n.reverses_id is null and n.created_at > client_ledger.created_at)`,
     })
     .from(clientLedger)
     .where(and(paymentsBy(me), where))
@@ -111,6 +118,7 @@ async function loadStates(tx: Tx, ids: string[]) {
         where m.appointment_id = appointments.id and m.direction = 'out' and m.kind <> 'promo'
         and m.delivery is distinct from 'failed')`.mapWith(messages.createdAt),
       depositRequestedCents: appointments.depositRequestedCents,
+      bookedVia: appointments.bookedVia,
       cancelAskedAt: appointments.cancelAskedAt,
       paidAt: appointments.paidAt,
       paymentMethod: appointments.paymentMethod,
@@ -122,13 +130,16 @@ async function loadStates(tx: Tx, ids: string[]) {
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .where(inArray(appointments.id, ids));
   return new Map(
-    rows.map(({ phone, depositRequestedCents, cancelAskedAt, paidAt, paymentMethod, paidCents, owedCents, ...r }) => [
-      r.id,
-      {
-        state: { ...r, hasPhone: !!phone } satisfies ApptState,
-        extra: { depositRequestedCents, cancelAskedAt, paidAt, paymentMethod, paidCents, owedCents },
-      },
-    ]),
+    rows.map(({ phone, bookedVia, cancelAskedAt, paidAt, paymentMethod, owedCents, ...r }) => {
+      const { depositRequestedCents, paidCents } = r;
+      return [
+        r.id,
+        {
+          state: { ...r, hasPhone: !!phone, viaLink: bookedVia === "public" } satisfies ApptState,
+          extra: { depositRequestedCents, cancelAskedAt, paidAt, paymentMethod, paidCents, owedCents },
+        },
+      ];
+    }),
   );
 }
 

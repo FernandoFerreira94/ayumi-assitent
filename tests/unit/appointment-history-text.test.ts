@@ -82,6 +82,13 @@ describe("histórico do horário: frases", () => {
     expect(title({ kind })).toBe(text);
   });
 
+  it("confirmado que voltou a aguardar não é reabertura", () => {
+    expect(title({ kind: "resumed", fromStatus: "confirmed", toStatus: "pending_confirmation" })).toBe(
+      "Voltou para Aguardando confirmação",
+    );
+    expect(title({ kind: "resumed", fromStatus: "done", toStatus: "pending_confirmation" })).toBe("Reaberto");
+  });
+
   it("quem fez", () => {
     expect(who({})).toBe("Por Carla");
     expect(who({ authorName: null })).toBe("Por alguém da equipe");

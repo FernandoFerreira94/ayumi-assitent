@@ -4,18 +4,21 @@
  */
 import { and, eq, gt, isNull, max, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointmentEvents, appointments, clientLedger, clients, professionals, tenants } from "@/db/schema";
+import { appointmentEvents, appointments, clientLedger, clients, messages, professionals, tenants } from "@/db/schema";
 import { professionalNames } from "@/features/appointment-history/store";
 import { afterPaymentChange, depositPending, moveAppointment, setPayment, setStatus } from "@/features/appointments/core";
 import type { Status } from "@/features/appointments/schema";
 import { lockTenant } from "@/features/blocks/core";
+import { effectiveEditNotice } from "@/features/messaging/reschedule-send";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { canAs, type Actor } from "@/features/team/permissions";
-import { appointmentPaidCents, reversePayment, UNDO_PAYMENT_REASON } from "@/features/wallet/core";
+import { appointmentMoves, appointmentPaidCents, reversePayment, UNDO_PAYMENT_REASON } from "@/features/wallet/core";
+import { appointmentPaid, sessionCover } from "@/features/wallet/rules";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import {
   asksNotice,
   blockReason,
+  confirmedBySignal,
   returnSpan,
   UNDO_WINDOW_MS,
   undoKind,
@@ -68,12 +71,25 @@ export async function undoAction(
   try {
     return await tx.transaction(async (sp) => {
       await lockTenant(sp, me.tenantId);
+      await lockAppointment(sp, id);
       return ok(id.startsWith("r:") ? await redoPayment(sp, me, id.slice(2), now) : await undo(sp, me, id, notifyClient, now));
     });
   } catch (e) {
     if (e instanceof Rollback) return fail(e.code);
     throw e;
   }
+}
+
+/**
+ * Trava a linha do horário antes de ler a situação: o envio do sinal e o pagamento online mexem nele sem travar o
+ * salão. A ordem é sempre salão e depois horário.
+ */
+async function lockAppointment(tx: Tx, id: string) {
+  const key = id.slice(2);
+  const of = id.startsWith("e:")
+    ? sql`(select x.appointment_id from appointment_events x where x.id = ${Number(key)})`
+    : sql`(select x.appointment_id from client_ledger x where x.id = ${key})`;
+  await tx.select({ id: appointments.id }).from(appointments).where(eq(appointments.id, of)).for("update");
 }
 
 async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date): Promise<Undone> {
@@ -90,7 +106,9 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
   switch (undoKind(action)) {
     case "payment": {
       const ledgerId = action.payment!.id;
-      await undoPayment(tx, me, state.id, ledgerId, statusBefore, now);
+      // Confirmado depois pelo envio do sinal: volta a aguardar junto com a anulação
+      const before = statusBefore ?? (confirmedBySignal(action) ? "pending_confirmation" : undefined);
+      await undoPayment(tx, me, state.id, ledgerId, before, now);
       return { ...done, redoId: `r:${ledgerId}`, send: null };
     }
     case "cancel": {
@@ -103,6 +121,7 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
       return { ...done, redoId: await newEventId(tx, state), send: moved && notify ? "moved" : null };
     }
     case "status": {
+      if (state.status === "cancelled" && state.professionalId) await requireActive(tx, state.professionalId);
       must(await setStatus(tx, state.id, statusBefore!, now, me.userId));
       // Só o cancelamento pergunta pelo aviso entre as mudanças de situação
       return { ...done, redoId: await newEventId(tx, state), send: notify ? "booking" : null };
@@ -113,9 +132,15 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
 /** Anula só aquele lançamento. `statusBefore` vem quando ele também confirmou o horário. */
 async function undoPayment(tx: Tx, me: Me, id: string, ledgerId: string, statusBefore: Status | undefined, now: Date) {
   if (!(await reversePayment(tx, ledgerId, me.userId))) stop("UNDO_STALE");
-  // Parte dele já virou outra coisa (crédito porque o valor baixou): anular contaria o mesmo dinheiro duas vezes
-  if ((await appointmentPaidCents(tx, id)) < 0) stop("UNDO_STALE");
-  await tx.update(appointments).set({ paidAt: null, paymentMethod: null, paidBy: null }).where(eq(appointments.id, id));
+  const moves = await appointmentMoves(tx, [id]);
+  const paid = appointmentPaid(moves, id);
+  // Parte dele já virou outra coisa (crédito porque o valor baixou): anular contaria o mesmo dinheiro duas vezes.
+  // A sessão do pacote conta como pago, mas não é dinheiro: fora dela para não esconder o buraco
+  if (paid - sessionCover(moves, id) < 0) stop("UNDO_STALE");
+  const [a] = await tx.select({ priceCents: appointments.priceCents }).from(appointments).where(eq(appointments.id, id));
+  // O que sobrou ainda cobre o atendimento: continua pago
+  if (paid < a!.priceCents)
+    await tx.update(appointments).set({ paidAt: null, paymentMethod: null, paidBy: null }).where(eq(appointments.id, id));
   // Também cancela o "Recebi seu sinal" que ainda esperava para sair
   await afterPaymentChange(tx, id, false, false, now);
   if (statusBefore) must(await setStatus(tx, id, statusBefore, now, me.userId));
@@ -134,9 +159,7 @@ async function moveBack(
   const professionalId = target.professionalId !== state.professionalId ? (target.professionalId ?? undefined) : undefined;
   if (professionalId) {
     if (!canAs(me, "agenda.edit", professionalId)) stop("FORBIDDEN");
-    // Desativada depois da mudança: o horário sumiria da agenda
-    const [pro] = await tx.select({ active: professionals.active }).from(professionals).where(eq(professionals.id, professionalId));
-    if (!pro?.active) stop("UNDO_STALE");
+    await requireActive(tx, professionalId);
   }
   const endsAt = new Date(target.start.getTime() + (state.endsAt.getTime() - state.startsAt.getTime()));
   const notice = notify ? "now" : "skip";
@@ -144,6 +167,7 @@ async function moveBack(
     await moveAppointment(tx, me.tenantId, state.id, target.start, endsAt, notice, undefined, professionalId),
   );
   if (moved) await clampOpenDepositCharge(tx, state.id, target.start);
+  if (moved && !notify) await keepReminderQuiet(tx, me.tenantId, state.id, target.start, now);
 
   // Mudar zera a confirmação. Se o cliente não soube do horário novo, a situação de antes volta junto
   const before = action.events[0]!.fromStatus;
@@ -153,6 +177,26 @@ async function moveBack(
     if (a!.status !== before) must(await setStatus(tx, state.id, before, now, me.userId));
   }
   return moved;
+}
+
+/** Profissional desativada depois da mudança: o horário voltaria para uma agenda que sumiu. */
+async function requireActive(tx: Tx, professionalId: string) {
+  const [pro] = await tx.select({ active: professionals.active }).from(professionals).where(eq(professionals.id, professionalId));
+  if (!pro?.active) stop("UNDO_STALE");
+}
+
+/**
+ * Mover zera o lembrete. Sem "Avisar o cliente", quem já tinha recebido um não pode receber outro por causa do
+ * Desfazer. A tela de editar, neste caso (`effectiveEditNotice`), manda o aviso de remarcação; aqui nada sai.
+ */
+async function keepReminderQuiet(tx: Tx, tenantId: string, id: string, startsAt: Date, now: Date) {
+  if ((await effectiveEditNotice(tx, tenantId, startsAt, "skip", now)) === "skip") return;
+  const [reminded] = await tx
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.appointmentId, id), eq(messages.direction, "out"), eq(messages.kind, "reminder")))
+    .limit(1);
+  if (reminded) await tx.update(appointments).set({ reminderSentAt: now }).where(eq(appointments.id, id));
 }
 
 /** Aviso de cancelamento ligado em Ajustes > Mensagens. */

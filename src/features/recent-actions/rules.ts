@@ -29,6 +29,10 @@ export type PaymentRow = {
   createdAt: Date;
   reversed: boolean;
   corrected: boolean;
+  /** Mudanças do horário depois do pagamento, de qualquer autor; a aprovação do link conta mesmo no mesmo instante */
+  later: Pick<EventRow, "kind" | "authorKind">[];
+  /** Entrou outro pagamento no horário depois deste */
+  paidLater: boolean;
 };
 
 export type ApptState = {
@@ -48,6 +52,11 @@ export type ApptState = {
   lastEventId: number;
   /** Última mensagem enviada ao cliente sobre este horário */
   lastToldAt: Date | null;
+  depositRequestedCents: number | null;
+  /** Pago no extrato, contando a sessão do pacote */
+  paidCents: number;
+  /** Marcado pelo link público: pode ter esperado a aprovação de quem atende */
+  viaLink: boolean;
 };
 
 /** Linhas do mesmo horário gravadas na mesma transação; num lote, os eventos de todos os horários. */
@@ -219,12 +228,42 @@ function changedSince(a: RawAction, s: ApptState): boolean {
   );
 }
 
+/**
+ * O que veio depois de um pagamento. Só há uma mudança que é consequência dele: o sistema confirmar o horário ao
+ * enviar o "Recebi seu sinal". Aí desfazer volta a aguardar; na dúvida, trava.
+ */
+function afterPayment(p: PaymentRow, s: ApptState): BlockReason | null {
+  if (!p.later.length) return null;
+  if (p.later.some((e) => e.kind === "approved" || e.kind === "refused")) return "answered";
+  const [first, ...others] = p.later;
+  const signal = s.depositRequestedCents;
+  const bySignal =
+    !others.length &&
+    first!.kind === "confirmed" &&
+    first!.authorKind === "system" &&
+    !p.paidLater &&
+    s.status === "confirmed" &&
+    signal !== null &&
+    s.paidCents >= signal &&
+    s.paidCents - p.amountCents < signal;
+  if (!bySignal) return "changed";
+  // Pedido do link confirmado pelo sistema não grava "approved": pode ter sido a resposta ao pedido
+  return s.viaLink ? "answered" : null;
+}
+
+/** A confirmação que o próprio pagamento provocou depois; desfazer volta a aguardar junto. */
+export const confirmedBySignal = (a: RawAction) => !!a.payment?.later.length;
+
 export function blockReason(a: RawAction, s: ApptState, busy: readonly Span[], now: Date): BlockReason | null {
   if (isBatch(a)) return "batch";
   if (a.events.some((e) => e.kind === "approved" || e.kind === "refused")) return "answered";
+  // Mover apaga as preferências do pedido de troca (SCHEDULE_RESET): não dá para voltar ao que era
+  if (a.events[0]?.fromStatus === "reschedule_requested" && a.events.some((e) => e.kind === "moved")) return "answered";
+  const after = a.payment ? afterPayment(a.payment, s) : null;
+  if (after === "answered") return after;
   if (a.payment?.corrected) return "corrected";
   if (now.getTime() - a.at.getTime() > UNDO_WINDOW_MS) return "expired";
-  if (changedSince(a, s)) return "changed";
+  if (after || changedSince(a, s)) return "changed";
   const target = returnSpan(a, s);
   return target && busy.some((b) => overlaps(target, b)) ? "busy" : null;
 }
@@ -312,6 +351,15 @@ export function actionTitle(
     return { title: `Passou ${s.clientName}`, detail: `De ${from} para ${to}` };
   }
   const kind = primaryKind(a) as keyof typeof VERB;
+  const first = a.events[0]!;
+  // `resumed` também é o confirmado que voltou a aguardar: aí nada foi reaberto
+  if (kind === "resumed" && first.fromStatus === "confirmed") {
+    const { text } = statusLabel(
+      { status: first.toStatus, startsAt: s.startsAt, depositRequestedCents: null, paidCents: 0 },
+      s.startsAt,
+    );
+    return { title: `${s.clientName} voltou para ${text}`, detail: "" };
+  }
   return { title: `${VERB[kind]} ${s.clientName}`, detail: "" };
 }
 

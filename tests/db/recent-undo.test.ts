@@ -20,6 +20,7 @@ d("desfazer e refazer (Postgres real)", () => {
   let withTenant: typeof import("@/db/client").withTenant;
   let core: typeof import("@/features/appointments/core");
   let consumption: typeof import("@/features/consumption/core");
+  let deposit: typeof import("@/features/messaging/deposit-send");
   let store: typeof import("@/features/recent-actions/store");
   let undoing: typeof import("@/features/recent-actions/undo");
   const sfx = Date.now();
@@ -67,6 +68,19 @@ d("desfazer e refazer (Postgres real)", () => {
       if (!r.ok) throw new Error(`não pagou: ${r.code}`);
       await core.afterPaymentChange(tx, id, wasPending, false);
     });
+  /** Sinal com "Avisar o cliente": quem confirma é o envio do recibo, depois, sem autor */
+  const paySignalNotifying = (id: string, amountCents: number) =>
+    run(async (tx) => {
+      const wasPending = await core.depositPending(tx, id);
+      await core.setPayment(tx, id, { method: "pix", amountCents }, CARLA_ID);
+      await core.afterPaymentChange(tx, id, wasPending, true);
+    });
+  const sendReceipt = async (id: string) => {
+    await admin`update appointments set deposit_notice_at = now() - interval '1 minute' where id = ${id}`;
+    const port = { sendText: async () => ({ id: "w" }), sendNotice: async () => ({ id: "w" }) } as unknown as
+      Parameters<typeof deposit.sendDueDepositNotices>[2];
+    await run((tx) => deposit.sendDueDepositNotices(tx, T, port), SYSTEM);
+  };
   const told = (id: string) =>
     admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, delivery)
       values (${T}, ${C}, ${id}, 'out', 'reminder', 'x', 'sent')`;
@@ -105,6 +119,7 @@ d("desfazer e refazer (Postgres real)", () => {
     ({ withTenant } = await import("@/db/client"));
     core = await import("@/features/appointments/core");
     consumption = await import("@/features/consumption/core");
+    deposit = await import("@/features/messaging/deposit-send");
     store = await import("@/features/recent-actions/store");
     undoing = await import("@/features/recent-actions/undo");
     admin = postgres(url!, { max: 1, onnotice: () => {} });
@@ -228,11 +243,15 @@ d("desfazer e refazer (Postgres real)", () => {
     expect((await appt(id)).status).toBe("confirmed");
   });
 
-  it("confirmou: volta a aguardar (sem redoId, o histórico não registra essa volta)", async () => {
+  it("confirmou: volta a aguardar, e o Refazer confirma de novo", async () => {
     const id = await book();
     await status(id, "confirmed");
-    expect(await done(await last())).toMatchObject({ message: "Confirmação de Ana desfeita", redoId: null });
+    const r = await done(await last());
+    expect(r).toMatchObject({ message: "Confirmação de Ana desfeita" });
+    expect(r.redoId).toMatch(/^e:/);
     expect((await appt(id)).status).toBe("pending_confirmation");
+    await done(r.redoId!);
+    expect((await appt(id)).status).toBe("confirmed");
   });
 
   it("concluiu: reabre, anula o pagamento automático e devolve o estoque", async () => {
@@ -394,5 +413,94 @@ d("desfazer e refazer (Postgres real)", () => {
     const professional: Me = { ...owner(), role: "professional", professionalId: ana };
     expect(await undo(action, { me: professional })).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect((await appt(id)).status).toBe("pending_confirmation");
+  });
+
+  it("sinal com aviso, confirmado depois pelo envio: desfazer volta a aguardar, e o Refazer confirma", async () => {
+    const id = await book(nextDate(), { depositRequestCents: 5000 });
+    await paySignalNotifying(id, 5000);
+    await sendReceipt(id);
+    expect((await appt(id)).status).toBe("confirmed");
+    const r = await done(await last("p"));
+    expect((await appt(id)).status).toBe("pending_confirmation");
+    expect(await paidCents(id)).toBe(0);
+    await done(r.redoId!);
+    expect((await appt(id)).status).toBe("confirmed");
+    expect(await paidCents(id)).toBe(5000);
+  });
+
+  it("pagamento e depois concluído: não desfaz", async () => {
+    const id = await book(nextDate(PAST));
+    await pay(id, 3000);
+    const payment = await last("p");
+    await status(id, "done", SYSTEM);
+    expect(await undo(payment)).toMatchObject({ ok: false, code: "UNDO_STALE" });
+    expect(await paidCents(id)).toBe(10000);
+  });
+
+  it("sessão do pacote não esconde o pagamento que virou crédito", async () => {
+    const id = await book();
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, sessions, amount_cents)
+      values (${T}, ${C}, ${id}, 'session_reserve', 1, 8000)`;
+    await pay(id, 5000, "dinheiro");
+    // O extra saiu do atendimento: o que foi pago por ele virou crédito
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents)
+      values (${T}, ${C}, ${id}, 'credit_in', 5000)`;
+    expect(await undo(await last("p"))).toMatchObject({ ok: false, code: "UNDO_STALE" });
+    expect((await ledger(id)).filter((l) => l.reverses_id)).toEqual([]);
+  });
+
+  it("horário pago: desfazer Marcou e Cancelou acerta o extrato", async () => {
+    const booked = await book();
+    await pay(booked, 3000);
+    const r = await done(await last());
+    expect((await ledger(booked)).at(-1)).toMatchObject({ kind: "credit_in", amount_cents: 3000 });
+    await done(r.redoId!);
+    expect((await ledger(booked)).at(-1)).toMatchObject({ kind: "credit_in", amount_cents: -3000 });
+    expect(await paidCents(booked)).toBe(3000);
+
+    const gone = await book();
+    await pay(gone, 3000);
+    await status(gone, "cancelled");
+    await done(await last());
+    expect((await appt(gone)).status).toBe("pending_confirmation");
+    expect(await paidCents(gone)).toBe(3000);
+    expect((await ledger(gone)).map((l) => l.amount_cents)).toEqual([3000, 3000, -3000]);
+  });
+
+  it("horário com pedido de troca que foi movido: não desfaz", async () => {
+    const date = nextDate();
+    const id = await book(date);
+    await admin`update appointments set status = 'reschedule_requested' where id = ${id}`;
+    await move(id, at(date, "15:00"));
+    expect(await undo(await last())).toMatchObject({ ok: false, code: "UNDO_STALE" });
+    expect((await appt(id)).starts_at).toEqual(at(date, "15:00"));
+  });
+
+  it("marcar pagamento e Desfazer ao mesmo tempo: a trava do salão põe um depois do outro", async () => {
+    const id = await book();
+    await pay(id, 3000);
+    const action = await last("p");
+    const { lockTenant } = await import("@/features/blocks/core");
+    const [undone] = await Promise.all([
+      undo(action),
+      // Como o updatePayment: trava o salão antes de ler
+      run(async (tx) => {
+        await lockTenant(tx, T);
+        await core.setPayment(tx, id, { method: "pix", amountCents: 6000 }, CARLA_ID);
+      }),
+    ]);
+    // Desfazer antes: o pagamento grava os 6000 inteiros. Depois: o sinal sai e ficam os 3000 da diferença
+    expect(undone.ok).toBe(true);
+    expect([3000, 6000]).toContain(await paidCents(id));
+    expect((await ledger(id)).filter((l) => l.reverses_id)).toMatchObject([{ amount_cents: -3000 }]);
+  });
+
+  it("dois toques juntos em Refazer: grava um pagamento só", async () => {
+    const id = await book();
+    await pay(id, 3000);
+    const r = await done(await last("p"));
+    const results = await Promise.all([undo(r.redoId!), undo(r.redoId!)]);
+    expect(results.filter((x) => x.ok)).toHaveLength(1);
+    expect(await paidCents(id)).toBe(3000);
   });
 });

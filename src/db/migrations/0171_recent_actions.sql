@@ -1,5 +1,7 @@
 -- 0171 · Últimas ações: o histórico do horário passa a registrar concluído (done), falta (no_show) e
 -- reabertura (resumed), e ganha os índices da lista "o que eu fiz".
+-- `resumed` também marca o confirmado que a EQUIPE devolve a "aguardando confirmação" sem mover nem trocar de
+-- profissional (desfazer "Confirmou" tem refazer). O reinício do aviso de remarcação roda sem autor e não registra.
 -- Os tipos novos ficam fora de SCHEDULE_KINDS: não avisam no sino nem no celular.
 -- Desfazer: recriar log_appointment_change() como na 0162; DELETE FROM appointment_events WHERE kind IN ('done','no_show','resumed');
 --   voltar o CHECK de kind da 0162; DROP INDEX appointment_events_author, client_ledger_author;
@@ -28,6 +30,9 @@ BEGIN
       ELSIF NEW.status = 'done' THEN what := array_append(what, 'done');
       ELSIF NEW.status = 'no_show' THEN what := array_append(what, 'no_show');
       ELSIF OLD.status IN ('done', 'no_show') THEN what := array_append(what, 'resumed');
+      -- Voltar a aguardar: só pela equipe e sozinho (junto de 'moved' é a remarcação, que já diz tudo)
+      ELSIF NEW.status = 'pending_confirmation' AND OLD.status = 'confirmed' AND who = 'staff' AND cardinality(what) = 0
+        THEN what := array_append(what, 'resumed');
       ELSIF NEW.status = 'confirmed' AND OLD.status IN ('pending_confirmation', 'reschedule_requested')
         -- O link insere e confirma na mesma transação (now() é o início dela): já é o "Marcado"
         AND NOT EXISTS (SELECT 1 FROM appointment_events e WHERE e.appointment_id = NEW.id AND e.kind = 'created' AND e.created_at = now())

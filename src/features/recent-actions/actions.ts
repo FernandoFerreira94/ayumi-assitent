@@ -7,7 +7,7 @@ import { staffAuthor } from "@/db/author";
 import { notifyReschedule } from "@/features/appointments/notify-reschedule";
 import { syncAppointmentSafe } from "@/features/google/server";
 import type { SyncResult } from "@/features/google/sync";
-import { sendBookingMessage } from "@/features/messaging/booking-send";
+import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { isTenantReadOnly, requireTenant } from "@/lib/tenant";
@@ -29,12 +29,22 @@ export async function loadRecent(): Promise<ActionResult<{ items: RecentAction[]
 
 const actionId = z.string().regex(/^(e:\d{1,15}|[pr]:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
 
-/** Desfaz (ou refaz, com o `redoId`) uma ação. `notifyClient` = a caixa "Avisar o cliente no WhatsApp" marcada. */
+/**
+ * Desfaz (ou refaz, com o `redoId`) uma ação. `notifyClient` = a caixa "Avisar o cliente no WhatsApp" marcada.
+ * Retorno das mensagens (null = não era para sair): `notice`, o aviso de horário mudado; `booking`, a mensagem de
+ * agendamento ao trazer de volta um cancelado (`failed` ou `skipped` = o cliente não recebeu, a tela avisa).
+ */
 export async function undoRecent(
   id: string,
   notifyClient = false,
 ): Promise<
-  ActionResult<{ redoId: string | null; message: string; sync: SyncResult; notice: RescheduleNoticeResult | null }>
+  ActionResult<{
+    redoId: string | null;
+    message: string;
+    sync: SyncResult;
+    notice: RescheduleNoticeResult | null;
+    booking: BookingMessageResult | null;
+  }>
 > {
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
@@ -56,8 +66,8 @@ export async function undoRecent(
     const { appointmentId, redoId, message, send } = res.data;
     const sync = await syncAppointmentSafe(me.tenantId, appointmentId);
     const notice = send === "moved" ? await notifyReschedule(me.tenantId, appointmentId) : null;
-    if (send === "booking") await sendBookingMessage(me.tenantId, appointmentId);
-    return ok({ redoId, message, sync, notice });
+    const booking = send === "booking" ? await sendBookingMessage(me.tenantId, appointmentId) : null;
+    return ok({ redoId, message, sync, notice, booking });
   } catch {
     return fail("UNKNOWN");
   }

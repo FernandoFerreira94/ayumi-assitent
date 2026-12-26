@@ -47,6 +47,8 @@ const pay = (o: Partial<PaymentRow> = {}): PaymentRow => ({
   createdAt: T0,
   reversed: false,
   corrected: false,
+  later: [],
+  paidLater: false,
   ...o,
 });
 const state: ApptState = {
@@ -63,6 +65,9 @@ const state: ApptState = {
   status: "pending_confirmation",
   lastEventId: 1,
   lastToldAt: null,
+  depositRequestedCents: null,
+  paidCents: 0,
+  viaLink: false,
 };
 const one = (events: EventRow[], payments: PaymentRow[] = []): RawAction => groupActions(events, payments)[0]!;
 
@@ -260,6 +265,69 @@ describe("blockReason", () => {
       batch: "Vários de uma vez",
       corrected: "Pagamento corrigido",
     }));
+});
+
+describe("blockReason · pagamento com coisa depois", () => {
+  const confirmedBy = (authorKind: PaymentRow["later"][number]["authorKind"]) => [{ kind: "confirmed" as const, authorKind }];
+  const signal = (later: PaymentRow["later"], o: Partial<PaymentRow> = {}) =>
+    one([], [pay({ amountCents: 5000, later, ...o })]);
+  const system = confirmedBy("system");
+  const covered: ApptState = { ...state, status: "confirmed", lastEventId: 9, depositRequestedCents: 5000, paidCents: 5000 };
+
+  it("sinal confirmado depois pelo sistema (envio do recibo) continua podendo desfazer", () =>
+    expect(blockReason(signal(system), covered, [], now)).toBeNull());
+
+  it("qualquer outra mudança depois do pagamento trava", () => {
+    for (const later of [
+      confirmedBy("client_whatsapp"),
+      confirmedBy("staff"),
+      [{ kind: "done" as const, authorKind: "system" as const }],
+      [{ kind: "moved" as const, authorKind: "staff" as const }],
+      [...system, ...system],
+    ])
+      expect(blockReason(signal(later), covered, [], now)).toBe("changed");
+  });
+
+  it("confirmação do sistema que não foi consequência deste sinal trava", () => {
+    const action = signal(system);
+    // Sem sinal pedido, com outro dinheiro que já cobria, sem cobrir, ou com o horário já em outra situação
+    expect(blockReason(action, { ...covered, depositRequestedCents: null }, [], now)).toBe("changed");
+    expect(blockReason(action, { ...covered, paidCents: 10000 }, [], now)).toBe("changed");
+    expect(blockReason(action, { ...covered, paidCents: 4000 }, [], now)).toBe("changed");
+    expect(blockReason(action, { ...covered, status: "pending_confirmation" }, [], now)).toBe("changed");
+    expect(blockReason(signal(system, { paidLater: true }), covered, [], now)).toBe("changed");
+  });
+
+  it("pedido do link: aprovado depois, ou confirmado sozinho (podia esperar aprovação), é pedido respondido", () => {
+    const approved = signal([{ kind: "approved", authorKind: "staff" }]);
+    expect(blockReason(approved, covered, [], now)).toBe("answered");
+    expect(blockReason(signal(system), { ...covered, viaLink: true }, [], now)).toBe("answered");
+    expect(blockReason(signal([]), { ...covered, viaLink: true }, [], now)).toBeNull();
+  });
+
+});
+
+describe("blockReason · pedido de troca do cliente", () => {
+  it("mover um horário com pedido de troca não desfaz (as preferências já se perderam)", () => {
+    const action = one([{ ...movedEv, fromStatus: "reschedule_requested" }]);
+    expect(blockReason(action, stMoved, [], now)).toBe("answered");
+  });
+
+  it("vale só para quem moveu o horário", () => {
+    const passed = one([ev({ kind: "professional_changed", fromStatus: "reschedule_requested" })]);
+    expect(blockReason(passed, state, [], now)).toBeNull();
+  });
+});
+
+describe("voltar a aguardar confirmação", () => {
+  const back = one([ev({ kind: "resumed", fromStatus: "confirmed", toStatus: "pending_confirmation" })]);
+
+  it("o título diz a situação, não que reabriu", () => {
+    expect(actionTitle(back, state, names).title).toBe("Ana Souza voltou para Aguardando confirmação");
+    expect(actionTitle(one([ev({ kind: "resumed", fromStatus: "done" })]), state, names).title).toBe("Reabriu Ana Souza");
+  });
+
+  it("desfazer confirma de novo", () => expect(undoMessage(back, state, names)).toBe("Ana Souza voltou para Confirmado"));
 });
 
 describe("asksNotice", () => {
