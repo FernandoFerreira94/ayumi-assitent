@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { withTenant } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
 import { apiTokens } from "@/db/schema";
 import { membershipOf } from "@/features/team/membership";
 import type { Actor } from "@/features/team/permissions";
@@ -67,6 +67,18 @@ export async function revokeDeviceToken(me: Me, scope: DeviceScope, token: strin
         ),
       ),
   );
+}
+
+/**
+ * Senha trocada: desliga a Siri da pessoa em todos os aparelhos (celular perdido não segue falando a agenda). Só o
+ * escopo `siri`. Roda como dono do banco, como a limpeza dos avisos em `lib/auth.ts`: o filtro é a pessoa, em
+ * qualquer estúdio por onde ela passou.
+ */
+export async function revokeSiriKeysOfUser(userId: string): Promise<void> {
+  await getDb()
+    .update(apiTokens)
+    .set({ revokedAt: sql`now()` })
+    .where(and(eq(apiTokens.userId, userId), eq(apiTokens.scope, "siri"), isNull(apiTokens.revokedAt)));
 }
 
 /**
