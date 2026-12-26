@@ -50,7 +50,13 @@ const pgCode = (e: unknown): string | undefined => {
 export async function grantCourtesy(
   db: Db,
   gw: BillingGateway,
-  input: { tenantId: string; days: (typeof COURTESY_DAYS)[number]; source: CourtesySource; reason?: string; grantedBy?: string },
+  input: {
+    tenantId: string;
+    days: (typeof COURTESY_DAYS)[number];
+    source: CourtesySource;
+    reason?: string;
+    grantedBy?: string;
+  },
   now: Date,
 ): Promise<{ endsAt: Date; nextPaymentAt: Date }> {
   const mp = await forTransaction(gw);
@@ -81,7 +87,9 @@ export async function grantCourtesy(
         const [used] = await tx
           .select({ id: billingCourtesyGrants.id })
           .from(billingCourtesyGrants)
-          .where(and(eq(billingCourtesyGrants.tenantId, input.tenantId), eq(billingCourtesyGrants.source, "cancel_offer")))
+          .where(
+            and(eq(billingCourtesyGrants.tenantId, input.tenantId), eq(billingCourtesyGrants.source, "cancel_offer")),
+          )
           .limit(1);
         if (used) throw new CourtesyError("OFFER_USED");
         const inCourtesy = !!(await activeCourtesy(tx, input.tenantId, now));
@@ -131,9 +139,11 @@ export async function grantCourtesy(
           log("warn", "billing_courtesy_pause_failed", errCode(e));
           // Uma tentativa de desfazer o desconto; se também falhar, o billing-sync conserta pelo banco
           if (discount) {
-            await mp
-              .updatePreapprovalAmount(discount.mpId, discount.full)
-              .catch((err) => log("warn", "billing_offer_restore_failed", errCode(err)));
+            try {
+              await mp.updatePreapprovalAmount(discount.mpId, discount.full);
+            } catch (err) {
+              log("warn", "billing_offer_restore_failed", errCode(err));
+            }
           }
           throw new CourtesyError("UNAVAILABLE");
         }
