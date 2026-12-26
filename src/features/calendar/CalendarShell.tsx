@@ -10,7 +10,7 @@ import type { YearDays } from "./data";
 import { parseView, shiftMonth, type CalendarView } from "./grid";
 import { captureGhost, slideDay, zoom, type Ghost } from "./motion";
 import { MonthStream } from "./MonthStream";
-import { MonthGrid } from "./MonthView";
+import { MonthGrid, WeekdayRow } from "./MonthView";
 import { CalendarNavContext, type CalendarNav } from "./nav";
 import { Pager, type PagerHandle } from "./Pager";
 import { YearGrid } from "./YearView";
@@ -241,15 +241,18 @@ export function CalendarShell({
     content = children;
   } else if (view.kind === "month") {
     const m = view.month;
+    // vizinhos do carrossel: mesmo respiro do topo da rolagem, para nada pular quando a página assenta
     const grid = (month: string) => (
-      <MonthGrid
-        month={month}
-        days={daysOf(month.slice(0, 4))}
-        today={today}
-        closedWeekdays={closedWeekdays}
-        pendingDay={dayPending ? pendingDay : null}
-        onDay={openDay}
-      />
+      <div className="cal-sec">
+        <MonthGrid
+          month={month}
+          days={daysOf(month.slice(0, 4))}
+          today={today}
+          closedWeekdays={closedWeekdays}
+          pendingDay={dayPending ? pendingDay : null}
+          onDay={openDay}
+        />
+      </div>
     );
     const onVisible = (month: string) => {
       setScrolledTo(month);
@@ -281,6 +284,7 @@ export function CalendarShell({
           loading={loadingYear(m.slice(0, 4))}
           onToday={toToday}
         />
+        <WeekdayRow />
         <Pager
           ref={pager}
           label="Meses"
