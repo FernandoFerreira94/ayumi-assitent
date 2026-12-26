@@ -116,7 +116,7 @@ test("ajusta a duração no Tudo certo?: término muda, valor não, e avisa conf
   // Próximo horário: Escova às 11:00
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   await preencheAgendar(page, { cliente: /Ana Lima/, servicos: [/Escova/], hora: "11:00" });
-  await agendar.click();
+  await confirmaAgendamento(sheet);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 
@@ -135,7 +135,7 @@ test("ajusta a duração no Tudo certo?: término muda, valor não, e avisa conf
   await expect(sheet.getByRole("button", { name: "Voltar ao padrão" })).toBeVisible();
   await expect(sheet.getByText("R$ 80,00").first()).toBeVisible();
 
-  // 2h15 atravessa a Escova das 11:00: aviso e Agendar desabilitado
+  // 2h15 atravessa a Escova das 11:00: aviso e botão final desligado
   for (let i = 0; i < 4; i++) await duracao.getByRole("button", { name: "Aumentar 15 minutos" }).click();
   await expect(duracao).toContainText("2h15");
   await expect(sheet.getByRole("alert").filter({ hasText: /esbarra no próximo: Ana, Escova às 11:00/ })).toBeVisible();
@@ -148,7 +148,7 @@ test("ajusta a duração no Tudo certo?: término muda, valor não, e avisa conf
   await duracao.getByRole("button", { name: "Aumentar 15 minutos" }).click();
   await expect(sheet.getByRole("button", { name: /^Quando: .* 09:00–10:30/ })).toBeVisible();
   await expect(agendar).toBeEnabled();
-  await agendar.click();
+  await confirmaAgendamento(sheet);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 

@@ -6,10 +6,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/feedback/toast", () => ({
   notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
+const clientInfo = vi.hoisted(() => vi.fn());
 vi.mock("@/features/wallet/actions", () => ({
   loadPackageTemplates: () => Promise.resolve({ ok: true, data: { templates: [], validDays: 90 } }),
-  loadClientPackages: () =>
-    Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [] } }),
+  loadClientPackages: clientInfo,
   loadRunningPromotions: () => Promise.resolve({ ok: true, data: [] }),
 }));
 const extras = vi.hoisted(() => vi.fn());
@@ -24,7 +24,7 @@ vi.mock("@/features/clients/birthday-actions", () => ({
 vi.mock("@/features/payments/actions", () => ({ payoutAction: () => Promise.resolve({ kind: "pix" }) }));
 
 import { BookingSteps, type BookingStepsProps } from "@/features/appointments/BookingSteps";
-import { bookingNotice } from "@/features/appointments/booking-notice";
+import { bookingMoney, bookingNotice } from "@/features/appointments/booking-notice";
 
 Element.prototype.scrollTo ??= () => {};
 window.matchMedia ??= ((q: string) =>
@@ -46,11 +46,20 @@ const message = (over = {}) => ({
   data: { recentClientIds: [], linkEnabled: false, message: { connected: true, sends: true, packageLine: true, ...over } },
 });
 
+const info = (over = {}) => ({
+  ok: true,
+  data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [], creditCents: 0, optedOut: false, ...over },
+});
+
 beforeEach(() => {
+  clientInfo.mockReset().mockResolvedValue(info());
   agora = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => agora);
   extras.mockReset().mockResolvedValue(message());
 });
+
+/** Espera as leituras chegarem: antes disso o botão final fica desligado. */
+const pronto = () => act(async () => {});
 
 const onSubmit = vi.fn<(fd: FormData) => void>();
 
@@ -141,6 +150,7 @@ describe("último passo do agendar", () => {
 
   it("fora de evento de fora, o formulário não leva notifyClient", async () => {
     open();
+    await pronto();
     passa(500);
     toca();
     expect(onSubmit.mock.calls[0]![0].has("notifyClient")).toBe(false);
@@ -161,9 +171,10 @@ describe("último passo do agendar", () => {
     await waitFor(() => expect(bloco()).toHaveTextContent("Ana recebe agora no WhatsApp"));
   });
 
-  it("pausa: linha de aviso, sem PauseConfirm; um toque agenda", () => {
+  it("pausa: linha de aviso, sem PauseConfirm; um toque agenda", async () => {
     const dia = { opens: "09:00", closes: "18:00", breakStart: "12:00", breakEnd: "13:00" };
     open({ time: "12:00", week: Array.from({ length: 7 }, () => dia) });
+    await pronto();
     expect(screen.getByText(/pega sua pausa \(12:00 às 13:00\)/)).toBeInTheDocument();
     passa(500);
     toca();
@@ -171,8 +182,9 @@ describe("último passo do agendar", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
-  it("toque em até 500 ms depois de chegar no último passo não agenda", () => {
+  it("toque em até 500 ms depois de chegar no último passo não agenda", async () => {
     open({ time: undefined });
+    await pronto();
     fireEvent.click(screen.getByRole("button", { name: /Outro horário/ }));
     passa(5000);
     fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
@@ -188,6 +200,131 @@ describe("último passo do agendar", () => {
   });
 });
 
+/** Abre a folha do Sinal e aceita o sugerido (30% = R$ 24,00). `depois`: link agendado. */
+async function pedeSinal(depois = false) {
+  await waitFor(() => expect(bloco()).not.toHaveTextContent("Conferindo"));
+  fireEvent.click(screen.getByRole("button", { name: /^Sinal/, hidden: true }));
+  if (depois) fireEvent.click(await screen.findByRole("button", { name: "Escolher dia" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Pronto" }));
+}
+const previa = async () => {
+  fireEvent.click(within(bloco()).getByRole("button", { name: "Ver mensagem", hidden: true }));
+  return screen.findByRole("dialog", { name: "O que Ana recebe" });
+};
+
+describe("cliente que pediu SAIR", () => {
+  it("diz que nada é enviado, sem prévia, caixa nem linhas de depois", async () => {
+    clientInfo.mockResolvedValue(info({ optedOut: true }));
+    open({ fromBlockId: "b1" });
+    await waitFor(() => expect(bloco()).toHaveTextContent("Ana pediu para não receber mensagens. Nada é enviado."));
+    expect(bloco()).not.toHaveTextContent("recebe agora");
+    expect(screen.queryByRole("checkbox", { name: "Avisar Ana agora" })).toBeNull();
+    expect(within(bloco()).queryByRole("button", { name: "Ver mensagem" })).toBeNull();
+    await pedeSinal(true);
+    expect(bloco()).not.toHaveTextContent("O link do");
+    passa(500);
+    fireEvent.submit(document.getElementById("f")!);
+    expect(onSubmit.mock.calls[0]![0].get("notifyClient")).toBe("0");
+  });
+});
+
+describe("crédito do cliente", () => {
+  it("cobre parte: o aviso e a prévia pedem só o que sobra", async () => {
+    clientInfo.mockResolvedValue(info({ creditCents: 1000 }));
+    open();
+    await pedeSinal();
+    await waitFor(() => expect(bloco()).toHaveTextContent(/com o pedido do sinal de R\$\s14,00\./));
+    const d = await previa();
+    expect(d).toHaveTextContent(/14,00/);
+    expect(d).not.toHaveTextContent(/24,00/);
+  });
+
+  it("cobre tudo: sem pedido; a prévia mostra o recibo que o servidor manda", async () => {
+    clientInfo.mockResolvedValue(info({ creditCents: 5000 }));
+    open();
+    await pedeSinal(true);
+    await waitFor(() => expect(bloco()).toHaveTextContent("A confirmação do horário."));
+    expect(bloco()).not.toHaveTextContent("sinal");
+    expect(await previa()).toHaveTextContent(/Sinal de R\$\s50,00 recebido/);
+  });
+
+  it("cobre tudo com a mensagem desligada: nada é enviado", async () => {
+    extras.mockResolvedValue(message({ sends: false }));
+    clientInfo.mockResolvedValue(info({ creditCents: 5000 }));
+    open();
+    await pedeSinal();
+    await waitFor(() => expect(bloco()).toHaveTextContent("Nenhuma mensagem é enviada agora."));
+    expect(bloco()).not.toHaveTextContent("sinal");
+  });
+
+  it("cobre tudo em evento de fora: a caixa volta, desmarcada, e vale no notifyClient", async () => {
+    clientInfo.mockResolvedValue(info({ creditCents: 5000 }));
+    open({ fromBlockId: "b1" });
+    await pedeSinal();
+    const caixa = await screen.findByRole("checkbox", { name: "Avisar Ana agora", hidden: true });
+    expect(caixa).not.toBeChecked();
+    expect(bloco()).toHaveTextContent("Nenhuma mensagem é enviada agora.");
+    passa(500);
+    fireEvent.submit(document.getElementById("f")!);
+    expect(onSubmit.mock.calls[0]![0].get("notifyClient")).toBe("0");
+    fireEvent.click(caixa);
+    fireEvent.submit(document.getElementById("f")!);
+    expect(onSubmit.mock.calls[1]![0].get("notifyClient")).toBe("1");
+  });
+});
+
+describe("enquanto confere", () => {
+  it("botão desligado; a trava conta de quando ele liga", async () => {
+    let chega!: (v: unknown) => void;
+    clientInfo.mockReturnValue(new Promise((r) => (chega = r)));
+    open();
+    await waitFor(() => expect(extras).toHaveBeenCalled());
+    expect(bloco()).toHaveTextContent("Conferindo o que sai no WhatsApp…");
+    expect(bloco()).not.toHaveTextContent("R$");
+    expect(confirmar()).toBeDisabled();
+    passa(5000);
+    await act(async () => chega(info()));
+    expect(confirmar()).toBeEnabled();
+    toca();
+    expect(onSubmit).not.toHaveBeenCalled();
+    passa(500);
+    toca();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("leitura do cliente falhou: avisa, deixa agendar e tenta de novo", async () => {
+    clientInfo.mockResolvedValueOnce({ ok: false, code: "UNKNOWN" });
+    open();
+    await waitFor(() => expect(bloco()).toHaveTextContent("Não deu para conferir o que sai no WhatsApp."));
+    expect(bloco()).not.toHaveTextContent("recebe agora");
+    expect(confirmar()).toBeEnabled();
+    fireEvent.click(within(bloco()).getByRole("button", { name: "Tentar de novo" }));
+    await waitFor(() => expect(bloco()).toHaveTextContent("Ana recebe agora no WhatsApp"));
+  });
+});
+
+describe("dinheiro que o servidor conta como pago (useCredit + sessão do pacote)", () => {
+  const base = { request: 3000, paidNow: 0, totalCents: 8000, owedCents: 8000, creditCents: 0 };
+
+  it("crédito abate o pedido; usa até o total, não só até o sinal", () => {
+    expect(bookingMoney({ ...base, creditCents: 1000 })).toEqual({ deposit: { cents: 2000, full: false }, paid: null });
+    expect(bookingMoney({ ...base, creditCents: 9000 })).toEqual({ deposit: null, paid: { cents: 8000, full: true } });
+  });
+
+  it("a sessão do pacote também conta como paga", () => {
+    const n = bookingMoney({ ...base, request: 1500, totalCents: 9000, owedCents: 5000 });
+    expect(n).toEqual({ deposit: null, paid: { cents: 4000, full: false } });
+  });
+
+  it("crédito não entra quando já pagou tudo, nem com saldo negativo", () => {
+    expect(bookingMoney({ ...base, request: null, paidNow: 8000, creditCents: 500 }).paid).toEqual({
+      cents: 8000,
+      full: true,
+    });
+    expect(bookingMoney({ ...base, creditCents: -500 }).deposit).toEqual({ cents: 3000, full: false });
+  });
+});
+
 describe("o que sai no WhatsApp (mesmas regras do servidor)", () => {
   const base = {
     connected: true,
@@ -195,6 +332,7 @@ describe("o que sai no WhatsApp (mesmas regras do servidor)", () => {
     future: true,
     fromBlock: false,
     tellNow: false,
+    optedOut: false,
     deposit: null,
     linkAt: null,
     plan: null,
@@ -232,6 +370,12 @@ describe("o que sai no WhatsApp (mesmas regras do servidor)", () => {
     const n = bookingNotice({ ...base, fromBlock: true, plan: plano });
     expect(n.confirmation).toBe(false);
     expect(n.now).toMatch(/^O link do pacote, de R\$\s150,00\./);
+  });
+
+  it("WhatsApp desconectado ou cliente que saiu: nem as linhas de depois", () => {
+    const later = { ...plano, mode: "later" as const, linkDate: "2099-12-09", linkTime: "09:00" };
+    expect(bookingNotice({ ...base, connected: false, sends: false, plan: later }).later).toEqual([]);
+    expect(bookingNotice({ ...base, optedOut: true, plan: later })).toEqual({ confirmation: false, now: null, later: [] });
   });
 
   it("pacote com link agendado e restante agendado: dizem quando", () => {

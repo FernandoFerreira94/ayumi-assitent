@@ -318,7 +318,9 @@ describe("10. pacotes no agendar: valor só para a dona (pendente leva o preço 
   });
   const load = async () => {
     h.packageList.mockResolvedValue([pkg("pago", false), pkg("pendente", true)]);
-    const tx = { selectDistinct: () => ({ from: () => ({ where: async () => [] }) }) };
+    const linhas = () => Object.assign(Promise.resolve([]), { orderBy: async () => [] });
+    const vazio = () => ({ from: () => ({ where: linhas }) });
+    const tx = { selectDistinct: vazio, select: vazio };
     h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn(tx));
     const { loadClientPackages } = await import("@/features/wallet/actions");
     const r = await loadClientPackages(ID);

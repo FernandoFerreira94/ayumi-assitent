@@ -28,7 +28,7 @@ const world = vi.hoisted(() => ({ packages: [] as unknown[], promos: [] as unkno
 vi.mock("@/features/wallet/actions", () => ({
   loadClientPackages: vi.fn(async () => ({
     ok: true,
-    data: { packages: world.packages, boughtTemplateIds: [], pendingServiceIds: [] },
+    data: { packages: world.packages, boughtTemplateIds: [], pendingServiceIds: [], creditCents: 0, optedOut: false },
   })),
   loadPackageTemplates: vi.fn(async () =>
     world.sells ? { ok: true, data: { templates: [], validDays: 90 } } : { ok: false, code: "FORBIDDEN" },

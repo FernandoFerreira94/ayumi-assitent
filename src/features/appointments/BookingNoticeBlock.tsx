@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 export type NoticeBlock =
   | { status: "loading" }
   | { status: "failed"; onRetry: () => void }
+  | { status: "optedOut" }
   | {
       status: "ready";
       now: string | null;
@@ -23,6 +24,11 @@ export function BookingNoticeBlock({ first, notice }: { first: string; notice: N
       {notice.status === "loading" ? (
         <p role="status" className="text-sm font-semibold text-muted">
           Conferindo o que sai no WhatsApp…
+        </p>
+      ) : notice.status === "optedOut" ? (
+        <p className="flex items-start gap-2 text-base font-bold">
+          <Icon name="chat" size={20} />
+          {first} pediu para não receber mensagens. Nada é enviado.
         </p>
       ) : notice.status === "failed" ? (
         <>

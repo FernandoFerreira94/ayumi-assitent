@@ -24,7 +24,7 @@ const template = {
 vi.mock("@/features/wallet/actions", () => ({
   loadPackageTemplates: () => Promise.resolve({ ok: true, data: { templates: [template], validDays: 90 } }),
   loadClientPackages: () =>
-    Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [] } }),
+    Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [], creditCents: 0, optedOut: false } }),
   loadRunningPromotions: () => Promise.resolve({ ok: true, data: [] }),
   sellPackageAction: vi.fn(),
   packageLinkShortcutsAction: vi.fn(),

@@ -52,7 +52,7 @@ import { bookingConflict, bookingExtras, bookingProfessionalHint, bookingSlots, 
 import { Dot } from "@/features/team/Dot";
 import { daySpan, OUTSIDE_HOURS, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
 import { WaitlistSheet } from "@/features/waitlist/WaitlistSheet";
-import { bookingNotice } from "./booking-notice";
+import { bookingMoney, bookingNotice } from "./booking-notice";
 import { BookingNoticeBlock, type NoticeBlock } from "./BookingNoticeBlock";
 import { ReservedAsk } from "./ReservedAsk";
 import type { ReservedSlot } from "./reserved-slots";
@@ -239,6 +239,10 @@ export function BookingSteps(p: BookingStepsProps) {
     /** modelos que ela já comprou (vale para o limite "1 por cliente") e serviços de venda pendente */
     bought: string[];
     pendingServiceIds: string[];
+    /** crédito e SAIR do cliente, para o bloco da mensagem; `failed` = não deu para ler */
+    creditCents: number;
+    optedOut: boolean;
+    failed: boolean;
   } | null>(null);
   const [usePkg, setUsePkg] = useState(true);
   /** Pacote à venda escolhido no "Qual serviço?": entra no agendamento como serviço e é vendido junto. */
@@ -332,18 +336,34 @@ export function BookingSteps(p: BookingStepsProps) {
   useEffect(() => {
     if (!clientId) return;
     let alive = true;
+    const failed = {
+      clientId,
+      list: [],
+      bought: [],
+      pendingServiceIds: [],
+      creditCents: 0,
+      optedOut: false,
+      failed: true,
+    };
     void loadClientPackages(clientId)
       .then(
         (r) =>
           alive &&
-          setPkgs({
-            clientId,
-            list: r.ok ? r.data.packages : [],
-            bought: r.ok ? r.data.boughtTemplateIds : [],
-            pendingServiceIds: r.ok ? r.data.pendingServiceIds : [],
-          }),
+          setPkgs(
+            r.ok
+              ? {
+                  clientId,
+                  list: r.data.packages,
+                  bought: r.data.boughtTemplateIds,
+                  pendingServiceIds: r.data.pendingServiceIds,
+                  creditCents: r.data.creditCents,
+                  optedOut: r.data.optedOut,
+                  failed: false,
+                }
+              : failed,
+          ),
       )
-      .catch(() => alive && setPkgs({ clientId, list: [], bought: [], pendingServiceIds: [] }));
+      .catch(() => alive && setPkgs(failed));
     return () => {
       alive = false;
     };
@@ -575,14 +595,37 @@ export function BookingSteps(p: BookingStepsProps) {
     go(WHEN);
   }
 
+  const hasPhone = !!client && !client.noPhone;
+  const info = pkgs && pkgs.clientId === clientId ? pkgs : null;
+  const noticeFailed = extrasFailed || !!info?.failed;
+  // Enquanto a mensagem não está à vista, não dá para confirmar; se a leitura falhou, dá
+  const checking = hasPhone && !noticeFailed && (!extras || !info);
   const cantBook =
-    p.working || !clientId || !picked.length || !time || !!conflictHit || !!pkgDisc?.tooBig || payoutPending || depositOver;
+    p.working ||
+    !clientId ||
+    !picked.length ||
+    !time ||
+    !!conflictHit ||
+    !!pkgDisc?.tooBig ||
+    payoutPending ||
+    depositOver ||
+    checking;
   /** No último passo o rodapé é o botão final. */
   const bookable = step === REVIEW;
   // Toque duplo em "Continuar" (ou no horário): o botão final nasce no mesmo lugar e não pode agendar
-  const armed = useArmado(bookable);
+  // A trava conta de quando o botão liga, não de quando o passo abre
+  const armed = useArmado(bookable && !cantBook);
   const footer = useEffectEvent((ready: boolean, disabled: boolean) => p.onFooter?.({ ready, disabled }));
   useEffect(() => footer(bookable, cantBook), [bookable, cantBook]);
+
+  // O que o servidor vai pedir de verdade, já descontados o crédito e a sessão do pacote
+  const money = bookingMoney({
+    request: pay.choice === "request" ? depositCents : null,
+    paidNow: pay.choice === "full" ? owedCents : pay.choice === "deposit" ? (depositCents ?? 0) : 0,
+    totalCents,
+    owedCents,
+    creditCents: info?.creditCents ?? 0,
+  });
 
   const paidField =
     pay.choice === "full" ? "1" : pay.choice === "request" ? "request" : pay.choice === "deposit" ? "deposit" : "";
@@ -613,21 +656,14 @@ export function BookingSteps(p: BookingStepsProps) {
           pkgOn && extras?.message.packageLine !== false
             ? { n: pkgPick.total - pkgPick.left, total: pkgPick.total }
             : null,
-        deposit:
-          pay.choice === "request" && depositCents
-            ? {
-                cents: depositCents,
-                pixKey: extras?.message.proPixKeys?.[pro] ?? extras?.message.pixKey,
-                full: depositCents >= owedCents,
-                laterAt: linkAt ? toInstant(linkAt.date, linkAt.time) : null,
-              }
-            : null,
-        paid:
-          pay.choice === "full"
-            ? { cents: totalCents, full: true }
-            : pay.choice === "deposit" && depositCents
-              ? { cents: depositCents, full: depositCents >= totalCents }
-              : null,
+        deposit: money.deposit
+          ? {
+              ...money.deposit,
+              pixKey: extras?.message.proPixKeys?.[pro] ?? extras?.message.pixKey,
+              laterAt: linkAt ? toInstant(linkAt.date, linkAt.time) : null,
+            }
+          : null,
+        paid: money.paid,
       },
       new Date(),
       { template: extras?.message.template, name: extras?.message.name, fullName: extras?.message.fullName },
@@ -636,9 +672,9 @@ export function BookingSteps(p: BookingStepsProps) {
 
   // Horário que já passou o servidor não avisa
   const future = !!time && isDateStr(date) && toInstant(date, time) > new Date();
-  const hasPhone = !!client && !client.noPhone;
-  // Pedido de sinal sai de qualquer jeito (leva o valor e o Pix), então não há o que escolher
-  const askTell = !!p.fromBlockId && !!extras?.message.sends && hasPhone && pay.choice !== "request" && future;
+  const optedOut = !!info?.optedOut;
+  // Pedido que sobrou sai de qualquer jeito (leva o valor e o Pix), então não há o que escolher
+  const askTell = !!p.fromBlockId && !!extras?.message.sends && hasPhone && !optedOut && !money.deposit && future;
   const tellKey = `${clientId}|${date}|${time}`;
   const tellNow = askTell && tellFor === tellKey;
   const notice = bookingNotice({
@@ -647,28 +683,36 @@ export function BookingSteps(p: BookingStepsProps) {
     future,
     fromBlock: !!p.fromBlockId,
     tellNow,
-    deposit:
-      pay.choice === "request" && depositCents ? { cents: depositCents, full: depositCents >= owedCents } : null,
-    linkAt,
+    optedOut,
+    deposit: money.deposit,
+    linkAt: money.deposit ? linkAt : null,
     plan,
   });
-  const noticeBlock: NoticeBlock = extras
+  const noticeBlock: NoticeBlock = noticeFailed
     ? {
-        status: "ready",
-        now: notice.now,
-        later: notice.later,
-        ask: askTell ? { checked: tellNow, onChange: (v) => setTellFor(v ? tellKey : null) } : null,
-        onPreview: null,
-      }
-    : extrasFailed
-      ? {
-          status: "failed",
-          onRetry: () => {
+        status: "failed",
+        onRetry: () => {
+          if (extrasFailed) {
             setExtrasFailed(false);
             setExtrasTry((n) => n + 1);
-          },
-        }
-      : { status: "loading" };
+          }
+          if (info?.failed) {
+            setPkgs(null);
+            setPkgTick((n) => n + 1);
+          }
+        },
+      }
+    : !extras || !info
+      ? { status: "loading" }
+      : optedOut
+        ? { status: "optedOut" }
+        : {
+            status: "ready",
+            now: notice.now,
+            later: notice.later,
+            ask: askTell ? { checked: tellNow, onChange: (v) => setTellFor(v ? tellKey : null) } : null,
+            onPreview: null,
+          };
 
   return (
     <form
@@ -683,7 +727,7 @@ export function BookingSteps(p: BookingStepsProps) {
           return;
         }
         // Aqui cobre botão, Enter e o botão de vidro
-        if (!armed() || conflictHit || payoutPending || depositOver) return;
+        if (!armed() || conflictHit || payoutPending || depositOver || checking) return;
         p.onSubmit(new FormData(e.currentTarget));
       }}
       className={
@@ -717,9 +761,8 @@ export function BookingSteps(p: BookingStepsProps) {
       {pkgPick && !usePkg ? <input type="hidden" name="usePackage" value="0" /> : null}
       {plan ? <input type="hidden" name="packageSale" value={JSON.stringify(plan)} /> : null}
       {/* Sem marcar, não avisa; vale também enquanto a conferência do WhatsApp não chegou */}
-      {p.fromBlockId && pay.choice !== "request" ? (
-        <input type="hidden" name="notifyClient" value={tellNow ? "1" : "0"} />
-      ) : null}
+      {/* Com pedido em aberto o servidor manda mesmo com "0" */}
+      {p.fromBlockId ? <input type="hidden" name="notifyClient" value={tellNow ? "1" : "0"} /> : null}
       <input type="hidden" name="paid" value={paidField} />
       <input type="hidden" name="depositAmount" value={depositCents !== null ? pay.amount : ""} />
       <input type="hidden" name="depositLinkDate" value={linkAt?.date ?? ""} />

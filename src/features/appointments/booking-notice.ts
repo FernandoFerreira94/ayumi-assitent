@@ -2,6 +2,7 @@
 import { linkWhenLabel } from "@/features/payments/link-schedule";
 import type { PackageSalePlan } from "@/features/wallet/package-sale";
 import { formatBRL, toInstant } from "@/lib/dates";
+import { isFullRequest } from "./reservation";
 
 type Input = {
   connected: boolean;
@@ -12,12 +13,38 @@ type Input = {
   /** Evento de fora (Google/iPhone) virando agendamento: só avisa se marcarem. */
   fromBlock: boolean;
   tellNow: boolean;
-  /** Só "Pedir ao cliente"; `full` = o pedido cobre tudo o que falta. */
+  /** Respondeu SAIR: o servidor não manda nada, nem agora nem depois. */
+  optedOut: boolean;
+  /** Só o que ainda falta pedir (`bookingMoney`); `full` = o pedido cobre tudo o que falta. */
   deposit: { cents: number; full: boolean } | null;
   linkAt: { date: string; time: string } | null;
   /** Pacote vendido junto. */
   plan: PackageSalePlan | null;
 };
+
+/**
+ * O que o servidor vai considerar pago ao gravar e o que ainda pede. `insertAppointment` usa o crédito do cliente
+ * no que falta (`useCredit`), e `paidCentsSql` soma isso com o pagamento e com o valor da sessão do pacote; o pedido
+ * da mensagem é o que passar desse pago (`depositLeft` em `messaging/booking-send`).
+ */
+export function bookingMoney(a: {
+  /** "Pedir ao cliente"; null = sem pedido. */
+  request: number | null;
+  /** "Já recebi" ou "pagou tudo". */
+  paidNow: number;
+  totalCents: number;
+  /** Total menos a sessão do pacote. */
+  owedCents: number;
+  creditCents: number;
+}): { deposit: { cents: number; full: boolean } | null; paid: { cents: number; full: boolean } | null } {
+  const credit = Math.max(0, Math.min(a.owedCents - a.paidNow, a.creditCents));
+  const paid = a.totalCents - a.owedCents + a.paidNow + credit;
+  const left = a.request && a.owedCents > 0 ? Math.max(0, a.request - paid) : 0;
+  return {
+    deposit: left ? { cents: left, full: isFullRequest(a.request, a.owedCents) } : null,
+    paid: !left && paid > 0 ? { cents: paid, full: paid >= a.totalCents } : null,
+  };
+}
 
 const when = (date: string, time: string) => linkWhenLabel(toInstant(date, time));
 
@@ -26,6 +53,7 @@ const when = (date: string, time: string) => linkWhenLabel(toInstant(date, time)
  * `confirmation` = a mensagem de agendamento sai agora; `now` = o que chega agora (null = nada).
  */
 export function bookingNotice(a: Input): { confirmation: boolean; now: string | null; later: string[] } {
+  if (a.optedOut) return { confirmation: false, now: null, later: [] };
   const word = a.deposit?.full ? "pagamento" : "sinal";
   // Pedido sem link agendado sai mesmo com a mensagem desligada e sem marcar o aviso: senão não há como pagar
   const askNow = a.deposit && !a.linkAt;
@@ -45,7 +73,8 @@ export function bookingNotice(a: Input): { confirmation: boolean; now: string | 
     packageNow ? `${packageNow}${confirmation ? ", vai em outra mensagem" : ""}.` : null,
   ].filter(Boolean);
 
-  const later = [
+  // Sem WhatsApp ligado não há o que prometer para depois
+  const later = !a.connected ? [] : [
     a.deposit && a.linkAt
       ? `O link do ${word} de ${formatBRL(a.deposit.cents)} sai ${when(a.linkAt.date, a.linkAt.time)}.`
       : null,

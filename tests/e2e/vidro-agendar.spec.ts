@@ -63,8 +63,11 @@ async function agendar(page: Page, { motor = false, ...o }: { hora?: string; ate
     await expect(page.getByRole("heading", { name: "Para quem?" })).toBeVisible({ timeout: 2000 * lento });
   }).toPass({ timeout: motor ? 45_000 : 20_000 });
   const folha = await preencheAgendar(page, { cliente: /Maria Souza/, servicos: [/Unha em gel/], ...o });
-  // O botão final ignora toques nos primeiros 500 ms
-  await page.waitForTimeout(600);
+  // O botão final ignora toques nos primeiros 500 ms depois de ligar
+  if (!o.ateQuando) {
+    await expect(botao(page)).toBeEnabled();
+    await page.waitForTimeout(600);
+  }
   return folha;
 }
 const botao = (page: Page) => page.locator(".agendar-vidro");
