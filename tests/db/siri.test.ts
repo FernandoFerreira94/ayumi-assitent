@@ -1,6 +1,7 @@
 // @vitest-environment node
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { hashApiToken, newApiToken } from "@/features/atalhos/token";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -9,11 +10,28 @@ const USERS = ["u-dona-a", "u-prof-a", "u-dona-b", "u-sem-vinculo", "u-prof-sem"
 
 d("chave de aparelho da Siri (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
-  let A: string, B: string, P1: string;
+  let A: string, B: string, P1: string, P2: string;
   let key: typeof import("@/features/atalhos/device-key");
+  let siri: typeof import("@/features/siri/server");
+  let n = 0;
+
+  const call = (comando: string, token?: string) =>
+    siri.handleSiri(
+      new Request(`http://x/api/v1/siri/${comando}`, {
+        headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "x-forwarded-for": `10.1.0.${++n}` },
+      }),
+      comando,
+    );
+  const fala = async (comando: string, user: string, tenantId = A) => {
+    const res = await call(comando, await key.issueDeviceToken({ tenantId, userId: user }, "siri"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    return ((await res.json()) as { fala: string }).fala;
+  };
 
   beforeAll(async () => {
     key = await import("@/features/atalhos/device-key");
+    siri = await import("@/features/siri/server");
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     await admin`delete from "user" where id in ${admin(USERS)}`;
     await admin`delete from tenants`;
@@ -21,13 +39,31 @@ d("chave de aparelho da Siri (Postgres real)", () => {
     [{ id: B }] = await admin`insert into tenants (name) values ('Studio B') returning id`;
     [{ id: P1 }] =
       await admin`insert into professionals (tenant_id,display_name,position) values (${A},'P1',0) returning id`;
-    await admin`insert into professionals (tenant_id,display_name,position) values (${A},'P2',1)`;
+    [{ id: P2 }] =
+      await admin`insert into professionals (tenant_id,display_name,position) values (${A},'P2',1) returning id`;
     for (const u of USERS) await admin`insert into "user" (id, name, email) values (${u}, ${u}, ${u + "@t.test"})`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-dona-a',${A},'owner')`;
     await admin`insert into memberships (user_id,tenant_id,role,professional_id) values ('u-prof-a',${A},'professional',${P1})`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-dona-b',${B},'owner')`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-prof-sem',${A},'professional')`;
     await admin`insert into memberships (user_id,tenant_id,role) values ('u-recepcao-a',${A},'reception')`;
+    // Começa agora: ainda não terminou e cai no dia de hoje
+    const start = new Date();
+    const end = new Date(start.getTime() + 3_600_000);
+    const book = async (tenant: string, client: string, prof: string | null, service: string) => {
+      const phone = "+5511" + String(Date.now()).slice(-6) + String(++n).padStart(3, "0");
+      const [{ id: c }] =
+        await admin`insert into clients (tenant_id,name,phone_e164) values (${tenant},${client},${phone}) returning id`;
+      await admin`insert into appointments (tenant_id,client_id,service_id,professional_id,starts_at,ends_at,price_cents,status)
+        values (${tenant},${c},${service},${prof},${start},${end},5000,'confirmed')`;
+    };
+    const [{ id: sA }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${A},'Corte',60,5000) returning id`;
+    const [{ id: sB }] =
+      await admin`insert into services (tenant_id,name,duration_min,price_cents) values (${B},'Corte',60,5000) returning id`;
+    await book(A, "Ana Souza", P1, sA);
+    await book(A, "Bia Lima", P2, sA);
+    await book(B, "Cleo Dias", null, sB);
   });
 
   afterAll(async () => {
@@ -41,6 +77,8 @@ d("chave de aparelho da Siri (Postgres real)", () => {
     const w = await key.issueDeviceToken({ tenantId: A, userId: "u-dona-a" }, "widget");
     expect(await key.resolveDevice(s, "widget")).toBeNull();
     expect(await key.resolveDevice(w, "siri")).toBeNull();
+    expect(await key.resolveDevice(s, "siri")).not.toBeNull();
+    expect(await key.resolveDevice(w, "widget")).not.toBeNull();
   });
 
   it("a 4ª chave da Siri desliga só a mais antiga da Siri, nunca a do widget", async () => {
@@ -79,7 +117,81 @@ d("chave de aparelho da Siri (Postgres real)", () => {
 
   it('passou do limite por chave: "limite"', async () => {
     const s = await key.issueDeviceToken({ tenantId: A, userId: "u-dona-a" }, "siri");
-    for (let i = 0; i < 30; i++) expect(await key.resolveDevice(s, "siri")).not.toBe("limite");
+    for (let i = 0; i < 30; i++) {
+      const access = await key.resolveDevice(s, "siri");
+      expect(access).not.toBeNull();
+      expect(access).not.toBe("limite");
+    }
     expect(await key.resolveDevice(s, "siri")).toBe("limite");
+  });
+
+  it("profissional ouve só a própria agenda, só o primeiro nome", async () => {
+    const f = await fala("agenda-hoje", "u-prof-a");
+    expect(f).toContain("Ana");
+    expect(f).not.toContain("Bia");
+    expect(f).not.toContain("Souza");
+  });
+
+  it("a dona de B nunca ouve nomes de A", async () => {
+    const f = await fala("agenda-hoje", "u-dona-b", B);
+    expect(f).toContain("Cleo");
+    expect(f).not.toContain("Ana");
+  });
+
+  it("nenhum comando entrega a agenda de outra profissional", async () => {
+    for (const comando of ["agenda-amanha", "proximo", "confirmar", "livres-hoje", "livres-amanha", "resumo"])
+      expect(await fala(comando, "u-prof-a")).not.toContain("Bia");
+  });
+
+  it("resumo: a dona ouve valores, a recepção não", async () => {
+    expect(await fala("resumo", "u-dona-a")).toContain("R$ 100");
+    const recepcao = await fala("resumo", "u-recepcao-a");
+    expect(recepcao).toContain("dois clientes");
+    expect(recepcao).not.toContain("R$");
+  });
+
+  it("resumo do salão: quem aluga conta como cliente, mas o dinheiro é dela", async () => {
+    try {
+      await admin`update professionals set bond = 'rent' where id = ${P2}`;
+      const f = await fala("resumo", "u-dona-a");
+      expect(f).toContain("dois clientes");
+      expect(f).toContain("R$ 50 ");
+    } finally {
+      await admin`update professionals set bond = 'employee' where id = ${P2}`;
+    }
+  });
+
+  it("livres de quem não atende, com 2 profissionais: pede para abrir o app", async () => {
+    expect(await fala("livres-hoje", "u-dona-a")).toBe(
+      "Você tem mais de um profissional na equipe. Abra o Bubbly para ver os horários de cada um.",
+    );
+  });
+
+  it("comando desconhecido: 404 com ou sem chave", async () => {
+    const s = await key.issueDeviceToken({ tenantId: A, userId: "u-dona-a" }, "siri");
+    for (const comando of ["apagar-tudo", "constructor"]) {
+      const withKey = await call(comando, s);
+      const without = await call(comando);
+      expect(withKey.status).toBe(404);
+      expect(without.status).toBe(404);
+      expect(await withKey.json()).toEqual(await without.json());
+    }
+  });
+
+  it("sem chave, chave do widget, chave read e chave desligada: o mesmo 401", async () => {
+    const me = { tenantId: A, userId: "u-dona-a" };
+    const widget = await key.issueDeviceToken(me, "widget");
+    const read = newApiToken();
+    await admin`insert into api_tokens (tenant_id,user_id,name,scope,token_hash,last4)
+      values (${A},'u-dona-a','t','read',${hashApiToken(read)},${read.slice(-4)})`;
+    const revoked = await key.issueDeviceToken(me, "siri");
+    await key.revokeDeviceToken(me, "siri", revoked);
+    const bodies = new Set<string>();
+    for (const token of [undefined, widget, read, revoked]) {
+      const res = await call("agenda-hoje", token);
+      expect(res.status).toBe(401);
+      bodies.add(await res.text());
+    }
+    expect([...bodies]).toEqual([JSON.stringify({ fala: "Abra o Bubbly e entre na sua conta para eu ver sua agenda." })]);
   });
 });

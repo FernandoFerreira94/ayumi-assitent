@@ -1,5 +1,8 @@
 import type { Status } from "@/features/appointments/schema";
-import { addDays, formatBRL, todayStr } from "@/lib/dates";
+import { freeGaps, minuteOf, type Span } from "@/features/appointments/timeline";
+import { clipToDay } from "@/features/blocks/days";
+import { dayBreak, type Day } from "@/features/hours/slots";
+import { addDays, dayRange, formatBRL, todayStr } from "@/lib/dates";
 
 /**
  * Frases que a Siri lê (Atalhos do iPhone). Tudo só de leitura e montado aqui, no servidor: dá para melhorar
@@ -164,15 +167,61 @@ export function falaProxima(rows: AtalhoRow[], now = new Date()): string {
   return `Seu próximo cliente é ${who}, ${lead}, para ${service(next.serviceName)}.${pending}`;
 }
 
-/** Resumo do dia: quantas, valor previsto e recebido, quem falta confirmar. */
-export function falaResumo(dia: Dia, rows: AtalhoRow[]): string {
+/** Resumo do dia: quantas, valor previsto e recebido (se quem ouve pode ver), quem falta confirmar. */
+export function falaResumo(dia: Dia, rows: AtalhoRow[], comValores = true): string {
   const active = rows.filter((r) => r.status !== "no_show");
   const when = dia === "hoje" ? "hoje" : "amanhã";
   if (!active.length) return `Sua agenda de ${when} está livre, nenhum cliente marcado.`;
   const forecast = active.reduce((s, r) => s + r.priceCents, 0);
   const received = active.filter((r) => r.status === "done").reduce((s, r) => s + r.priceCents, 0);
   const got = dia === "hoje" && received ? ` e ${money(received)} já recebidos` : "";
-  return `${dia === "hoje" ? "Hoje" : "Amanhã"} você tem ${clientes(active.length)}, com ${money(forecast)} previstos${got}.${pendingLine(active)}`;
+  const values = comValores ? `, com ${money(forecast)} previstos${got}` : "";
+  return `${dia === "hoje" ? "Hoje" : "Amanhã"} você tem ${clientes(active.length)}${values}.${pendingLine(active)}`;
+}
+
+/** Quem não confirmou hoje (só o que ainda não terminou) e amanhã. */
+export function falaPendentes(hoje: AtalhoRow[], amanha: AtalhoRow[], now: Date): string {
+  const line = (when: string, rows: AtalhoRow[]) => {
+    const p = rows.filter((r) => r.status === "pending_confirmation");
+    if (!p.length) return "";
+    const who = p.length > 3 ? clientes(p.length) : joinE(p.map((r) => firstName(r.clientName)));
+    return `${when}, ${who} ainda não ${p.length === 1 ? "confirmou" : "confirmaram"}.`;
+  };
+  const lines = [
+    line("Hoje", hoje.filter((r) => r.endsAt > now)),
+    line("Amanhã", amanha),
+  ].filter(Boolean);
+  return lines.join(" ") || "Não falta ninguém confirmar hoje nem amanhã.";
+}
+
+/** Espaços livres do expediente no dia: fora os ocupados, a pausa e, hoje, o que já passou. */
+export function livresDoDia(
+  date: string,
+  day: Day,
+  ocupados: { startsAt: Date; endsAt: Date }[],
+  now: Date,
+): Span[] {
+  const pause = dayBreak(date, day);
+  const busy = (pause ? [...ocupados, pause] : ocupados).map((o) => clipToDay(o, date));
+  if (date === todayStr(now)) busy.push({ start: 0, end: Math.ceil(minuteOf(now) / 15) * 15 });
+  return freeGaps(day, busy);
+}
+
+const MAX_GAPS = 4;
+
+/** "Hoje você tem livre das nove às onze e ...". `day` null = sem expediente. */
+export function falaLivres(dia: Dia, date: string, day: Day, livres: Span[]): string {
+  const when = dia === "hoje" ? "Hoje" : "Amanhã";
+  if (!day) return `${when} você não tem expediente.`;
+  if (!livres.length) return `${when} você não tem ${dia === "hoje" ? "mais " : ""}horário livre.`;
+  const hour = (m: number) => spokenHour(new Date(dayRange(date)[0].getTime() + m * 60_000));
+  const items = livres
+    .slice(0, MAX_GAPS)
+    // "às nove" → "das nove", "ao meio-dia" → "do meio-dia"
+    .map((g) => `${hour(g.start).replace(/^à(s?) /, "da$1 ").replace(/^ao /, "do ")} ${hour(g.end)}`);
+  const list =
+    livres.length > MAX_GAPS ? `${items.join(", ")} e mais ${count(livres.length - MAX_GAPS)}` : joinE(items);
+  return `${when} você tem livre ${list}.`;
 }
 
 /** Dados que vão junto da frase (para quem quiser montar outro Atalho). Só primeiro nome, sem telefone. */

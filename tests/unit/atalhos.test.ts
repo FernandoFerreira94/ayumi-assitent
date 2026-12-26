@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   falaAgenda,
+  falaLivres,
+  falaPendentes,
   falaProxima,
   falaResumo,
+  livresDoDia,
   numberWords,
   parseDia,
   spokenHour,
@@ -130,6 +133,87 @@ describe("frases da Siri", () => {
     expect(falaResumo("amanha", [row("19", "08:00", "09:00", "confirmed", "A", 5000)])).toBe(
       "Amanhã você tem um cliente, com R$ 50 previstos.",
     );
+  });
+
+  it("resumo sem valores: só a quantidade e quem não confirmou", () => {
+    const rows = [
+      row("18", "08:00", "09:00", "done", "A", 5000),
+      row("18", "10:00", "11:00", "pending_confirmation", "Bia", 8050),
+    ];
+    expect(falaResumo("hoje", rows, false)).toBe("Hoje você tem dois clientes. Só Bia ainda não confirmou.");
+  });
+});
+
+describe("horários livres e confirmações da Siri", () => {
+  const D = "2026-12-28";
+  const at = (h: string) => new Date(`${D}T${h}:00-03:00`);
+  const day = { opens: "09:00", closes: "18:00" };
+  const pend = (clientName: string, startsAt = at("15:00"), endsAt = at("16:00")): AtalhoRow => ({
+    startsAt,
+    endsAt,
+    status: "pending_confirmation",
+    clientName,
+    serviceName: "Corte",
+    priceCents: 1000,
+  });
+
+  it("livres do expediente, a partir de agora quando é hoje", () => {
+    expect(livresDoDia(D, day, [], at("08:00"))).toEqual([{ start: 540, end: 1080 }]);
+    expect(livresDoDia(D, day, [], at("14:07"))).toEqual([{ start: 855, end: 1080 }]); // sobe para 14h15
+    expect(livresDoDia(D, day, [], at("17:50"))).toEqual([]);
+  });
+
+  it("bloqueio que começa ontem ou termina amanhã é cortado no dia", () => {
+    const antes = { startsAt: new Date("2026-12-27T20:00:00-03:00"), endsAt: at("11:00") };
+    expect(livresDoDia(D, day, [antes], at("08:00"))).toEqual([{ start: 660, end: 1080 }]);
+    const depois = { startsAt: at("16:00"), endsAt: new Date("2026-12-29T10:00:00-03:00") };
+    expect(livresDoDia(D, day, [depois], at("08:00"))).toEqual([{ start: 540, end: 960 }]);
+  });
+
+  it("a pausa do expediente não é horário livre", () => {
+    const comPausa = { ...day, breakStart: "12:00", breakEnd: "13:00" };
+    expect(livresDoDia(D, comPausa, [], at("08:00"))).toEqual([
+      { start: 540, end: 720 },
+      { start: 780, end: 1080 },
+    ]);
+  });
+
+  it("fala os espaços livres", () => {
+    const gaps = [
+      { start: 540, end: 660 },
+      { start: 840, end: 960 },
+    ];
+    expect(falaLivres("hoje", D, day, gaps)).toBe(
+      "Hoje você tem livre das nove às onze e das duas da tarde às quatro da tarde.",
+    );
+    expect(falaLivres("hoje", D, day, [{ start: 720, end: 780 }])).toBe(
+      "Hoje você tem livre do meio-dia à uma da tarde.",
+    );
+    expect(falaLivres("hoje", D, day, [])).toBe("Hoje você não tem mais horário livre.");
+    expect(falaLivres("amanha", D, day, [])).toBe("Amanhã você não tem horário livre.");
+    expect(falaLivres("amanha", D, null, [])).toBe("Amanhã você não tem expediente.");
+  });
+
+  it("cita no máximo quatro espaços", () => {
+    const gaps = [540, 660, 780, 900, 1020].map((start) => ({ start, end: start + 60 }));
+    expect(falaLivres("amanha", D, day, gaps)).toBe(
+      "Amanhã você tem livre das nove às dez, das onze ao meio-dia, da uma da tarde às duas da tarde, das três da tarde às quatro da tarde e mais um.",
+    );
+  });
+
+  it("quem falta confirmar hoje e amanhã", () => {
+    const now = at("08:00");
+    expect(falaPendentes([pend("Ana Souza"), pend("Bia")], [pend("Caio")], now)).toBe(
+      "Hoje, Ana e Bia ainda não confirmaram. Amanhã, Caio ainda não confirmou.",
+    );
+    expect(falaPendentes([], [], now)).toBe("Não falta ninguém confirmar hoje nem amanhã.");
+  });
+
+  it("ignora o que já terminou hoje e, acima de três, fala só a quantidade", () => {
+    const past = pend("Zeca", at("08:00"), at("09:00"));
+    const many = ["A", "B", "C", "D"].map((n) => pend(n));
+    expect(falaPendentes([past], [], at("10:00"))).toBe("Não falta ninguém confirmar hoje nem amanhã.");
+    expect(falaPendentes([past, ...many], [], at("10:00"))).toBe("Hoje, quatro clientes ainda não confirmaram.");
   });
 });
 
