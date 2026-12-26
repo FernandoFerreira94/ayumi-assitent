@@ -2,7 +2,7 @@
 
 **Files:**
 - Create: `src/features/recent-actions/RecentPill.tsx`, `RecentPillSlot.tsx`
-- Modify: `src/components/ui/PageShell.tsx`, `src/features/notifications/NotificationsSheet.tsx`, `src/features/search/catalog.ts`, `src/features/search/BuscaVidro.tsx` (linha 131: hoje qualquer `action` abre Novo agendamento; passe a separar pelo valor; confira se há outra tela da busca com a mesma regra), `src/app/globals.css` (`.pilula-recente`)
+- Modify: `src/components/ui/PageShell.tsx`, `src/features/notifications/NotificationsSheet.tsx`, `src/features/search/catalog.ts`, `src/features/search/BuscaVidro.tsx` (linha 131) e `src/features/search/SearchHost.tsx` (linha 90): hoje qualquer `action` abre Novo agendamento; passe a separar pelo valor nos dois, `src/app/globals.css` (`.pilula-recente`)
 - Test: `tests/unit/recent-pill.test.tsx`, `tests/e2e/ultimas-acoes.spec.ts`
 
 **Interfaces**
