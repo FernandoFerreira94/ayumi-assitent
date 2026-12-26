@@ -14,7 +14,7 @@ const CONTA = "e2e-vidro-padrao";
 test.describe.configure({ mode: "serial" });
 
 /** Estúdio novo com duas clientes, dois serviços, um produto e um áudio recebido. */
-async function estudio(context: BrowserContext) {
+async function estudio(context: BrowserContext, plan: "individual" | "empresa" = "individual") {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const token = randomUUID().replace(/-/g, "");
   await sql`delete from tenants where id in (select tenant_id from memberships where user_id = ${CONTA})`;
@@ -22,9 +22,11 @@ async function estudio(context: BrowserContext) {
     values (${CONTA}, 'Dono', ${`${CONTA}@e2e.test`}, true) on conflict (id) do nothing`;
   const p = perfilCompleto("Dono");
   const [{ id }] = await sql`insert into tenants (name, owner_name, business_phone, segments, plan, billing_test, trial_ends_at, monthly_goal_cents)
-    values ('Estúdio Vidro', ${p.ownerName}, ${p.businessPhone}, ${p.segments}, 'individual', true, now() + interval '30 hours', 500000) returning id`;
+    values ('Estúdio Vidro', ${p.ownerName}, ${p.businessPhone}, ${p.segments}, ${plan}, true, now() + interval '30 hours', 500000) returning id`;
   await sql`insert into memberships (user_id, tenant_id, tour_done_at, onboarding_done_at, page_tours_seen)
     values (${CONTA}, ${id}, now(), now(), ${PAGE_TOUR_IDS})`;
+  // A Gestão só abre com 2 profissionais
+  if (plan === "empresa") await sql`insert into professionals (tenant_id, display_name, position) values (${id}, 'Dono', 0), (${id}, 'Bia', 1)`;
   await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${id}, 'Pé e mão', 90, 8000), (${id}, 'Esmaltação em gel', 60, 12000)`;
   const [maria] = await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Maria Souza', '+5511900000083'), (${id}, 'Ana Lima', '+5511900000084') returning id`;
   await sql`insert into products (tenant_id, name, use_kind, price_cents, min_stock) values (${id}, 'Creme de mãos', 'sale', 3500, 3)`;
@@ -130,7 +132,7 @@ test("sem internet, salvar avisa e não perde o que foi escrito", async ({ page,
 
 test("abas de Produtos e calendário do período", async ({ page, context }) => {
   test.setTimeout(120_000);
-  await estudio(context);
+  await estudio(context, "empresa");
   await page.goto("/produtos");
   const estoque = page.getByRole("tab", { name: "Estoque" });
   await estoque.click();

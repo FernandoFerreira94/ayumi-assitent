@@ -64,6 +64,8 @@ test("Mais guarda Histórico, Editar e Excluir; Esc fecha só o menu", async ({ 
   await page.getByRole("menuitem", { name: "Histórico" }).click();
   const historico = page.getByRole("dialog", { name: "Histórico de Maria" });
   await expect(historico).toBeVisible();
+  // Folha recém-aberta só passa a ouvir o Esc dois quadros depois; antes disso ele fecharia a ficha
+  await historico.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.keyboard.press("Escape");
   await expect(historico).toHaveCount(0);
   await mais(page);

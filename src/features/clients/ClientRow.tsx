@@ -849,6 +849,11 @@ export function ClientCardContent({
                     Mais
                   </span>
                 }
+                failed={
+                  <button type="button" onClick={() => setHistory(true)} className={`btn-glass w-full ${action}`}>
+                    Histórico
+                  </button>
+                }
               >
                 <ClientMenu onHistory={() => setHistory(true)} onEdit={onEdit} onDelete={onDelete} />
               </Reserva>
