@@ -7,6 +7,7 @@ import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { currentPushEndpoint } from "@/features/push/device";
 import { authClient } from "@/lib/auth-client";
 import { PASSWORD_MAX, generatePassword, missingPasswordRules, passwordPairState } from "@/lib/password";
 
@@ -48,8 +49,15 @@ export function ChangePasswordSheet({
   };
 
   const [, action] = useActionState(async () => {
+    // O servidor apaga os avisos dos outros aparelhos; sem saber qual é este, apagaria o dele também
+    const keep = await currentPushEndpoint().catch(() => null);
     const res = await authClient
-      .changePassword({ currentPassword: current, newPassword: password, revokeOtherSessions: true })
+      .changePassword({
+        currentPassword: current,
+        newPassword: password,
+        revokeOtherSessions: true,
+        ...(keep && { fetchOptions: { headers: { "x-push-endpoint": keep } } }),
+      })
       .catch(() => null);
     if (!res) notify.error("NETWORK");
     else if (!res.error) {

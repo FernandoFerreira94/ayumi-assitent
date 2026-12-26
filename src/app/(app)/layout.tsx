@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { SegmentSync } from "@/components/brand/SegmentSync";
 import { WidgetLink } from "@/features/native/WidgetLink";
+import { PushResync } from "@/features/push/PushResync";
 import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
@@ -115,6 +116,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       ) : null}
       {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} iosStore={iosStore} /> : null}
       {usage ? <UsageBanner view={usage} paysPlan={paysPlan} /> : null}
+      {rows[0] ? <PushResync /> : null}
       <GlassSync on={glassEnabled(session.user.id)} />
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
