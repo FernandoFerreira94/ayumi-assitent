@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
-import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
 import { endOtherSessions } from "../actions";
 
 /** Encerra as sessões dos outros aparelhos (com o acesso valendo 7 dias, é o botão de "perdi o celular"). */
@@ -22,14 +21,14 @@ export function EndSessions({ others }: { others: number }) {
     try {
       const r = await endOtherSessions();
       if (!r.ok) {
-        notify.problem(messageFor(r.code));
+        notify.error(r.code);
         return;
       }
       notify.success("Outros aparelhos desconectados", `${r.data.ended} ${r.data.ended === 1 ? "sessão encerrada" : "sessões encerradas"}.`);
       setAsking(false);
       router.refresh();
     } catch {
-      notify.problem(ERROR_MESSAGES.NETWORK);
+      notify.error("NETWORK");
     } finally {
       setPending(false);
     }

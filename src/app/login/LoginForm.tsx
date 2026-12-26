@@ -275,7 +275,7 @@ export function LoginForm({
         if ((res.error.code ?? "").toUpperCase().includes("EMAIL_NOT_VERIFIED")) {
           go("check");
           setWait(RESEND_WAIT_S);
-          notify.info("Mandamos um link novo para confirmar seu e-mail.");
+          notify.info("Mandamos um link novo", "Abra o seu e-mail e confirme para entrar.");
           return;
         }
         return fail(authErrorText(res.error.code ?? res.error.message));

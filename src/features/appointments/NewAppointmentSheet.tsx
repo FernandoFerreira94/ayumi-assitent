@@ -25,6 +25,7 @@ import { warnSync } from "./sync-warning";
 import { packageToast } from "./package-pay";
 import { parsePackageSale } from "@/features/wallet/package-sale";
 import { createAppointment, loadBookingOptions } from "./actions";
+import { orOffline } from "@/lib/or-offline";
 
 const AgendarGlass = lazy(() => import("./AgendarGlass").then((m) => ({ default: m.AgendarGlass })));
 
@@ -159,7 +160,7 @@ export function NewAppointmentSheet({
 
   /** Cliente cadastrada aqui: busca a lista de novo e já deixa a cliente escolhida (pula o "Para quem?"). */
   async function clientCreated(id: string) {
-    const res = await loadBookingOptions();
+    const res = await orOffline(loadBookingOptions());
     if (!res.ok) {
       notify.error(res.code, () => void clientCreated(id));
       return;
@@ -171,7 +172,7 @@ export function NewAppointmentSheet({
   /** Serviço criado aqui: busca a lista de novo e, se já dá para agendar, a folha vira o agendar. */
   async function reloadServices() {
     setReloading(true);
-    const res = await loadBookingOptions();
+    const res = await orOffline(loadBookingOptions());
     setReloading(false);
     if (!res.ok) {
       notify.error(res.code, () => void reloadServices());

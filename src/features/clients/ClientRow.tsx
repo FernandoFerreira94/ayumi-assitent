@@ -1,9 +1,10 @@
 "use client";
 
 import { lazy, Suspense, useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { FichaBlock } from "@/features/fichas/ui/FichaBlock";
@@ -27,6 +28,7 @@ import { HistorySheet } from "./HistorySheet";
 import { CheckMark, useBulk } from "./BulkSelect";
 import { Icon } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
+import { orOffline } from "@/lib/or-offline";
 
 const ClientMenu = lazy(() => import("./ClientGlass").then((m) => ({ default: m.ClientMenu })));
 const HoldDelete = lazy(() => import("./ClientGlass").then((m) => ({ default: m.HoldDelete })));
@@ -359,10 +361,11 @@ export function EditSheet({
 }) {
   const side = useSheetSide();
   const [phone, setPhone] = useState(client.phone);
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await updateClient(client.id, prev, fd);
+    const res = await orOffline(updateClient(client.id, prev, fd));
     if (res.ok) {
-      notify.success("Cliente atualizado");
+      await salvo("Cliente atualizado");
       onOpenChange(false);
     } else if (res.code !== "VALIDATION" && res.code !== "PHONE_EXISTS") {
       notify.error(res.code);
@@ -407,7 +410,9 @@ export function EditSheet({
             <PhoneField phone={phone} setPhone={setPhone} err={err} />
             <InstagramField defaultValue={client.instagram ?? ""} err={err} />
             <BirthdayField defaultValue={client.birthday ?? ""} err={err} />
-            <SubmitButton pendingLabel="Salvando…">Salvar</SubmitButton>
+            <SaveButton pendingLabel="Salvando…" savedLabel="Cliente atualizado" salvar={salvar}>
+              Salvar
+            </SaveButton>
           </form>
         </Drawer.Content>
       </Drawer.Portal>
@@ -434,7 +439,7 @@ export function DeleteSheet({
     setBusy(false);
     if (res?.ok) {
       onOpenChange(false);
-      notify.success("Cliente excluída");
+      notify.success("Cliente excluído");
     } else {
       notify.error(res && !res.ok ? res.code : "NETWORK", () => void confirm());
     }

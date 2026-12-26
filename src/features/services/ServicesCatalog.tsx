@@ -13,6 +13,7 @@ import { averagePrice, filterServices, formatDuration, formatRange, moveService,
 import { OwnedServices } from "./OwnedServices";
 import { ServiceForm } from "./ServiceForm";
 import { WhoDots } from "./WhoDots";
+import { orOffline } from "@/lib/or-offline";
 
 /** Colunas da tabela no desktop (cabeçalho e linhas iguais); no celular a linha segue compacta. */
 const COLS =
@@ -154,7 +155,7 @@ export function ServicesCatalog({
   async function persistOrder(before: string[]) {
     const ids = listRef.current.map((s) => s.id);
     if (ids.join() === before.join()) return;
-    const res = await reorderServices(ids);
+    const res = await orOffline(reorderServices(ids));
     if (!res.ok) {
       setList((l) => before.map((id) => l.find((s) => s.id === id)!).filter(Boolean));
       return notify.error(res.code);
@@ -212,7 +213,7 @@ export function ServicesCatalog({
         n.delete(s.id);
         return n;
       });
-    const res = await setServiceActive(s.id, false);
+    const res = await orOffline(setServiceActive(s.id, false));
     if (!res.ok) {
       unhide();
       return notify.error(res.code, () => remove(s));
@@ -220,7 +221,7 @@ export function ServicesCatalog({
     notify.undoable(
       `${s.name} excluído`,
       async () => {
-        const back = await setServiceActive(s.id, true);
+        const back = await orOffline(setServiceActive(s.id, true));
         if (!back.ok) return notify.error(back.code);
         unhide();
       },
@@ -230,7 +231,7 @@ export function ServicesCatalog({
 
   async function duplicate(s: CatalogService) {
     setOpen(false);
-    const res = await duplicateService(s.id);
+    const res = await orOffline(duplicateService(s.id));
     if (!res.ok) return notify.error(res.code, () => duplicate(s));
     notify.success("Serviço duplicado", "Toque nele para ajustar");
   }

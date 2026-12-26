@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { CampoDia } from "@/components/ui/CampoDia";
 import { useSheetSide } from "@/components/ui/AdaptiveSheet";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import { Contador } from "@/components/ui/Contador";
@@ -1471,6 +1472,9 @@ function WhenStep({
 }) {
   const start = date < today ? date : today;
   const days = Array.from({ length: 14 }, (_, i) => addDays(start, i));
+  const glass = useGlass();
+  // Em vidro o dia abre um calendário: dentro de um <label>, tocar nele reabriria o campo
+  const Rotulo = glass ? "div" : "label";
   const [retry, setRetry] = useState(0);
   const [waitOpen, setWaitOpen] = useState(false);
   const key = `${date}|${serviceIds.join(",")}|${durationMin ?? ""}|${professionalId}|${retry}`;
@@ -1541,16 +1545,15 @@ function WhenStep({
           </button>
         ))}
       </div>
-      <label className="mt-2 flex items-center gap-2 text-sm font-bold text-muted">
+      <Rotulo className={`mt-2 flex items-center gap-2 text-sm font-bold text-muted ${glass ? "flex-wrap gap-y-0" : ""}`}>
         Outro dia
-        <input
-          type="date"
-          aria-label="Dia"
+        <CampoDia
+          ariaLabel="Dia"
           value={date}
-          onChange={(e) => isDateStr(e.target.value) && onDate(e.target.value)}
+          onChange={(d) => isDateStr(d) && onDate(d)}
           className="min-h-11 rounded-full border border-line bg-surface px-3 text-base font-semibold text-fg"
         />
-      </label>
+      </Rotulo>
 
       <div className="pt-3" aria-live="polite" aria-busy={!ready && slots !== "error"}>
         {slots === "error" ? (

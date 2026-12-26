@@ -16,6 +16,7 @@ import { CategoryField } from "./CategoryField";
 import { catalog, type CustomCategoryRow } from "./category-ui";
 import { categoryLabel, type ExpenseRow } from "./expenses";
 import { input } from "./NewExpenseSheet";
+import { orOffline } from "@/lib/or-offline";
 
 const toMask = (cents: number) => maskMoney(String(cents));
 
@@ -54,7 +55,7 @@ export function EditExpenseSheet({
   }
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await editExpense(prev, fd);
+    const res = await orOffline(editExpense(prev, fd));
     if (res.ok) {
       await salvo(shown?.recurringId ? `Valor de ${monthName(shown.spentOn)} ajustado` : "Despesa atualizada");
       onClose();
@@ -66,7 +67,7 @@ export function EditExpenseSheet({
   function remove() {
     if (!shown) return;
     startRemove(async () => {
-      const res = await deleteExpense(shown.id);
+      const res = await orOffline(deleteExpense(shown.id));
       if (res.ok) {
         notify.success(shown.recurringId ? `Tirado de ${monthName(shown.spentOn)}` : "Despesa removida");
         onClose();

@@ -7,6 +7,7 @@ import { isDateStr, todayStr } from "@/lib/dates";
 import { loadBookingOptions } from "./actions";
 import { NewAppointmentSheet } from "./NewAppointmentSheet";
 import type { BookingOptions } from "./options";
+import { orOffline } from "@/lib/or-offline";
 
 /** Evento que o "Novo" do nav dispara: abre a folha por cima da tela atual, sem navegar. */
 export const OPEN_NEW_APPOINTMENT = "ayumi:novo-agendamento";
@@ -39,7 +40,7 @@ export function QuickBook() {
     async function onOpen(e?: Event) {
       setPreset((e as CustomEvent<BookingPreset | undefined> | undefined)?.detail ?? {});
       setOpenKey((k) => k + 1);
-      const res = await loadBookingOptions();
+      const res = await orOffline(loadBookingOptions());
       if (res.ok) setOptions(res.data);
       else notify.error(res.code, () => void onOpen(e));
     }

@@ -6,7 +6,6 @@ import { notify } from "@/components/feedback/toast";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { IconTile } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
-import { messageFor } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
 import { useGlass } from "@/features/glass/useGlass";
 import { payoutNeedsSetup } from "@/features/payments/payout";
@@ -80,7 +79,7 @@ export function ApproveSheet({
     setBusy(true);
     const res = await approvePublicBookingAction(appointmentId, pay).catch(() => null);
     setBusy(false);
-    if (!res || !res.ok) return notify.problem(messageFor(res && !res.ok ? res.code : "NETWORK"));
+    if (!res || !res.ok) return notify.error(res && !res.ok ? res.code : "NETWORK");
     onOpenChange(false);
     onApproved(res.data.messaged);
   }

@@ -94,7 +94,7 @@ test("excluir só depois de segurar; soltar antes desiste", async ({ page, conte
   await botao.hover();
   await page.mouse.down();
   // O aviso também é lido em voz alta por um texto escondido: olha só o da tela
-  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Cliente excluída")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Avisos" }).getByText("Cliente excluído")).toBeVisible();
   await page.mouse.up();
   await expect(folha).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Maria Souza/ })).toHaveCount(0);

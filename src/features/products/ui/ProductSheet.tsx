@@ -15,6 +15,7 @@ import { deleteProductAction, productHistoryAction, saveProductAction, type Hist
 import type { ProductRow } from "../core";
 import { marginPct, type StockKind, type UseKind } from "../rules";
 import type { SheetKind } from "./StockMoveSheet";
+import { orOffline } from "@/lib/or-offline";
 
 export const fieldClass = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
 
@@ -69,7 +70,7 @@ export function ProductSheet({
   async function remove(p: ProductRow): Promise<boolean> {
     const fd = new FormData();
     fd.set("id", p.id);
-    const res = await deleteProductAction(null, fd);
+    const res = await orOffline(deleteProductAction(null, fd));
     if (!res.ok) {
       notify.error(res.code);
       return false;
@@ -191,7 +192,7 @@ function ProductForm({
   const [cost, setCost] = useState(centsText(product?.costCents ?? null));
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ id: string }> | null, fd: FormData) => {
-    const res = await saveProductAction(prev, fd);
+    const res = await orOffline(saveProductAction(prev, fd));
     if (res.ok) {
       await salvo(product ? "Produto salvo" : "Produto cadastrado");
       onSaved();

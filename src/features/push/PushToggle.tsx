@@ -99,7 +99,7 @@ function WebPushToggle({ publicKey }: { publicKey: string | null }) {
           return;
         }
         setState("on");
-        notify.success("Avisos ativados neste aparelho");
+        notify.success("Avisos ligados neste aparelho");
       } catch {
         notify.error("NETWORK", enable);
       }
@@ -120,7 +120,7 @@ function WebPushToggle({ publicKey }: { publicKey: string | null }) {
           await sub.unsubscribe();
         }
         setState("off");
-        notify.success("Avisos desativados");
+        notify.success("Avisos desligados neste aparelho");
       } catch {
         notify.error("NETWORK", disable);
       }

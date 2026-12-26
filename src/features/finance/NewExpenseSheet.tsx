@@ -18,6 +18,7 @@ import { CategoryField } from "./CategoryField";
 import type { CustomCategoryRow } from "./category-ui";
 import { DueDayField } from "./DueDayField";
 import { dueDate } from "./recurring";
+import { orOffline } from "@/lib/or-offline";
 
 export const input = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
 
@@ -73,7 +74,7 @@ export function NewExpenseSheet({
   const ym = today.slice(0, 7);
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await createExpense(prev, fd);
+    const res = await orOffline(createExpense(prev, fd));
     if (res.ok) {
       await salvo(repeat ? "Despesa fixa salva" : "Despesa lançada");
       setAmount("");

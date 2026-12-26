@@ -176,7 +176,7 @@ export function RescheduleOptions({
           return;
         }
         const r = res.data.result;
-        if (r === "sent") notify.success("Opções enviadas à cliente");
+        if (r === "sent") notify.success("Opções enviadas ao cliente");
         else if (r === "queued_6h") notify.success("Opções guardadas: saem às 6h");
         else notify.error(ASK_ERRORS[r]);
         if (r === "sent" || r === "queued_6h") {
@@ -434,7 +434,7 @@ export function RescheduleOptions({
             onClick={ask}
             className="min-h-12 rounded-full bg-primary px-4 text-base font-bold text-white disabled:opacity-60"
           >
-            Perguntar à cliente ({sel.length} {sel.length === 1 ? "horário" : "horários"})
+            Perguntar ao cliente ({sel.length} {sel.length === 1 ? "horário" : "horários"})
           </button>
           <button
             type="button"

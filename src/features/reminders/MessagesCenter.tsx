@@ -102,7 +102,7 @@ export function MessagesCenter({
         notify.error(res && !res.ok ? res.code : "UNKNOWN", () => toggle(key, on));
         return;
       }
-      notify.success(`${MESSAGE_NAME[key]}: ${on ? "ativado" : "desativado"}`);
+      notify.success(`${MESSAGE_NAME[key]}: ${on ? "ligado" : "desligado"}`);
       router.refresh();
     });
   }
@@ -669,9 +669,9 @@ function OfferModeSetting({ initial }: { initial: boolean }) {
   };
   return (
     <div className="grid gap-1.5 px-1 pb-3">
-      <p className="text-sm font-bold">Quando a cliente escolher um horário que você ofereceu</p>
+      <p className="text-sm font-bold">Quando o cliente escolher um horário que você ofereceu</p>
       <Segmented
-        label="Quando a cliente escolher um horário"
+        label="Quando o cliente escolher um horário"
         options={[
           [true, "Remarcar sozinho"],
           [false, "Me avisar para eu decidir"],

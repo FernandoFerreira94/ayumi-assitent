@@ -4,6 +4,7 @@ import { useOptimistic, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { setAgendaFilter } from "@/features/appointments/actions";
 import type { ProfessionalOption } from "./agenda-scope";
+import { orOffline } from "@/lib/or-offline";
 
 /** Filtro "Todas / por profissional" acima da agenda. Só aparece com 2+ profissionais ativas (choices não vazio). */
 export function ProfessionalFilter({
@@ -25,7 +26,7 @@ export function ProfessionalFilter({
   const pick = (id: string | null) =>
     start(async () => {
       setShown(id);
-      const res = await setAgendaFilter(id);
+      const res = await orOffline(setAgendaFilter(id));
       if (!res.ok) notify.error(res.code);
     });
   const chip = (id: string | null, label: string) => {

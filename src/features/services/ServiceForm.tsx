@@ -23,6 +23,7 @@ import {
   SERVICE_COLORS,
   type CatalogService,
 } from "./catalog";
+import { orOffline } from "@/lib/or-offline";
 
 const CoresVidro = lazy(() => import("@/components/ui/CoresVidro").then((m) => ({ default: m.CoresVidro })));
 
@@ -91,7 +92,7 @@ export function ServiceForm({
 
   const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: ActionResult<{ reprice: RepriceInfo }> | null, fd: FormData) => {
-    const res = await saveService(prev, fd);
+    const res = await orOffline(saveService(prev, fd));
     if (res.ok) {
       const changed =
         service && (service.durationMin !== d.durationMin || maskMoney(String(service.priceCents)) !== d.price);

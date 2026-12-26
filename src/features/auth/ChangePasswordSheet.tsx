@@ -66,7 +66,7 @@ export function ChangePasswordSheet({
     setSendingLink(false);
     if (!res) notify.error("NETWORK");
     else if (res.error) notify.error(res.error.status === 429 ? "LINK_RATE_LIMITED" : "UNKNOWN");
-    else notify.success("Enviamos um link para o seu e-mail.");
+    else notify.success("Enviamos um link para o seu e-mail");
   }
 
   const type = show ? "text" : "password";

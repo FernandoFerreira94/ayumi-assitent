@@ -71,6 +71,7 @@ const ALLOWED: Record<string, string> = {
   "finance/actions.ts:listCategories": "leitura",
   "hours/custom-actions.ts:computeCustomSlots": "leitura (cálculo)",
   "messaging/actions.ts:loadConversation": "leitura",
+  "search/actions.ts:searchDataAction": "leitura",
   "messaging/actions.ts:loadChatClient": "leitura",
   "messaging/actions.ts:loadAppointmentMessagesAction": "leitura",
   "owner-notices/actions.ts:loadNotice": "leitura",

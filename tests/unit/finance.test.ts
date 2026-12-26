@@ -118,7 +118,7 @@ describe("categorias de gasto", () => {
   });
 
   it("grade do calendário: semanas inteiras de domingo a sábado", async () => {
-    const { monthGrid } = await import("@/components/ui/DateField");
+    const { monthGrid } = await import("@/components/ui/Calendario");
     const dez = monthGrid("2026-12");
     expect(dez).toHaveLength(35);
     expect(dez[0]).toEqual({ date: "2026-11-29", inMonth: false });

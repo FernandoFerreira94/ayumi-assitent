@@ -1,6 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
@@ -9,6 +11,7 @@ import { weekFromForm } from "./form";
 import type { Day } from "./slots";
 import { HOUR_OPTIONS } from "./times";
 import { TileTitle } from "@/components/ui/Icon";
+import { orOffline } from "@/lib/or-offline";
 
 const NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 // 16px: abaixo disso o iPhone dá zoom na tela ao tocar no campo
@@ -31,10 +34,11 @@ export function HoursForm({
   onWeek?: (week: Day[]) => void;
 }) {
   const [localBad, setLocalBad] = useState<ActionResult<Day[]> | null>(null);
+  const { salvar, salvo } = useSalvo();
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await saveWorkingHours(prev, fd);
+    const res = await orOffline(saveWorkingHours(prev, fd));
     if (res.ok) {
-      notify.success("Expediente salvo");
+      await salvo("Expediente salvo");
       onSaved?.();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -137,9 +141,15 @@ export function HoursForm({
           </p>
         ) : null}
       </div>
-      <SubmitButton pending={pending} pendingLabel="Salvando…">
-        {onWeek ? "Usar esses horários" : "Salvar expediente"}
-      </SubmitButton>
+      {onWeek ? (
+        <SubmitButton pending={pending} pendingLabel="Salvando…">
+          Usar esses horários
+        </SubmitButton>
+      ) : (
+        <SaveButton pending={pending} pendingLabel="Salvando…" savedLabel="Expediente salvo" salvar={salvar}>
+          Salvar expediente
+        </SaveButton>
+      )}
     </form>
   );
 }

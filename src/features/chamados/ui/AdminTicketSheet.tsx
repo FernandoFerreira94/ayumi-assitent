@@ -154,7 +154,7 @@ function AnswerForm({
       if (!res?.ok) {
         if (res?.code === "TICKET_CLOSED") {
           // Texto próprio: o do catálogo fala com o salão. A tela atualiza e mostra a situação de agora
-          notify.problem("Esse chamado já foi resolvido.", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
+          notify.problem("Esse chamado já foi resolvido", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
           router.refresh();
           return;
         }

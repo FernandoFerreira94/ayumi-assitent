@@ -19,6 +19,7 @@ import { importSelected, previewFromDevice, previewFromFile, previewFromGoogle }
 import type { Preview } from "./core";
 import { ALLOW_CONTACTS_STEPS, IPHONE_CONTACTS_STEPS } from "./iphone-guide";
 import { MAX_FILE_BYTES } from "./schema";
+import { orOffline } from "@/lib/or-offline";
 
 type PreviewRes = ActionResult<{ list: Preview; ignored: number }>;
 
@@ -168,7 +169,7 @@ export function ImportSheet({
       .filter((c) => picked.has(c.phone))
       .map(({ name, phone, email, birthday }) => ({ name, phone, email, birthday }));
     start(async () => {
-      const res = await importSelected({ list: chosen, source });
+      const res = await orOffline(importSelected({ list: chosen, source }));
       if (!res.ok) return void notify.error(res.code, doImport);
       const n = res.data.created;
       if (own) notify.success(n === 1 ? "1 cliente trazido" : `${n} clientes trazidos`, "Já aparecem na sua lista");

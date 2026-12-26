@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { TileTitle } from "@/components/ui/Icon";
 import { saveFeatures } from "./actions";
 import { SALON_CALENDAR_NOTE } from "./FeaturesPanel";
+import { orOffline } from "@/lib/or-offline";
 
 const OPTIONS = [
   { all: true, title: "Todo o estabelecimento", sub: "Atendimentos de todos, com o nome de quem atende" },
@@ -23,7 +24,7 @@ export function SalonCalendarChoice({ all: initial }: { all: boolean }) {
     if (next === all || busy) return;
     setAll(next);
     setBusy(true);
-    const res = await saveFeatures({ ownerCalendarAll: next });
+    const res = await orOffline(saveFeatures({ ownerCalendarAll: next }));
     setBusy(false);
     if (!res.ok) {
       setAll(!next);

@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
 import type { ActionResult } from "@/lib/errors";
@@ -82,6 +83,7 @@ export function MessageEditor({
     }
   };
 
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (_prev: ActionResult | null, fd: FormData) => {
     const res = await saveMessage(k, fd).catch(() => null);
     if (!res) {
@@ -89,7 +91,7 @@ export function MessageEditor({
       return null;
     }
     if (res.ok) {
-      notify.success("Mensagem salva");
+      await salvo("Mensagem salva");
       onSaved(nextSettings());
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -278,9 +280,14 @@ export function MessageEditor({
               Desfazer
             </button>
           ) : null}
-          <SubmitButton pendingLabel="Salvando…" className="w-full !rounded-full">
+          <SaveButton
+            pendingLabel="Salvando…"
+            savedLabel="Mensagem salva"
+            salvar={salvar}
+            className="w-full !rounded-full"
+          >
             Salvar
-          </SubmitButton>
+          </SaveButton>
         </div>
       </div>
 

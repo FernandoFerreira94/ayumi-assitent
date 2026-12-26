@@ -45,6 +45,7 @@ import {
 } from "./payout";
 import type { ProClients } from "./ProClientsBlock";
 import { DEFAULT_TERMS, type Bond, type RentPeriod, type Terms } from "./terms";
+import { orOffline } from "@/lib/or-offline";
 
 export { Dot } from "./Dot";
 
@@ -359,24 +360,24 @@ export function ProfessionalSheet({
       notify.error(code);
     };
     if (nameDirty) {
-      const res = await renameProfessional(pro.id, { name: name.trim(), color });
+      const res = await orOffline(renameProfessional(pro.id, { name: name.trim(), color }));
       if (!res.ok) return fail(res.code, res.field);
     }
     if (roleDirty && pro.userId) {
-      const res = await setMemberRole(pro.userId, role, pro.id);
+      const res = await orOffline(setMemberRole(pro.userId, role, pro.id));
       if (!res.ok) return fail(res.code, "role");
     }
     if (termsDirty) {
-      const res = await saveTerms(pro.id, terms);
+      const res = await orOffline(saveTerms(pro.id, terms));
       if (!res.ok) return fail(res.code, res.field);
     }
     if (payoutDirty) {
-      const res = await savePayout(pro.id, { method: payMethod, details: payMethod === "cash" ? null : payDetails });
+      const res = await orOffline(savePayout(pro.id, { method: payMethod, details: payMethod === "cash" ? null : payDetails }));
       if (!res.ok) return fail(res.code, res.field);
     }
     if (periodDirty && period) {
       // Escolher o padrão volta a seguir o salão (null)
-      const res = await setProfessionalPeriod(pro.id, period === pro.payroll?.salon ? null : period);
+      const res = await orOffline(setProfessionalPeriod(pro.id, period === pro.payroll?.salon ? null : period));
       if (!res.ok) return fail(res.code, res.field);
     }
     setBusy(false);
@@ -917,7 +918,7 @@ function AccessSection({ pro, onDone, onChanged }: { pro: TeamMember; onDone: ()
             type="button"
             className="min-h-11 rounded-full font-bold text-fail"
             onClick={async () => {
-              const res = await cancelInvite(pro.inviteId!);
+              const res = await orOffline(cancelInvite(pro.inviteId!));
               if (!res.ok) return notify.error(res.code);
               notify.success("Convite cancelado");
               onDone();
@@ -958,7 +959,7 @@ function ActiveSection({
 
   async function deactivate(plan: Plan) {
     setBusy(true);
-    const res = await removeProfessional(pro.id, plan);
+    const res = await orOffline(removeProfessional(pro.id, plan));
     setBusy(false);
     if (!res.ok) {
       if (res.code === "HAS_FUTURE_APPOINTMENTS") return setNeedsPlan(true);
@@ -970,7 +971,7 @@ function ActiveSection({
 
   async function reactivate() {
     setBusy(true);
-    const res = await reactivateProfessional(pro.id);
+    const res = await orOffline(reactivateProfessional(pro.id));
     setBusy(false);
     if (!res.ok && res.code === "BILLING_SEATS_FULL") return setSeatLimit(Number(res.field) || 1);
     if (!res.ok) return notify.error(res.code);
@@ -1058,7 +1059,7 @@ export function InvitePanel({
     // Função: o alvo só existe depois de um passo anterior (criar a agenda); null = esse passo já avisou o erro
     const resolved = typeof target === "function" ? await target() : target;
     if (!resolved) return setBusy(false);
-    const res = await inviteMember(resolved, name);
+    const res = await orOffline(inviteMember(resolved, name));
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     setLink(res.data);

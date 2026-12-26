@@ -96,7 +96,7 @@ export function PayForm({
           return true;
         }
         if (r.field !== "shownDay") return false;
-        notify.problem("A data da cobrança mudou. Confira e toque de novo.");
+        notify.problem("A data da cobrança mudou", "Confira e toque de novo.");
         router.refresh();
         return true;
       },

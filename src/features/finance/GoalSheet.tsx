@@ -8,6 +8,7 @@ import { useGlass } from "@/features/glass/useGlass";
 import { messageFor } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
 import { saveMonthlyGoal } from "./actions";
+import { orOffline } from "@/lib/or-offline";
 
 const GoalInput = lazy(() => import("./GoalInput").then((m) => ({ default: m.GoalInput })));
 
@@ -25,7 +26,7 @@ export function GoalSheet({ goalCents }: { goalCents: number | null }) {
     const fd = new FormData();
     fd.set("goal", goal);
     start(async () => {
-      const res = await saveMonthlyGoal(fd);
+      const res = await orOffline(saveMonthlyGoal(fd));
       if (res.ok) {
         notify.success(done);
         setOpen(false);

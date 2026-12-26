@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { CampoDia } from "@/components/ui/CampoDia";
 import { Drawer } from "vaul";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
@@ -193,16 +194,16 @@ function OtherSlot({ start, onAdd }: { start: { date: string; time: string }; on
   const roleta = useRef<RoletaRef>(null);
   return (
     <div className="grid gap-2.5 rounded-3xl bg-soft p-3">
-      <label className="grid gap-1 text-[13px] font-bold text-muted">
+      <div className="grid gap-1 text-[13px] font-bold text-muted">
         Dia
-        <input
-          type="date"
+        <CampoDia
+          ariaLabel="Dia"
           value={date}
           min={today}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={setDate}
           className="min-h-11 rounded-xl border border-line bg-white px-3 text-base text-fg"
         />
-      </label>
+      </div>
       <RoletaHora ref={roleta} inicio={start.time} />
       <button
         type="button"

@@ -41,8 +41,8 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
     if (shown.current) return;
     shown.current = true;
     if (flash === "ok") notify.success("Conta conectada", "As assinaturas passam a cair nela.");
-    else if (flash === "erro") notify.problem("Não deu para conectar. Nada mudou. Tente de novo.");
-    else if (flash === "cancelado") notify.problem("Conexão cancelada. Nada mudou.");
+    else if (flash === "erro") notify.problem("Não deu para conectar", "Nada mudou. Tente de novo.");
+    else if (flash === "cancelado") notify.problem("Conexão cancelada", "Nada mudou.");
   }, [flash]);
 
   const connected = view.status !== "env";

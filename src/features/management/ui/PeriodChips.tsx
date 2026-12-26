@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useGlass } from "@/features/glass/useGlass";
+import { DateRangeField } from "@/components/ui/DateRangeField";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Drawer } from "vaul";
@@ -97,6 +99,7 @@ function PeriodSheet({
 }) {
   const side = useSheetSide();
   const router = useRouter();
+  const glass = useGlass();
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
   const invalid = !isDateStr(from) || !isDateStr(to) || from > to;
@@ -127,6 +130,9 @@ function PeriodSheet({
             <Drawer.Description className="text-sm font-semibold text-muted">
               Os números entre as duas datas, as duas inclusive.
             </Drawer.Description>
+            {glass ? (
+              <DateRangeField startLabel="De" endLabel="Até" startsOn={from} endsOn={to} onStartsOn={setFrom} onEndsOn={setTo} required />
+            ) : (
             <div className="grid grid-cols-2 gap-3">
               <label className="grid gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
                 De
@@ -144,6 +150,7 @@ function PeriodSheet({
                 />
               </label>
             </div>
+            )}
             {from > to ? (
               <p role="alert" className="text-sm font-semibold text-fail">
                 A data final vem depois da inicial.
