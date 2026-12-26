@@ -152,7 +152,7 @@ d("chave de aparelho da Siri (Postgres real)", () => {
   });
 
   it("nenhum comando entrega a agenda de outra profissional", async () => {
-    // Só os comandos que falam nome; o filtro dos livres é coberto pelo teste do bloqueio
+    // Só os comandos que falam nome; o filtro dos livres é coberto pelo teste dos livres, logo abaixo
     for (const comando of ["agenda-hoje", "agenda-amanha", "proximo", "confirmar", "resumo"]) {
       expect(await fala(comando, "u-prof-a")).not.toContain("Bia");
       // A recepção vê o salão todo: sem o filtro, o mesmo comando diria "Bia"
@@ -161,15 +161,21 @@ d("chave de aparelho da Siri (Postgres real)", () => {
   });
 
   it("livres: o expediente, os ocupados e os bloqueios são os da própria agenda", async () => {
+    const date = addDays(todayStr(), 1);
+    let daP1: string | undefined;
     try {
       // P2 não é a primeira do salão, e 10h–17h não é o expediente padrão
       for (let weekday = 0; weekday < 7; weekday++)
         await admin`insert into working_hours (tenant_id,professional_id,weekday,opens,closes)
           values (${A},${P2},${weekday},'10:00','17:00')`;
-      const date = addDays(todayStr(), 1);
-      // Bloqueio da P1: não vale para a P2
+      // Atendimento e bloqueio da P1: não valem para a P2
       await admin`insert into blocks (tenant_id,professional_id,starts_at,ends_at,reason)
         values (${A},${P1},${toInstant(date, "13:00")},${toInstant(date, "14:00")},'Médico')`;
+      [{ id: daP1 }] = await admin`insert into appointments
+          (tenant_id,client_id,service_id,professional_id,starts_at,ends_at,price_cents,status)
+        select tenant_id,client_id,service_id,professional_id,
+          ${toInstant(date, "15:00")}::timestamptz,${toInstant(date, "16:00")}::timestamptz,price_cents,status
+        from appointments where professional_id = ${P1} limit 1 returning id`;
       // Só o atendimento da Bia amanhã (10h às 11h) ocupa
       expect(await fala("livres-amanha", "u-prof-bia")).toBe("Amanhã você tem livre das onze às cinco da tarde.");
       const [from, to] = dayRange(date);
@@ -177,6 +183,7 @@ d("chave de aparelho da Siri (Postgres real)", () => {
         values (${A},${P2},${from},${to},'Folga')`;
       expect(await fala("livres-amanha", "u-prof-bia")).toBe("Amanhã você não tem horário livre.");
     } finally {
+      if (daP1) await admin`delete from appointments where id = ${daP1}`;
       await admin`delete from blocks where tenant_id = ${A}`;
       await admin`delete from working_hours where tenant_id = ${A}`;
     }
