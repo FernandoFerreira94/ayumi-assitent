@@ -1,0 +1,100 @@
+import "server-only";
+import { count, eq } from "drizzle-orm";
+import type { Tx } from "@/db/client";
+import { appointments, clients, professionals, services, tenants } from "@/db/schema";
+import { serviceLabel } from "@/features/appointments/core";
+import type { Status } from "@/features/appointments/schema";
+import { lockTenant } from "@/features/blocks/core";
+import { paidCentsSql } from "@/features/wallet/core";
+import type { Outcome } from "@/features/wallet/rules";
+
+class Desfaz {
+  constructor(readonly valor: unknown) {}
+}
+
+/**
+ * Roda `fn` num savepoint e sempre desfaz. Devolve o resultado de `fn`.
+ * Só serve para quem grava apenas no banco: efeito externo (Google, WhatsApp, fila) não volta.
+ */
+export async function ensaio<T>(tx: Tx, fn: (sp: Tx) => Promise<T>): Promise<T> {
+  return tx
+    .transaction(async (sp) => {
+      throw new Desfaz(await fn(sp));
+    })
+    .catch((e) => {
+      if (e instanceof Desfaz) return e.valor as T;
+      throw e;
+    });
+}
+
+export type Horario = {
+  id: string;
+  clientName: string;
+  service: string;
+  /** Só em conta com 2 ou mais profissionais ativos */
+  professional: string | null;
+  startsAt: string;
+  endsAt: string;
+  status: Status;
+  priceCents: number;
+  paidCents: number;
+  awaitingOwner: boolean;
+  hasPhone: boolean;
+  cancelNoticeOn: boolean;
+};
+
+/** Lê o atendimento e o trava (for update) até o fim da transação. */
+export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
+  const [t] = await tx.select({ id: tenants.id, cancelNotice: tenants.cancelNotice }).from(tenants);
+  if (!t) return null;
+  // A trava do estúdio vem antes da linha, a mesma ordem de mover e editar: ao contrário, daria deadlock
+  await lockTenant(tx, t.id);
+  const [travado] = await tx.select({ id: appointments.id }).from(appointments).where(eq(appointments.id, id)).for("update");
+  if (!travado) return null;
+  // Outro comando depois da trava: a soma do extrato precisa enxergar o pagamento que entrou enquanto ela esperava
+  const [a] = await tx
+    .select({
+      clientName: clients.name,
+      phone: clients.phoneE164,
+      service: serviceLabel,
+      professional: professionals.displayName,
+      startsAt: appointments.startsAt,
+      endsAt: appointments.endsAt,
+      status: appointments.status,
+      priceCents: appointments.priceCents,
+      paidCents: paidCentsSql,
+      awaitingOwner: appointments.awaitingOwner,
+    })
+    .from(appointments)
+    .innerJoin(clients, eq(clients.id, appointments.clientId))
+    .innerJoin(services, eq(services.id, appointments.serviceId))
+    .leftJoin(professionals, eq(professionals.id, appointments.professionalId))
+    .where(eq(appointments.id, id));
+  if (!a) return null;
+  const [team] = await tx.select({ n: count() }).from(professionals).where(eq(professionals.active, true));
+  const { phone, professional, startsAt, endsAt, ...rest } = a;
+  return {
+    ...rest,
+    id,
+    professional: (team?.n ?? 0) >= 2 ? professional : null,
+    startsAt: startsAt.toISOString(),
+    endsAt: endsAt.toISOString(),
+    hasPhone: !!phone,
+    cancelNoticeOn: t.cancelNotice,
+  };
+}
+
+/** Retrato do que o resumo mostrou: se qualquer item mudar até o toque final, nada é feito. */
+export function seloDe(h: Horario, wallet: Outcome | null): string {
+  return JSON.stringify([
+    h.status,
+    h.startsAt,
+    h.endsAt,
+    h.service,
+    h.priceCents,
+    h.paidCents,
+    wallet && [wallet.toCredit, wallet.retained, wallet.sessionBack],
+  ]);
+}
+
+export type ConferenciaHorario = { horario: Horario; wallet: Outcome | null; selo: string };

@@ -66,6 +66,7 @@ import { parsePackageSale } from "@/features/wallet/package-sale";
 import { sellWithBooking } from "@/features/wallet/book-sale";
 import { maySellPackage } from "@/features/wallet/offer-actor";
 import { relinkOnRenew } from "@/features/fixed-slots/core";
+import { lerHorario, seloDe } from "@/features/conferencia/server";
 import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 
 class RollbackWith extends Error {
@@ -692,6 +693,8 @@ export async function rescheduleAppointment(
   isUndo = false,
   /** Arraste entre colunas: passa para esta profissional. */
   professionalId?: string | null,
+  /** Começo (ISO) que a conferência mostrou; se o horário já saiu de lá, nada é feito (CHANGED). */
+  seenStart?: string,
 ): Promise<
   ActionResult<{ sync: SyncResult; moved: boolean; notice: RescheduleNoticeResult | null; linkCleared: boolean }>
 > {
@@ -711,8 +714,9 @@ export async function rescheduleAppointment(
         .multipleOf(15),
       notifyClient: z.boolean(),
       replace: replaceInput.optional(),
+      seenStart: z.string().datetime().optional(),
     })
-    .safeParse({ id, date, time, durationMin, notifyClient, replace });
+    .safeParse({ id, date, time, durationMin, notifyClient, replace, seenStart });
   if (!p.success) return fail("VALIDATION");
   const startsAt = toInstant(p.data.date, p.data.time);
   const endsAt = new Date(startsAt.getTime() + p.data.durationMin * 60_000);
@@ -725,6 +729,8 @@ export async function rescheduleAppointment(
     }
     const res = await withTenant(tenantId, async (tx) => {
       if (!(await mayEditAppointments(tx, me, [p.data.id]))) return fail("FORBIDDEN");
+      const stale = await movedSinceSeen(tx, p.data.id, p.data.seenStart);
+      if (stale) return stale;
       // Atendimento futuro não vai para um horário que já venceu (corrigir quem passou e o Desfazer recente seguem livres)
       const [cur] = await tx
         .select({ startsAt: appointments.startsAt })
@@ -772,6 +778,8 @@ const editInput = z.object({
   /** true = a dona escolheu avisar a cliente; sem = não avisa (nada sai sem ela escolher) */
   notify: z.boolean().optional(),
   replace: replaceInput.optional(),
+  /** Começo (ISO) que a conferência mostrou */
+  seenStart: z.string().datetime().optional(),
 });
 
 /** Reagenda e/ou troca o serviço pelo card da agenda (a cliente pediu "3" ou combinou por conversa). */
@@ -786,6 +794,8 @@ export async function editAppointmentAction(input: {
   notify?: boolean;
   /** Cancelar esta reserva e usar o horário dela. */
   replace?: { reservedId: string; notifyClient: boolean };
+  /** Começo (ISO) que a conferência mostrou; se o horário já saiu de lá, nada é feito (CHANGED). */
+  seenStart?: string;
 }): Promise<ActionResult<{ sync: SyncResult; notice: RescheduleNoticeResult | null; linkCleared: boolean }>> {
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
@@ -793,13 +803,15 @@ export async function editAppointmentAction(input: {
   const p = editInput.safeParse(input);
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   try {
-    const { id, notify, replace, ...fields } = p.data;
+    const { id, notify, replace, seenStart, ...fields } = p.data;
     // Sem aviso, mas o horário novo já está na janela do 1º aviso: o aviso sai (senão o lembrete sai solto)
     let notice: RescheduleNotice = notify === true ? "now" : "skip";
     const startsAt = toInstant(fields.date, fields.time);
     let accepted = false;
     const res = await withTenant(tenantId, async (tx) => {
       if (!(await mayEditAppointments(tx, me, [id]))) return fail("FORBIDDEN");
+      const stale = await movedSinceSeen(tx, id, seenStart);
+      if (stale) return stale;
       accepted = await isAskedSlot(tx, id, startsAt);
       // Já confirmado não pede confirmação no lembrete: vale só a escolha da dona
       if (!accepted) notice = await effectiveEditNotice(tx, tenantId, startsAt, notice);
@@ -922,6 +934,14 @@ export async function editAppointmentDetailsAction(
   }
 }
 
+/** Trava o horário e confere se ainda começa onde a tela mostrou; sem `seenStart` não lê nada. */
+async function movedSinceSeen(tx: Tx, id: string, seenStart?: string): Promise<ActionResult<never> | null> {
+  if (seenStart === undefined) return null;
+  const h = await lerHorario(tx, id);
+  if (!h) return fail("NOT_FOUND");
+  return Date.parse(h.startsAt) === Date.parse(seenStart) ? null : fail("CHANGED");
+}
+
 /** O horário novo é o que a cliente pediu? Ler antes de mover, que zera o pedido. */
 async function isAskedSlot(tx: Tx, id: string, startsAt: Date): Promise<boolean> {
   const [a] = await tx
@@ -1042,13 +1062,20 @@ export async function updateStatus(
   status: string,
   /** Cancelar: avisar a cliente no WhatsApp (sai depois do Desfazer) */
   notifyClient = false,
+  /** Selo da conferência: se o horário ou o destino do dinheiro mudou desde o resumo, nada é feito (CHANGED) */
+  selo?: string,
 ): Promise<ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }>> {
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId, userId } = me;
   const p = z
-    .object({ id: z.string().uuid(), status: z.enum(STATUSES), notifyClient: z.boolean() })
-    .safeParse({ id, status, notifyClient });
+    .object({
+      id: z.string().uuid(),
+      status: z.enum(STATUSES),
+      notifyClient: z.boolean(),
+      selo: z.string().max(2000).optional(),
+    })
+    .safeParse({ id, status, notifyClient, selo });
   if (!p.success) return fail("VALIDATION");
   try {
     let told = false;
@@ -1059,8 +1086,17 @@ export async function updateStatus(
         const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
         told = t?.on !== false;
       }
-      return setStatus(tx, p.data.id, p.data.status, new Date(), userId, told);
-    }, staffAuthor(me));
+      // Lido (e travado) antes de gravar: o selo compara com o que o resumo mostrou
+      const antes = p.data.selo === undefined ? undefined : await lerHorario(tx, p.data.id);
+      if (antes === null) return fail("NOT_FOUND");
+      const r = await setStatus(tx, p.data.id, p.data.status, new Date(), userId, told);
+      // Só depois de gravar se sabe o destino do dinheiro; diferente do resumo, desfaz a transação inteira
+      if (antes && r.ok && seloDe(antes, r.data.wallet) !== p.data.selo) throw new RollbackWith(fail("CHANGED"));
+      return r;
+    }, staffAuthor(me)).catch((e) => {
+      if (e instanceof RollbackWith) return e.result;
+      throw e;
+    });
     if (!res.ok) return res;
     revalidatePath("/agenda");
     revalidatePath("/agendamentos");
