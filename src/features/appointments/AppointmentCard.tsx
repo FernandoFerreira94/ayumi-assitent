@@ -86,6 +86,8 @@ type Props = {
   /** Extra do agendamento ("Hidratação" + R$ 20,00), já somado no valor */
   extra?: { label: string | null; value: string } | null;
   notes?: string | null;
+  /** Nota que o cliente deu ao atendimento pelo link (1 a 5). Sem = não mostra. */
+  stars?: number | null;
   /** Pagamento da cliente (selo que abre a folha de marcar). Sem = não mostra. */
   payment?: PaymentView | null;
   /** Sessão de pacote que este horário usa: selo "Pelo pacote · Sessão 3 de 6 · restam 3". */
@@ -153,6 +155,7 @@ export function AppointmentCard({
   discount,
   extra,
   notes,
+  stars,
   payment,
   session,
   fixed,
@@ -459,6 +462,16 @@ export function AppointmentCard({
         <p className="rounded-xl bg-soft px-3 py-2 text-sm font-semibold">
           <span className="text-muted">Observação: </span>
           {notes}
+        </p>
+      ) : null}
+      {stars ? (
+        <p className="flex items-center gap-2 rounded-xl bg-soft px-3 py-2 text-sm font-semibold">
+          <span className="text-muted">Nota do cliente:</span>
+          <span aria-hidden="true" className="tracking-wider text-wait">
+            {"★".repeat(stars)}
+            {"☆".repeat(5 - stars)}
+          </span>
+          <span className="ml-auto tabular-nums">{stars} de 5</span>
         </p>
       ) : null}
       {inSheet ? <FichaHint clientId={clientId} clientName={clientName} appointmentId={id} nested /> : null}

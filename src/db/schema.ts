@@ -1198,6 +1198,19 @@ export const googleEventLinks = pgTable(
   (t) => [primaryKey({ columns: [t.appointmentId, t.accountUserId] })],
 );
 
+/** Nota que o cliente dá ao atendimento pelo link (0169): uma por agendamento, 1 a 5. */
+export const appointmentRatings = pgTable("appointment_ratings", {
+  appointmentId: uuid("appointment_id")
+    .primaryKey()
+    .references(() => appointments.id, { onDelete: "cascade" }),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  stars: smallint("stars").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** "Lembrar neste celular" (0132): hash do token do cookie por estabelecimento e telefone. */
 export const publicBookingDevices = pgTable(
   "public_booking_devices",

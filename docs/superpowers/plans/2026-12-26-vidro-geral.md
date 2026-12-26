@@ -28,4 +28,4 @@ folha aberta dentro de folha; profissional sem acesso a bloqueio de outros; meno
 - [x] 12. Knob na comissão (o campo de digitar fica ao lado); Level em "Contei" do estoque (até 30 un.); Magnifier no comprovante.
 - [x] 13. Photo Card no perfil da Equipe; Pin Pad no código do link do cliente (colar e preenchimento automático continuam).
 - [x] 14. Navbar no topo do site no celular, só com `?vidro=1`.
-- [ ] 15. Rating e Like: guardam dado novo (migration), plano próprio.
+- [x] 15. Rating e Like: plano próprio em `2026-12-26-nota-e-curtir.md`.

@@ -95,6 +95,8 @@ export type AgendaAppointment = Span & {
   /** Extra deste agendamento (migration 0068), já formatado; null = sem extra. */
   extra?: { label: string | null; value: string } | null;
   notes: string | null;
+  /** Nota que o cliente deu pelo link (1 a 5) */
+  stars?: number | null;
   payment: PaymentView;
   /** Sessão de pacote deste horário ("Sessão 3 de 6 · restam 3"); null = não usa pacote. */
   session?: SessionUse | null;
@@ -1232,6 +1234,7 @@ export function AgendaDay({
                   discount={detailAppt.discount}
                   extra={detailAppt.extra}
                   notes={detailAppt.notes}
+                  stars={detailAppt.stars}
                   payment={detailAppt.payment}
                   session={detailAppt.session}
                   autoDone={detailAppt.autoDone}

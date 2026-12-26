@@ -8,15 +8,16 @@ import { Icon, IconTile } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 import { dismissPlatformNotice } from "../actions";
 import type { PlatformNotice } from "../rules";
+import { CurtirAviso } from "./CurtirAviso";
 import { NoticeCard } from "./NoticeCard";
 
-type Notice = Pick<PlatformNotice, "id" | "title" | "body" | "tone">;
+type Notice = Pick<PlatformNotice, "id" | "title" | "body" | "tone" | "liked">;
 const ticketHref = (n: number) => `/ajustes/suporte?chamado=${n}`;
 
-/** Avisos do topo do Painel: um cartão por aviso; com a chave e 2 ou mais, uma pilha de vidro. */
+/** Avisos do topo do Painel: um cartão por aviso; com a chave, o vidro (2 ou mais viram pilha). */
 export function NoticeList({ notices, news }: { notices: Notice[]; news: number | null }) {
   const glass = useGlass();
-  if (glass && notices.length + (news ? 1 : 0) > 1) return <Pile notices={notices} news={news} />;
+  if (glass) return <Pile notices={notices} news={news} />;
   return (
     <div className="mb-4 grid gap-2">
       {news ? (
@@ -81,7 +82,7 @@ function Pile({ notices, news }: { notices: Notice[]; news: number | null }) {
   );
 }
 
-function NoticeItem({ notice: { title, body, tone }, onDismiss }: { notice: Notice; onDismiss: () => void }) {
+function NoticeItem({ notice: { id, title, body, tone, liked }, onDismiss }: { notice: Notice; onDismiss: () => void }) {
   const important = tone === "important";
   return (
     <li data-glass-host="" className="aviso-vidro glass">
@@ -93,6 +94,7 @@ function NoticeItem({ notice: { title, body, tone }, onDismiss }: { notice: Noti
           {title}
         </h3>
         <p className="whitespace-pre-line text-sm font-semibold leading-snug text-muted">{body}</p>
+        {important ? null : <CurtirAviso id={id} title={title} liked={!!liked} />}
       </div>
       <button
         type="button"

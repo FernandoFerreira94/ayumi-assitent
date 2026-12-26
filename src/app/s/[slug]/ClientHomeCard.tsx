@@ -5,11 +5,13 @@ import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { TileTitle } from "@/components/ui/Icon";
 import type { ClientHome } from "@/features/public-booking/home";
+import type { RatingAsk } from "@/features/public-booking/rating";
 import { formatBRL } from "@/lib/dates";
 import { messageFor } from "@/lib/errors";
 import { loadVisitsAction } from "./actions";
 import { dayMonth } from "./dates";
 import { NextAppointment, type ChangeKind } from "./NextAppointment";
+import { VisitRating } from "./VisitRating";
 
 type Visit = ClientHome["visits"][number];
 
@@ -17,6 +19,7 @@ type Visit = ClientHome["visits"][number];
 export function ClientHomeCard({
   slug,
   home,
+  rating = null,
   contactPhone,
   onChange,
   canRepeat,
@@ -28,6 +31,7 @@ export function ClientHomeCard({
   slug: string;
   salon: string;
   home: ClientHome;
+  rating?: RatingAsk | null;
   contactPhone: string | null;
   onChange: (kind: ChangeKind) => void;
   /** Só repete serviço que ainda está na página (ativo, visível e agendável pelo link). */
@@ -90,6 +94,7 @@ export function ClientHomeCard({
       {home.next ? (
         <NextAppointment salon={salon} next={home.next} contactPhone={contactPhone} address={home.address} busy={busy} onChange={onChange} />
       ) : null}
+      {rating ? <VisitRating slug={slug} visit={rating} /> : null}
       {home.visits.length > 0 ? (
         <>
           <p className="text-sm font-bold text-muted">Suas visitas</p>

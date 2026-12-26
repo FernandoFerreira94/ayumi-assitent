@@ -2,6 +2,7 @@ import { replaceOpenOffers } from "@/features/reschedule-offers/state";
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import {
+  appointmentRatings,
   appointmentServices,
   appointments,
   clientLedger,
@@ -1359,11 +1360,13 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       fixedTime: fixedSlots.time,
       fixedEveryWeeks: fixedSlots.everyWeeks,
       serviceParts,
+      stars: appointmentRatings.stars,
     })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .leftJoin(fixedSlots, and(eq(fixedSlots.id, appointments.fixedSlotId), isNull(fixedSlots.endedAt)))
+    .leftJoin(appointmentRatings, eq(appointmentRatings.appointmentId, appointments.id))
     .where(
       and(
         gte(appointments.startsAt, from),
