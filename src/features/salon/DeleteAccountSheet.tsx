@@ -8,6 +8,7 @@ import { Reserva } from "@/components/ui/Reserva";
 import { TypeToConfirmSheet } from "@/components/ui/TypeToConfirmSheet";
 import { useGlass } from "@/features/glass/useGlass";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { resetLock } from "@/features/native/lock";
 import { setLeaving } from "@/features/native/widget-core";
 import { authClient } from "@/lib/auth-client";
 import { deleteAccount } from "./actions";
@@ -28,6 +29,7 @@ export function DeleteAccountSheet({ variant = "link" }: { variant?: "link" | "r
       notify.error(res && !res.ok ? res.code : "NETWORK", () => void confirm(text));
       return false;
     }
+    await resetLock();
     await unlinkDeviceOnSignOut();
     await authClient.signOut().catch(() => undefined);
     // Segue sem recarregar: o próximo login precisa poder ligar o aparelho
