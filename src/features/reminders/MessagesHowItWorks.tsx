@@ -16,7 +16,7 @@ const TOPICS = [
   },
   {
     title: "1º e 2º aviso",
-    text: "Um texto só para todos os clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” e as opções 1 Confirmado, 2 Reagendar e 3 Cancelar; quem já confirmou recebe só o seu texto. Com os dois avisos desligados, ele recebe só a mensagem do agendamento.",
+    text: "Um texto só para todos os clientes. O fim é do app: quem ainda não confirmou recebe “Pode me confirmar?” e o convite para pedir por ali se precisar remarcar ou cancelar; quem já confirmou recebe só o seu texto. Com os dois avisos desligados, ele recebe só a mensagem do agendamento.",
   },
   {
     title: "Remarcação",
@@ -28,7 +28,7 @@ const TOPICS = [
   },
   {
     title: "Respostas do cliente",
-    text: "Quando ele responde 1, 2 ou 3 ao aviso (ou escreve com as palavras dele), recebe a resposta daquele número; a de remarcar pergunta qual dia ou horário ele prefere. Conversa solta nunca recebe resposta automática.",
+    text: "Quando ele responde ao aviso, com as palavras dele, recebe a resposta certa para confirmar, remarcar ou cancelar; a de remarcar pergunta qual dia ou horário ele prefere. Conversa solta nunca recebe resposta automática.",
   },
   {
     title: "Sempre enviadas",
@@ -36,7 +36,7 @@ const TOPICS = [
   },
   {
     title: "Leitura das respostas",
-    text: "Resposta com número (1, 2 ou 3) é entendida sem IA. Quando ele escreve com as palavras dele, a IA lê e entende se confirmou, quer remarcar ou cancelar. O horário nunca é cancelado nem mudado sozinho: você é avisado e decide. Qualquer dúvida fica com você.",
+    text: "O cliente responde do jeito dele, e a IA lê e entende se confirmou, quer remarcar ou cancelar. O horário nunca é cancelado nem mudado sozinho: você é avisado e decide. Qualquer dúvida fica com você.",
   },
 ] as const;
 

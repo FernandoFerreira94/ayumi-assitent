@@ -103,7 +103,7 @@ export function SuggestionCard({
       if (!res?.ok) {
         const code = res ? res.code : "NETWORK";
         // O texto do catálogo para chamado encerrado fala com o salão
-        if (code === "TICKET_CLOSED") notify.problem("Esse chamado já foi resolvido.", "A pessoa pode reabrir pelo app.");
+        if (code === "TICKET_CLOSED") notify.problem("Esse chamado já foi resolvido", "A pessoa pode reabrir pelo app.");
         else notify.error(code);
         if (LOST.has(code)) setLost(runId);
         if (OUTDATED.has(code)) router.refresh();

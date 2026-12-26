@@ -9,7 +9,7 @@ const TZ = "America/Sao_Paulo";
 const AHEAD_DAYS = 15;
 
 const chip =
-  "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
+  "escolha inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
 
 export type LinkWhen = { date: string; time: string };
 

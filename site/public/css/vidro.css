@@ -1,0 +1,24 @@
+/* Liquid Glass no site: só vale com html.vidro (js/vidro-liga.js). O fundo daqui vale até o motor desenhar, e para sempre sem WebGL2. */
+.vidro [data-glass-host]{position:relative;isolation:isolate}
+.vidro #hero .ctas .btn:hover{transform:none}
+/* O motor pinta com a cor do botão e não aceita degradê */
+.vidro #hero .ctas .btn-tint{background:var(--primary)}
+
+.vidro .qs{gap:10px 18px}
+.vidro .qs>div,.vidro .qs>div:first-child,.vidro .qs>div:last-child{display:grid;gap:10px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.vidro .pergunta{border-radius:22px;padding:4px 20px;background:rgba(255,255,255,.86);border:1px solid rgba(139,120,230,.3)}
+.vidro .pergunta summary{min-height:52px}
+.vidro .pergunta summary:focus-visible{border-radius:14px}
+
+.vidro #planos .free{display:none}
+.vidro .plan[data-plan-id=individual]{position:relative}
+.vidro .selo-oferta{position:absolute;top:-14px;right:24px;display:inline-flex;align-items:center;width:128px;height:26px;border-radius:999px;background:var(--primary);color:#fff;font:700 13px/1 var(--display);white-space:nowrap;pointer-events:none}
+.selo-oferta .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.selo-oferta [data-glass-fallback]{display:flex;width:100%;overflow:hidden;border-radius:999px}
+.selo-oferta [data-glass-marquee]{display:flex;flex:none}
+.selo-oferta [data-glass-marquee]>span{display:flex;align-items:center;gap:6px;padding-left:6px}
+.selo-oferta [data-glass-marquee]>span>span+span{width:4px;height:4px;border-radius:4px}
+.selo-oferta [data-glass-fallback]+[data-glass-fallback]{display:none}
+@media(prefers-reduced-motion:reduce){.selo-oferta [data-glass-fallback]{display:none}.selo-oferta [data-glass-fallback]+[data-glass-fallback]{display:block;text-align:center}}
+
+@media(hover:hover) and (pointer:fine){.vidro .pg .carro{cursor:grab}.vidro .pg .carro.puxando{cursor:grabbing;scroll-snap-type:none;user-select:none}.vidro .pg .carro img{-webkit-user-drag:none}}

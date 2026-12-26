@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { Drawer } from "vaul";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
@@ -14,6 +15,7 @@ import { stockMoveAction } from "../actions";
 import type { ProductRow } from "../core";
 import { expenseTooBig, stockSheetKinds } from "../rules";
 import { fieldClass } from "./ProductSheet";
+import { orOffline } from "@/lib/or-offline";
 
 /** Os quatro tipos que a folha grava; venda e devolução chegam com a Parte 2. */
 export type SheetKind = "purchase" | "internal_use" | "loss" | "count";
@@ -94,11 +96,15 @@ function MoveForm({
   const [qtyText, setQtyText] = useState(String(initialKind === "count" ? Math.max(product.stock, 0) : 1));
   const [cost, setCost] = useState(product.costCents != null ? maskMoney(String(product.costCents)) : "");
   const [asExpense, setAsExpense] = useState(true);
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (prev: Result | null, fd: FormData) => {
-    const res = await stockMoveAction(prev, fd);
+    const res = await orOffline(stockMoveAction(prev, fd));
     if (res.ok) {
-      if (!res.data.changed) notify.info("O estoque já estava certo");
-      else notify.success("Estoque atualizado", res.data.expense ? "Despesa lançada no Financeiro" : undefined);
+      if (!res.data.changed) {
+        // Nem salvou nem falhou: o botão não diz nada
+        salvar.solta();
+        notify.info("O estoque já estava certo");
+      } else await salvo("Estoque atualizado", res.data.expense ? "Despesa lançada no Financeiro" : undefined);
       onDone();
     } else if (res.code !== "VALIDATION") notify.error(res.code);
     return res;
@@ -140,7 +146,7 @@ function MoveForm({
                   role="radio"
                   aria-checked={kind === k.id}
                   onClick={() => pickKind(k.id)}
-                  className="btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
+                  className="escolha btn-glass min-h-11 rounded-full px-4 text-base font-bold aria-checked:bg-primary aria-checked:text-on-primary"
                 >
                   {k.label}
                 </button>
@@ -234,7 +240,9 @@ function MoveForm({
                   : messageFor("VALIDATION")}
             </p>
           ) : null}
-          <SubmitButton pendingLabel="Salvando…">{submitLabel(kind, qty)}</SubmitButton>
+          <SaveButton pendingLabel="Salvando…" savedLabel={isPurchase && asExpense && costCents ? "Estoque e despesa salvos" : "Estoque atualizado"} salvar={salvar}>
+            {submitLabel(kind, qty)}
+          </SaveButton>
         </form>
       </div>
     </>

@@ -1,19 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
-import { switchToYearlyAction } from "../actions";
 import { getPlan } from "../plans";
+import { payHref } from "../site-choice";
 import type { PlanView } from "../view";
-import type { SiteChoice } from "../site-choice";
-import { AdjustPlanSheet } from "./AdjustPlanSheet";
 import { CancelFlow } from "./CancelFlow";
-import { PlanConfirming } from "./PlanConfirming";
-import { PlanSheet } from "./PlanSheet";
-import { ReadOnlyCard } from "./ReadOnlyCard";
-import { Spinner } from "./PlanSheetShell";
+import { primary } from "./pay-shared";
+import { previousPlanHref, ReadOnlyCard, resubscribeNote } from "./ReadOnlyCard";
 import { StayedCard } from "./StayedCard";
 import { trialInfo } from "../trial";
 import { fmtPlanDate } from "./status-line";
@@ -29,42 +25,39 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-/** Cartão do Plano em Ajustes: um estado por vez, como na prancha. `returned` = acabou de voltar do Mercado Pago. */
+/**
+ * Cartão do Plano em Ajustes: um estado por vez, como na prancha. Só informa e cancela; cadastrar, assinar e mudar
+ * acontecem em /assinar, com o cadastro aberto (`checkoutOpen`).
+ */
 export function PlanCard({
   view,
-  returned = false,
-  choice = null,
+  checkoutOpen = false,
+  chargeOn = null,
 }: {
   view: PlanView;
-  returned?: boolean;
-  /** Plano escolhido no site: abre a folha já marcada, só quando ainda dá para assinar. */
-  choice?: SiteChoice | null;
+  checkoutOpen?: boolean;
+  /** Dia da primeira cobrança de quem assinar agora (`chargeDay`); null = hoje. */
+  chargeOn?: string | null;
 }) {
-  const [choose, setChoose] = useState(() => !!choice && !returned && (view.state === "none" || view.state === "trial" || view.state === "canceled"));
   const [cancel, setCancel] = useState(false);
   // Cada abertura recomeça o cancelar na etapa 1
   const [cancelRun, setCancelRun] = useState(0);
-  const [adjust, setAdjust] = useState(false);
   const [stayed, setStayed] = useState<string | null>(null);
-  const [switching, setSwitching] = useState(false);
   const plan = view.planId ? getPlan(view.planId) : null;
 
-  async function toYearly() {
-    if (switching) return;
-    setSwitching(true);
-    try {
-      const r = await switchToYearlyAction();
-      if (!r.ok) {
-        notify.error(r.code, () => void toYearly());
-        setSwitching(false);
-        return;
-      }
-      window.location.assign(r.data.url);
-    } catch {
-      notify.error("NETWORK", () => void toYearly());
-      setSwitching(false);
-    }
-  }
+  // Teste ou sem plano: o convite a cadastrar o cartão, com o dia em que ele é cobrado
+  const register = checkoutOpen ? (
+    <>
+      <Link href={payHref()} className={primary}>
+        Cadastrar pagamento
+      </Link>
+      <p className="text-sm text-muted">
+        {chargeOn
+          ? `Já pode cadastrar o cartão: a primeira cobrança é só em ${chargeOn}.`
+          : "A primeira cobrança é feita hoje, ao cadastrar o cartão."}
+      </p>
+    </>
+  ) : null;
 
   const head = (icon: "check" | "alert" | "sparkles", tint: "green" | "orange" | "lavender") => (
     <IconTile name={icon} tint={tint} />
@@ -73,8 +66,7 @@ export function PlanCard({
   // Fim do período pago (a próxima cobrança é nulada ao cancelar); cai na próxima cobrança se faltar
   const endsAt = view.currentPeriodEnd ?? view.nextPaymentAt;
 
-  // "Só consulta" tem cartão próprio; recém-voltado do Mercado Pago espera a confirmação do pagamento
-  if (view.state === "read_only" && !returned) return <ReadOnlyCard view={view} />;
+  if (view.state === "read_only") return <ReadOnlyCard view={view} checkoutOpen={checkoutOpen} chargeOn={chargeOn} />;
 
   let body: React.ReactNode;
   switch (stayed ? "stayed" : view.state) {
@@ -112,18 +104,29 @@ export function PlanCard({
             <Row label="Grátis até">{fmtPlanDate(view.trialEndsAt)}</Row>
             <Row label="Depois">Escolha um plano</Row>
           </dl>
-          <button type="button" onClick={() => setChoose(true)} className="btn-tint min-h-13 rounded-2xl px-5 font-bold">
-            Escolher plano
-          </button>
-          <p className="text-sm text-muted">A cobrança começa quando você assinar.</p>
+          {register}
         </div>
       );
       break;
     }
 
     case "pending":
-    case "read_only":
-      body = <PlanConfirming poll={returned} />;
+      body = (
+        <div className="grid gap-3">
+          <div className="flex items-center gap-3">
+            {head("alert", "orange")}
+            <span className="grid">
+              <span className="text-lg font-bold">Cadastro do pagamento não concluído</span>
+              <span className="text-sm font-semibold text-muted">Se você desistiu no meio, nada foi cobrado.</span>
+            </span>
+          </div>
+          {checkoutOpen ? (
+            <Link href={payHref()} className={primary}>
+              Continuar
+            </Link>
+          ) : null}
+        </div>
+      );
       break;
 
     case "past_due":
@@ -176,44 +179,23 @@ export function PlanCard({
           ) : (
             <dl>
               {view.courtesyUntil ? <Row label="Grátis até">{fmtPlanDate(view.courtesyUntil)}</Row> : null}
-              <Row label="Próxima cobrança">{fmtPlanDate(view.nextPaymentAt)}</Row>
+              <Row label={view.trialEndsAt ? "Primeira cobrança" : "Próxima cobrança"}>{fmtPlanDate(view.nextPaymentAt)}</Row>
               <Row label="Valor">{view.amountCents != null ? formatBRL(view.amountCents) : "-"}</Row>
               <Row label="Forma">Cartão pelo Mercado Pago</Row>
             </dl>
           )}
-          {view.state === "active" && !ending && view.interval === "month" ? (
-            <button
-              type="button"
-              onClick={() => void toYearly()}
-              disabled={switching}
-              className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70"
-            >
-              {switching ? (
-                <>
-                  <Spinner /> Abrindo o Mercado Pago…
-                </>
-              ) : (
-                "Mudar para anual (2 meses grátis)"
-              )}
-            </button>
+          {view.state === "canceled" && checkoutOpen ? (
+            <>
+              <p className="text-sm font-semibold text-muted">{resubscribeNote(chargeOn)}</p>
+              <Link href={previousPlanHref(view)} className={primary}>
+                Assinar de novo
+              </Link>
+            </>
           ) : null}
-          {view.state === "canceled" ? (
-            <button
-              type="button"
-              onClick={() => setChoose(true)}
-              className="btn-tint min-h-12 rounded-2xl px-5 font-bold"
-            >
-              Assinar de novo
-            </button>
-          ) : null}
-          {view.state === "active" && !ending && plan ? (
-            <button
-              type="button"
-              onClick={() => setAdjust(true)}
-              className="btn-glass min-h-12 rounded-2xl px-5 font-bold"
-            >
-              Ajustar plano
-            </button>
+          {view.state === "active" && !ending && checkoutOpen ? (
+            <Link href={payHref()} className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
+              Mudar plano ou período
+            </Link>
           ) : null}
           {view.state === "active" && !ending ? (
             <button
@@ -239,12 +221,10 @@ export function PlanCard({
             {head("sparkles", "lavender")}
             <span className="grid">
               <span className="text-lg font-bold">Seu estabelecimento</span>
-              <span className="text-sm font-semibold text-muted">Ainda sem plano. Escolha o seu para assinar.</span>
+              <span className="text-sm font-semibold text-muted">Ainda sem plano.</span>
             </span>
           </div>
-          <button type="button" onClick={() => setChoose(true)} className="btn-tint min-h-13 rounded-2xl px-5 font-bold">
-            Escolher plano
-          </button>
+          {register}
         </div>
       );
   }
@@ -254,22 +234,6 @@ export function PlanCard({
       <section aria-label="Plano" className="glass rounded-[1.4rem] p-4">
         {body}
       </section>
-      <PlanSheet
-        open={choose}
-        onOpenChange={setChoose}
-        defaultPayerEmail={view.defaultPayerEmail}
-        initial={choice}
-      />
-      {view.planId && view.interval ? (
-        <AdjustPlanSheet
-          key={`${view.planId}-${view.autoAgenda}`}
-          open={adjust}
-          onOpenChange={setAdjust}
-          planId={view.planId}
-          interval={view.interval}
-          autoAgenda={view.autoAgenda}
-        />
-      ) : null}
       <CancelFlow
         key={cancelRun}
         open={cancel}

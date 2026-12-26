@@ -11,7 +11,7 @@ import { LINK_HOURS, linkDayLabel, linkOptions, linkWhenLabel } from "../link-sc
 import { PayoutChip } from "./PayoutChip";
 
 const chip =
-  "inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold tabular-nums transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
+  "escolha inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-bold tabular-nums transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-50";
 
 /**
  * Cartão do horário: o link do sinal ainda não saiu, está agendado. Mostra "Link sai qua, 9/12 às 9:00" com

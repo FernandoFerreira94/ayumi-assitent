@@ -99,6 +99,16 @@ export function WeekScroller({
       const i = weekIdx(date);
       if (i >= 0) el.scrollLeft = i * el.clientWidth;
       el.dataset.ready = "1"; // direto no DOM: o React não gerencia este atributo
+      // A resposta pode chegar no meio da rolagem suave das setas. O navegador anima fora da página e ainda soma o último
+      // pedaço depois do valor acima: a faixa parava entre duas semanas. Confere por alguns quadros
+      if (pill && i >= 0) {
+        let left = 6;
+        let frame = requestAnimationFrame(function check() {
+          if (Math.abs(el.scrollLeft - i * el.clientWidth) > 1) el.scrollLeft = i * el.clientWidth;
+          if (--left) frame = requestAnimationFrame(check);
+        });
+        return () => cancelAnimationFrame(frame);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, weeks]);

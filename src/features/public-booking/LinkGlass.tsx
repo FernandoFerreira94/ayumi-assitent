@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, lazy, Suspense, useContext, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, lazy, useContext, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
+import { Reserva } from "@/components/ui/Reserva";
 
 /**
  * Liquid Glass do link: cada peça aqui tem os dois visuais. Sem a chave sai o HTML de sempre e nada do kit é baixado.
@@ -39,9 +40,9 @@ const chip =
 /** O vidro de um grupo ou campo; o elemento de fora leva `data-glass-host`. */
 export function Surface() {
   return (
-    <Suspense fallback={null}>
+    <Reserva fallback={null}>
       <GlassLayer tint={0.82} blur={3.5} swell={false} optics={LIGHT} />
-    </Suspense>
+    </Reserva>
   );
 }
 
@@ -62,9 +63,9 @@ export function LinkButton({
     );
   return (
     <button type="button" {...rest} data-glass-host="" className={`link-botao ${tone === "primary" ? "link-botao-roxo" : "link-botao-claro"} ${size}`}>
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         {tone === "primary" ? <GlassLayer material="tinted" pull={false} /> : <GlassLayer tint={0.8} optics={LIGHT} pull={false} />}
-      </Suspense>
+      </Reserva>
       {children}
     </button>
   );
@@ -81,7 +82,7 @@ export function LinkField({ className, ...rest }: InputHTMLAttributes<HTMLInputE
   );
 }
 
-type Option<T extends string> = { value: T; label: ReactNode };
+type Option<T extends string> = { value: T; label: ReactNode; disabled?: boolean };
 
 /** Uma escolha entre várias. No vidro, uma só lente no grupo corre até a opção tocada (uma por opção pesaria no celular). */
 export function Choice<T extends string>({
@@ -109,7 +110,7 @@ export function Choice<T extends string>({
             key={o.value}
             type="button"
             aria-pressed={o.value === value}
-            disabled={disabled}
+            disabled={disabled || o.disabled}
             onClick={() => onPick(o.value)}
             className={layout === "days" ? `${chip} flex-none flex-col gap-0 py-1 leading-tight` : chip}
           >
@@ -125,17 +126,18 @@ export function Choice<T extends string>({
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step || disabled) return;
     e.preventDefault();
-    const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')];
+    const free = options.filter((o) => !o.disabled);
     const at = radios.indexOf(e.target as HTMLElement);
     const next = (at + step + radios.length) % radios.length;
     radios[next]?.focus();
-    onPick(options[next].value);
+    onPick(free[next].value);
   }
   const group = (
     <div role="radiogroup" aria-label={label} data-glass-host="" onKeyDown={onKeyDown} className={`link-escolha link-escolha-${layout}`}>
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         <GlassLens value={value} orientation="horizontal" />
-      </Suspense>
+      </Reserva>
       {options.map((o, i) => (
         <button
           key={o.value}
@@ -143,7 +145,7 @@ export function Choice<T extends string>({
           role="radio"
           aria-checked={o.value === value}
           tabIndex={i === active ? 0 : -1}
-          disabled={disabled}
+          disabled={disabled || o.disabled}
           onClick={() => onPick(o.value)}
           className="link-opcao"
         >
@@ -179,7 +181,7 @@ export function MultiChoice<T extends string>({ label, value, options, onChange 
   );
   if (!glass) return plain;
   return (
-    <Suspense fallback={plain}>
+    <Reserva fallback={plain}>
       <GlassChips
         aria-label={label}
         options={options}
@@ -188,7 +190,7 @@ export function MultiChoice<T extends string>({ label, value, options, onChange 
         selectedClassName="bg-primary text-on-primary"
         className="link-chips"
       />
-    </Suspense>
+    </Reserva>
   );
 }
 
@@ -199,9 +201,9 @@ export function Steps({ current }: { current: 0 | 1 | 2 | 3 }) {
   if (!useLinkGlass()) return null;
   return (
     <div className="min-h-[68px]">
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         <GlassStepper steps={STEPS} current={current} aria-label="Etapas do agendamento" beadClassName="bg-primary text-on-primary" className="link-etapas" />
-      </Suspense>
+      </Reserva>
     </div>
   );
 }
@@ -235,12 +237,12 @@ export function CodeField({ value, onChange, onComplete, disabled, className }: 
   );
   if (!glass) return plain;
   return (
-    <Suspense fallback={plain}>
+    <Reserva fallback={plain}>
       <div className="grid gap-2 text-sm font-bold">
         <span aria-hidden="true">{CODE}</span>
         <GlassCodeInput aria-label={CODE} name="code" value={value} onValueChange={onChange} onComplete={onComplete} disabled={disabled} tint={0.86} className="link-codigo" />
         {hint}
       </div>
-    </Suspense>
+    </Reserva>
   );
 }

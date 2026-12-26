@@ -196,7 +196,7 @@ export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Pr
       claimed = true;
       let sent = await deps.pushTenant(t.id, trialPush(kind));
       const base = appBase();
-      const mail = trialEmail({ kind, name: t.name, trialEndsAt: t.trial_ends_at, subscribeUrl: `${base}/ajustes/plano` });
+      const mail = trialEmail({ kind, name: t.name, trialEndsAt: t.trial_ends_at, subscribeUrl: `${base}/assinar` });
       for (const to of t.owners) if (await deps.sendEmail({ to, ...mail })) sent++;
       if (!sent) throw new Error("nenhum aviso do teste saiu");
       out.trialWarned++;
@@ -245,7 +245,7 @@ export async function runAccountClosure(deps: ClosureDeps, now = new Date()): Pr
       const mail = closureWarningEmail({
         name: w.name,
         purgeAt: w.purge_at,
-        reactivateUrl: `${base}/ajustes/plano`,
+        reactivateUrl: `${base}/assinar`,
         exportUrl: `${base}/ajustes/plano`,
       });
       let sent = 0;

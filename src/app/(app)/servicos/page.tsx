@@ -18,7 +18,7 @@ export default async function ServicosPage({ searchParams }: PageProps<"/servico
   await connection(); // "este mês" depende de hoje
   const me = await requireTenantFor("/servicos");
   const { tenantId } = me;
-  const { novo } = await searchParams;
+  const { novo, q } = await searchParams;
   const { range } = monthRange(todayStr().slice(0, 7));
   // Gerente vê o catálogo e quantos foram feitos, mas não a receita (dinheiro do salão)
   const seeMoney = canSeeMoney(me.role);
@@ -63,7 +63,9 @@ export default async function ServicosPage({ searchParams }: PageProps<"/servico
       title="Serviços"
       subtitle={subtitle}
     >
-      <ServicesCatalog services={services} startWithNew={novo === "1"} readOnly={!canEditServices(me.role)}
+      <ServicesCatalog services={services} startWithNew={novo === "1"}
+        startQuery={typeof q === "string" ? q.slice(0, 200) : ""}
+        readOnly={!canEditServices(me.role)}
         showRevenue={seeMoney}
         team={team}
         canTransfer={me.role === "owner"}

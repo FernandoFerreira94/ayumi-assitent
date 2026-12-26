@@ -57,6 +57,9 @@ Atualizado em 07/12/2026 (main em #384).
 - Ligações: **Usa** team (comissão, papéis), management (`appointmentsHref`), salon (`commission_enabled`). Atalhos para Gestão, Agendamentos, Pagamentos e Recursos.
 - Testes: `tests/unit/finance-team-core.test.ts`, `finance-team-tab.test.tsx`, `tests/db/finance-team.test.ts`, e2e em `financeiro.spec.ts`.
 
+## Em vidro (só com a chave)
+- Meta em `GoalInput` (campo do kit) e "Vence todo dia" (`DueDayField`) com a grade na `Folhinha`, setas e Esc.
+
 ## Cuidados
 - Previsto = tudo que não foi cancelado nem faltou (`no_show`); recebido = só `done`; o resumo mostra **A receber** = previsto − recebido (`summary.pending`, 19/11), para não repetir o valor de Ganhos (`appointments/core.forecastCents`/`receivedCents`). Remarcado transfere sem duplicar. Mudança em status ou desconto mexe aqui.
 - Dinheiro sempre em centavos.

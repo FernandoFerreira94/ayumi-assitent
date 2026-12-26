@@ -24,6 +24,7 @@ const next: Next = {
   asked: null,
   actions: { reschedule: "now", swap: "now", cancel: true },
   depositAtRisk: 2700,
+  pix: null,
 };
 const phone = "+5512999990000";
 const address = "Rua das Flores, 120 - Centro, São José dos Campos - SP";

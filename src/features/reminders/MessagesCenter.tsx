@@ -20,6 +20,7 @@ import { MessagesPhone } from "./MessagesPhone";
 import { RepliesEditor } from "./RepliesEditor";
 import { fallbackOf, lockedPart, previewFor, templateOf, type MessageDraft } from "./preview";
 import { type SalonMessageOpts } from "./text";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 /** Desktop (lg do Tailwind): lista, editor fixo e celular ao vivo lado a lado, sem folha. */
 const DESK_QUERY = "(min-width: 64rem)";
@@ -101,7 +102,7 @@ export function MessagesCenter({
         notify.error(res && !res.ok ? res.code : "UNKNOWN", () => toggle(key, on));
         return;
       }
-      notify.success(`${MESSAGE_NAME[key]}: ${on ? "ativado" : "desativado"}`);
+      notify.success(`${MESSAGE_NAME[key]}: ${on ? "ligado" : "desligado"}`);
       router.refresh();
     });
   }
@@ -354,7 +355,7 @@ function Ring({ on, total }: { on: number; total: number }) {
 
 /** Prévia de uma linha (texto do app ou da dona, com as chaves preenchidas). */
 function rowPreview(key: MessageKey, s: MessageSettings, salon: SalonMessageOpts): string {
-  if (key === "replies") return "Quando ele responde 1, 2 ou 3";
+  if (key === "replies") return "Quando ele confirma, quer remarcar ou cancelar";
   return previewFor(key, templateOf(key, s) ?? fallbackOf(key), salon, false).split("\n")[0];
 }
 
@@ -538,10 +539,12 @@ function Prefs({
         <div className={`${SHEET_SCROLL} grid content-start gap-4`}>
           <fieldset className="grid gap-2">
             <legend className="pb-2 font-bold">Como chamar o cliente</legend>
-            <div
-              className="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
-              role="radiogroup"
-              aria-label="Nome nas mensagens"
+            <Abas
+              papel="radiogroup"
+              label="Nome nas mensagens"
+              value={String(fullName)}
+              antes="grid grid-cols-2 gap-1 rounded-full bg-soft p-1"
+              className="grid grid-cols-2"
             >
               {(
                 [
@@ -549,18 +552,19 @@ function Prefs({
                   [true, "Nome do contato"],
                 ] as const
               ).map(([value, label]) => (
-                <button
+                <Aba
                   key={label}
-                  type="button"
+                  on={fullName === value}
                   role="radio"
                   aria-checked={fullName === value}
                   onClick={() => setFullName(value)}
-                  className="min-h-11 rounded-full px-3 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary aria-checked:shadow-sm"
+                  antes="min-h-11 rounded-full px-3 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-on-primary aria-checked:shadow-sm"
+                  className="px-2 text-sm"
                 >
                   {label}
-                </button>
+                </Aba>
               ))}
-            </div>
+            </Abas>
             <p className="text-sm font-semibold text-muted">
               {"{nome}"} vira “{fullName ? "Maria Silva Cliente" : "Maria"}”.
             </p>
@@ -665,9 +669,9 @@ function OfferModeSetting({ initial }: { initial: boolean }) {
   };
   return (
     <div className="grid gap-1.5 px-1 pb-3">
-      <p className="text-sm font-bold">Quando a cliente escolher um horário que você ofereceu</p>
+      <p className="text-sm font-bold">Quando o cliente escolher um horário que você ofereceu</p>
       <Segmented
-        label="Quando a cliente escolher um horário"
+        label="Quando o cliente escolher um horário"
         options={[
           [true, "Remarcar sozinho"],
           [false, "Me avisar para eu decidir"],
@@ -691,19 +695,20 @@ function Segmented<T extends string | boolean>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-full bg-soft p-1">
+    <Abas papel="radiogroup" label={label} value={String(value)} antes="flex gap-1 rounded-full bg-soft p-1">
       {options.map(([v, text]) => (
-        <button
+        <Aba
           key={String(v)}
-          type="button"
+          on={value === v}
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className="min-h-10 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-white"
+          antes="min-h-10 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-checked:bg-primary aria-checked:text-white"
+          className="flex-1 px-2 text-sm"
         >
           {text}
-        </button>
+        </Aba>
       ))}
-    </div>
+    </Abas>
   );
 }

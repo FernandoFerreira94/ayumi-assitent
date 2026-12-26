@@ -1,26 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { notify } from "@/components/feedback/toast";
 import { IconTile } from "@/components/ui/Icon";
-import { formatBRL } from "@/lib/dates";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
-import { startSubscriptionAction } from "../actions";
-import { getPlan, PLANS } from "../plans";
+import { canBuy } from "../buyable";
+import { getPlan } from "../plans";
+import { payHref } from "../site-choice";
 import type { PlanView } from "../view";
-import { PlanSheet, totalCents } from "./PlanSheet";
-import { Spinner } from "./PlanSheetShell";
+import { primary } from "./pay-shared";
 import { fmtPlanDay } from "./status-line";
 
-/** O plano que a pessoa tinha (ou o primeiro à venda, se ele saiu de linha) e o texto do botão de reativar. */
-function reactivation(view: PlanView) {
-  const plan = (view.planId ? getPlan(view.planId) : null) ?? PLANS.find((p) => p.sellable) ?? null;
-  const interval = view.interval ?? "month";
-  const sellable = !!plan?.sellable;
-  const total = plan ? totalCents(plan, interval, view.autoAgenda && sellable) : null;
-  return { plan: sellable ? plan : null, interval, total };
+/** /assinar já marcada com o plano que a pessoa tinha; se a conta não pode mais pagá-lo, sem escolha. */
+export function previousPlanHref(view: PlanView): string {
+  const plan = view.planId ? getPlan(view.planId) : null;
+  if (!plan || !canBuy(plan, view.accountPlan)) return payHref();
+  return payHref({ planId: plan.id, interval: view.interval ?? "month", autoAgenda: view.autoAgenda });
+}
+
+/** Quando cobra quem volta a assinar. `chargeOn` vem de `chargeDay` (a conta de /assinar); null = hoje. */
+export function resubscribeNote(chargeOn: string | null): string {
+  return chargeOn ? `Se assinar agora, a cobrança só começa em ${chargeOn}.` : "Ao assinar, a cobrança é feita hoje.";
 }
 
 function Line({ children }: { children: React.ReactNode }) {
@@ -29,41 +29,22 @@ function Line({ children }: { children: React.ReactNode }) {
 
 /**
  * "Só consulta": a conta cancelou, o período pago acabou e ela fica 90 dias só para ver, exportar, apagar ou reativar.
- * Cartão do Plano em Ajustes, como na prancha "Cancelou · 90 dias só consulta"; ações em folha.
+ * Cartão do Plano em Ajustes, como na prancha "Cancelou · 90 dias só consulta"; pagar é em /assinar.
  */
-export function ReadOnlyCard({ view }: { view: PlanView }) {
-  const [choose, setChoose] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const { plan, interval, total } = reactivation(view);
+export function ReadOnlyCard({
+  view,
+  checkoutOpen = false,
+  chargeOn = null,
+}: {
+  view: PlanView;
+  checkoutOpen?: boolean;
+  chargeOn?: string | null;
+}) {
   const until = view.readOnlyUntil ? fmtPlanDay(view.readOnlyUntil) : null;
   const fromTrial = view.readOnlyReason === "trial";
   const back = fromTrial ? "assinar" : "reativar";
 
-  async function reactivate() {
-    if (busy || !plan) return;
-    setBusy(true);
-    try {
-      const r = await startSubscriptionAction({
-        planId: plan.id,
-        interval,
-        autoAgenda: view.autoAgenda,
-        payerEmail: view.defaultPayerEmail,
-      });
-      if (!r.ok) {
-        notify.error(r.code, () => void reactivate());
-        setBusy(false);
-        return;
-      }
-      // Segue ocupado: a página troca para a do Mercado Pago
-      window.location.assign(r.data.url);
-    } catch {
-      notify.error("NETWORK", () => void reactivate());
-      setBusy(false);
-    }
-  }
-
   return (
-    <>
       <section aria-label="Plano" className="glass grid gap-4 rounded-[1.4rem] p-4" data-testid="read-only-card">
         <div className="flex items-center gap-3">
           <IconTile name="lock" tint="orange" />
@@ -126,36 +107,18 @@ export function ReadOnlyCard({ view }: { view: PlanView }) {
         </div>
 
         <div className="grid gap-2">
-          {plan && total != null ? (
-            <button
-              type="button"
-              onClick={() => void reactivate()}
-              disabled={busy}
-              className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70"
-            >
-              {busy ? (
-                <>
-                  <Spinner /> Abrindo o Mercado Pago…
-                </>
-              ) : (
-                `${fromTrial ? "Assinar" : "Reativar"} por ${formatBRL(total)} por ${interval === "year" ? "ano" : "mês"}`
-              )}
-            </button>
+          {checkoutOpen ? (
+            <>
+              <p className="text-center text-sm font-semibold text-muted">{resubscribeNote(chargeOn)}</p>
+              <Link href={previousPlanHref(view)} className={primary}>
+                {fromTrial ? "Assinar" : "Reativar"}
+              </Link>
+            </>
           ) : null}
-          <button
-            type="button"
-            onClick={() => setChoose(true)}
-            disabled={busy}
-            className={`min-h-12 rounded-2xl px-5 font-bold ${plan ? "text-primary-text" : "btn-tint"}`}
-          >
-            {plan ? "Escolher outro plano" : fromTrial ? "Assinar" : "Reativar"}
-          </button>
           <Link href="/agenda" className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
             Ver minha agenda
           </Link>
         </div>
       </section>
-      <PlanSheet open={choose} onOpenChange={setChoose} defaultPayerEmail={view.defaultPayerEmail} />
-    </>
   );
 }

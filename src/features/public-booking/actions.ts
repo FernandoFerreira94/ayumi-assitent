@@ -9,13 +9,14 @@ import { appointments, clients, services, tenants } from "@/db/schema";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { whatsappState } from "@/features/shell/status";
+import { formatTime, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireWritableTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { mayActOnAppointment } from "@/features/team/appointment-access";
 import { writableOrReadOnly } from "@/lib/writable";
 import { approvePublicBooking, refusePublicBooking, type ApprovePay } from "./approval";
-import { savePublicSettings, setPublicBookingOn } from "./settings";
+import { patchPublicSettings, savePublicSettings, setPublicBookingOn, turnOnPublicBooking } from "./settings";
 
 const input = z.object({
   on: z.boolean(),
@@ -70,6 +71,55 @@ export async function togglePublicBookingAction(on: boolean): Promise<ActionResu
   }
 }
 
+const patchInput = z
+  .object({
+    needsOk: z.boolean(),
+    windowDays: z.union([z.literal(7), z.literal(14), z.literal(30)]),
+    deposit: z.boolean(),
+    payFull: z.boolean(),
+    waitlistOn: z.boolean(),
+    serviceIds: z.array(z.uuid()).max(200),
+    slug: z.string().max(80),
+  })
+  .partial()
+  .strict();
+
+/** Tela nova de Agendamento online: cada ajuste salva sozinho, só o campo que mudou. */
+export async function updatePublicSettingsAction(patch: unknown): Promise<ActionResult> {
+  const me = await requireWritableTenant();
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
+  const parsed = patchInput.safeParse(patch);
+  if (!parsed.success) return fail("VALIDATION");
+  try {
+    const res = await withTenant(tenantId, (tx) => patchPublicSettings(tx, tenantId, parsed.data));
+    if (res.ok) revalidatePath("/ajustes", "layout");
+    return res;
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "public_patch_failed", error: e instanceof Error ? e.message : String(e) }));
+    return fail("UNKNOWN");
+  }
+}
+
+/** "Ligar meu link" da primeira vez: endereço e chave juntos, conferindo o WhatsApp ao vivo. */
+export async function turnOnPublicBookingAction(slug: unknown): Promise<ActionResult> {
+  const me = await requireWritableTenant();
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = me;
+  if (typeof slug !== "string" || slug.length > 80) return fail("VALIDATION", "slug");
+  try {
+    const wa = await whatsappState(tenantId);
+    if (wa === "other") return fail("WHATSAPP_REQUIRED");
+    if (wa === "unavailable") return fail("WHATSAPP_UNAVAILABLE");
+    const res = await withTenant(tenantId, (tx) => turnOnPublicBooking(tx, tenantId, slug));
+    if (res.ok) revalidatePath("/ajustes", "layout");
+    return res;
+  } catch (e) {
+    console.error(JSON.stringify({ level: "error", msg: "public_turn_on_failed", error: e instanceof Error ? e.message : String(e) }));
+    return fail("UNKNOWN");
+  }
+}
+
 const idInput = z.string().uuid();
 const payInput = z.union([
   z.object({ kind: z.literal("none") }),
@@ -85,10 +135,18 @@ const WHEN = new Intl.DateTimeFormat("pt-BR", {
   hourCycle: "h23",
 });
 
+function dayLabel(at: Date) {
+  const date = todayStr(at);
+  const weekday = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][new Date(`${date}T12:00:00Z`).getUTCDay()];
+  return `${weekday}, ${date.slice(8, 10)}/${date.slice(5, 7)} às ${formatTime(at)}`;
+}
+
 export type ApproveInfo = {
   client: string;
   service: string;
   whenLabel: string;
+  /** "Sáb, 26/12 às 14:00", para o destaque no vidro */
+  dayLabel: string;
   priceCents: number;
   suggestedDepositCents: number;
 };
@@ -121,6 +179,7 @@ export async function approveInfoAction(id: string): Promise<ApproveInfo | null>
         client: r.client,
         service: r.service,
         whenLabel: when,
+        dayLabel: dayLabel(r.startsAt),
         priceCents: r.price,
         suggestedDepositCents: Math.min(r.price, Math.round((r.price * r.pct) / 100)),
       };

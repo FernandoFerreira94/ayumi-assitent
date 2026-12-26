@@ -22,10 +22,13 @@ describe("apple-app-site-association (iPhone)", () => {
     expect(appleAppSiteAssociation(undefined)).toBeNull();
     expect(appleAppSiteAssociation("curto")).toBeNull();
   });
-  it("liga o app e deixa a API de fora", () => {
+  it("liga o app e deixa a API e a página de pagamento de fora", () => {
     const aasa = appleAppSiteAssociation("abcde12345")!;
     expect(aasa.applinks.details[0].appIDs).toEqual([`ABCDE12345.${APP_ID}`]);
-    expect(aasa.applinks.details[0].components[0]).toEqual({ "/": "/api/*", exclude: true });
+    expect(aasa.applinks.details[0].components.slice(0, 2)).toEqual([
+      { "/": "/api/*", exclude: true },
+      { "/": "/assinar*", exclude: true },
+    ]);
     expect(aasa.webcredentials.apps).toEqual([`ABCDE12345.${APP_ID}`]);
   });
 });

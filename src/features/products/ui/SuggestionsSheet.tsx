@@ -11,6 +11,7 @@ import { maskMoney } from "@/lib/money";
 import { addSuggestionsAction } from "../actions";
 import { suggestionsFor, type Suggestion } from "../rules";
 import { fieldClass } from "./ProductSheet";
+import { orOffline } from "@/lib/or-offline";
 
 const USE_LABEL = { sale: "Revenda", internal: "Uso no salão", both: "Revenda e uso no salão" } as const;
 
@@ -60,7 +61,7 @@ function SuggestionsForm({ items, onDone }: { items: Suggestion[]; onDone: () =>
   const picked = items.filter((s) => checked.has(s.name));
   const [state, action] = useActionState(async (prev: ActionResult<{ count: number }> | null, fd: FormData) => {
     const sent = (JSON.parse(String(fd.get("items"))) as { name: string }[]).map((s) => s.name);
-    const res = await addSuggestionsAction(prev, fd);
+    const res = await orOffline(addSuggestionsAction(prev, fd));
     // O erro vem como "<índice>.<campo>" na ordem do que foi enviado
     const index = !res.ok && res.field ? Number(res.field.split(".")[0]) : NaN;
     setErrName(Number.isInteger(index) ? (sent[index] ?? null) : null);

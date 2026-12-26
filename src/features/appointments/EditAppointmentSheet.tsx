@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { CampoDia } from "@/components/ui/CampoDia";
 import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
@@ -59,6 +60,8 @@ export function EditAppointmentSheet({
 }) {
   const side = useSheetSide();
   const glass = useGlass();
+  // Em vidro o dia abre um calendário: dentro de um <label>, tocar nele reabriria o campo
+  const Rotulo = glass ? "div" : "label";
   const [open, setOpen] = useState(false);
   const [services, setServices] = useState<(PickerOption & Partial<ServiceOption>)[] | null>(null);
   const [week, setWeek] = useState<Day[] | null>(null);
@@ -205,26 +208,27 @@ export function EditAppointmentSheet({
                 )}
               </label>
               )}
-              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
-                <label className="grid min-w-0 gap-1 text-sm font-bold">
-                  Dia
-                  <input
+              {/* Em vidro os rótulos ficam numa linha, os campos na outra e o calendário abre embaixo, na largura toda */}
+              <div className={`grid grid-cols-[minmax(0,1fr)_7.5rem] ${glass ? "gap-x-3 gap-y-1" : "gap-3"}`}>
+                <Rotulo className={glass ? "contents text-sm font-bold" : "grid min-w-0 gap-1 text-sm font-bold"}>
+                  <span className="order-1">Dia</span>
+                  <CampoDia
+                    ariaLabel="Dia"
                     name="date"
-                    type="date"
                     required
-                    defaultValue={date}
-                    className={pair}
-                    onChange={(e) => setPick((p) => ({ ...p, date: e.target.value }))}
+                    value={pick.date}
+                    className={`${pair} order-2`}
+                    onChange={(d) => setPick((p) => ({ ...p, date: d }))}
                   />
-                </label>
-                <label className="grid min-w-0 gap-1 text-sm font-bold">
-                  Horário
+                </Rotulo>
+                <label className={glass ? "contents text-sm font-bold" : "grid min-w-0 gap-1 text-sm font-bold"}>
+                  <span className="order-1">Horário</span>
                   <select
                     name="time"
                     required
                     id={`${formId}-hora`}
                     defaultValue={start}
-                    className={pair}
+                    className={`${pair} order-2`}
                     aria-invalid={error === "SLOT_TAKEN"}
                     aria-describedby={pause ? `${formId}-pausa` : undefined}
                     onChange={(e) => setPick((p) => ({ ...p, time: e.target.value }))}

@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { fieldClass, maskBirthday } from "@/features/clients/ContactFields";
 import type { ClientHome } from "@/features/public-booking/home";
-import { canPayFor, payChoices, type PublicPay } from "@/features/public-booking/pay-rules";
+import { canPayFor, payChoices, type PayWay, type PixCharge, type PublicPay } from "@/features/public-booking/pay-rules";
 import type { SalonInfo } from "@/features/public-booking/salon-info";
 import { SHIFT_LABEL, type Shift } from "@/features/waitlist/rules";
 import { formatBRL, toInstant } from "@/lib/dates";
@@ -18,11 +18,12 @@ import { ChangeSheets, type DoneTone } from "./ChangeSheets";
 import { ClientHomeCard } from "./ClientHomeCard";
 import { DayLabel } from "./DayLabel";
 import { dayMonth, monthLong, weekdayShort, whatsappLink, when, WEEKDAYS } from "./dates";
-import { Choice, CodeField, LinkButton, LinkField, loadCodeField, MultiChoice, Steps, useLinkGlass } from "./LinkGlass";
+import { Choice, CodeField, LinkButton, LinkField, loadCodeField, MultiChoice, Steps, useLinkGlass } from "@/features/public-booking/LinkGlass";
 import { sweepTo } from "@/components/ui/ondaVerde";
 import { LinkSubmit } from "./LinkSubmit";
 import type { ChangeKind } from "./NextAppointment";
 import { asksPayment, PayStep } from "./PayStep";
+import { PixStep } from "./PixStep";
 import { SalonInfoCard } from "./SalonInfo";
 
 type Service = {
@@ -31,6 +32,8 @@ type Service = {
   durationMin: number;
   priceCents: number;
   needsDeposit: boolean;
+  way: PayWay | null;
+  waitlist: boolean;
   payOptions: PublicPay[];
   depositCents: number;
   /** Quem faz, com o preço e o tempo de cada um; vazio = estabelecimento de uma pessoa só. */
@@ -38,7 +41,7 @@ type Service = {
 };
 /** `who`: sem preferência, quem fica com cada horário. */
 type Day = { date: string; times: string[]; who?: Record<string, string> };
-type Step = "service" | "slot" | "none" | "verify" | "confirm" | "done" | "wait-prefs" | "wait-done" | "closed";
+type Step = "service" | "slot" | "none" | "verify" | "confirm" | "done" | "pix" | "wait-prefs" | "wait-done" | "closed";
 type Fail = Extract<ActionResult, { ok: false }>;
 type Preselect = { serviceId: string; date: string; time: string } | null;
 
@@ -124,6 +127,8 @@ export function BookingFlow({
   const [pay, setPay] = useState<PublicPay | null>(null);
   const [payReset, setPayReset] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
+  /** Pix próprio do agendamento que acabou de ser reservado. */
+  const [pix, setPix] = useState<PixCharge | null>(null);
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [status, setStatus] = useState<"confirmed" | "pending_confirmation">("confirmed");
@@ -381,7 +386,7 @@ export function BookingFlow({
 
   // O que a cliente pode escolher para ESTE horário: perto demais (menos de 2h30) não dá para pagar pelo link
   const startsAt = date && time ? toInstant(date, time) : null;
-  const choices = service && startsAt ? payChoices(service.payOptions, canPayFor(startsAt, new Date())) : [];
+  const choices = service && startsAt ? payChoices(service.payOptions, canPayFor(startsAt, new Date(), service.way ?? "mercadopago")) : [];
   // Escolha que não existe mais neste horário não vira outra em silêncio: fica sem escolha até a cliente decidir
   const chosen: PublicPay | null = pay && choices.includes(pay) ? pay : payReset ? null : (choices[0] ?? "local");
   const showPay = asksPayment(choices) || (payReset && choices.length > 0);
@@ -392,7 +397,7 @@ export function BookingFlow({
   function pickTime(t: string) {
     setTime(t);
     if (!service || !pay) return;
-    const next = payChoices(service.payOptions, canPayFor(toInstant(date, t), new Date()));
+    const next = payChoices(service.payOptions, canPayFor(toInstant(date, t), new Date(), service.way ?? "mercadopago"));
     if (!next.includes(pay)) {
       setPay(null);
       setPayReset(true);
@@ -426,6 +431,10 @@ export function BookingFlow({
           // Reserva de 30 min feita: segue para a página de pagamento (o botão fica "Abrindo…" até sair daqui)
           setRedirecting(true);
           return window.location.assign(r.data.payUrl);
+        }
+        if (r.data.pix) {
+          setPix(r.data.pix);
+          return go("pix");
         }
         const done = r.data.status;
         const land = () => {
@@ -488,7 +497,7 @@ export function BookingFlow({
     ) : null;
   const dayTimes = days?.find((d) => d.date === date)?.times ?? [];
   const waitCard =
-    waitlistOn && service && !service.needsDeposit ? (
+    waitlistOn && service?.waitlist ? (
       <button type="button" onClick={startWaitlist} className="glass flex w-full items-center gap-3 rounded-[1.75rem] p-4 text-left">
         <TileTitle icon="hourglass" tint="orange" className="min-w-0 flex-1 items-start">
           <span className="block">Não achou um bom horário?</span>
@@ -525,6 +534,7 @@ export function BookingFlow({
           {home ? (
             <ClientHomeCard
               slug={slug}
+              salon={salon}
               home={home}
               contactPhone={contactPhone}
               onChange={openChange}
@@ -679,17 +689,17 @@ export function BookingFlow({
           {stepHeader(`Sem horário nos próximos ${windowDays} dias`, "service")}
           <section className={card}>
             <p className="font-semibold text-muted">
-              {waitlistOn && !service.needsDeposit
+              {waitlistOn && service.waitlist
                 ? `Entre na lista de espera e o estabelecimento avisa você se abrir uma vaga para ${service.name}.`
                 : "Chame o estabelecimento no WhatsApp para combinar um horário."}
             </p>
             {alert}
-            {waitlistOn && !service.needsDeposit ? (
+            {waitlistOn && service.waitlist ? (
               <p className="text-sm font-semibold text-muted">Depois você escolhe dias e turnos{identified ? "" : ", e confirma o WhatsApp com o código"}.</p>
             ) : null}
           </section>
           {bar(
-            waitlistOn && !service.needsDeposit ? (
+            waitlistOn && service.waitlist ? (
               <LinkButton tone="primary" onClick={startWaitlist} className="btn-tint min-h-13 w-full rounded-2xl px-5 font-bold" glass="min-h-13 w-full">
                 Entrar na lista de espera
               </LinkButton>
@@ -841,7 +851,7 @@ export function BookingFlow({
                     A forma de pagamento mudou para este horário. Escolha de novo.
                   </p>
                 ) : null}
-                <PayStep choices={choices} value={chosen} onChange={choosePay} priceCents={(offer ?? service).priceCents} depositCents={(offer ?? service).depositCents} />
+                <PayStep way={service.way} choices={choices} value={chosen} onChange={choosePay} priceCents={(offer ?? service).priceCents} depositCents={(offer ?? service).depositCents} />
               </>
             ) : null}
           </form>
@@ -867,6 +877,20 @@ export function BookingFlow({
               </LinkSubmit>
             ),
           )}
+        </>
+      ) : null}
+
+      {step === "pix" && service && pix ? (
+        <>
+          <Steps current={3} />
+          <PixStep
+            pix={pix}
+            when={`${weekdayShort(date).replace(/^./, (c) => c.toUpperCase())}, ${dayMonth(date)} às ${time}`}
+            service={service.name}
+            salon={salon}
+            contactPhone={contactPhone}
+            full={chosen === "full"}
+          />
         </>
       ) : null}
 

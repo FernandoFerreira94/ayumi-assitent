@@ -28,7 +28,18 @@ function Rich({ text }: { text: string }) {
  * Prancha aprovada em 03/12/2026 (prancha-guia-mercado-pago.html). Um passo aberto por vez, começando pelo
  * primeiro que falta.
  */
-export function MpGuideSheet({ facts }: { facts: MpGuideFacts }) {
+export function MpGuideSheet({
+  facts,
+  open: shown,
+  onOpenChange,
+  connectHref = CONNECT,
+}: {
+  facts: MpGuideFacts;
+  /** Aberta por quem chama (sem o botão do próprio guia) */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  connectHref?: string;
+}) {
   const side = useSheetSide();
   const progress = mpGuideProgress(facts);
   const [open, setOpen] = useState<MpGuideStepId | null>(progress.firstOpen);
@@ -39,24 +50,28 @@ export function MpGuideSheet({ facts }: { facts: MpGuideFacts }) {
     <Drawer.Root
       direction={side}
       repositionInputs={false}
+      open={shown}
       onOpenChange={(o) => {
         if (o) setOpen(progress.firstOpen);
+        onOpenChange?.(o);
       }}
     >
-      <Drawer.Trigger className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-primary/40 bg-white px-4 py-3 text-left">
-        <IconTile name="compass" tint="lavender" />
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="font-bold">{started ? "Passo a passo e dúvidas" : "Como configurar o Mercado Pago"}</span>
-          <span className="text-sm font-semibold text-muted">
-            {progress.done === progress.total
-              ? "Tudo pronto"
-              : started
-                ? `${progress.done} de ${progress.total} feitos`
-                : "4 passos · cerca de 10 min"}
+      {shown === undefined ? (
+        <Drawer.Trigger className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-dashed border-primary/40 bg-white px-4 py-3 text-left">
+          <IconTile name="compass" tint="lavender" />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="font-bold">{started ? "Passo a passo e dúvidas" : "Como configurar o Mercado Pago"}</span>
+            <span className="text-sm font-semibold text-muted">
+              {progress.done === progress.total
+                ? "Tudo pronto"
+                : started
+                  ? `${progress.done} de ${progress.total} feitos`
+                  : "4 passos · cerca de 10 min"}
+            </span>
           </span>
-        </span>
-        <Icon name="arrowRight" size={18} className="shrink-0 text-muted" />
-      </Drawer.Trigger>
+          <Icon name="arrowRight" size={18} className="shrink-0 text-muted" />
+        </Drawer.Trigger>
+      ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content
@@ -111,6 +126,7 @@ export function MpGuideSheet({ facts }: { facts: MpGuideFacts }) {
                   open={open === s.id}
                   onToggle={() => setOpen((cur) => (cur === s.id ? null : s.id))}
                   active={facts.active}
+                  connectHref={connectHref}
                 />
               ))}
             </ol>
@@ -171,6 +187,7 @@ function Step({
   open,
   onToggle,
   active,
+  connectHref,
 }: {
   n: number;
   step: MpGuideStep;
@@ -178,6 +195,7 @@ function Step({
   open: boolean;
   onToggle: () => void;
   active: boolean;
+  connectHref: string;
 }) {
   const done = status === "done";
   const bodyId = `mp-guia-${step.id}`;
@@ -278,7 +296,7 @@ function Step({
           ) : null}
           {step.id === "conectar" && !active ? (
             <a
-              href={CONNECT}
+              href={connectHref}
               className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold"
             >
               <Icon name="link" size={18} />

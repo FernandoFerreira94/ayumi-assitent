@@ -23,7 +23,7 @@ export const online: readonly Ficha[] = [
       { p: "A cliente pode remarcar ou cancelar pelo link?", r: "Pode remarcar, trocar o serviço e pedir cancelamento, no celular em que agendou. Conforme o prazo e as suas regras, vale na hora ou vira pedido para você." },
       { p: "Posso escolher quais serviços aparecem?", r: "Pode. Em “Serviços no link”, marque os que a cliente pode agendar sozinha." },
       { p: "O cliente escolhe o profissional?", r: "Sim, quando mais de um faz o serviço: ele escolhe em “Com quem?” ou deixa “Sem preferência”, e o Bubbly indica quem tem menos atendimentos no dia. Quem aparece é quem está ativo na equipe e faz aquele serviço." },
-      { p: "Posso mudar o endereço do link?", r: "Pode, em “Endereço do link”. Use de 3 a 30 letras, números ou hífen." },
+      { p: "Posso mudar o endereço do link?", r: "Pode, em “Endereço do link”, com 3 a 30 letras, números ou hífen. Se a tela não tem “Editar” (visual novo), toque no próprio endereço: ali cada ajuste salva sozinho." },
       { p: "O link parou de aceitar pedidos.", r: "Confira se o WhatsApp está conectado: sem ele o link não funciona, porque o código chega por lá." },
     ],
     fonte: "agendamento-online.md",
@@ -79,7 +79,7 @@ export const online: readonly Ficha[] = [
   {
     id: "pagar-adiantado-online",
     titulo: "Cliente pagar pelo link",
-    resumo: "Receber o sinal ou o valor total por Pix ou cartão ao agendar pelo link.",
+    resumo: "Receber o sinal ou o valor total pelo link, no Mercado Pago ou no seu Pix.",
     quem: "dono",
     plano: "todos",
     link: "/ajustes/agendamento",
@@ -94,7 +94,7 @@ export const online: readonly Ficha[] = [
     duvidas: [
       { p: "A cliente não pagou.", r: "O horário fica reservado por um tempo curto e depois é liberado sozinho. Quando o pagamento entra, o horário é confirmado." },
       { p: "Com “Espera meu ok” ligado, ela paga na hora?", r: "Não. Você decide o pagamento ao aprovar o pedido." },
-      { p: "Sem Mercado Pago conectado.", r: "A tela pede para conectar. Serviço com sinal fica para a cliente chamar no WhatsApp." },
+      { p: "Sem Mercado Pago conectado.", r: "Com uma chave Pix cadastrada, o serviço que pede sinal é pago no seu Pix: a cliente copia o código, manda o comprovante no WhatsApp e o horário fica guardado por até 2 horas. Sem nenhum dos dois, ela chama no WhatsApp." },
     ],
     fonte: "agendamento-online/pagar-adiantado.md",
   },

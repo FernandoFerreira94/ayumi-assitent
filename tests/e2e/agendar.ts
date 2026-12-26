@@ -28,8 +28,13 @@ export async function preencheAgendar(
   if (o.hora) {
     // O botão Agendar da agenda sugere um horário, mas sempre pergunta "Quando?"
     await expect(sheet.getByRole("heading", { name: "Quando?" })).toBeVisible();
-    await sheet.getByRole("button", { name: /Outro horário/ }).click();
-    await sheet.getByLabel("Horário").selectOption(o.hora);
+    // Na virada da meia hora o horário sugerido já passou para o servidor: o seletor livre abre sozinho, sem o botão
+    const seletor = sheet.getByLabel("Horário");
+    await expect(async () => {
+      if (!(await seletor.isVisible())) await sheet.getByRole("button", { name: /Outro horário/ }).click({ timeout: 1000 });
+      await expect(seletor).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await seletor.selectOption(o.hora);
     await sheet.getByRole("button", { name: "Continuar" }).click();
   }
   await expect(sheet.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();

@@ -41,6 +41,7 @@ d("vagas pelo plano (Postgres real)", () => {
   });
   beforeEach(async () => {
     vi.stubEnv("BILLING_ENABLED", "");
+    vi.stubEnv("BILLING_CHECKOUT_ENABLED", "");
     vi.stubEnv("BILLING_COURTESY_EMAILS", "");
     [{ id: T }] = await admin`insert into tenants (name) values ('Salão Vagas') returning id`;
     session.tenantId = T;
@@ -87,5 +88,32 @@ d("vagas pelo plano (Postgres real)", () => {
     await pros(4);
     expect(await add("Quinta")).toMatchObject({ ok: false, code: "BILLING_SEATS_FULL", field: "3" });
     expect(await activeCount()).toBe(4);
+  });
+
+  const pendingLink = (plan: string, status = "pending", mp: string | null = "pre-pend") =>
+    admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id)
+          values (${T}, ${plan}, 'month', ${status}, 3990, ${mp})`;
+
+  it("link pagável de um plano menor já limita a equipe, com recado próprio", async () => {
+    await setPlan("empresa");
+    await pros(1);
+    await pendingLink("individual");
+    expect(await add("Bia")).toEqual({ ok: false, code: "BILLING_SEATS_PENDING", field: "1" });
+    expect(await activeCount()).toBe(1);
+  });
+
+  it("pendente vencida, cancelada ou que nunca ganhou link não limita", async () => {
+    await setPlan("empresa");
+    await pros(1);
+    await pendingLink("individual", "expired", "pre-a");
+    await pendingLink("individual", "canceled", "pre-b");
+    await pendingLink("individual", "pending", null);
+    expect(await add("Bia")).toMatchObject({ ok: true });
+  });
+
+  it("plano já cheio segue com o recado de sempre, mesmo com pendente", async () => {
+    await pros(1);
+    await pendingLink("individual");
+    expect(await add("Bia")).toEqual({ ok: false, code: "BILLING_SEATS_FULL", field: "1" });
   });
 });

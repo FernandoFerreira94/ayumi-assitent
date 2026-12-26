@@ -119,7 +119,7 @@ describe("ChangePasswordSheet", () => {
     requestPasswordReset.mockResolvedValue({ error: null });
     open();
     fireEvent.click(screen.getByRole("button", { name: "Esqueci minha senha" }));
-    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Enviamos um link para o seu e-mail."));
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith("Enviamos um link para o seu e-mail"));
     expect(requestPasswordReset).toHaveBeenCalledWith({ email: "a@b.com", redirectTo: "/redefinir-senha" });
   });
 });

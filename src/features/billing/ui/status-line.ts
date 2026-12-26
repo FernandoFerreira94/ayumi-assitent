@@ -14,13 +14,13 @@ export function planStatusLine(v: PlanView): string {
     case "past_due":
       return `${name} · Cobrança recusada`;
     case "pending":
-      return "Confirmando o pagamento";
+      return "Cadastro não concluído";
     case "canceled":
       return `${name} · Cancelado`;
     case "read_only":
       return v.readOnlyUntil ? `Só consulta até ${fmtPlanDay(v.readOnlyUntil)}` : "Só consulta";
     default:
-      return "Escolher plano";
+      return "Sem plano";
   }
 }
 
@@ -34,7 +34,7 @@ export function storePlanBadge(v: PlanView): { text: string; tone: "ok" | "wait"
     case "trial":
       return { text: v.trialEndsAt ? `Em teste até ${fmtPlanDay(v.trialEndsAt)}` : "Em teste", tone: "ok" };
     case "pending":
-      return { text: "Em confirmação", tone: "wait" };
+      return { text: "Cadastro não concluído", tone: "wait" };
     case "past_due":
       return { text: "Pagamento pendente", tone: "wait" };
     case "canceled":

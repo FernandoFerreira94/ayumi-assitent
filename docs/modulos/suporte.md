@@ -67,6 +67,10 @@ Cada chamado novo é investigado sozinho: conferências do salão sem IA, uma co
 - Fila das investigações (`agente/runs.ts`, worker `support-ticket-agent`): só chamado `open` criado depois de `ticket_agent_since` (nulo = desligado; `support/contact.ts`, ligar de novo mantém a data), 45 s depois da última mensagem; até 5 por rodada, 3 por chamado e 100 em 24 h. Falha: a mesma linha roda mais uma vez e depois fica `failed`. Chamado que saiu de `open` no meio guarda a investigação como `superseded`, sem aviso. `latestSuggestion` calcula o `stale`; o aviso ao dono leva só o número.
 - Decisão sobre a sugestão (`agente/decide.ts`): só o toque do admin a leva ao cliente. `falta_dado` envia `ask`, `defeito` `reply`, `resolvido` e `nada_errado` `check`; `so_equipe` não se aprova. Cliente escreveu depois (`customerWroteAfter`), chamado resolvido ou conserto impossível = nada sai. Reenvio marca `appointments.booking_retry_at` = agora ou, das 21h às 6h, as 6h seguintes (só horários depois disso); o link de senha vai antes da transação, só com a dona comprovada. A resposta manual (`teamWrite`) e a digitada no celular (`ownerSpoke`) marcam a sugestão como `manual` (vencida: `superseded`).
 
+## Em vidro (só com a chave)
+- Dúvidas comuns: `ui/FaqList` (hoje) e `ui/FaqGlass` (blocos que se separam). As perguntas ficam uma vez em `ui/faq`.
+- Conversa do chamado (`SupportThread`, app e admin): campo dentro da rolagem, preso embaixo (`.campo-preso` + `ui/CorpoConversa`). Sem vidro, segue fora da rolagem.
+
 ## Cuidados
 - Push nunca leva nome de salão nem trecho da conversa (passa pela Apple/Google).
 - Chamados somem junto com o salão (cascade); os resolvidos saem pela retenção. `support_messages` (antiga) ainda sem retenção própria.

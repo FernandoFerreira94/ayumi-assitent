@@ -6,13 +6,16 @@ import { SEG_COOKIE, loginMascot } from "@/lib/segment-device";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { PlayBadge } from "@/features/install/PlayBadge";
-import { AndroidGate } from "@/features/install/AndroidGate";
-import { shouldOfferStore, showLoginBadge } from "@/features/install/android-gate";
+import { AppStoreBadge } from "@/features/install/AppStoreBadge";
+import { StoreGate } from "@/features/install/StoreGate";
+import { loginBadges, storeToOffer } from "@/features/install/store-gate";
 import { BrowserOnly } from "@/features/install/BrowserOnly";
 import { isIosStoreApp, isNativeShell } from "@/features/install/platform";
 import { appleConfig } from "@/features/auth/apple";
 import { INVITE_COOKIE } from "@/features/team/invite";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
+import { GlassSync } from "@/features/glass/GlassSync";
+import { GLASS_COOKIE, glassOnDevice } from "@/features/glass/aparelho";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = {
@@ -40,18 +43,21 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   const seg = params.seg;
   const jar = await cookies();
   const mascot = loginMascot(typeof seg === "string" ? seg : jar.get(SEG_COOKIE)?.value);
-  // Android no navegador vê "Baixe o Bubbly" antes do formulário (a regra está em shouldOfferStore)
+  // Celular no navegador vê "Baixe o Bubbly" antes do formulário (a regra está em storeToOffer)
   const userAgent = (await headers()).get("user-agent") ?? "";
-  const offerStore = shouldOfferStore({
+  const store = storeToOffer({
     userAgent,
     params,
     hasInvite: jar.has(INVITE_COOKIE),
   });
   const inApp = isNativeShell(userAgent);
+  const badges = loginBadges(userAgent);
   return (
-    <AndroidGate offer={offerStore} mascot={mascot}>
+    <StoreGate store={store} mascot={mascot}>
       <main data-mascot={mascot}>
         <MascotSync value={mascot} persist={false} />
+        {/* Aparelho em que a conta com a chave já entrou vê o vidro aqui também */}
+        <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
         <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null}>
           <LaunchNotice className="mt-6" iosStore={isIosStoreApp(userAgent)} />
@@ -71,14 +77,17 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
               Termos de uso
             </a>
           </nav>
-          {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do iPhone e do app da loja */}
-          {showLoginBadge(userAgent) ? (
+          {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do app da loja */}
+          {badges.length ? (
             <BrowserOnly inApp={inApp}>
-              <PlayBadge width={150} className="mx-auto block w-fit pb-2" />
+              <div className="flex flex-wrap items-center justify-center gap-3 pb-2">
+                {badges.includes("apple") ? <AppStoreBadge height={45} /> : null}
+                {badges.includes("google") ? <PlayBadge width={150} /> : null}
+              </div>
             </BrowserOnly>
           ) : null}
         </LoginForm>
       </main>
-    </AndroidGate>
+    </StoreGate>
   );
 }

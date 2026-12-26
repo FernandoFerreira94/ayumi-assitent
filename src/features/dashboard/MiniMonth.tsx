@@ -11,6 +11,7 @@ import { dayDots } from "@/features/appointments/agenda-grid";
 import type { ServiceColor } from "@/features/services/catalog";
 import { weekdayOf } from "@/features/hours/slots";
 import { BOX } from "./ui";
+import { orOffline } from "@/lib/or-offline";
 
 const dots = (n: number) => Math.min(n, 3);
 
@@ -48,7 +49,7 @@ export function MiniMonth({
     const y = target.slice(0, 4);
     if (years[y]) return;
     setLoading(true);
-    const res = await calendarYear(y);
+    const res = await orOffline(calendarYear(y));
     setLoading(false);
     if (res.ok) setYears((m) => ({ ...m, [y]: res.data }));
     else notify.error(res.code, () => void go(target));

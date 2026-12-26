@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
+import { CorpoConversa } from "@/components/ui/CorpoConversa";
+import { useGlass } from "@/features/glass/useGlass";
 import { formatTime, todayStr } from "@/lib/dates";
 import { messageFor, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { SUPPORT_MAX_LEN } from "../rules";
@@ -58,6 +60,7 @@ export function SupportThread({
   autoFocus?: boolean;
 }) {
   const router = useRouter();
+  const glass = useGlass();
   const [text, setText] = useState("");
   const [locals, setLocals] = useState<Local[]>([]);
   const seq = useRef(0);
@@ -92,9 +95,48 @@ export function SupportThread({
     void deliver(id, body);
   }
 
+  const campos = (
+    <>
+      <textarea
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          e.target.style.height = "auto";
+          e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
+        }}
+        rows={1}
+        maxLength={SUPPORT_MAX_LEN}
+        autoFocus={autoFocus}
+        aria-label={label}
+        placeholder="Escreva sua mensagem"
+        className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      />
+      <button
+        type="submit"
+        disabled={!text.trim()}
+        aria-label="Enviar"
+        className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
+      >
+        <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
+          <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
+        </svg>
+      </button>
+    </>
+  );
+  // Em vidro o campo fica dentro da rolagem, preso embaixo: a conversa passa por trás dele
+  const escrever = send ? (
+    <form
+      onSubmit={submit}
+      aria-live={glass ? "off" : undefined}
+      className={`flex items-end gap-2 pt-1 pb-2 ${glass ? "campo-preso sticky bottom-0 z-10 mt-auto" : "px-2"}`}
+    >
+      {glass ? <CorpoConversa>{campos}</CorpoConversa> : campos}
+    </form>
+  ) : null;
+
   return (
     <div className={`flex min-h-0 flex-col rounded-[1.4rem] bg-chat-bg ${className}`}>
-      <div className="flex min-h-40 flex-1 flex-col gap-1.5 overflow-y-auto px-3 py-4" aria-live="polite">
+      <div className={`flex min-h-40 flex-1 flex-col gap-1.5 overflow-y-auto px-3 ${glass && send ? "pt-4" : "py-4"}`} aria-live="polite">
         {messages.length === 0 && locals.length === 0 ? (
           <p className="mx-auto my-auto max-w-[36ch] rounded-lg bg-surface/80 px-3 py-2 text-center text-sm font-semibold text-muted">
             {empty}
@@ -146,36 +188,10 @@ export function SupportThread({
             ) : null}
           </div>
         ))}
-        <div ref={end} />
+        {glass ? escrever : null}
+        <div ref={end} className={glass && send ? "-mt-1.5" : undefined} />
       </div>
-      {send ? (
-        <form onSubmit={submit} className="flex items-end gap-2 px-2 pb-2 pt-1">
-          <textarea
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              e.target.style.height = "auto";
-              e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-            }}
-            rows={1}
-            maxLength={SUPPORT_MAX_LEN}
-            autoFocus={autoFocus}
-            aria-label={label}
-            placeholder="Escreva sua mensagem"
-            className="min-h-11 flex-1 resize-none rounded-3xl bg-surface px-4 py-2.5 text-base leading-6 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          />
-          <button
-            type="submit"
-            disabled={!text.trim()}
-            aria-label="Enviar"
-            className="grid size-11 shrink-0 place-content-center rounded-full bg-chat-send text-white shadow-sm transition-transform active:scale-95 disabled:opacity-60"
-          >
-            <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
-              <path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z" />
-            </svg>
-          </button>
-        </form>
-      ) : null}
+      {glass ? null : escrever}
     </div>
   );
 }

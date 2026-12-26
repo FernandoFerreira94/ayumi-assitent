@@ -55,7 +55,7 @@ describe("faixas", () => {
     setGlass(true);
     const { container } = render(<TopBanner text="Seu teste grátis acaba hoje." cta="Assinar" icon="hourglass" />);
     expect(container.querySelector(".faixa-vidro[data-glass-host]")).toHaveTextContent("Seu teste grátis acaba hoje.");
-    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/ajustes/plano");
+    expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
   });
   it("as outras faixas não mudam", () => {
     setGlass(true);

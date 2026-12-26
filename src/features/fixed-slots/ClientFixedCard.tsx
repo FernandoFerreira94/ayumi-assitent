@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { CampoDia } from "@/components/ui/CampoDia";
 import { RoletaHora, type RoletaRef } from "@/components/ui/RoletaHora";
 import { useGlass } from "@/features/glass/useGlass";
 import { notify } from "@/components/feedback/toast";
@@ -280,15 +281,8 @@ function Pick({
           );
         })}
       </div>
-      <div className="flex gap-2">
-        <input
-          type="date"
-          aria-label="Nova data"
-          value={date}
-          min={todayStr()}
-          onChange={(e) => e.target.value && setDate(e.target.value)}
-          className={field}
-        />
+      <div className={`flex gap-2 ${glass ? "flex-wrap gap-y-0" : ""}`}>
+        <CampoDia ariaLabel="Nova data" value={date} min={todayStr()} onChange={(d) => d && setDate(d)} className={field} />
         {glass ? null : (
           <input
             type="time"

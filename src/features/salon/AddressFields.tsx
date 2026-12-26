@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { messageFor } from "@/lib/errors";
 import { cepDigits, maskCep, UFS, type StudioAddress } from "./address";
 import { lookupCep } from "./address-actions";
+import { orOffline } from "@/lib/or-offline";
 
 const input = "min-h-13 w-full min-w-0 rounded-2xl border px-4 text-base font-semibold";
 
@@ -49,7 +50,7 @@ export function AddressFields({
     lastCep.current = d;
     setCepState("loading");
     setCepError("");
-    const res = await lookupCep(d);
+    const res = await orOffline(lookupCep(d));
     if (cepDigits(masked) !== lastCep.current) return;
     if (!res.ok) {
       setCepState("error");

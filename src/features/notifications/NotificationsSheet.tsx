@@ -116,8 +116,8 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
 
   function approved(a: Aviso, messaged: boolean) {
     setGone((g) => new Set(g).add(a.id));
-    if (messaged) notify.success("Agendamento aprovado", "A cliente recebeu a confirmação.");
-    else notify.warning("Agendamento aprovado", "A cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
+    if (messaged) notify.success("Agendamento aprovado", "O cliente recebeu a confirmação.");
+    else notify.warning("Agendamento aprovado", "O cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
     router.refresh();
   }
 

@@ -67,6 +67,7 @@ function readPreapproval(j: any): MpPreapproval {
     currency: String(rec?.currency_id ?? "BRL"),
     interval: yearly ? "year" : "month",
     nextPaymentAt: toDate(j.next_payment_date),
+    startAt: toDate(rec?.start_date),
     ...(j.collector_id != null ? { collectorId: String(j.collector_id) } : {}),
     ...(j.init_point ? { initPoint: String(j.init_point) } : {}),
   };
@@ -148,6 +149,19 @@ export function createMercadoPagoBilling(
   };
 
   return {
+    async pinToken() {
+      const token = tokens.get();
+      // A falha na leitura aparece na chamada, como sem o token fixado
+      await token.catch(() => {});
+      return createMercadoPagoBilling(env, fetchImpl, {
+        get: () => token,
+        // Sem esperar: o registro pede outra conexão enquanto a transação segura a dela
+        refused: async (used) => {
+          void tokens.refused(used).catch(() => {});
+        },
+      });
+    },
+
     async createPreapproval(i) {
       const j = await call("/preapproval", {
         method: "POST",

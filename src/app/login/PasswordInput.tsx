@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { CampoVidro } from "@/components/ui/CampoVidro";
 import { PASSWORD_RULES, generatePassword } from "@/lib/password";
 
 /** Campo de texto das telas de entrar (16px+, sem zoom do iOS). */
@@ -70,7 +71,7 @@ export function PasswordInput({
       <label htmlFor={id} className="pl-1.5 text-xs font-bold text-muted">
         {label}
       </label>
-      <div className="relative">
+      <CampoVidro className="relative">
         <input
           ref={ref}
           id={id}
@@ -117,7 +118,7 @@ export function PasswordInput({
             {show ? <path d="M4 4l16 16" /> : null}
           </svg>
         </button>
-      </div>
+      </CampoVidro>
       {meter ? (
         <div className="flex items-center gap-2 pl-1.5 text-xs font-semibold text-muted">
           <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">

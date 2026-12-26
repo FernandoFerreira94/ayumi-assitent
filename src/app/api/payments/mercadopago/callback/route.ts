@@ -20,20 +20,22 @@ export async function GET(req: Request) {
   const jar = await cookies();
   const verifier = jar.get("mp_pkce")?.value;
   jar.delete({ name: "mp_pkce", path: "/api/payments/mercadopago" });
+  const from = jar.get("mp_from")?.value;
+  jar.delete({ name: "mp_from", path: "/api/payments/mercadopago" });
   const state = readState(q.get("state"));
   const code = q.get("code");
   const redirectUri = mpRedirectUri();
   // Desistiu na tela do Mercado Pago (error=access_denied): nada muda, aviso próprio
-  if (q.get("error")) return Response.redirect(settingsUrl("cancelado"), 302);
+  if (q.get("error")) return Response.redirect(settingsUrl("cancelado", from), 302);
   // O state tem que ser do mesmo estabelecimento logado (ninguém liga a própria conta no estabelecimento de outro)
   if (!state || state.tenantId !== tenantId || !code || !verifier || !redirectUri)
-    return Response.redirect(settingsUrl("erro"), 302);
+    return Response.redirect(settingsUrl("erro", from), 302);
   try {
     const t = await createMercadoPago().exchangeCode({ code, codeVerifier: verifier, redirectUri });
     await withTenant(tenantId, (tx) => connectAccount(tx, tenantId, t));
-    return Response.redirect(settingsUrl("ok"), 302);
+    return Response.redirect(settingsUrl("ok", from), 302);
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "mp_connect_failed", ...errCode(e) }));
-    return Response.redirect(settingsUrl("erro"), 302);
+    return Response.redirect(settingsUrl("erro", from), 302);
   }
 }

@@ -31,6 +31,9 @@ Atualizado em 07/12/2026 (main em #384).
 ## Ligações
 - **Usado por:** consumption (receita), wallet/Planos (pacotes e promoções escolhem serviço), appointments (preço/duração/rótulo; `listBookable`), hours (duração para vagas), finance (pizza por serviço), cards da agenda (cor do serviço).
 
+## Em vidro (só com a chave)
+- Cor em `ui/CoresVidro`; preço novo nos marcados confirma deslizando (`RepriceSheet`: `apply()` devolve se deu certo).
+
 ## Cuidados
 - Mesma ordem em toda tela (a ordem arrastada). Pausado some do agendar mas continua nos antigos.
 - Mudar preço não altera agendamentos já feitos (valor guardado no agendamento), a não ser que a dona escolha "Também nos marcados" (ver abaixo).

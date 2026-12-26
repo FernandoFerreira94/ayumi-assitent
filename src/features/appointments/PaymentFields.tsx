@@ -10,7 +10,7 @@ import { parseDiscount } from "./pricing";
 
 /** Mesmo visual das pílulas de desconto da folha de agendar. */
 const chip =
-  "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
+  "escolha inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary";
 
 export type PaymentChoice = "none" | "deposit" | "full";
 /** `request`: no "Sinal" da folha de agendar, pedir à cliente (padrão) em vez de "já recebi". */

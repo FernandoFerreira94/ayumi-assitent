@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import appStore from "../../src/features/install/app-store.json";
 import { SITE_PLAN_COOKIE } from "../../src/features/billing/site-choice";
 import { INVITE_COOKIE } from "../../src/features/team/invite";
 
@@ -15,11 +16,11 @@ test("login no Android oferece a Play Store e deixa continuar", async ({ page })
   await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
 });
 
-test("Contratar: abre na tela de entrada, nunca no cadastro, com o plano guardado", async ({ page, context }) => {
-  await page.goto("/login?criar=1&plano=individual&ia=0&periodo=m");
-  await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
+test("Contratar: abre direto o formulário, nunca o cadastro, com o plano guardado", async ({ page, context }) => {
+  await page.goto("/login?plano=individual&ia=0&periodo=m");
   await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Criar sua conta" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
   expect((await context.cookies()).some((c) => c.name === SITE_PLAN_COOKIE)).toBe(true);
 });
 
@@ -100,10 +101,30 @@ test.describe("iPhone", () => {
     userAgent:
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
   });
-  test("a login segue como estava: sem tela da loja e sem selo", async ({ page }) => {
+  test("chave desligada: a login segue como estava, sem tela da loja e sem selo", async ({ page }) => {
+    test.skip(appStore.live, "chave da App Store ligada");
     await page.goto("/login");
     await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(0);
+  });
+
+  test("chave ligada: oferece a App Store, deixa continuar e mostra o selo no fim", async ({ page }) => {
+    test.skip(!appStore.live, "chave da App Store desligada");
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
+    await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Baixar na App Store" })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(0);
+  });
+
+  test("chave ligada: volta do Google com erro não mostra a pergunta", async ({ page }) => {
+    test.skip(!appStore.live, "chave da App Store desligada");
+    await page.goto("/login?error=ACCESS_DENIED");
+    await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
   });
 });

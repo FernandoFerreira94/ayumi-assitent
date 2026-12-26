@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { notify } from "@/components/feedback/toast";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
@@ -55,6 +56,7 @@ export function RepliesEditor({
     onDraft?.({ key: "replies", on: s.replyOn, preview, tab: kind, confirmed: false, dirty });
   }, [onDraft, s.replyOn, preview, kind, dirty]);
 
+  const { salvar, salvo } = useSalvo();
   const [state, action] = useActionState(async (_prev: ActionResult | null, fd: FormData) => {
     const res = await saveMessage("replies", fd).catch(() => null);
     if (!res) {
@@ -62,7 +64,7 @@ export function RepliesEditor({
       return null;
     }
     if (res.ok) {
-      notify.success("Mensagem salva");
+      await salvo("Mensagem salva");
       const own = (k: ReplyKind) => {
         const t = replies[k].trim();
         return t && t !== DEFAULT_REPLY[k] ? t : null;
@@ -95,7 +97,7 @@ export function RepliesEditor({
         </div>
         {s.replyOn ? null : <p className="text-sm font-semibold text-muted">{OFF_CONSEQUENCE.replies}</p>}
         <ul className="grid">
-          {REPLY_TABS.map((t, i) => (
+          {REPLY_TABS.map((t) => (
             <li key={t.kind} className="border-t border-line first:border-t-0">
               <button
                 type="button"
@@ -104,9 +106,7 @@ export function RepliesEditor({
                 className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left"
               >
                 <span className="grid min-w-0 flex-1 gap-0.5">
-                  <span className="font-bold">
-                    {i + 1} {t.label}
-                  </span>
+                  <span className="font-bold">{t.label}</span>
                   <span className="line-clamp-2 text-sm font-semibold text-muted">{text(t.kind)}</span>
                 </span>
                 <span aria-hidden="true" className="shrink-0 text-muted/60">
@@ -160,9 +160,14 @@ export function RepliesEditor({
               Desfazer
             </button>
           ) : null}
-          <SubmitButton pendingLabel="Salvando…" className="w-full !rounded-full">
+          <SaveButton
+            pendingLabel="Salvando…"
+            savedLabel="Mensagem salva"
+            salvar={salvar}
+            className="w-full !rounded-full"
+          >
             Salvar
-          </SubmitButton>
+          </SaveButton>
         </div>
       </div>
     </form>

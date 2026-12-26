@@ -16,13 +16,14 @@ import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import { sessionUseSql } from "@/features/wallet/packages";
 import { parseSessionUse } from "@/features/wallet/session-use";
-import { OPTIONS, clientCall, noticeVars, professionalLabel } from "@/features/reminders/text";
+import { clientCall, noticeVars, professionalLabel, withConfirmAsk } from "@/features/reminders/text";
 import { asFirstReminder } from "./reschedule-send";
 import { pixCopyPaste } from "@/features/wallet/pix-brcode";
 import { nextSendable } from "@/features/reminders/quiet";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { mpEnabled } from "@/features/payments/accounts";
 import { receiverOf } from "@/features/payments/receiver";
+import { appointmentPayWay } from "@/features/public-booking/pay-way";
 import { openCharge } from "@/features/payments/charges";
 import { payLinkUrl } from "@/features/payments/urls";
 import { payRetryAt, setPayState } from "./pay-state";
@@ -110,7 +111,7 @@ const depositLeft = (a: Booking) =>
 const pendingLinkAt = (a: Booking, left: number, now: Date) =>
   left && a.depositLinkAt && a.depositLinkAt > now ? a.depositLinkAt : null;
 
-/** Texto da mensagem de agendamento (com 1/2/3 quando vale como 1º aviso). */
+/** Texto da mensagem de agendamento (com o pedido de confirmação quando vale como 1º aviso). */
 function composeBooking(
   tenantId: string,
   t: Salon | undefined,
@@ -127,6 +128,7 @@ function composeBooking(
         payUrl: pay.payUrl,
         full: isFullRequest(a.depositRequestedCents, a.owedCents),
         laterAt: pay.laterAt ?? null,
+        holdUntil: a.holdUntil,
       }
     : null;
   // Sessão do pacote ("Sessão 3 de 6 do seu pacote"), se a dona deixou ligado em Ajustes > Mensagens
@@ -141,13 +143,13 @@ function composeBooking(
     address: t?.address,
     mapUrl: mapLinkUrl(tenantId),
   });
-  // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação com 1/2/3),
+  // Agendou já dentro da janela do 1º aviso: esta mensagem vale como o 1º aviso (pede a confirmação),
   // senão o worker mandaria o lembrete minutos depois da confirmação
-  // Com sinal pendente não pede 1/2/3: quem confirma é o sinal (o 1º aviso lembra o sinal, sem opções)
+  // Com sinal pendente não pede confirmação: quem confirma é o sinal (o 1º aviso lembra o sinal)
   const asReminder = !!t && !deposit && asFirstReminder(a, t, now);
-  // Convite para completar o cadastro (só no 1º agendamento): vem antes do 1/2/3, que precisa ficar no fim
+  // Convite para completar o cadastro (só no 1º agendamento): vem antes do pedido de confirmação, que fecha a mensagem
   const full = profileUrl ? `${body}\n\n${profileLine(profileUrl)}` : body;
-  return { text: asReminder ? [full, ...OPTIONS].join("\n") : full, asReminder };
+  return { text: asReminder ? withConfirmAsk(full) : full, asReminder };
 }
 
 /** Prévia da mensagem de agendamento para a folha "Mensagens ao cliente" (não abre cobrança nem envia). */
@@ -198,8 +200,10 @@ async function deliverBooking(
 ): Promise<Outcome> {
   try {
     const { t, a, receiver } = await loadBooking(tenantId, appointmentId);
-    // Reserva do link esperando o pagamento: a cliente já está na página de pagamento; a mensagem sai quando pagar
-    if (a?.holdUntil) return { r: "skipped", code: "NOT_ALLOWED" };
+    // Reserva do link no Mercado Pago: a cliente já está na página de pagamento; a mensagem sai quando pagar.
+    // No Pix próprio ela sai já: leva a chave, o código e o prazo, e é por ela que o comprovante volta
+    if (a?.holdUntil && (await withTenant(tenantId, (tx) => appointmentPayWay(tx, tenantId, a.professionalId))).way !== "pix")
+      return { r: "skipped", code: "NOT_ALLOWED" };
     // Só pelo WhatsApp do próprio estúdio: sem WhatsApp conectado, não envia
     const wa = await loadWaTenant(getDb(), tenantId);
     const port = wa ? await messagingForTenant(wa) : null;
@@ -232,7 +236,7 @@ async function deliverBooking(
     // Sinal pelo Mercado Pago: link da página de pagamento (o horário confirma sozinho). Sem conta ativa ou sem
     // tempo para o Pix (menos de 30 min), cai no Pix próprio como antes
     const charge =
-      left && !laterAt && receiver?.mode === "mercadopago" && mpEnabled()
+      left && !laterAt && !a.holdUntil && receiver?.mode === "mercadopago" && mpEnabled()
         ? await withTenant(tenantId, (tx) => openCharge(tx, appointmentId, now)).catch((e) => {
             console.error(JSON.stringify({ level: "warn", msg: "booking_charge_failed", ...errCode(e) }));
             return null;

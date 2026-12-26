@@ -1,8 +1,8 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { SYSTEM } from "@/db/author";
-import { appointments, clients, paymentsOnline } from "@/db/schema";
+import { appointments, clients, depositProofs, paymentsOnline } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
@@ -20,7 +20,8 @@ export const HOLD_GRACE_MIN = 5;
 /**
  * Reserva do link público (pagar adiantado) que venceu sem o pagamento: o horário volta a ficar livre.
  * Só 5 min depois do fim da reserva (`HOLD_GRACE_MIN`; a cobrança continua vencendo no fim dela). Só pending_confirmation com o pedido ainda não coberto; cancela a cobrança aberta (um Pix pago depois vira
- * crédito, sem reabrir o horário) e avisa a dona. Roda a cada 5 min no worker, depois do runPaymentsSync.
+ * crédito, sem reabrir o horário) e avisa a dona. Com comprovante do Pix esperando decisão, não libera (até o horário começar).
+ * Roda a cada 5 min no worker, depois do runPaymentsSync.
  */
 export async function releaseExpiredHolds(now: Date, push: PushPort | null): Promise<{ released: number }> {
   const cutoff = new Date(now.getTime() - HOLD_GRACE_MIN * 60_000);
@@ -53,6 +54,21 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
 
 type Notice = { title: string; body: string; url: string; tag: string; professionalId: string };
 
+async function proofWaiting(tx: Tx, appointmentId: string): Promise<boolean> {
+  const [p] = await tx
+    .select({ id: depositProofs.id })
+    .from(depositProofs)
+    .where(
+      and(
+        eq(depositProofs.appointmentId, appointmentId),
+        isNull(depositProofs.resolvedAt),
+        inArray(depositProofs.status, ["short", "unreadable"]),
+      ),
+    )
+    .limit(1);
+  return !!p;
+}
+
 async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: number; notices: Notice[] }> {
   const due = await tx
     .select({
@@ -73,6 +89,8 @@ async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: numb
     const paid = await appointmentPaidCents(tx, a.id);
     const unpaid = a.status === "pending_confirmation" && paid < (a.requested ?? 0);
     if (unpaid) {
+      // Comprovante esperando a pessoa decidir segura o horário; a marca fica e a próxima rodada confere de novo
+      if (a.startsAt > now && (await proofWaiting(tx, a.id))) continue;
       const r = await setStatus(tx, a.id, "cancelled", now, null, false);
       if (!r.ok) {
         // Não cancelou: mantém a reserva marcada e tenta de novo na próxima rodada

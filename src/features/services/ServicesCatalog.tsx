@@ -13,6 +13,7 @@ import { averagePrice, filterServices, formatDuration, formatRange, moveService,
 import { OwnedServices } from "./OwnedServices";
 import { ServiceForm } from "./ServiceForm";
 import { WhoDots } from "./WhoDots";
+import { orOffline } from "@/lib/or-offline";
 
 /** Colunas da tabela no desktop (cabeçalho e linhas iguais); no celular a linha segue compacta. */
 const COLS =
@@ -36,6 +37,7 @@ type Sheet = { kind: "service"; service?: CatalogService; preset?: { name?: stri
 export function ServicesCatalog({
   services,
   startWithNew,
+  startQuery = "",
   readOnly = false,
   showRevenue = true,
   team,
@@ -43,6 +45,8 @@ export function ServicesCatalog({
 }: {
   services: CatalogService[];
   startWithNew: boolean;
+  /** Nome que a lupa mandou (`?q=`): a lista já abre filtrada. */
+  startQuery?: string;
   /** Profissional só visualiza: sem criar, editar nem reordenar (o servidor também barra). */
   readOnly?: boolean;
   /** Receita do mês (dinheiro do salão): só a dona (`canSeeMoney`); o servidor nem manda o valor. */
@@ -63,7 +67,13 @@ export function ServicesCatalog({
     setList(services);
   }
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(startQuery);
+  const [asked, setAsked] = useState(startQuery);
+  // A lupa pode mandar outro nome com a tela já aberta
+  if (asked !== startQuery) {
+    setAsked(startQuery);
+    setQuery(startQuery);
+  }
   // Vagas manda para cá com ?novo=1 para criar o primeiro serviço: a folha já nasce aberta
   const [sheet, setSheet] = useState<Sheet | null>(startWithNew && !readOnly ? { kind: "service" } : null);
   const [open, setOpen] = useState(startWithNew && !readOnly);
@@ -145,7 +155,7 @@ export function ServicesCatalog({
   async function persistOrder(before: string[]) {
     const ids = listRef.current.map((s) => s.id);
     if (ids.join() === before.join()) return;
-    const res = await reorderServices(ids);
+    const res = await orOffline(reorderServices(ids));
     if (!res.ok) {
       setList((l) => before.map((id) => l.find((s) => s.id === id)!).filter(Boolean));
       return notify.error(res.code);
@@ -203,7 +213,7 @@ export function ServicesCatalog({
         n.delete(s.id);
         return n;
       });
-    const res = await setServiceActive(s.id, false);
+    const res = await orOffline(setServiceActive(s.id, false));
     if (!res.ok) {
       unhide();
       return notify.error(res.code, () => remove(s));
@@ -211,7 +221,7 @@ export function ServicesCatalog({
     notify.undoable(
       `${s.name} excluído`,
       async () => {
-        const back = await setServiceActive(s.id, true);
+        const back = await orOffline(setServiceActive(s.id, true));
         if (!back.ok) return notify.error(back.code);
         unhide();
       },
@@ -221,7 +231,7 @@ export function ServicesCatalog({
 
   async function duplicate(s: CatalogService) {
     setOpen(false);
-    const res = await duplicateService(s.id);
+    const res = await orOffline(duplicateService(s.id));
     if (!res.ok) return notify.error(res.code, () => duplicate(s));
     notify.success("Serviço duplicado", "Toque nele para ajustar");
   }
@@ -325,7 +335,7 @@ export function ServicesCatalog({
                   type="button"
                   aria-pressed={filter === id}
                   onClick={() => setFilter(id)}
-                  className="min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-sm font-bold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
+                  className="escolha min-h-11 shrink-0 rounded-full border border-line bg-surface px-3.5 text-sm font-bold aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
                 >
                   {name}
                 </button>

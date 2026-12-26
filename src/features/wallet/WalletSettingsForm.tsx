@@ -1,15 +1,19 @@
 "use client";
 
 import { startTransition, useActionState, useState, type ReactNode } from "react";
-import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { useSalvo } from "@/components/feedback/useSalvo";
+import { SaveButton } from "@/components/feedback/SaveButton";
 import { notify } from "@/components/feedback/toast";
 import { Icon, TileTitle } from "@/components/ui/Icon";
+import { SelectCurto } from "@/components/ui/SelectCurto";
 import { Switch } from "@/components/ui/Switch";
+import { useGlass } from "@/features/glass/useGlass";
 import type { ActionResult } from "@/lib/errors";
 import { saveWalletSettingsAction } from "./actions";
 import type { WalletSettings } from "./core";
 import { normalizePixKey } from "./pix-brcode";
 import { cardFeePctText, maskPercentInput } from "./rules";
+import { orOffline } from "@/lib/or-offline";
 
 // 16px: abaixo disso o iPhone dá zoom ao tocar no campo
 const sel = "min-h-11 rounded-full border border-line bg-white px-3 text-base font-semibold";
@@ -46,12 +50,15 @@ export function WalletSettingsForm({
   const [pix, setPix] = useState(settings.pixKey ?? "");
   const pixOk = !pix.trim() || normalizePixKey(pix) !== null;
   const [noShowSession, setNoShowSession] = useState(settings.noShowUsesSession);
+  const [deposit, setDeposit] = useState(settings.depositPct);
+  const [validDays, setValidDays] = useState(settings.packageValidDays);
   const [notice, setNotice] = useState(settings.cancelNoticeHours);
   const [cardFee, setCardFee] = useState(cardFeePctText(settings.cardFeeBps));
+  const { salvar, salvo } = useSalvo();
   const [state, action, pending] = useActionState(async (prev: ActionResult | null, fd: FormData) => {
-    const res = await saveWalletSettingsAction(prev, fd);
+    const res = await orOffline(saveWalletSettingsAction(prev, fd));
     if (res.ok) {
-      notify.success("Pagamentos salvos");
+      await salvo("Pagamentos salvos");
       onSaved?.();
     }
     else if (res.code !== "VALIDATION") notify.error(res.code);
@@ -73,19 +80,15 @@ export function WalletSettingsForm({
           label="Sinal sugerido"
           hint="Opcional. Já vem preenchido ao agendar, e dá para mudar."
           control={
-            <select
+            <Escolha
               name="depositPct"
-              aria-label="Sinal sugerido"
-              defaultValue={settings.depositPct}
-              className={sel}
-              aria-invalid={bad === "depositPct"}
-            >
-              {withSaved(DEPOSIT, settings.depositPct).map((p) => (
-                <option key={p} value={p}>
-                  {p === 100 ? "Valor todo" : `${p}%`}
-                </option>
-              ))}
-            </select>
+              label="Sinal sugerido"
+              values={withSaved(DEPOSIT, settings.depositPct)}
+              text={(p) => (p === 100 ? "Valor todo" : `${p}%`)}
+              value={deposit}
+              onChange={setDeposit}
+              invalid={bad === "depositPct"}
+            />
           }
         />
       </Card>
@@ -99,20 +102,15 @@ export function WalletSettingsForm({
               : `Cancelou com ${hoursLabel(notice)} ou mais: tudo vira crédito do cliente.`
           }
           control={
-            <select
+            <Escolha
               name="cancelNoticeHours"
-              aria-label="Antecedência para virar crédito"
+              label="Antecedência para virar crédito"
+              values={withSaved(NOTICE, settings.cancelNoticeHours)}
+              text={(h) => (h === 0 ? "Sempre" : `${h}h`)}
               value={notice}
-              onChange={(e) => setNotice(Number(e.target.value))}
-              className={sel}
-              aria-invalid={bad === "cancelNoticeHours"}
-            >
-              {withSaved(NOTICE, settings.cancelNoticeHours).map((h) => (
-                <option key={h} value={h}>
-                  {h === 0 ? "Sempre" : `${h}h`}
-                </option>
-              ))}
-            </select>
+              onChange={setNotice}
+              invalid={bad === "cancelNoticeHours"}
+            />
           }
         />
         <Toggle
@@ -159,19 +157,15 @@ export function WalletSettingsForm({
           label="Validade padrão"
           hint="Vale para pacotes vendidos daqui para frente. Crédito não vence."
           control={
-            <select
+            <Escolha
               name="packageValidDays"
-              aria-label="Validade padrão dos pacotes"
-              defaultValue={settings.packageValidDays}
-              className={sel}
-              aria-invalid={bad === "packageValidDays"}
-            >
-              {withSaved(VALIDITY, settings.packageValidDays).map((d) => (
-                <option key={d} value={d}>
-                  {d} dias
-                </option>
-              ))}
-            </select>
+              label="Validade padrão dos pacotes"
+              values={withSaved(VALIDITY, settings.packageValidDays)}
+              text={(d) => `${d} dias`}
+              value={validDays}
+              onChange={setValidDays}
+              invalid={bad === "packageValidDays"}
+            />
           }
         />
       </Card>
@@ -232,9 +226,9 @@ export function WalletSettingsForm({
           Confira o campo destacado.
         </p>
       ) : null}
-      <SubmitButton pending={pending} pendingLabel="Salvando…">
+      <SaveButton pending={pending} pendingLabel="Salvando…" savedLabel="Pagamentos salvos" salvar={salvar}>
         Salvar pagamentos
-      </SubmitButton>
+      </SaveButton>
     </form>
   );
 }
@@ -296,5 +290,52 @@ function Toggle({
       </div>
       <p className="text-sm font-semibold text-muted">{hint}</p>
     </div>
+  );
+}
+
+/** Poucas opções numa lista: a do aparelho, ou a de vidro com a chave. */
+function Escolha({
+  name,
+  label,
+  values,
+  text,
+  value,
+  onChange,
+  invalid,
+}: {
+  name: string;
+  label: string;
+  values: number[];
+  text: (v: number) => string;
+  value: number;
+  onChange: (v: number) => void;
+  invalid: boolean;
+}) {
+  if (useGlass())
+    return (
+      <SelectCurto
+        name={name}
+        label={label}
+        options={values.map((v) => ({ value: v, label: text(v) }))}
+        value={value}
+        onChange={onChange}
+        invalid={invalid}
+      />
+    );
+  return (
+    <select
+      name={name}
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className={sel}
+      aria-invalid={invalid}
+    >
+      {values.map((v) => (
+        <option key={v} value={v}>
+          {text(v)}
+        </option>
+      ))}
+    </select>
   );
 }

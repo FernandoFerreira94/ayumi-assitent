@@ -2,7 +2,7 @@ import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services, tenants } from "@/db/schema";
 import { SCHEDULE_RESET, serviceLabel, type RescheduleNotice } from "@/features/appointments/core";
-import { OPTIONS, noticeVars, rescheduleText } from "@/features/reminders/text";
+import { noticeVars, rescheduleText, withConfirmAsk } from "@/features/reminders/text";
 import { DEFAULT_REMINDER_HOURS } from "@/features/reminders/core";
 import { log, errCode } from "@/lib/log";
 import { MessagingOfflineError, MessagingQuotaError, MessagingRejectedError, sendFailReason, type MessagingPort } from "./port";
@@ -24,7 +24,7 @@ export const RETRY_MS = 5 * 60_000;
  * (`notified_starts_at`): arrastar e Desfazer não manda nada.
  *
  * `confirmed`: a cliente escolheu o horário e já o viu confirmado na tela (remarcação pelo link). O horário segue
- * confirmado, o aviso não pede 1/2/3 e a falha temporária não volta para a fila: a nova rodada, sem esta opção,
+ * confirmado, o aviso não pede confirmação e a falha temporária não volta para a fila: a nova rodada, sem esta opção,
  * reabriria a confirmação.
  */
 export async function sendRescheduleNotice(
@@ -101,12 +101,12 @@ export async function sendRescheduleNotice(
         address: t.address,
         mapUrl: mapLinkUrl(tenantId),
       });
-      // Horário novo já dentro da janela do 1º aviso: este aviso vale como o 1º (pede a confirmação com 1/2/3),
+      // Horário novo já dentro da janela do 1º aviso: este aviso vale como o 1º (pede a confirmação),
       // senão o worker mandaria o lembrete logo em seguida
       const asReminder = asFirstReminder(a, t, now);
       // Já confirmado na tela e dentro da janela: o lembrete logo em seguida só repetiria este aviso
       const countsAsFirst = asReminder || (!!opts.confirmed && inFirstWindow(a.startsAt, t, now));
-      const text = asReminder ? [body, ...OPTIONS].join("\n") : body;
+      const text = asReminder ? withConfirmAsk(body) : body;
       try {
         const res = await port.sendNotice(
           a.phone,

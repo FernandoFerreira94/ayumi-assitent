@@ -3,7 +3,8 @@ import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { billingCourtesyGrants, billingSubscriptions } from "@/db/schema";
 import { errCode, log } from "@/lib/log";
-import type { BillingGateway } from "./gateway";
+import { forTransaction, type BillingGateway } from "./gateway";
+import { cancelOrThrow, expireRow, readLink } from "./preapproval";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -38,6 +39,9 @@ const pgCode = (e: unknown): string | undefined => {
  * Com assinatura no cartão, pausa a cobrança no MP (se o MP falhar nada é gravado) e empurra
  * `next_payment_at` e `current_period_end` por `days`; `resumeEndedCourtesies` retoma quando acaba.
  * `cancel_offer` vale uma vez por assinatura (lock por estabelecimento + índice único).
+ * Link anual ainda pendente cobraria durante a cortesia: é cancelado no MP, confirmado, antes da pausa. Falhou o
+ * cancelamento, ou o link já está autorizado lá: nada é gravado nem pausado. Se a pausa falhar depois do
+ * cancelamento, a linha fica pendente com link morto, que o checkout e o `billing-sync` já vencem.
  */
 export async function grantCourtesy(
   db: Db,
@@ -45,9 +49,16 @@ export async function grantCourtesy(
   input: { tenantId: string; days: (typeof COURTESY_DAYS)[number]; source: CourtesySource; reason?: string; grantedBy?: string },
   now: Date,
 ): Promise<{ endsAt: Date; nextPaymentAt: Date }> {
+  const mp = await forTransaction(gw);
   try {
     return await db.transaction(async (tx) => {
       await tx.execute(lock(input.tenantId));
+      // Mesma ordem do checkout: a pendente travada antes de ler a vigente
+      const [pending] = await tx
+        .select()
+        .from(billingSubscriptions)
+        .where(and(eq(billingSubscriptions.tenantId, input.tenantId), eq(billingSubscriptions.status, "pending")))
+        .for("update");
       const [sub] = await tx
         .select()
         .from(billingSubscriptions)
@@ -74,16 +85,31 @@ export async function grantCourtesy(
       const from = anchor.getTime() > now.getTime() ? anchor : now;
       const endsAt = new Date(from.getTime() + input.days * DAY_MS);
 
+      const yearly = pending?.replacesId ? pending : undefined;
+      if (yearly?.mpPreapprovalId) {
+        try {
+          const link = await readLink(mp, yearly.mpPreapprovalId);
+          // Já autorizada: quem ativa é o aviso ou o billing-sync; depois a cortesia pausa a anual
+          if (link?.status === "authorized" || link?.status === "paused") throw new CourtesyError("UNAVAILABLE");
+          if (link?.status === "pending") await cancelOrThrow(mp, yearly.mpPreapprovalId);
+        } catch (e) {
+          if (e instanceof CourtesyError) throw e;
+          log("warn", "billing_courtesy_cancel_failed", errCode(e));
+          throw new CourtesyError("UNAVAILABLE");
+        }
+      }
+
       const holdsCharge = !!sub?.mpPreapprovalId && !sub.cancelAtPeriodEnd;
       if (sub && holdsCharge) {
         try {
-          await gw.pausePreapproval(sub.mpPreapprovalId!);
+          await mp.pausePreapproval(sub.mpPreapprovalId!);
         } catch (e) {
           log("warn", "billing_courtesy_pause_failed", errCode(e));
           throw new CourtesyError("UNAVAILABLE");
         }
       }
 
+      if (yearly) await expireRow(tx, yearly.id, now);
       await tx.insert(billingCourtesyGrants).values({
         tenantId: input.tenantId,
         subscriptionId: sub?.id ?? null,

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Icon, TileTitle } from "@/components/ui/Icon";
+import { Tubo } from "@/components/ui/Tubo";
 import { WA_UNITS } from "@/features/billing/wa-balance";
 import { useNativeShell } from "@/features/install/useNativeShell";
 import { PAUSED_TEXT } from "./usage-text";
@@ -14,9 +15,9 @@ const dayMonth = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 // O número diz o mesmo que a cor: ela nunca é o único sinal
 const TONE = {
-  ok: { number: "text-fg", bar: "bg-primary" },
-  warn: { number: "text-wait", bar: "bg-wait" },
-  stop: { number: "text-fail", bar: "bg-fail" },
+  ok: { number: "text-fg", bar: "var(--primary)" },
+  warn: { number: "text-wait", bar: "var(--wait)" },
+  stop: { number: "text-fail", bar: "var(--fail)" },
 } as const;
 
 function Used({ view }: { view: UsageView }) {
@@ -28,16 +29,15 @@ function Used({ view }: { view: UsageView }) {
       <p className="text-muted">
         <b className={`text-4xl tabular-nums ${tone.number}`}>{count(view.used)}</b> de {count(view.limit)} usadas
       </p>
-      <div
-        role="progressbar"
-        aria-label="Mensagens usadas"
-        aria-valuemin={0}
-        aria-valuemax={view.limit}
-        aria-valuenow={now}
+      <Tubo
+        label="Mensagens usadas"
+        now={now}
+        max={view.limit}
+        pct={width}
+        color={tone.bar}
+        roxo={view.level === "ok"}
         className="h-2.5 overflow-hidden rounded-full bg-soft"
-      >
-        <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${width}%` }} />
-      </div>
+      />
       {view.packCount > 0 && view.packLastDay ? (
         <p className="flex gap-2 text-sm font-semibold text-muted">
           <Icon name="ticket" size={18} className="mt-0.5 flex-none text-primary-text" />

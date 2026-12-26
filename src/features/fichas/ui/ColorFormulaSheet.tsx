@@ -14,7 +14,7 @@ const UNITS = ["g", "ml"] as const;
 
 const field = "min-h-12 w-full rounded-2xl border px-4 text-base font-semibold disabled:opacity-60";
 const chip =
-  "inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-60";
+  "escolha inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-line bg-surface px-3 text-sm font-bold transition-colors aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary disabled:opacity-60";
 const label = "grid gap-1 text-sm font-bold";
 
 type Row = { key: number; brand: string; name: string; amount: string; unit: "g" | "ml" };

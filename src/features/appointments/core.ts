@@ -679,8 +679,9 @@ export async function afterPaymentChange(
     .from(appointments)
     .where(eq(appointments.id, id));
   const stillPending = await depositPending(tx, id);
-  // Pedido coberto por qualquer caminho: o link agendado perdeu o sentido e não pode segurar os lembretes
-  const clearLink = stillPending ? {} : { depositLinkAt: null };
+  // Pedido coberto por qualquer caminho: o link agendado e a reserva do link público perderam o sentido e não podem
+  // segurar os lembretes
+  const clearLink = stillPending ? {} : { depositLinkAt: null, publicHoldUntil: null };
   const covered =
     !!a &&
     wasPending &&

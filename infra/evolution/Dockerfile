@@ -6,3 +6,6 @@
 FROM evoapicloud/evolution-api:v2.3.7
 COPY patch-status-ack.cjs /tmp/patch-status-ack.cjs
 RUN node /tmp/patch-status-ack.cjs && rm /tmp/patch-status-ack.cjs
+# Celular sem notificação com o número conectado: o Baileys marca a sessão como online a cada creds.update.
+COPY patch-presence.cjs /tmp/patch-presence.cjs
+RUN node /tmp/patch-presence.cjs && rm /tmp/patch-presence.cjs

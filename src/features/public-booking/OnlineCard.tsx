@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
-import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
+import { ERROR_MESSAGES } from "@/lib/errors";
 import { togglePublicBookingAction } from "./actions";
 import { SettingsSheet } from "./SettingsSheet";
 import type { PublicSettings } from "./settings";
@@ -43,7 +43,7 @@ export function OnlineCard({ settings }: { settings: PublicSettings }) {
       const res = await togglePublicBookingAction(next).catch(() => null);
       if (!res?.ok) {
         setOn(!next);
-        notify.problem(messageFor(res && !res.ok ? res.code : "NETWORK"));
+        notify.error(res && !res.ok ? res.code : "NETWORK");
         return;
       }
       notify.success(next ? "Agendamento online ligado" : "Agendamento online desligado");
@@ -57,7 +57,7 @@ export function OnlineCard({ settings }: { settings: PublicSettings }) {
       await navigator.clipboard.writeText(fullUrl());
       notify.success("Link copiado");
     } catch {
-      notify.problem(ERROR_MESSAGES.CLIPBOARD);
+      notify.error("CLIPBOARD");
     }
   }
 

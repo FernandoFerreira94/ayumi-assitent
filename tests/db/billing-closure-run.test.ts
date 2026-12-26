@@ -192,7 +192,7 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
       await admin`insert into "user" (id, name, email) values (${id}, 'Lia', ${email})`;
       await admin`insert into memberships (user_id, tenant_id, role) values (${id}, ${tenantId}, ${role})`;
     };
-    let mails: { to: string; subject: string }[];
+    let mails: { to: string; subject: string; text: string }[];
     let pushes: { tenantId: string; tag: string }[];
     let pushed: number;
     beforeEach(async () => {
@@ -257,6 +257,8 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
       expect(pushes).toEqual([{ tenantId: T, tag: "teste-3-dias" }]);
       expect(mails.map((m) => m.to)).toEqual(["dona@example.test"]);
       expect(mails[0].subject).toBe("Seu teste grátis na Bubbly acaba em 3 dias");
+      expect(mails[0].text).toMatch(/Assinar: \S+\/assinar\n/);
+      expect(mails[0].text).not.toContain("/ajustes/plano");
       const t = await tenant(T);
       expect(t.trial_warned_at).toEqual(NOW);
       expect(t.trial_last_day_at).toBeNull();
@@ -358,7 +360,9 @@ d("pós-cancelamento: entrada no só consulta (Postgres real)", () => {
       expect(r1).toMatchObject({ warned: 1, purged: 0, failed: 0 });
       expect(mails.map((m) => m.to)).toEqual(["dona@example.test"]);
       expect(mails[0].subject).toBe("Seus dados na Bubbly serão apagados em 7 dias");
-      expect(mails[0].text).toContain("/ajustes/plano");
+      // Reativar se paga em /assinar; exportar continua em Ajustes > Plano
+      expect(mails[0].text).toMatch(/Reativar: \S+\/assinar\n/);
+      expect(mails[0].text).toMatch(/Exportar meus dados: \S+\/ajustes\/plano\n/);
       expect((await tenant(T)).purge_warned_at).toEqual(NOW);
       const r2 = await run.runAccountClosure(deps, new Date(NOW.getTime() + 3_600_000));
       expect(r2.warned).toBe(0);

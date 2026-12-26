@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useGlass } from "@/features/glass/useGlass";
+import { CampoDia } from "@/components/ui/CampoDia";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { PAYOUT_LABEL, type Payout } from "@/features/team/payout";
@@ -71,6 +73,9 @@ function PayForm({
 }) {
   const router = useRouter();
   const [method, setMethod] = useState<PayMethod>(payout?.method ?? "pix");
+  const glass = useGlass();
+  // Em vidro o dia abre um calendário: dentro de um <label>, tocar nele reabriria o campo
+  const Rotulo = glass ? "div" : "label";
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -128,17 +133,10 @@ function PayForm({
           </p>
         ) : null}
       </div>
-      <label className={LABEL}>
+      <Rotulo className={LABEL}>
         Data
-        <input
-          type="date"
-          value={date}
-          max={today}
-          required
-          onChange={(e) => setDate(e.target.value)}
-          className={FIELD}
-        />
-      </label>
+        <CampoDia ariaLabel="Data" value={date} max={today} required onChange={setDate} className={FIELD} />
+      </Rotulo>
       <div className="grid gap-1.5">
         <label className={LABEL} htmlFor="comprovante">
           Comprovante (opcional)

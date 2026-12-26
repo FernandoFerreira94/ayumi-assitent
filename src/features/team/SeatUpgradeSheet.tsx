@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatBRL } from "@/lib/dates";
+import { canBuy } from "@/features/billing/buyable";
 import { PLANS, priceCents, type PlanId } from "@/features/billing/plans";
-import { planSheetHref } from "@/features/billing/site-choice";
+import { payHref } from "@/features/billing/site-choice";
 import { PlanSheetShell } from "@/features/billing/ui/PlanSheetShell";
-import { useIosStoreApp } from "@/features/install/useNativeShell";
+import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 const TEAM = PLANS.filter((p) => p.kind === "empresa");
 const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6", empresa_7_10: "7 a 10" };
@@ -14,17 +16,18 @@ const SIZE: Record<string, string> = { empresa_2_3: "2 a 3", empresa_4_6: "4 a 6
 const BY_SEATS: Record<number, PlanId> = { 3: "empresa_2_3", 6: "empresa_4_6", 10: "empresa_7_10" };
 
 const monthly = (id: PlanId) => formatBRL(priceCents(PLANS.find((p) => p.id === id)!, "month"));
-const payHref = (planId: PlanId) => planSheetHref({ planId, interval: "month", autoAgenda: false });
+const checkoutHref = (planId: PlanId) => payHref({ planId, interval: "month", autoAgenda: false });
 
 const primary = "btn-tint flex min-h-13 items-center justify-center gap-2 rounded-2xl px-5 font-bold disabled:opacity-70";
 const ghost = "btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold";
 
 /**
  * Folha que abre quando o plano não tem vaga para mais uma pessoa (prancha meu plano e pacotes, telas t1 e t2).
- * `limit` é o número de vagas do plano atual. Sem cobrança (desligada ou cortesia), só informa e leva ao
- * suporte: quem muda o plano da conta é o admin. Com cobrança, leva à folha de assinar da faixa.
- * Quem não paga a conta (gerente) só vê o recado para a dona.
- * No app do iPhone não há preço nem caminho para assinar: só o suporte, ou o aviso de que não há vaga.
+ * `limit` é o número de vagas do plano atual. Sem pagamento aberto ou em cortesia (`billingOn` falso), só informa e
+ * leva ao suporte: a conta nunca troca de plano de graça. Com ele, leva a /assinar; para quem está no Individual, só
+ * quando o Empresa estiver à venda. Quem não paga a conta (gerente) só vê o recado para a dona.
+ * Nos apps da loja (e antes de saber o aparelho) não há preço nem caminho para pagar: só o suporte, ou o aviso de que
+ * não há vaga.
  */
 export function SeatUpgradeSheet({
   open,
@@ -40,7 +43,9 @@ export function SeatUpgradeSheet({
   canManage: boolean;
 }) {
   const [size, setSize] = useState<PlanId>(TEAM[0]!.id);
-  const ios = useIosStoreApp();
+  const native = useNativeShell();
+  const settled = useSettled();
+  const sell = settled && !native;
 
   const close = (label: string) => (
     <button type="button" onClick={() => onOpenChange(false)} className={ghost}>
@@ -62,16 +67,30 @@ export function SeatUpgradeSheet({
     </p>
   );
 
+  const support = (
+    <Link href="/ajustes/suporte" className={primary}>
+      Falar com o suporte
+    </Link>
+  );
+
   const current = BY_SEATS[limit];
   const next = current ? TEAM[TEAM.findIndex((p) => p.id === current) + 1]?.id : undefined;
 
   let title: string;
   let body: React.ReactNode;
-  if (ios && (billingOn || limit > 1)) {
+  if (!sell && (billingOn || limit > 1)) {
     title = "Plano sem vaga";
     body = (
       <>
         <p className="text-sm font-semibold text-muted">O plano desta conta não tem vaga para mais uma pessoa.</p>
+        {close("Entendi")}
+      </>
+    );
+  } else if (limit <= 1 && billingOn && !TEAM.some((p) => canBuy(p, "individual"))) {
+    title = "O Empresa chega em breve.";
+    body = (
+      <>
+        <p className="text-sm font-semibold text-muted">O Individual é para uma profissional só.</p>
         {close("Entendi")}
       </>
     );
@@ -84,9 +103,7 @@ export function SeatUpgradeSheet({
         </p>
         {canManage ? (
           <>
-            <Link href="/ajustes/suporte" className={primary}>
-              Falar com o suporte
-            </Link>
+            {support}
             {close("Agora não")}
           </>
         ) : (
@@ -103,24 +120,31 @@ export function SeatUpgradeSheet({
       <>
         <div className="grid gap-2">
           <span className="text-sm font-bold text-muted">Quantas pessoas atendem, contando você?</span>
-          <div role="radiogroup" aria-label="Tamanho da equipe" className="grid grid-cols-3 gap-1 rounded-full bg-soft p-1">
+          <Abas
+            papel="radiogroup"
+            label="Tamanho da equipe"
+            value={size}
+            antes="grid grid-cols-3 gap-1 rounded-full bg-soft p-1"
+            className="grid grid-cols-3"
+          >
             {TEAM.map((p) => (
-              <button
+              <Aba
                 key={p.id}
-                type="button"
+                on={size === p.id}
                 role="radio"
                 aria-checked={size === p.id}
                 onClick={() => setSize(p.id)}
-                className={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                antes={`min-h-11 rounded-full px-2 text-sm font-bold ${size === p.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"}`}
+                className="px-2 text-sm"
               >
                 {SIZE[p.id] ?? p.name}
-              </button>
+              </Aba>
             ))}
-          </div>
+          </Abas>
         </div>
         {band(size)}
-        <p className="text-sm font-semibold text-muted">Sem período de teste. O que você já pagou vira dias no Empresa.</p>
-        <Link href={payHref(size)} className={primary}>
+        <p className="text-sm font-semibold text-muted">Você conclui a troca na página de pagamento.</p>
+        <Link href={checkoutHref(size)} className={primary}>
           Continuar para o pagamento
         </Link>
         {close("Agora não")}
@@ -131,18 +155,20 @@ export function SeatUpgradeSheet({
     body = (
       <>
         <p className="text-sm font-semibold text-muted">
-          O {PLANS.find((p) => p.id === current)!.name} tem {limit} de {limit} vagas em uso. Para adicionar mais gente, mude
-          para a próxima faixa.
+          O {PLANS.find((p) => p.id === current)!.name} tem {limit} de {limit} vagas em uso. Para adicionar mais gente,{" "}
+          {billingOn ? "mude para a próxima faixa" : "fale com o suporte"}.
         </p>
-        {canManage ? (
+        {!canManage ? (
+          askOwner
+        ) : billingOn ? (
           <>
             {band(next)}
-            <Link href={payHref(next)} className={primary}>
+            <Link href={checkoutHref(next)} className={primary}>
               Mudar para {SIZE[next]}
             </Link>
           </>
         ) : (
-          askOwner
+          support
         )}
         {close("Ver minha equipe")}
       </>
@@ -154,9 +180,7 @@ export function SeatUpgradeSheet({
         <p className="text-sm font-semibold text-muted">
           Sua equipe chegou a {limit} pessoas, o máximo do Empresa. Fale com a gente para montar um plano do seu tamanho.
         </p>
-        <Link href="/ajustes/suporte" className={primary}>
-          Falar com o suporte
-        </Link>
+        {support}
         {close("Agora não")}
       </>
     );

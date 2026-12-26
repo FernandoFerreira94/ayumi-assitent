@@ -511,15 +511,20 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     // Depois de pedir para remarcar, a mensagem seguinte (o dia que ela quer) é com a dona. Até 2 h o número
     // ainda troca a resposta ("ops, é 1"), como na correção
     const followUp = !!target?.followUp && !(target.correction && byNumber);
-    // Depois de respondido, só o número troca a resposta ("ops, é 3"); o resto é conversa
-    if (target?.correction && !followUp && !byNumber) {
+    // Confirmou e mudou de ideia ("ops, preciso remarcar"): o aviso não tem mais menu, então o pedido claro em palavras
+    // também troca a resposta. Só vira pedido para a dona, e só pela regra: a IA não relê conversa já respondida
+    const changedMind =
+      !!target?.correction && target.status === "confirmed" && (ruleIntent === "reschedule" || ruleIntent === "cancel");
+    const byRuleOnly = byNumber || changedMind;
+    // Fora isso, depois de respondido só o número troca a resposta; o resto é conversa
+    if (target?.correction && !followUp && !byRuleOnly) {
       ruleIntent = null;
       target = null;
     }
 
     // A dona escreveu para a cliente nas últimas 12 h: a IA fica quieta e o pedido de remarcar não gera aviso
     let ownerWroteRecently = false;
-    if (target && (followUp || (!byNumber && t.aiEnabled))) {
+    if (target && (followUp || (!byRuleOnly && t.aiEnabled))) {
       const since = target.since;
       const [{ owner }] = await tx
         .select({ owner: sql<number>`count(*)::int` })
@@ -551,7 +556,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
 
     // Contexto para a IA (ligada, e a mensagem não é o número de um aviso antigo nem a continuação de um pedido)
     let ai: { ownerWroteRecently: boolean; autoRepliesLast24h: number; answersSinceQuestion: number } | null = null;
-    if (target && !followUp && !byNumber && t.aiEnabled) {
+    if (target && !followUp && !byRuleOnly && t.aiEnabled) {
       const [{ auto }] = await tx
         .select({ auto: sql<number>`count(*)::int` })
         .from(messages)
@@ -578,7 +583,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       messageId,
       target,
       ruleIntent,
-      byNumber,
+      byRuleOnly,
       followUp,
       ownerWroteRecently,
       ai,
@@ -676,10 +681,10 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     return { handled: true, intent: null, appointmentId: null };
   }
 
-  const { client, messageId, target, ruleIntent, byNumber, followUp, ownerWroteRecently, ai, ambiguous } = step;
+  const { client, messageId, target, ruleIntent, byRuleOnly, followUp, ownerWroteRecently, ai, ambiguous } = step;
 
   // Decisão. Fora da transação: o modelo vai para a rede e não deve segurar o banco
-  // 1. número sozinho (aviso antigo com menu) → regra; 2. IA ligada, dentro da janela e dos limites → modelo;
+  // 1. número sozinho (aviso antigo com menu) ou mudança de ideia depois de confirmar → regra; 2. IA ligada, dentro da janela e dos limites → modelo;
   // 3. IA desligada, falhou, fora do limite ou abaixo de 0,9 → regras de palavras; 4. ninguém entendeu → aviso à dona
   const byRule = (intent: Intent): AiPlan => ({ action: "apply", intent, sendAck: true });
   let plan: AiPlan;
@@ -694,7 +699,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
       guess: null,
       quiet: target.handedOff || ownerWroteRecently || !(msg.media || looksLikeAnswer(msg.text)),
     };
-  else if (ruleIntent && byNumber) plan = byRule(ruleIntent);
+  else if (ruleIntent && byRuleOnly) plan = byRule(ruleIntent);
   else if (ai && target && deps.classify) {
     const classify = deps.classify;
     plan = await planAiReply(

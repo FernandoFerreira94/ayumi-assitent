@@ -42,7 +42,7 @@ describe("applyPlans", () => {
       it("tem os 4 cartões; Contratar leva ao app só nos planos disponíveis, os outros ficam 'Em breve'", () => {
         for (const p of plans.plans) {
           const href = new RegExp(
-            `href="https://app\\.bubbly\\.app\\.br/login\\?criar=1(&amp;seg=barbearia)?&amp;plano=${p.id}&amp;ia=0&amp;periodo=m"`,
+            `href="https://app\\.bubbly\\.app\\.br/assinar\\?de=site(&amp;seg=barbearia)?&amp;plano=${p.id}&amp;ia=0&amp;periodo=m"`,
           );
           const off = new RegExp(`data-plan="${p.id}"[^>]*aria-disabled="true"[^>]*>Em breve</a>`);
           expect(html).toMatch(p.available ? href : off);
@@ -135,7 +135,7 @@ describe("applyPlans", () => {
     for (const p of on.plans) p.available = true;
     const open = applyPlans(closed, on);
     expect(open).toContain(
-      'href="https://app.bubbly.app.br/login?criar=1&amp;seg=barbearia&amp;plano=empresa_2_3&amp;ia=0&amp;periodo=m">Contratar</a>',
+      'href="https://app.bubbly.app.br/assinar?de=site&amp;seg=barbearia&amp;plano=empresa_2_3&amp;ia=0&amp;periodo=m">Contratar</a>',
     );
     expect(open).not.toMatch(/aria-disabled|Em breve/);
   });

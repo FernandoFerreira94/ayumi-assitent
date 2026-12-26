@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
+import { forTransaction } from "@/features/billing/gateway";
 import { MpApiError, MpAuthError } from "@/features/payments/gateway";
 
 const tokens = { get: async () => ({ token: "TOKEN-1", source: "env" as const }), refused: async () => {} };
@@ -78,6 +79,11 @@ describe("getPreapproval", () => {
       collectorId: "123456",
     });
     expect(r.nextPaymentAt).toEqual(new Date("2027-01-10T15:00:00.000Z"));
+  });
+
+  it("lê a data de início da assinatura", async () => {
+    const { gw } = setup(json({ id: "mp-1", status: "pending", auto_recurring: { start_date: "2027-01-08T00:00:00.000-03:00" } }));
+    expect((await gw.getPreapproval("mp-1")).startAt).toEqual(new Date("2027-01-08T03:00:00.000Z"));
   });
 
   it("sem next_payment_date devolve null e mensal", async () => {
@@ -215,6 +221,36 @@ describe("erros", () => {
     const gw = createMercadoPagoBilling({}, fetchFn as unknown as typeof fetch, { get: async () => null, refused: async () => {} });
     await expect(gw.getPreapproval("mp-1")).rejects.toBeInstanceOf(MpAuthError);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe("forTransaction: o token sai antes de a transação abrir", () => {
+  const reply = () => json({ id: "pre-1", status: "pending" });
+
+  it("lê o token uma vez só; as chamadas seguintes não voltam ao banco", async () => {
+    const get = vi.fn(tokens.get);
+    const gw = createMercadoPagoBilling({}, vi.fn(async () => reply()) as unknown as typeof fetch, { ...tokens, get });
+    const pinned = await forTransaction(gw);
+    expect(get).toHaveBeenCalledTimes(1);
+    await pinned.getPreapproval("pre-1");
+    await pinned.cancelPreapproval("pre-1").catch(() => {});
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it("acesso recusado não espera o registro no banco (ele pede outra conexão)", async () => {
+    const refused = vi.fn(() => new Promise<void>(() => {}));
+    const fetchFn = vi.fn(async () => json({}, 401)) as unknown as typeof fetch;
+    const pinned = await forTransaction(createMercadoPagoBilling({}, fetchFn, { ...tokens, refused }));
+    await expect(pinned.getPreapproval("pre-1")).rejects.toBeInstanceOf(MpAuthError);
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha ao ler o token aparece na chamada, como antes; gateway sem token próprio passa direto", async () => {
+    const get = vi.fn(async () => Promise.reject(new Error("banco")));
+    const pinned = await forTransaction(createMercadoPagoBilling({}, vi.fn() as unknown as typeof fetch, { ...tokens, get }));
+    await expect(pinned.getPreapproval("pre-1")).rejects.toThrow("banco");
+    const plain = {} as Parameters<typeof forTransaction>[0];
+    expect(await forTransaction(plain)).toBe(plain);
   });
 });
 

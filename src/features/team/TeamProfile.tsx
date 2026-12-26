@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 import { SERVICE_COLORS, isServiceColor } from "@/features/services/catalog";
@@ -10,6 +10,7 @@ import { ProfileActions } from "./ProfileActions";
 import { Dot, RoleBadge, bondLine, brlShort, day, type EditSection, type TeamMember } from "./ProfessionalSheet";
 import { TeamChart } from "./TeamChart";
 import { MONEY_TONE, NowLine, Occupancy, badgeOf, bondText } from "./TeamRow";
+import { Reserva } from "@/components/ui/Reserva";
 
 const GlassInvite = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassInvite })));
 const GlassMoney = lazy(() => import("./ProfileGlass").then((m) => ({ default: m.GlassMoney })));
@@ -144,9 +145,9 @@ export function TeamProfile({
               : null}
           </p>
           {glass ? (
-            <Suspense fallback={null}>
+            <Reserva fallback={null}>
               <GlassInvite label={t.invitedUntil ? "Reenviar convite" : "Convidar"} onClick={() => onEdit("role")} />
-            </Suspense>
+            </Reserva>
           ) : (
             <button
               type="button"
@@ -171,9 +172,9 @@ export function TeamProfile({
               {money ? (
                 <p className={`-mt-2 text-4xl font-bold tabular-nums ${MONEY_TONE[money.kind]}`}>
                   {glass ? (
-                    <Suspense fallback={brlShort(money.cents)}>
+                    <Reserva fallback={brlShort(money.cents)}>
                       <GlassMoney cents={money.cents} />
-                    </Suspense>
+                    </Reserva>
                   ) : (
                     brlShort(money.cents)
                   )}
@@ -205,9 +206,9 @@ export function TeamProfile({
                 ) : null}
               </dl>
               {o.occupancyPct == null ? null : glass ? (
-                <Suspense fallback={null}>
+                <Reserva fallback={null}>
                   <GlassOccupancy pct={o.occupancyPct} color="bg-primary" />
-                </Suspense>
+                </Reserva>
               ) : (
                 <span className="flex">
                   <Occupancy pct={o.occupancyPct} color={t.color} />

@@ -8,6 +8,8 @@ import { QrImage } from "./QrImage";
 import { disconnectWhatsapp, renewWhatsappPairing, startWhatsappPairing, whatsappStatus } from "./actions";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { StepGuide } from "@/components/ui/StepGuide";
+import { useGlass } from "@/features/glass/useGlass";
+import { Pergunta } from "@/components/ui/Pergunta";
 import { Switch } from "@/components/ui/Switch";
 import { detectPlatform } from "@/features/install/platform";
 import { pairingSteps, type PhoneOs } from "./pairing-guide";
@@ -15,6 +17,7 @@ import { pairingExpiresAt, pairingTimer, useNow, type PairingPhase } from "./pai
 import { messageFor } from "@/lib/errors";
 import type { GroupBrief } from "@/features/reminders/center";
 import { WhatsAppWarning, reviewedThisVisit } from "./WhatsAppWarning";
+import { orOffline } from "@/lib/or-offline";
 
 type View = "connected" | "disconnected" | "pairing" | "unavailable";
 
@@ -51,6 +54,7 @@ export function WhatsAppCard({
   const [code, setCode] = useState("");
   const [qr, setQr] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const glass = useGlass();
   /** Primeiro toque em Desconectar só pergunta: os lembretes param de sair. */
   const [confirming, setConfirming] = useState(false);
   /** Quando o código na tela deixa de valer (relógio do aparelho, com margem). */
@@ -112,7 +116,7 @@ export function WhatsAppCard({
 
   function generate() {
     start(async () => {
-      const res = await startWhatsappPairing(phone);
+      const res = await orOffline(startWhatsappPairing(phone));
       if (!res.ok) {
         if (res.code === "VALIDATION") notify.error("VALIDATION");
         else notify.error(res.code, generate);
@@ -151,7 +155,7 @@ export function WhatsAppCard({
 
   function disconnect() {
     start(async () => {
-      const res = await disconnectWhatsapp();
+      const res = await orOffline(disconnectWhatsapp());
       if (!res.ok) {
         notify.error(res.code, disconnect);
         return;
@@ -177,7 +181,7 @@ export function WhatsAppCard({
     );
 
   if (view === "connected")
-    return confirming ? (
+    return confirming && !glass ? (
       <div className={`${box} grid gap-3`} role="alertdialog" aria-label="Desconectar o WhatsApp?">
         <div>
           <p className="font-bold">Desconectar o WhatsApp?</p>
@@ -201,15 +205,28 @@ export function WhatsAppCard({
         </div>
       </div>
     ) : (
-      <div className={`${box} flex items-center justify-between gap-3`}>
-        <div>
-          <TileTitle icon="chat" tint="green">
-            WhatsApp
-          </TileTitle>
-          <p className="text-sm font-semibold text-muted">Conectado. Os lembretes saem por aqui.</p>
+      <>
+        <div className={`${box} flex items-center justify-between gap-3`}>
+          <div>
+            <TileTitle icon="chat" tint="green">
+              WhatsApp
+            </TileTitle>
+            <p className="text-sm font-semibold text-muted">Conectado. Os lembretes saem por aqui.</p>
+          </div>
+          <Switch checked onChange={() => setConfirming(true)} label="WhatsApp" />
         </div>
-        <Switch checked onChange={() => setConfirming(true)} label="WhatsApp" />
-      </div>
+        {confirming ? (
+          <Pergunta
+            titulo="Desconectar o WhatsApp?"
+            texto="Lembretes e confirmações param de sair até você conectar de novo."
+            acao="Desconectar"
+            ocupado={pending}
+            ocupadoLabel="Desconectando…"
+            onConfirm={disconnect}
+            onClose={() => setConfirming(false)}
+          />
+        ) : null}
+      </>
     );
 
   const copyButton = (

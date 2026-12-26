@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import { lazy } from "react";
 import { toast, Toaster, type ExternalToast } from "sonner";
 import { Mascot } from "@/components/brand/Mascot";
 import { FEEDBACK_MOOD, type FeedbackKind } from "@/components/brand/moods";
@@ -8,6 +8,7 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import { haptic } from "@/features/native/haptics";
 import { useGlass } from "@/features/glass/useGlass";
 import { getToastSink, type ToastPayload } from "./toast-sink";
+import { Reserva } from "@/components/ui/Reserva";
 
 // Pilha em vidro só com a chave da conta; até ela carregar, o aviso sai pelo Sonner
 const GlassToasts = lazy(() => import("./GlassToasts").then((m) => ({ default: m.GlassToasts })));
@@ -23,9 +24,9 @@ export function AppToaster() {
   return (
     <>
     {glass ? (
-      <Suspense fallback={null}>
+      <Reserva fallback={null}>
         <GlassToasts />
-      </Suspense>
+      </Reserva>
     ) : null}
     <Toaster
       position="top-center"

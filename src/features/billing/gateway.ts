@@ -13,6 +13,8 @@ export type MpPreapproval = {
   currency: string;
   interval: BillingInterval;
   nextPaymentAt: Date | null;
+  /** Início das cobranças (auto_recurring.start_date) */
+  startAt?: Date | null;
   /** Conta que recebe (collector_id); o webhook confere com MP_BILLING_COLLECTOR_ID quando definido */
   collectorId?: string;
   initPoint?: string;
@@ -66,6 +68,8 @@ export interface BillingGateway {
   pausePreapproval(id: string): Promise<void>;
   /** Retoma a cobrança pausada (fim da cortesia). */
   resumePreapproval(id: string): Promise<void>;
+  /** O mesmo gateway com o token já lido. */
+  pinToken?(): Promise<BillingGateway>;
   /** Checkout Pro de um pacote; `packRowId` é a referência externa e a chave de idempotência. */
   createPackCheckout(i: {
     packRowId: string;
@@ -81,3 +85,9 @@ export interface BillingGateway {
   /** Pagamentos de uma referência externa, do mais novo para o mais antigo. */
   findPayments(externalReference: string): Promise<MpPackPayment[]>;
 }
+
+/**
+ * Chame antes de abrir uma transação que fale com o MP: sem isso cada chamada lê o token por uma segunda
+ * conexão enquanto a transação segura a primeira, e o pool (10) pode travar.
+ */
+export const forTransaction = async (gw: BillingGateway): Promise<BillingGateway> => (gw.pinToken ? gw.pinToken() : gw);

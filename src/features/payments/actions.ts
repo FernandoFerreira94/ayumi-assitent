@@ -11,12 +11,14 @@ import { canAs } from "@/features/team/permissions";
 import { cancelOpenCharges, disconnect, mpEnabled } from "./accounts";
 import { isUuid } from "@/lib/uuid";
 import { mayActOnAppointment } from "@/features/team/appointment-access";
+import { saveDepositPct, savePixKey } from "@/features/wallet/core";
+import { normalizePixKey } from "@/features/wallet/pix-brcode";
 import { hasPixKey, payoutOf, type Payout } from "./payout";
 import { receiverForAppointment } from "./receiver";
 
 const done = () => {
   revalidatePath("/pagamentos");
-  revalidatePath("/ajustes");
+  revalidatePath("/ajustes", "layout");
   return ok();
 };
 
@@ -42,6 +44,40 @@ export async function setDepositModeAction(mode: unknown): Promise<ActionResult>
       return true;
     });
     return okMode ? done() : fail("VALIDATION", "account");
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Cadastrar a chave e passar a receber nela num toque só (tela de Agendamento online). */
+export async function savePixKeyAction(key: unknown): Promise<ActionResult> {
+  if (typeof key !== "string" || key.trim().length > 140 || !normalizePixKey(key)) return fail("VALIDATION", "pixKey");
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = writable;
+  try {
+    await withTenant(tenantId, async (tx) => {
+      await savePixKey(tx, tenantId, key.trim());
+      await cancelOpenCharges(tx, tenantId);
+      await tx.update(tenants).set({ depositMode: "pix_key" }).where(eq(tenants.id, tenantId));
+    });
+    return done();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Percentual do sinal (o banco aceita de 5 a 100). */
+export async function setDepositPctAction(pct: unknown): Promise<ActionResult> {
+  if (typeof pct !== "number" || !Number.isInteger(pct) || pct < 5 || pct > 100) return fail("VALIDATION", "depositPct");
+  const writable = await writableOrReadOnly();
+  if (!writable.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(writable, "salon.settings")) return fail("FORBIDDEN");
+  const { tenantId } = writable;
+  try {
+    await withTenant(tenantId, (tx) => saveDepositPct(tx, tenantId, pct));
+    return done();
   } catch {
     return fail("UNKNOWN");
   }

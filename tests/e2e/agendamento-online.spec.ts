@@ -298,6 +298,36 @@ test.describe("link público de agendamento", () => {
     await expect(page.getByText("Pagamento seguro pelo Mercado Pago")).toBeVisible();
   });
 
+  test("serviço com sinal no Pix próprio: 'Sinal agora', tela com o código e o prazo, e de novo ao voltar", async ({ page }) => {
+    const { id, slug } = await seed();
+    await sql`update tenants set pix_key = 'pix@studio.com', deposit_pct = 30 where id = ${id}`;
+    await page.goto(`/s/${slug}`);
+    await page.getByRole("button", { name: /Peeling/ }).click();
+    await pickDay(page, 1);
+    await page.getByRole("button", { name: "09:00", exact: true }).click();
+    await page.getByRole("button", { name: /^Continuar/ }).click();
+    const phone = await identify(page);
+    await verifyPhone(page, phone);
+    await page.getByLabel("Seu nome").fill("Joana Prado");
+    await expect(page.getByRole("radio", { name: /Sinal agora/ })).toBeChecked();
+    await expect(page.getByText("Pix · garante o horário")).toBeVisible();
+    await expect(page.getByText("Pagamento seguro pelo Mercado Pago")).toHaveCount(0);
+    await page.getByRole("button", { name: "Ir para o pagamento" }).click();
+    await expect(page.getByRole("heading", { name: "Falta o sinal" })).toBeVisible();
+    await expect(page.getByText(/Horário guardado para você até/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copiar código Pix" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enviar comprovante" })).toBeVisible();
+    await shot(page, "pix");
+    const [a] = await sql`select status, deposit_requested_cents, public_hold_until from appointments where tenant_id = ${id}`;
+    expect(a).toMatchObject({ status: "pending_confirmation", deposit_requested_cents: 6000 });
+    expect(a.public_hold_until).not.toBeNull();
+
+    // Fechou a tela do Pix: ao voltar pelo link, o código está no próximo horário
+    await page.goto(`/s/${slug}`);
+    await expect(page.getByText("Aguardando pagamento")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copiar código Pix" })).toBeVisible();
+  });
+
   test("cliente nova: serviço, dia, horário, telefone, código, nome e aniversário → confirmado", async ({ page }) => {
     const { id, slug } = await seed();
     const phone = await identify(page);

@@ -5,6 +5,7 @@ import { Mascot } from "@/components/brand/Mascot";
 import { MASCOT_GROUPS, MASCOTS, type MascotKind } from "@/components/brand/mascots";
 import type { Segment } from "./schema";
 import { suggestedTab } from "./mascot-suggest";
+import { Aba, Abas } from "@/components/ui/Abas";
 
 type Tab = (typeof MASCOT_GROUPS)[number]["id"];
 const DEFAULT = MASCOTS[0];
@@ -28,24 +29,31 @@ export function MascotChooser({
   return (
     <div className="w-full">
       <MascotOption m={DEFAULT} current={current} onPick={onPick} wide />
-      <div role="tablist" aria-label="Categoria" className="glass mt-4 grid grid-cols-3 gap-1 rounded-full p-1">
+      <Abas
+        papel="tablist"
+        label="Categoria"
+        value={tab}
+        antes="glass mt-4 grid grid-cols-3 gap-1 rounded-full p-1"
+        className="mt-4 grid grid-cols-3"
+      >
         {MASCOT_GROUPS.map((g) => (
-          <button
+          <Aba
             key={g.id}
-            type="button"
+            on={tab === g.id}
             role="tab"
             id={`mascot-tab-${g.id}`}
             aria-selected={tab === g.id}
             aria-controls="mascot-panel"
             onClick={() => setTab(g.id)}
-            className={`min-h-11 rounded-full px-2 text-sm font-bold transition-colors duration-200 ${
+            antes={`min-h-11 rounded-full px-2 text-sm font-bold transition-colors duration-200 ${
               tab === g.id ? "bg-primary text-on-primary shadow-sm" : "text-muted"
             }`}
+            className="px-2 text-sm"
           >
             {g.name}
-          </button>
+          </Aba>
         ))}
-      </div>
+      </Abas>
       <ul
         id="mascot-panel"
         role="tabpanel"

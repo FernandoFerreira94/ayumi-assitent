@@ -49,9 +49,9 @@ export type DotStep = (typeof DOT_STEPS)[number] | "contacts";
 /**
  * Como este aparelho instala o app (só quando ainda não está instalado): `safari-ios` Compartilhar › Tela de Início,
  * `in-app` navegador interno do Instagram/Facebook/TikTok etc. (precisa abrir no navegador externo antes),
- * `android` menu do Chrome ou botão de instalar. Sem valor: já instalado, app da loja ou computador.
+ * `android` Play Store, `app-store` App Store (quando o app do iPhone está na loja). Sem valor: já instalado, app da loja ou computador.
  */
-export type InstallHow = "safari-ios" | "in-app" | "android";
+export type InstallHow = "safari-ios" | "in-app" | "android" | "app-store";
 
 export type PushFact = "checking" | "on" | "ask" | "denied" | "install" | "none";
 

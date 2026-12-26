@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Drawer } from "vaul";
 import { Mascot } from "@/components/brand/Mascot";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
+import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
@@ -14,6 +15,9 @@ import { CATALOG, POPULAR_IDS, type SearchItem } from "./catalog";
 import { nearMiss, normalize, searchCatalog, type Hit } from "./match";
 import { OPEN_SEARCH_EVENT } from "./open";
 import { pushRecent, readRecent } from "./recent";
+import { Reserva } from "@/components/ui/Reserva";
+
+const BuscaVidro = lazy(() => import("./BuscaVidro").then((m) => ({ default: m.BuscaVidro })));
 
 const MAX_QUERY = 200;
 const BY_ID = new Map(CATALOG.map((i) => [i.id, i]));
@@ -40,24 +44,22 @@ function Highlight({ text, ranges }: { text: string; ranges: [number, number][] 
 function ResultRow({
   row,
   id,
-  active,
+  active = false,
   onPick,
   onHover,
 }: {
   row: Row;
-  id: string;
-  active: boolean;
+  /** Item da lista comandada pelo teclado; sem ele é um botão comum. */
+  id?: string;
+  active?: boolean;
   onPick: () => void;
-  onHover: () => void;
+  onHover?: () => void;
 }) {
   const { item, hit } = row;
   return (
     <button
       type="button"
-      role="option"
-      id={id}
-      aria-selected={active}
-      tabIndex={-1}
+      {...(id ? { role: "option", id, "aria-selected": active, tabIndex: -1 } : {})}
       onClick={onPick}
       onMouseMove={onHover}
       className={`flex min-h-16 w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left ${
@@ -79,18 +81,67 @@ function ResultRow({
   );
 }
 
-/** Miolo da busca (campo, lista, vazio, sem resultado). Igual na folha do celular e no diálogo do desktop. */
-function SearchPanel({ onClose, closeButton }: { onClose: () => void; closeButton: React.ReactNode }) {
+/** Abre a tela do catálogo e guarda em "Últimos". */
+function usePick(onClose: () => void) {
   const router = useRouter();
+  return (item: SearchItem) => {
+    pushRecent(item.id);
+    onClose();
+    if ("action" in item.target) openNewAppointment();
+    else router.push(item.target.href);
+  };
+}
+
+/** Últimos abertos e mais usados. Um destino que já está em "Últimos" não repete em "Mais usados". */
+function useSuggestions() {
+  const [recent] = useState(() => readRecent().flatMap((id) => BY_ID.get(id) ?? []));
+  const popular = POPULAR_IDS.flatMap((id) => BY_ID.get(id) ?? []).filter((p) => !recent.some((r) => r.id === p.id));
+  return { recent, popular };
+}
+
+/** O que fica embaixo do campo de vidro vazio: a mesma lista da lupa de sempre. */
+function Suggestions({ onClose }: { onClose: () => void }) {
+  const pick = usePick(onClose);
+  const { recent, popular } = useSuggestions();
+  const groups = [
+    { label: "Últimos que você abriu", items: recent },
+    { label: "Mais usados", items: popular },
+  ].filter((g) => g.items.length > 0);
+  return groups.map((g) => (
+    <section key={g.label} aria-label={g.label} className="grid gap-2">
+      <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">{g.label}</h3>
+      {g.items.map((item) => (
+        <ResultRow key={item.id} row={{ item }} onPick={() => pick(item)} />
+      ))}
+    </section>
+  ));
+}
+
+type PanelProps = { onClose: () => void; closeButton: React.ReactNode };
+
+/** Na conta com vidro, a lupa da prancha 13 (acha também clientes e serviços); nas outras, a de sempre. */
+function SearchPanel(props: PanelProps) {
+  const glass = useSurfaceGlass();
+  if (!glass) return <ScreenSearch {...props} />;
+  return (
+    <Reserva fallback={<div className="flex justify-end">{props.closeButton}</div>} failed={<ScreenSearch {...props} />}>
+      <BuscaVidro {...props}>
+        <Suggestions onClose={props.onClose} />
+      </BuscaVidro>
+    </Reserva>
+  );
+}
+
+/** Miolo da busca (campo, lista, vazio, sem resultado). Igual na folha do celular e no diálogo do desktop. */
+function ScreenSearch({ onClose, closeButton }: PanelProps) {
+  const pick = usePick(onClose);
   const listId = useId();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
-  const [recent] = useState(() => readRecent().flatMap((id) => BY_ID.get(id) ?? []));
+  const { recent, popular } = useSuggestions();
 
   const searching = normalize(q).length >= 3;
   const hits = searching ? searchCatalog(q) : [];
-  // Um destino que já está em "Últimos" não repete em "Mais usados"
-  const popular = POPULAR_IDS.flatMap((id) => BY_ID.get(id) ?? []).filter((p) => !recent.some((r) => r.id === p.id));
   const rows: Row[] = searching
     ? hits.map((h) => ({ item: h.item, hit: h }))
     : [...recent, ...popular].map((item) => ({ item }));
@@ -102,13 +153,6 @@ function SearchPanel({ onClose, closeButton }: { onClose: () => void; closeButto
   useEffect(() => {
     document.getElementById(`${listId}-${current}`)?.scrollIntoView?.({ block: "nearest" });
   }, [current, listId]);
-
-  const pick = (item: SearchItem) => {
-    pushRecent(item.id);
-    onClose();
-    if ("action" in item.target) openNewAppointment();
-    else router.push(item.target.href);
-  };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -202,13 +246,7 @@ function SearchPanel({ onClose, closeButton }: { onClose: () => void; closeButto
             {near ? (
               <div className="grid w-full gap-2 pt-2 text-left">
                 <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">Talvez seja isto</h3>
-                <ResultRow
-                  row={{ item: near.item }}
-                  id={`${listId}-near`}
-                  active={false}
-                  onPick={() => pick(near.item)}
-                  onHover={() => {}}
-                />
+                <ResultRow row={{ item: near.item }} onPick={() => pick(near.item)} />
               </div>
             ) : null}
           </div>

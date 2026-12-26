@@ -14,7 +14,7 @@ const INDEX = readFileSync("site/public/index.html", "utf8");
 const SITE = "https://bubbly.app.br";
 const LOGIN = "https://app.bubbly.app.br/login";
 const VERSAO_CSS = 11;
-const VERSAO_JS = 12;
+const VERSAO_JS = 13;
 
 /* ---------- peças pequenas ---------- */
 
@@ -359,7 +359,7 @@ function pagina({ p, corpo }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@900&family=Quicksand:wght@500;600;700&family=JetBrains+Mono:wght@500;700${p.note ? "&family=Caveat:wght@600;700" : ""}&display=swap">
-<link rel="stylesheet" href="/css/site.css?v=10">
+<link rel="stylesheet" href="/css/site.css?v=11">
 <link rel="stylesheet" href="/css/home.css?v=10">
 <link rel="stylesheet" href="/css/mascotes.css?v=${VERSAO_CSS}">
 <link rel="stylesheet" href="/css/paginas.css?v=${VERSAO_CSS}">
@@ -374,6 +374,7 @@ ${TOPO(p.slug)}
 ${corpo}
 </main>
 ${RODAPE()}
+<script src="/js/vidro-liga.js?v=1" defer></script>
 <script src="/js/lugar3d.js?v=${VERSAO_JS}" defer></script>
 <script src="/js/ceu.js?v=1" defer></script>
 <script src="/js/paginas.js?v=${VERSAO_JS}" defer></script>

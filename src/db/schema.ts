@@ -120,6 +120,8 @@ export const tenants = pgTable("tenants", {
   publicPayFull: boolean("public_pay_full").notNull().default(false),
   /** Convite automático da fila quando abre horário (0132) */
   publicWaitlistOn: boolean("public_waitlist_on").notNull().default(true),
+  /** Sinal geral (0166): todo serviço do link pede sinal quando há como receber */
+  publicDeposit: boolean("public_deposit").notNull().default(false),
   /** Meta de ganhos do mês em centavos (0115); null = sem meta */
   monthlyGoalCents: integer("monthly_goal_cents"),
   /** SHA-256 do token do link de calendário assinado (Calendário do iPhone); null = link desligado */

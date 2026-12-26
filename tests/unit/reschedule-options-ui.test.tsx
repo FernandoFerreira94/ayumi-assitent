@@ -118,22 +118,22 @@ describe("RescheduleOptions", () => {
   it("com 1 horário escolhido os dois botões estão ativos; com 2 ou mais só 'Perguntar'", async () => {
     render(<RescheduleOptions id="a1" clientName="Ana" />);
     await screen.findByText("10:00");
-    expect(screen.queryByRole("button", { name: /Perguntar à cliente/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Perguntar ao cliente/ })).toBeNull();
     fireEvent.click(slot("10:00"));
-    expect(screen.getByRole("button", { name: "Perguntar à cliente (1 horário)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Perguntar ao cliente (1 horário)" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Remarcar direto" })).toBeEnabled();
     fireEvent.click(slot("11:00"));
-    expect(screen.getByRole("button", { name: "Perguntar à cliente (2 horários)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Perguntar ao cliente (2 horários)" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Remarcar direto" })).toBeDisabled();
   });
 
-  it("Perguntar à cliente manda os horários marcados e avisa", async () => {
+  it("Perguntar ao cliente manda os horários marcados e avisa", async () => {
     offerSlots.mockResolvedValue({ ok: true, data: { result: "sent" } });
     render(<RescheduleOptions id="a1" clientName="Ana" />);
     await screen.findByText("10:00");
     fireEvent.click(slot("10:00"));
     fireEvent.click(slot("11:00"));
-    fireEvent.click(screen.getByRole("button", { name: /Perguntar à cliente/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Perguntar ao cliente/ }));
     await waitFor(() =>
       expect(offerSlots).toHaveBeenCalledWith({
         id: "a1",
@@ -197,7 +197,7 @@ describe("RescheduleOptions", () => {
       render(<RescheduleOptions id="a1" clientName="Ana" />);
       await screen.findByText("Pedido pelo cliente");
       expect(slot("10:00")).toHaveAttribute("aria-pressed", "true");
-      expect(screen.queryByRole("button", { name: /Perguntar à cliente/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Perguntar ao cliente/ })).toBeNull();
       fireEvent.click(accept()!);
       fireEvent.click(screen.getByRole("button", { name: /^Remarcar$/ }));
       await waitFor(() => expect(resched).toHaveBeenCalledWith("a1", "2030-01-10", "10:00", 60, false, undefined));
@@ -210,7 +210,7 @@ describe("RescheduleOptions", () => {
       fireEvent.click(slot("11:00"));
       expect(slot("10:00")).toHaveAttribute("aria-pressed", "false");
       expect(accept()).toBeNull();
-      expect(screen.getByRole("button", { name: "Perguntar à cliente (1 horário)" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Perguntar ao cliente (1 horário)" })).toBeEnabled();
     });
 
     it("só o dia, pedido de cancelar ou opções já enviadas: nada vem selecionado", async () => {

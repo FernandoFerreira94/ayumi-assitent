@@ -12,9 +12,8 @@ type Props = {
   slowAfterMs?: number;
 } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "children">;
 
-export function SubmitButton({ children, pendingLabel, pending, className = "", slowAfterMs = 8000, ...rest }: Props) {
-  const status = useFormStatus();
-  const busy = pending ?? status.pending;
+/** true depois de um tempo ocupado: hora de dizer que está demorando. */
+export function useSlow(busy: boolean, slowAfterMs = 8000) {
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
@@ -25,6 +24,13 @@ export function SubmitButton({ children, pendingLabel, pending, className = "", 
       setSlow(false);
     };
   }, [busy, slowAfterMs]);
+  return slow;
+}
+
+export function SubmitButton({ children, pendingLabel, pending, className = "", slowAfterMs = 8000, ...rest }: Props) {
+  const status = useFormStatus();
+  const busy = pending ?? status.pending;
+  const slow = useSlow(busy, slowAfterMs);
 
   return (
     <div className="grid gap-1">

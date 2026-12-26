@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { billingEnabledFor } from "@/features/billing/tenant-flag";
+import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { tenantInCourtesy } from "@/features/billing/view";
 import { servedCounts } from "@/features/clients/core";
 import { shareSummaries } from "@/features/contacts/share";
@@ -108,8 +108,8 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
     };
   });
   const managers: TeamManager[] = managerRows(members);
-  // Sem vaga, a folha de troca precisa saber se leva ao suporte (cobrança desligada ou cortesia) ou ao pagamento
-  const billingOn = (await billingEnabledFor(me.tenantId)) && !(await tenantInCourtesy(me.tenantId));
+  // Sem vaga, a folha leva ao pagamento só com o cadastro aberto e sem cortesia; senão, ao suporte
+  const billingOn = (await checkoutOpenFor(me.tenantId)) && !(await tenantInCourtesy(me.tenantId));
   // Convites sem agenda (gerente e recepção): os com profissional aparecem na linha dela
   const adminInvites = invites.flatMap((i) =>
     (i.role === "admin" || i.role === "reception") && !i.professionalId

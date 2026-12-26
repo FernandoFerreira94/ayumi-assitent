@@ -133,6 +133,44 @@ d("cortesia por período (Postgres real)", () => {
     });
   });
 
+  describe("com link anual pendente", () => {
+    const yearly = async () =>
+      (
+        await admin`insert into billing_subscriptions
+          (tenant_id, plan_id, interval, status, amount_cents, mp_preapproval_id, replaces_id)
+          values (${T}, 'individual', 'year', 'pending', 39900, 'pre-y', ${S}) returning id`
+      )[0].id as string;
+    const grant = () => C.grantCourtesy(db, gw, { tenantId: T, days: 14, source: "cancel_offer" }, now);
+    const yearStatus = async (id: string) => (await admin`select status from billing_subscriptions where id = ${id}`)[0].status;
+
+    it("cancela o link no MP antes de pausar e vence a linha", async () => {
+      const y = await yearly();
+      gw.getPreapproval.mockResolvedValue({ ...mp("pending"), id: "pre-y" });
+      await grant();
+      expect(gw.cancelPreapproval).toHaveBeenCalledExactlyOnceWith("pre-y");
+      expect(gw.cancelPreapproval.mock.invocationCallOrder[0]).toBeLessThan(gw.pausePreapproval.mock.invocationCallOrder[0]);
+      expect(await yearStatus(y)).toBe("expired");
+    });
+
+    it("o MP não cancela: UNAVAILABLE, nada pausado nem gravado", async () => {
+      const y = await yearly();
+      gw.getPreapproval.mockResolvedValue({ ...mp("pending"), id: "pre-y" });
+      gw.cancelPreapproval.mockRejectedValueOnce(new Error("boom"));
+      await expect(grant()).rejects.toMatchObject({ code: "UNAVAILABLE" });
+      expect(gw.pausePreapproval).not.toHaveBeenCalled();
+      expect(await grants()).toHaveLength(0);
+      expect(await yearStatus(y)).toBe("pending");
+    });
+
+    it("link já autorizado no MP: UNAVAILABLE, sem cancelar nem pausar", async () => {
+      await yearly();
+      gw.getPreapproval.mockResolvedValue({ ...mp("authorized"), id: "pre-y" });
+      await expect(grant()).rejects.toMatchObject({ code: "UNAVAILABLE" });
+      expect(gw.cancelPreapproval).not.toHaveBeenCalled();
+      expect(gw.pausePreapproval).not.toHaveBeenCalled();
+    });
+  });
+
   describe("resumeEndedCourtesies", () => {
     it("retoma só as vencidas e é idempotente", async () => {
       await C.grantCourtesy(db, gw, { tenantId: T, days: 14, source: "cancel_offer" }, now);

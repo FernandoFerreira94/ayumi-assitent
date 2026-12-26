@@ -93,9 +93,14 @@ describe("UsageBanner", () => {
 });
 
 describe("TopBanner", () => {
-  it("sem as props novas, o HTML é o de antes", () => {
+  it("no servidor, sem convite para pagar: o aparelho ainda não foi reconhecido", () => {
     expect(renderToStaticMarkup(<TopBanner text="Frase." cta="Assinar" />)).toBe(
-      '<div role="status" class="mx-3 mt-3 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl bg-soft px-4 py-2 text-sm font-bold md:mx-0 md:mt-0"><span>Frase.</span><a class="text-primary-text underline-offset-2 hover:underline" href="/ajustes/plano">Assinar</a></div>',
+      '<div role="status" class="mx-3 mt-3 flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl bg-soft px-4 py-2 text-sm font-bold md:mx-0 md:mt-0"><span>Frase.</span><a class="text-primary-text underline-offset-2 hover:underline" href="/ajustes/plano">Ver plano</a></div>',
     );
+  });
+
+  it("no navegador, sem destino próprio, leva ao pagamento", () => {
+    render(<TopBanner text="Frase." cta="Assinar" />);
+    expect(href("Assinar")).toBe("/assinar");
   });
 });

@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { updateStatuses } from "./actions";
 import type { Status } from "./schema";
 import { warnSync } from "./sync-warning";
+import { orOffline } from "@/lib/or-offline";
 
 /** "Concluir todos" em Pendências: fecha os atendimentos que já passaram de uma vez, com Desfazer. */
 export function CloseAllButton({
@@ -18,7 +19,7 @@ export function CloseAllButton({
 
   function run(next: { id: string; status: Status }[], undo?: { id: string; status: Status }[]) {
     start(async () => {
-      const res = await updateStatuses(next);
+      const res = await orOffline(updateStatuses(next));
       if (!res.ok) {
         notify.error(res.code, () => run(next, undo));
         return;
