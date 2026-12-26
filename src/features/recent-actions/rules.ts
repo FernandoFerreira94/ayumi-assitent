@@ -1,0 +1,265 @@
+/** Lista "o que eu fiz": regras puras que juntam as linhas do banco, dão título e dizem se ainda dá para desfazer. */
+import type { IconName } from "@/components/ui/Icon";
+import { professionalName, slotText, type EventKind, type EventRow } from "@/features/appointment-history/text";
+import { METHOD_LABEL, type PaymentMethod } from "@/features/appointments/payment";
+import type { Status } from "@/features/appointments/schema";
+import type { StatusTone } from "@/features/appointments/status-label";
+import { formatBRL, todayStr } from "@/lib/dates";
+
+export const UNDO_WINDOW_MS = 24 * 3_600_000;
+export const LIST_DAYS = 7;
+export const LIST_MAX = 30;
+export const PILL_MS = 5 * 60_000;
+
+export type BlockReason = "busy" | "changed" | "expired" | "answered" | "batch" | "corrected";
+export const REASON_TEXT: Record<BlockReason, string> = {
+  busy: "Horário já ocupado",
+  changed: "Mudou de novo depois",
+  expired: "Mais de 24 h",
+  answered: "Pedido já respondido",
+  batch: "Vários de uma vez",
+  corrected: "Pagamento corrigido",
+};
+
+export type PaymentRow = {
+  id: string;
+  appointmentId: string;
+  amountCents: number;
+  method: PaymentMethod | null;
+  createdAt: Date;
+  reversed: boolean;
+  corrected: boolean;
+};
+
+export type ApptState = {
+  id: string;
+  clientId: string;
+  clientName: string;
+  hasPhone: boolean;
+  serviceId: string;
+  serviceName: string;
+  professionalId: string | null;
+  startsAt: Date;
+  endsAt: Date;
+  status: Status;
+  lastEventId: number;
+  /** Última mensagem enviada ao cliente sobre este horário */
+  lastToldAt: Date | null;
+};
+
+/** Linhas do mesmo horário gravadas na mesma transação; num lote, os eventos de todos os horários. */
+export type RawAction = { id: string; at: Date; appointmentId: string; events: EventRow[]; payment: PaymentRow | null };
+export type Span = { start: Date; end: Date; professionalId: string | null; appointmentId?: string };
+
+export type RecentAction = {
+  id: string;
+  at: string;
+  title: string;
+  detail: string;
+  slot: string;
+  icon: IconName;
+  tone: "plain" | "ok" | "fail";
+  /** Texto pronto do motivo */
+  blocked: string | null;
+  asks: boolean;
+  /** Desfazer cancela o horário (pede biometria) */
+  cancels: boolean;
+  /** null na linha "vários de uma vez" */
+  appointment: {
+    id: string;
+    clientId: string;
+    clientName: string;
+    hasPhone: boolean;
+    serviceId: string;
+    serviceName: string;
+    date: string;
+    start: string;
+    minutes: number;
+    status: Status;
+    statusText: string;
+    statusTone: StatusTone;
+    dueCents: number;
+  } | null;
+};
+
+export const appointmentCount = (a: RawAction) => new Set(a.events.map((e) => e.appointmentId)).size;
+export const isBatch = (a: RawAction) => appointmentCount(a) > 1;
+
+const newest = (a: RawAction) => a.events.at(-1)?.id ?? 0;
+
+export function groupActions(events: readonly EventRow[], payments: readonly PaymentRow[]): RawAction[] {
+  const byKey = new Map<string, RawAction>();
+  const keyOf = (r: { appointmentId: string; createdAt: Date }) => `${r.appointmentId}|${r.createdAt.getTime()}`;
+  for (const e of [...events].sort((x, y) => x.id - y.id)) {
+    const key = keyOf(e);
+    const a = byKey.get(key) ?? { id: "", at: e.createdAt, appointmentId: e.appointmentId, events: [], payment: null };
+    a.events.push(e);
+    a.id = `e:${e.id}`;
+    byKey.set(key, a);
+  }
+  const actions = [...byKey.values()];
+  for (const p of payments) {
+    const a = byKey.get(keyOf(p));
+    if (a && !a.payment) {
+      a.payment = p;
+      a.id = `p:${p.id}`;
+    } else actions.push({ id: `p:${p.id}`, at: p.createdAt, appointmentId: p.appointmentId, events: [], payment: p });
+  }
+  return mergeBatches(actions).sort((x, y) => y.at.getTime() - x.at.getTime() || newest(y) - newest(x));
+}
+
+/** Mesmo instante e mesmo último tipo em horários diferentes (horário fixo, Concluir todos) = uma linha só. */
+function mergeBatches(actions: RawAction[]): RawAction[] {
+  const groups = new Map<string, RawAction[]>();
+  for (const a of actions) {
+    // Pagamento sem evento não tem tipo: cada um continua na sua linha
+    const kind = a.events.at(-1)?.kind;
+    const key = kind ? `${a.at.getTime()}|${kind}` : a.id;
+    groups.set(key, [...(groups.get(key) ?? []), a]);
+  }
+  return [...groups.values()].map((group) => {
+    if (group.length === 1) return group[0]!;
+    const events = group.flatMap((a) => a.events).sort((x, y) => x.id - y.id);
+    const last = events.at(-1)!;
+    return { id: `e:${last.id}`, at: last.createdAt, appointmentId: last.appointmentId, events, payment: null };
+  });
+}
+
+const moveOf = (a: RawAction) => a.events.find((e) => e.kind === "moved" || e.kind === "professional_changed");
+
+/** O tipo que dá nome à ação quando a transação gravou mais de um (mudar e confirmar juntos = mudança). */
+export function primaryKind(a: RawAction): EventKind | null {
+  return (moveOf(a) ?? a.events.find((e) => e.kind === "created") ?? a.events.at(-1))?.kind ?? null;
+}
+
+/** Horário para onde voltaria; null se desfazer não muda de lugar. */
+export function returnSpan(a: RawAction, s: ApptState): Span | null {
+  if (a.payment) return null;
+  const move = moveOf(a);
+  if (move) {
+    const start = move.fromStartsAt ?? s.startsAt;
+    return {
+      start,
+      end: new Date(start.getTime() + (s.endsAt.getTime() - s.startsAt.getTime())),
+      professionalId: move.fromProfessionalId ?? s.professionalId,
+      appointmentId: s.id,
+    };
+  }
+  return primaryKind(a) === "cancelled"
+    ? { start: s.startsAt, end: s.endsAt, professionalId: s.professionalId, appointmentId: s.id }
+    : null;
+}
+
+const overlaps = (target: Span, other: Span) =>
+  other.start < target.end &&
+  other.end > target.start &&
+  (other.professionalId === null || other.professionalId === target.professionalId) &&
+  (other.appointmentId === undefined || other.appointmentId !== target.appointmentId);
+
+function changedSince(a: RawAction, s: ApptState): boolean {
+  if (a.payment?.reversed) return true;
+  const last = a.events.at(-1);
+  if (!last) return s.status === "cancelled" || s.status === "no_show";
+  return (
+    last.id !== s.lastEventId ||
+    last.toStartsAt.getTime() !== s.startsAt.getTime() ||
+    last.toProfessionalId !== s.professionalId ||
+    last.toStatus !== s.status
+  );
+}
+
+export function blockReason(a: RawAction, s: ApptState, busy: readonly Span[], now: Date): BlockReason | null {
+  if (isBatch(a)) return "batch";
+  if (a.events.some((e) => e.kind === "approved" || e.kind === "refused")) return "answered";
+  if (a.payment?.corrected) return "corrected";
+  if (now.getTime() - a.at.getTime() > UNDO_WINDOW_MS) return "expired";
+  if (changedSince(a, s)) return "changed";
+  const target = returnSpan(a, s);
+  return target && busy.some((b) => overlaps(target, b)) ? "busy" : null;
+}
+
+/** Desfazer deve perguntar se avisa o cliente? Pagamento nunca: anular não manda mensagem. */
+export function asksNotice(a: RawAction, s: ApptState, now: Date): boolean {
+  return (
+    !a.payment &&
+    !isBatch(a) &&
+    a.events.some((e) => e.kind === "created" || e.kind === "moved" || e.kind === "cancelled") &&
+    s.startsAt > now &&
+    s.hasPhone &&
+    s.lastToldAt !== null &&
+    s.lastToldAt >= a.at
+  );
+}
+
+/** Desfazer esta ação cancela o horário (marcou, ou tirou de cancelado). */
+export function undoCancels(a: RawAction): boolean {
+  if (a.payment || isBatch(a)) return false;
+  const kind = primaryKind(a);
+  if (kind === "created") return true;
+  if (kind === "moved" || kind === "professional_changed") return false;
+  return a.events.at(-1)?.fromStatus === "cancelled";
+}
+
+const hourOf = (d: Date) => slotText(d).split(" · ")[1]!;
+
+const VERB: Record<Exclude<EventKind, "moved" | "professional_changed">, string> = {
+  created: "Marcou",
+  confirmed: "Confirmou",
+  cancelled: "Cancelou",
+  done: "Concluiu",
+  no_show: "Marcou falta de",
+  reopened: "Reabriu",
+  resumed: "Reabriu",
+  approved: "Aprovou",
+  refused: "Recusou",
+};
+
+const METHOD_TEXT: Record<PaymentMethod, string> = {
+  pix: `no ${METHOD_LABEL.pix}`,
+  dinheiro: `em ${METHOD_LABEL.dinheiro.toLowerCase()}`,
+  cartao: `no ${METHOD_LABEL.cartao.toLowerCase()}`,
+};
+
+function batchTitle(a: RawAction): string {
+  const n = appointmentCount(a);
+  switch (a.events.at(-1)!.kind) {
+    case "done":
+      return `Concluiu ${n} atendimentos`;
+    case "created":
+      return `Marcou ${n} horários`;
+    case "cancelled":
+      return `Cancelou ${n} horários`;
+    case "confirmed":
+      return `Confirmou ${n} horários`;
+    default:
+      return `Mudou ${n} horários`;
+  }
+}
+
+export function actionTitle(
+  a: RawAction,
+  s: ApptState,
+  names: ReadonlyMap<string, string>,
+): { title: string; detail: string } {
+  if (isBatch(a)) return { title: batchTitle(a), detail: "" };
+  if (a.payment) {
+    const { amountCents, method } = a.payment;
+    return {
+      title: `Recebeu de ${s.clientName}`,
+      detail: method ? `${formatBRL(amountCents)} ${METHOD_TEXT[method]}` : formatBRL(amountCents),
+    };
+  }
+  const move = moveOf(a);
+  if (move?.kind === "moved") {
+    const from = move.fromStartsAt ?? s.startsAt;
+    const text = todayStr(from) === todayStr(move.toStartsAt) ? hourOf : slotText;
+    return { title: `Mudou ${s.clientName}`, detail: `De ${text(from)} para ${text(move.toStartsAt)}` };
+  }
+  if (move) {
+    const from = professionalName(move.fromProfessionalId, names);
+    const to = professionalName(move.toProfessionalId, names);
+    return { title: `Passou ${s.clientName}`, detail: `De ${from} para ${to}` };
+  }
+  const kind = primaryKind(a) as keyof typeof VERB;
+  return { title: `${VERB[kind]} ${s.clientName}`, detail: "" };
+}

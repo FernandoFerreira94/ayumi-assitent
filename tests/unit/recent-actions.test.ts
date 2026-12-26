@@ -1,0 +1,289 @@
+import { describe, expect, it } from "vitest";
+import type { EventRow } from "@/features/appointment-history/text";
+import {
+  actionTitle,
+  asksNotice,
+  blockReason,
+  groupActions,
+  primaryKind,
+  REASON_TEXT,
+  returnSpan,
+  UNDO_WINDOW_MS,
+  undoCancels,
+  type ApptState,
+  type PaymentRow,
+  type RawAction,
+} from "@/features/recent-actions/rules";
+import { formatBRL } from "@/lib/dates";
+
+const at = (s: string) => new Date(`2026-12-24T${s}:00-03:00`);
+const T0 = new Date("2026-12-20T09:00:00-03:00");
+const now = new Date(T0.getTime() + 60_000);
+
+const ev = (o: Partial<EventRow> = {}): EventRow => ({
+  id: 1,
+  appointmentId: "A1",
+  kind: "created",
+  authorKind: "staff",
+  authorUserId: "u-carla",
+  authorName: "Carla",
+  fromStartsAt: null,
+  toStartsAt: at("10:00"),
+  fromProfessionalId: null,
+  toProfessionalId: "ana",
+  fromStatus: null,
+  toStatus: "pending_confirmation",
+  createdAt: T0,
+  ...o,
+});
+const pay = (o: Partial<PaymentRow> = {}): PaymentRow => ({
+  id: "L1",
+  appointmentId: "A1",
+  amountCents: 12000,
+  method: "pix",
+  createdAt: T0,
+  reversed: false,
+  corrected: false,
+  ...o,
+});
+const state: ApptState = {
+  id: "A1",
+  clientId: "C1",
+  clientName: "Ana Souza",
+  hasPhone: true,
+  serviceId: "S1",
+  serviceName: "Gel",
+  professionalId: "ana",
+  startsAt: at("10:00"),
+  endsAt: at("11:00"),
+  status: "pending_confirmation",
+  lastEventId: 1,
+  lastToldAt: null,
+};
+const one = (events: EventRow[], payments: PaymentRow[] = []): RawAction => groupActions(events, payments)[0]!;
+
+const created = one([ev()]);
+const movedEv = ev({
+  id: 2,
+  kind: "moved",
+  fromStartsAt: at("10:00"),
+  toStartsAt: at("15:00"),
+  fromProfessionalId: "ana",
+  fromStatus: "confirmed",
+});
+const moved = one([movedEv]);
+const stMoved: ApptState = { ...state, startsAt: at("15:00"), endsAt: at("16:00"), lastEventId: 2 };
+const cancelled = one([
+  ev({ id: 3, kind: "cancelled", fromStartsAt: at("10:00"), fromProfessionalId: "ana", fromStatus: "confirmed", toStatus: "cancelled" }),
+]);
+const stCancelled: ApptState = { ...state, status: "cancelled", lastEventId: 3 };
+const names = new Map([
+  ["ana", "Ana"],
+  ["bia", "Bia"],
+]);
+
+describe("groupActions", () => {
+  it("eventos do mesmo horário e instante viram uma ação", () => {
+    const actions = groupActions([ev({ id: 5, kind: "confirmed" }), ev({ id: 4, kind: "moved" })], []);
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toMatchObject({ id: "e:5", appointmentId: "A1", payment: null });
+    expect(actions[0]!.events.map((e) => e.id)).toEqual([4, 5]);
+  });
+
+  it("sinal que confirmou o horário é uma ação só", () => {
+    const [a, ...rest] = groupActions([ev({ id: 7, kind: "confirmed", createdAt: T0 })], [pay({ id: "L1", createdAt: T0 })]);
+    expect(rest).toEqual([]);
+    expect(a!.id).toBe("p:L1");
+  });
+
+  it("pagamento sozinho é uma ação com id p:", () => {
+    expect(groupActions([], [pay()])).toEqual([{ id: "p:L1", at: T0, appointmentId: "A1", events: [], payment: pay() }]);
+  });
+
+  it("a mais nova vem primeiro", () => {
+    const later = new Date(T0.getTime() + 1000);
+    expect(groupActions([ev(), ev({ id: 2, appointmentId: "A2", createdAt: later })], []).map((a) => a.id)).toEqual(["e:2", "e:1"]);
+  });
+
+  it("mesmo instante, mesmo tipo e horários diferentes viram um lote", () => {
+    const list = groupActions(
+      [ev({ id: 1, kind: "done" }), ev({ id: 2, kind: "done", appointmentId: "A2" })],
+      [],
+    );
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: "e:2", payment: null });
+    expect(blockReason(list[0]!, state, [], now)).toBe("batch");
+    expect(actionTitle(list[0]!, state, names)).toEqual({ title: "Concluiu 2 atendimentos", detail: "" });
+    const booked = one([ev({ id: 1 }), ev({ id: 2, appointmentId: "A2" })]);
+    expect(actionTitle(booked, state, names).title).toBe("Marcou 2 horários");
+  });
+
+  it("tipos diferentes no mesmo instante não são lote (reserva cancelada para marcar outra)", () => {
+    expect(groupActions([ev({ id: 1, kind: "cancelled" }), ev({ id: 2, appointmentId: "A2" })], [])).toHaveLength(2);
+  });
+});
+
+describe("returnSpan", () => {
+  it("mudança volta ao dia e à profissional de antes, com a duração atual", () => {
+    expect(returnSpan(moved, { ...stMoved, endsAt: at("16:30"), professionalId: "bia" })).toEqual({
+      start: at("10:00"),
+      end: at("11:30"),
+      professionalId: "ana",
+      appointmentId: "A1",
+    });
+  });
+
+  it("cancelamento volta para o horário atual", () => {
+    expect(returnSpan(cancelled, stCancelled)).toEqual({ start: at("10:00"), end: at("11:00"), professionalId: "ana", appointmentId: "A1" });
+  });
+
+  it("marcar e pagar não mudam de lugar", () => {
+    expect(returnSpan(created, state)).toBeNull();
+    expect(returnSpan(one([], [pay()]), state)).toBeNull();
+  });
+});
+
+describe("blockReason", () => {
+  it("sem impedimento", () => {
+    expect(blockReason(created, state, [], now)).toBeNull();
+    expect(blockReason(moved, stMoved, [], now)).toBeNull();
+  });
+
+  it("pedido respondido", () => {
+    expect(blockReason(one([ev({ kind: "approved" })]), state, [], now)).toBe("answered");
+    expect(blockReason(one([ev({ kind: "refused" })]), state, [], now)).toBe("answered");
+  });
+
+  it("pagamento corrigido vem antes do prazo", () => {
+    const a = one([], [pay({ corrected: true })]);
+    expect(blockReason(a, state, [], new Date(T0.getTime() + 2 * UNDO_WINDOW_MS))).toBe("corrected");
+  });
+
+  it("24 h em ponto ainda vale; 1 ms depois não", () => {
+    expect(blockReason(created, state, [], new Date(T0.getTime() + UNDO_WINDOW_MS))).toBeNull();
+    expect(blockReason(created, state, [], new Date(T0.getTime() + UNDO_WINDOW_MS + 1))).toBe("expired");
+  });
+
+  it("alguém mexeu depois", () => expect(blockReason(moved, { ...stMoved, lastEventId: 99 }, [], now)).toBe("changed"));
+
+  it("status mudou sem registro (pediu para remarcar)", () =>
+    expect(blockReason(created, { ...state, status: "reschedule_requested" }, [], now)).toBe("changed"));
+
+  it("início ou profissional diferentes do registrado", () => {
+    expect(blockReason(created, { ...state, startsAt: at("12:00") }, [], now)).toBe("changed");
+    expect(blockReason(created, { ...state, professionalId: "bia" }, [], now)).toBe("changed");
+  });
+
+  it("pagamento anulado, ou sem evento em horário cancelado ou falta", () => {
+    expect(blockReason(one([], [pay({ reversed: true })]), state, [], now)).toBe("changed");
+    expect(blockReason(one([], [pay()]), { ...state, status: "cancelled" }, [], now)).toBe("changed");
+    expect(blockReason(one([], [pay()]), { ...state, status: "no_show" }, [], now)).toBe("changed");
+    expect(blockReason(one([], [pay()]), { ...state, status: "done", lastEventId: 99 }, [], now)).toBeNull();
+  });
+
+  it("bloqueio do salão todo ocupa", () =>
+    expect(blockReason(cancelled, stCancelled, [{ start: at("10:00"), end: at("11:00"), professionalId: null }], now)).toBe("busy"));
+
+  it("outro cliente na mesma profissional ocupa; em outra agenda não", () => {
+    const busy = { start: at("10:30"), end: at("11:30"), appointmentId: "A9" };
+    expect(blockReason(moved, stMoved, [{ ...busy, professionalId: "ana" }], now)).toBe("busy");
+    expect(blockReason(moved, stMoved, [{ ...busy, professionalId: "bia" }], now)).toBeNull();
+  });
+
+  it("o próprio horário não conta", () =>
+    expect(blockReason(moved, stMoved, [{ start: at("10:00"), end: at("11:00"), professionalId: "ana", appointmentId: "A1" }], now)).toBeNull());
+
+  it("encostar no fim do outro não é ocupado", () => {
+    const busy = [
+      { start: at("09:00"), end: at("10:00"), professionalId: "ana" },
+      { start: at("11:00"), end: at("12:00"), professionalId: "ana" },
+    ];
+    expect(blockReason(cancelled, stCancelled, busy, now)).toBeNull();
+  });
+
+  it("textos dos motivos", () =>
+    expect(REASON_TEXT).toEqual({
+      busy: "Horário já ocupado",
+      changed: "Mudou de novo depois",
+      expired: "Mais de 24 h",
+      answered: "Pedido já respondido",
+      batch: "Vários de uma vez",
+      corrected: "Pagamento corrigido",
+    }));
+});
+
+describe("asksNotice", () => {
+  const told = { lastToldAt: T0 };
+  it("marcou, mudou ou cancelou com mensagem enviada depois", () => {
+    expect(asksNotice(created, { ...state, ...told }, now)).toBe(true);
+    expect(asksNotice(moved, { ...stMoved, ...told }, now)).toBe(true);
+    expect(asksNotice(cancelled, { ...stCancelled, ...told }, now)).toBe(true);
+  });
+
+  it("não pergunta sem mensagem depois, sem telefone, no passado, nas outras ações ou no pagamento", () => {
+    expect(asksNotice(created, state, now)).toBe(false);
+    expect(asksNotice(created, { ...state, lastToldAt: new Date(T0.getTime() - 1) }, now)).toBe(false);
+    expect(asksNotice(created, { ...state, ...told, hasPhone: false }, now)).toBe(false);
+    expect(asksNotice(created, { ...state, ...told }, at("10:00"))).toBe(false);
+    expect(asksNotice(one([ev({ kind: "confirmed" })]), { ...state, ...told }, now)).toBe(false);
+    expect(asksNotice(one([ev()], [pay()]), { ...state, ...told }, now)).toBe(false);
+  });
+});
+
+describe("undoCancels", () => {
+  it("só quando desfazer cancela o horário", () => {
+    expect(undoCancels(created)).toBe(true);
+    expect(undoCancels(one([ev({ kind: "reopened", fromStatus: "cancelled" })]))).toBe(true);
+    expect(undoCancels(moved)).toBe(false);
+    expect(undoCancels(cancelled)).toBe(false);
+    expect(undoCancels(one([ev()], [pay()]))).toBe(false);
+  });
+});
+
+describe("primaryKind", () => {
+  it("mudança vale mais que a confirmação gravada junto", () => {
+    expect(primaryKind(one([movedEv, ev({ id: 3, kind: "confirmed" })]))).toBe("moved");
+  });
+});
+
+describe("actionTitle", () => {
+  const title = (o: Partial<EventRow>) => actionTitle(one([ev(o)]), state, names);
+
+  it("um título por tipo", () => {
+    expect(title({})).toEqual({ title: "Marcou Ana Souza", detail: "" });
+    expect(title({ kind: "confirmed" }).title).toBe("Confirmou Ana Souza");
+    expect(title({ kind: "cancelled" }).title).toBe("Cancelou Ana Souza");
+    expect(title({ kind: "done" }).title).toBe("Concluiu Ana Souza");
+    expect(title({ kind: "no_show" }).title).toBe("Marcou falta de Ana Souza");
+    expect(title({ kind: "reopened" }).title).toBe("Reabriu Ana Souza");
+    expect(title({ kind: "resumed" }).title).toBe("Reabriu Ana Souza");
+    expect(title({ kind: "approved" }).title).toBe("Aprovou Ana Souza");
+    expect(title({ kind: "refused" }).title).toBe("Recusou Ana Souza");
+  });
+
+  it("mudança no mesmo dia mostra só as horas", () => {
+    expect(actionTitle(moved, stMoved, names)).toEqual({ title: "Mudou Ana Souza", detail: "De 10h para 15h" });
+  });
+
+  it("mudança de dia mostra o dia", () => {
+    const next = new Date("2026-12-25T15:30:00-03:00");
+    expect(title({ kind: "moved", fromStartsAt: at("10:00"), toStartsAt: next }).detail).toBe(
+      "De qui 24/12 · 10h para sex 25/12 · 15h30",
+    );
+  });
+
+  it("troca de profissional", () => {
+    expect(title({ kind: "professional_changed", fromProfessionalId: "ana", toProfessionalId: "bia" })).toEqual({
+      title: "Passou Ana Souza",
+      detail: "De Ana para Bia",
+    });
+  });
+
+  it("pagamento com valor e forma", () => {
+    const p = (o: Partial<PaymentRow>) => actionTitle(one([], [pay(o)]), { ...state, clientName: "Carla Dias" }, names);
+    expect(p({})).toEqual({ title: "Recebeu de Carla Dias", detail: `${formatBRL(12000)} no Pix` });
+    expect(p({ method: "dinheiro" }).detail).toBe(`${formatBRL(12000)} em dinheiro`);
+    expect(p({ method: "cartao" }).detail).toBe(`${formatBRL(12000)} no cartão`);
+    expect(p({ method: null }).detail).toBe(formatBRL(12000));
+  });
+});
