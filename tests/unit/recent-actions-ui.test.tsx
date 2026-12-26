@@ -14,7 +14,11 @@ vi.mock("@/features/appointments/EditDetailsSheet", () => ({
   EditDetailsSheet: ({ onSaved }: { onSaved?: () => void }) => <button onClick={onSaved}>Editar</button>,
 }));
 vi.mock("@/features/appointments/EditAppointmentSheet", () => ({
-  EditAppointmentSheet: ({ onSaved }: { onSaved?: () => void }) => <button onClick={onSaved}>Remarcar</button>,
+  EditAppointmentSheet: ({ onSaved, triggerClassName }: { onSaved?: () => void; triggerClassName: string }) => (
+    <button className={triggerClassName} onClick={onSaved}>
+      Remarcar
+    </button>
+  ),
 }));
 
 const { RecentActionsHost, openRecentActions } = await import("@/features/recent-actions/RecentActionsHost");
@@ -61,6 +65,19 @@ const done = (over: Partial<UndoData> = {}): Undo => ({
   ok: true,
   data: { redoId: "e:9", message: "Agendamento de Ana cancelado", sync: "synced", notice: null, booking: null, ...over },
 });
+
+/** Como o servidor devolve a ação já desfeita: continua na lista, travada, com o horário de agora. */
+const desfeita = (id: string, status: "cancelled" | "pending_confirmation" = "cancelled") =>
+  item(id, {
+    blocked: "Mudou de novo depois",
+    appointment: {
+      ...appointment,
+      status,
+      statusText: status === "cancelled" ? "Cancelado" : "Aguardando confirmação",
+      statusTone: status === "cancelled" ? "fail" : "wait",
+      dueCents: status === "cancelled" ? 0 : appointment.dueCents,
+    },
+  });
 
 function lista(items: RecentAction[], readOnly = false) {
   vi.mocked(loadRecent).mockResolvedValue({ ok: true, data: { items, readOnly } });
@@ -122,7 +139,7 @@ describe("folha Últimas ações", () => {
   it("um toque desfaz, mostra o resultado e Refazer chama com o redoId", async () => {
     lista([item("e:1")]);
     await abre();
-    lista([item("e:9", { title: "Cancelou Ana Lima", cancels: false })]);
+    lista([item("e:9", { title: "Cancelou Ana Lima", cancels: false }), desfeita("e:1")]);
     await click(botao("Desfazer"));
     expect(undoRecent).toHaveBeenCalledWith("e:1", false);
     expect(screen.getByRole("status")).toHaveTextContent("Agendamento de Ana cancelado");
@@ -133,11 +150,13 @@ describe("folha Últimas ações", () => {
     expect(notify.success).not.toHaveBeenCalled();
 
     vi.mocked(undoRecent).mockResolvedValue(done({ redoId: "e:10", message: "Ana voltou para a agenda" }));
-    lista([item("e:10", { title: "Marcou Ana Lima" })]);
+    lista([item("e:10", { title: "Marcou Ana Lima" }), { ...desfeita("e:9"), title: "Cancelou Ana Lima" }, desfeita("e:1")]);
     await click(botao("Refazer"));
     expect(undoRecent).toHaveBeenLastCalledWith("e:9", false);
     expect(screen.getByRole("status")).toHaveTextContent("Ana voltou para a agenda");
     expect(screen.getByText("refeito agora")).toBeInTheDocument();
+    // As ações que os toques criaram continuam representadas pela mesma linha
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(botao("Desfazer")).toBeInTheDocument();
   });
 
@@ -145,7 +164,7 @@ describe("folha Últimas ações", () => {
     lista([item("p:1", { title: "Recebeu de Ana Lima" })]);
     await abre();
     vi.mocked(undoRecent).mockResolvedValue(done({ redoId: null, message: "Pagamento de Ana anulado" }));
-    lista([]);
+    lista([desfeita("p:1", "pending_confirmation")]);
     await click(botao("Desfazer"));
     expect(screen.getByRole("status")).toHaveTextContent("Pagamento de Ana anulado");
     semBotao("Refazer");
@@ -218,13 +237,97 @@ describe("folha Últimas ações", () => {
   it("Refazer que precisa avisar pergunta como Refazer", async () => {
     lista([item("e:1")]);
     await abre();
-    lista([item("e:9", { title: "Cancelou Ana Lima", asks: true })]);
+    lista([item("e:9", { title: "Cancelou Ana Lima", asks: true }), desfeita("e:1")]);
     await click(botao("Desfazer"));
     await click(botao("Refazer"));
     expect(screen.getByRole("alertdialog", { name: "Refazer: Marcou Ana Lima?" })).toBeInTheDocument();
     expect(undoRecent).toHaveBeenCalledTimes(1);
     await click(botao("Refazer"));
     expect(undoRecent).toHaveBeenLastCalledWith("e:9", false);
+  });
+
+  it.each([
+    ["sem Refazer", null],
+    ["com Refazer de pagamento", "r:1"],
+  ])("linha resolvida %s mostra a situação da lista recarregada", async (_, redoId) => {
+    lista([item("e:1")]);
+    await abre();
+    let chega: (v: Awaited<ReturnType<typeof loadRecent>>) => void = () => {};
+    vi.mocked(loadRecent).mockReturnValue(new Promise((r) => (chega = r)));
+    vi.mocked(undoRecent).mockResolvedValue(done({ redoId }));
+    await click(botao("Desfazer"));
+    // Até a recarga chegar não há situação nem ações: as de antes já não valem
+    expect(screen.queryByText("Aguardando confirmação")).not.toBeInTheDocument();
+    for (const name of ["Editar", "Remarcar", "WhatsApp", "Cancelar"]) semBotao(name);
+    await act(async () => chega({ ok: true, data: { items: [desfeita("e:1")], readOnly: false } }));
+    expect(screen.getByText("Cancelado")).toBeInTheDocument();
+    expect(botao("WhatsApp")).toBeInTheDocument();
+    for (const name of ["Editar", "Remarcar", "Cancelar"]) semBotao(name);
+  });
+
+  it("linha resolvida acha o horário por outra ação dele quando a original saiu", async () => {
+    lista([item("e:1")]);
+    await abre();
+    vi.mocked(undoRecent).mockResolvedValue(done({ redoId: null }));
+    lista([{ ...desfeita("e:5"), title: "Cancelou Ana Lima" }]);
+    await click(botao("Desfazer"));
+    expect(screen.getByText("Cancelado")).toBeInTheDocument();
+  });
+
+  it("se a recarga falha, a situação continua escondida", async () => {
+    lista([item("e:1")]);
+    await abre();
+    vi.mocked(loadRecent).mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    await click(botao("Desfazer"));
+    expect(screen.queryByText("Aguardando confirmação")).not.toBeInTheDocument();
+    semBotao("Editar");
+  });
+
+  describe("o foco volta para o botão da linha quando o botão focado some", () => {
+    const toca = async (el: HTMLElement) => {
+      el.focus();
+      await click(el);
+    };
+
+    it("sem Refazer", async () => {
+      lista([item("e:1")]);
+      await abre();
+      vi.mocked(undoRecent).mockResolvedValue(done({ redoId: null }));
+      lista([desfeita("e:1")]);
+      await toca(botao("Desfazer"));
+      expect(linha("Agendamento de Ana cancelado")).toHaveFocus();
+    });
+
+    it("depois de Cancelar", async () => {
+      lista([item("e:1")]);
+      await abre();
+      await toca(botao("Cancelar"));
+      lista([desfeita("e:1")]);
+      await toca(botao("Cancelar horário"));
+      expect(linha("Marcou Ana Lima")).toHaveFocus();
+    });
+
+    it("erro que trava a linha", async () => {
+      lista([item("e:1")]);
+      await abre();
+      vi.mocked(undoRecent).mockResolvedValue({ ok: false, code: "UNDO_STALE" });
+      lista([desfeita("e:1")]);
+      await toca(botao("Desfazer"));
+      expect(linha("Marcou Ana Lima")).toHaveFocus();
+    });
+  });
+
+  it("linha de lote não é um botão que não faz nada", async () => {
+    lista([item("e:1", { title: "Concluiu 3 atendimentos", appointment: null, blocked: "Vários de uma vez" })]);
+    await abre();
+    expect(screen.getByText("Concluiu 3 atendimentos")).toBeInTheDocument();
+    semBotao(/Concluiu 3 atendimentos/);
+  });
+
+  it("pedido de remarcar destaca o Remarcar, como no cartão", async () => {
+    lista([item("e:1", { appointment: { ...appointment, status: "reschedule_requested" } })]);
+    await abre();
+    expect(botao("Remarcar")).toHaveClass("is-highlight");
   });
 
   it("erro avisa pelo catálogo e recarrega", async () => {

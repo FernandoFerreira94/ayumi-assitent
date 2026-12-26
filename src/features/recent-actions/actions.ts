@@ -65,7 +65,7 @@ export async function undoRecent(
     revalidatePath("/clientes");
     const { appointmentId, redoId, message, send } = res.data;
     const sync = await syncAppointmentSafe(me.tenantId, appointmentId);
-    const notice = send === "moved" ? await notifyReschedule(me.tenantId, appointmentId) : null;
+    const notice = send === "moved" ? await notifyReschedule(me.tenantId, appointmentId) : send === "off" ? "off" : null;
     const booking = send === "booking" ? await sendBookingMessage(me.tenantId, appointmentId) : null;
     return ok({ redoId, message, sync, notice, booking });
   } catch {

@@ -35,8 +35,11 @@ export type Undone = {
   /** O id que refaz; null quando o que foi desfeito não entra no histórico (voltar a aguardar confirmação) */
   redoId: string | null;
   message: string;
-  /** Mensagem que quem chama manda depois de gravar; só quando a pessoa marcou "Avisar o cliente" */
-  send: "moved" | "booking" | null;
+  /**
+   * Mensagem que quem chama manda depois de gravar; só quando a pessoa marcou "Avisar o cliente".
+   * "off" = marcou, mas o aviso de cancelamento está desligado em Ajustes: nada sai
+   */
+  send: "moved" | "booking" | "off" | null;
 };
 
 type Me = Actor & { tenantId: string; userId: string };
@@ -114,7 +117,7 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
     case "cancel": {
       const told = notify && (await cancelNoticeOn(tx, me.tenantId));
       must(await setStatus(tx, state.id, "cancelled", now, me.userId, told));
-      return { ...done, redoId: await newEventId(tx, state), send: null };
+      return { ...done, redoId: await newEventId(tx, state), send: notify && !told ? "off" : null };
     }
     case "move": {
       const moved = await moveBack(tx, me, action, state, target!, notify, now);

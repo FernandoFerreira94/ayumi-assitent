@@ -179,6 +179,22 @@ d("desfazer e refazer (Postgres real)", () => {
     expect((await appt(unknown)).cancel_notice_at).toBeNull();
   });
 
+  it("marcou com o aviso de cancelamento desligado: diz que a mensagem marcada não sai", async () => {
+    await admin`update tenants set cancel_notice = false where id = ${T}`;
+    try {
+      const warned = await book();
+      await told(warned);
+      expect(await done(await last(), { notify: true })).toMatchObject({ send: "off" });
+      expect((await appt(warned)).cancel_notice_at).toBeNull();
+
+      // Sem mensagem enviada não havia caixa: nada a dizer
+      await book();
+      expect(await done(await last(), { notify: true })).toMatchObject({ send: null });
+    } finally {
+      await admin`update tenants set cancel_notice = true where id = ${T}`;
+    }
+  });
+
   it("mudou um confirmado sem mensagem: volta o horário e a confirmação, e dá para refazer", async () => {
     const date = nextDate();
     const id = await book(date);

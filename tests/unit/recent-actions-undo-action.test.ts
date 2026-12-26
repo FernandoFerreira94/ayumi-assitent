@@ -59,4 +59,11 @@ describe("undoRecent", () => {
     expect(vi.mocked(undoAction).mock.calls[0]![3]).toBe(true);
     expect(sendBookingMessage).toHaveBeenCalledWith("t1", "a1");
   });
+
+  it("aviso de cancelamento desligado em Ajustes: a tela fica sabendo que nada saiu", async () => {
+    undone("off");
+    expect(await undoRecent("e:1", true)).toMatchObject({ ok: true, data: { notice: "off", booking: null } });
+    expect(notifyReschedule).not.toHaveBeenCalled();
+    expect(sendBookingMessage).not.toHaveBeenCalled();
+  });
 });

@@ -49,12 +49,12 @@ for (const viewport of [
     expect(await semRolagemLateral()).toBe(true);
 
     await primeira.getByRole("button", { name: "Desfazer", exact: true }).click();
-    await expect(primeira.getByRole("status")).toContainText("Agendamento de Ana cancelado");
+    await expect(primeira.getByRole("status")).toContainText("Agendamento de Ana Lima cancelado");
     await expect(horario).toHaveCount(0);
     expect(await semRolagemLateral()).toBe(true);
 
     await primeira.getByRole("button", { name: "Refazer", exact: true }).click();
-    await expect(primeira.getByRole("status")).toContainText("Ana voltou para a agenda");
+    await expect(primeira.getByRole("status")).toContainText("Ana Lima voltou para a agenda");
     await expect(horario).toHaveCount(1);
   });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { slotText } from "@/features/appointment-history/text";
 import { addDays, todayStr } from "@/lib/dates";
 import { RecentRow, type Outcome } from "./RecentRow";
@@ -15,7 +15,24 @@ function dayTitle(at: Date): string {
 }
 
 /** O que já foi desfeito (ou refeito) com a lista na tela: a linha original, parada no lugar, com o resultado. */
-type Settled = { source: RecentAction; outcome: Outcome };
+type Settled = {
+  source: RecentAction;
+  outcome: Outcome;
+  /** A lista que estava na tela quando a resposta chegou: o horário dela é o de antes */
+  stale: RecentAction[];
+  /** Ações que os toques nesta linha criaram: enquanto a lista está aberta, são ela */
+  created: (string | null)[];
+};
+
+/** O horário como a lista recarregada o traz; enquanto ela não chega (ou se falhar), nenhum. */
+function currentAppointment({ source, outcome, stale }: Settled, items: RecentAction[]) {
+  if (items === stale) return null;
+  const found =
+    items.find((i) => i.id === outcome.nextId) ??
+    items.find((i) => i.id === source.id) ??
+    items.find((i) => i.appointment?.id === source.appointment?.id);
+  return found?.appointment ?? null;
+}
 
 export function RecentList({
   items,
@@ -33,8 +50,20 @@ export function RecentList({
   expandable: boolean;
 }) {
   const [settled, setSettled] = useState<ReadonlyMap<string, Settled>>(new Map());
-  // Saem da lista a ação original e a nova que o desfazer criou: as duas são a linha parada
-  const hidden = new Set([...settled].flatMap(([id, s]) => [id, s.outcome.nextId]));
+  // Lida quando a resposta chega, que pode ser depois de outra recarga
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  }, [items]);
+  const settle = useCallback((source: RecentAction, outcome: Outcome) => {
+    const stale = latest.current;
+    setSettled((all) => {
+      const created = [...(all.get(source.id)?.created ?? []), outcome.nextId];
+      return new Map(all).set(source.id, { source, outcome, stale, created });
+    });
+  }, []);
+  // Saem da lista a ação original e as novas que os toques criaram: todas são a linha parada
+  const hidden = new Set([...settled].flatMap(([id, s]) => [id, ...s.created]));
   const rows = items.filter((i) => !hidden.has(i.id));
   for (const { source } of settled.values()) {
     const older = rows.findIndex((r) => r.at <= source.at);
@@ -53,19 +82,21 @@ export function RecentList({
       <h3 className="px-1 pt-1 text-sm font-bold text-muted">{title}</h3>
       <ul className="grid gap-2">
         {list.map((row) => {
-          const outcome = settled.get(row.id)?.outcome;
+          const done = settled.get(row.id);
+          const outcome = done?.outcome;
           return (
             <RecentRow
               key={row.id}
               source={row}
               next={outcome ? items.find((i) => i.id === outcome.nextId) : undefined}
               outcome={outcome}
+              appointment={done ? currentAppointment(done, items) : row.appointment}
               readOnly={readOnly}
               open={expandable && openId === row.id}
               expandable={expandable}
               onToggle={() => onOpenRow(row.id)}
               onSettled={(result) => {
-                setSettled((all) => new Map(all).set(row.id, { source: row, outcome: result }));
+                settle(row, result);
                 onChanged();
               }}
               onChanged={onChanged}
