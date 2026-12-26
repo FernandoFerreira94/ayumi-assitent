@@ -4,7 +4,7 @@ import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { billingSubscriptions, tenants } from "@/db/schema";
+import { billingSubscriptions, tenants, type PendingPlanChange } from "@/db/schema";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
@@ -17,6 +17,7 @@ import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
 import { canSwitchYearly, chargeStartAt } from "./first-charge";
+import { fullCents } from "./offer";
 import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "./tenant-flag";
 import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
 import { cancelOrThrow, expireRow, readLink } from "./preapproval";
@@ -547,6 +548,8 @@ async function upgradeSubscription(
       .where(and(eq(billingSubscriptions.tenantId, u.tenantId), inArray(billingSubscriptions.status, ["active", "past_due"])))
       .for("update");
     if (!live || live.id !== u.subscriptionId || !live.mpPreapprovalId) return { code: "VALIDATION" };
+    // Repetido dentro do lock: a proposta pode ter sido aceita agora, e a assinatura pausada recusa valor novo
+    if (live.pendingChange?.offer) return { code: "BILLING_OFFER_ACTIVE" };
     if (live.status !== "active" || live.cancelAtPeriodEnd || u.amountCents < live.amountCents) return { code: "VALIDATION" };
 
     try {
@@ -581,10 +584,49 @@ async function upgradeSubscription(
   return result;
 }
 
+type ScheduledPlan = Omit<PendingPlanChange, "requestedAt" | "offer">;
+
+/**
+ * Agenda a descida de faixa, ou desfaz a agendada (`next` null), com o lock de cobrança para não cruzar com um aceite
+ * da proposta. Com o desconto em curso, a volta ao valor cheio nunca é apagada e mantém a data do aceite.
+ */
+async function scheduleChange(
+  db: Db,
+  tenantId: string,
+  subscriptionId: string,
+  next: ScheduledPlan | null,
+  now: Date,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sqlLock(tenantId));
+    const [live] = await tx
+      .select()
+      .from(billingSubscriptions)
+      .where(and(eq(billingSubscriptions.id, subscriptionId), eq(billingSubscriptions.tenantId, tenantId)))
+      .for("update");
+    if (!live || live.status !== "active" || live.cancelAtPeriodEnd) return false;
+
+    const held = live.pendingChange;
+    let pendingChange: PendingPlanChange | null = next ? { ...next, requestedAt: now.toISOString() } : null;
+    if (held?.offer) {
+      const current = {
+        planId: live.planId,
+        interval: live.interval,
+        autoAgenda: live.autoAgenda,
+        amountCents: held.offer.fullCents,
+      };
+      pendingChange = { ...(next ?? current), requestedAt: held.requestedAt, offer: held.offer };
+    }
+    await tx.update(billingSubscriptions).set({ pendingChange, updatedAt: now }).where(eq(billingSubscriptions.id, live.id));
+    return true;
+  });
+}
+
 /**
  * Trocar de faixa ou ligar/desligar a Agenda automática na assinatura vigente.
  * Subir (valor maior ou igual): vale na hora, o valor novo vai ao MP e à linha.
  * Descer: fica em `pending_change` e vale a partir da próxima cobrança aprovada.
+ * Com a proposta valendo, subir espera essa cobrança (`BILLING_OFFER_ACTIVE`); a comparação é sempre entre valores cheios.
  * Mensal para anual segue `switchToYearlyAction`; anual para mensal não existe.
  */
 export async function changePlanAction(input: {
@@ -625,28 +667,17 @@ export async function changePlanAction(input: {
     if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
 
     const amountCents = totalCents(plan, interval, autoAgenda);
-    if (plan.id === s.planId && autoAgenda === s.autoAgenda) {
-      // Voltou ao que já tem: só desfaz uma descida agendada
-      await db
-        .update(billingSubscriptions)
-        .set({ pendingChange: null, updatedAt: now })
-        .where(eq(billingSubscriptions.id, s.id));
-      done();
-      return ok({});
-    }
-    if (await overHourlyLimit(db, tenantId, now)) return fail("RATE_LIMITED");
+    // Voltou ao que já tem: só desfaz uma descida agendada
+    const same = plan.id === s.planId && autoAgenda === s.autoAgenda;
+    if (!same && (await overHourlyLimit(db, tenantId, now))) return fail("RATE_LIMITED");
 
-    if (amountCents < s.amountCents) {
-      await db
-        .update(billingSubscriptions)
-        .set({
-          pendingChange: { planId: plan.id, interval, autoAgenda, amountCents, requestedAt: now.toISOString() },
-          updatedAt: now,
-        })
-        .where(eq(billingSubscriptions.id, s.id));
+    if (same || amountCents < fullCents(s)) {
+      const next = same ? null : { planId: plan.id, interval, autoAgenda, amountCents };
+      if (!(await scheduleChange(db, tenantId, s.id, next, now))) return fail("VALIDATION");
       done();
       return ok({});
     }
+    if (s.pendingChange?.offer) return fail("BILLING_OFFER_ACTIVE");
 
     const r = await upgradeSubscription(
       db,

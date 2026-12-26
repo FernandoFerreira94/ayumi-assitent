@@ -667,6 +667,37 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(await change()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
     });
 
+    describe("com a proposta valendo", () => {
+      const requestedAt = "2026-12-20T12:00:00.000Z";
+      const offer = { fullCents: 12990 };
+      const back = { planId: "empresa_2_3", interval: "month", autoAgenda: false, amountCents: 12990, requestedAt, offer };
+      beforeEach(async () => {
+        await live({ plan: "empresa_2_3", amount: 11041 });
+        await admin`update tenants set plan = 'empresa' where id = ${T}`;
+        await admin`update billing_subscriptions set pending_change = ${admin.json(back)} where tenant_id = ${T}`;
+      });
+
+      it("subir: BILLING_OFFER_ACTIVE, sem chamar o MP e sem mudar a linha", async () => {
+        expect(await change({ planId: "empresa_4_6" })).toMatchObject({ ok: false, code: "BILLING_OFFER_ACTIVE" });
+        expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
+        expect((await rows())[0]).toMatchObject({ plan_id: "empresa_2_3", amount_cents: 11041, pending_change: back });
+      });
+
+      it("descer: a volta passa a ser a faixa menor, mantendo a marca; o cobrado não muda", async () => {
+        expect(await change({ planId: "individual" })).toEqual({ ok: true, data: {} });
+        const [s] = await rows();
+        expect(s.amount_cents).toBe(11041);
+        expect(s.pending_change).toEqual({ ...back, planId: "individual", amountCents: 3990 });
+      });
+
+      it("desfazer a descida volta ao plano atual pelo valor cheio, nunca apaga a volta", async () => {
+        await change({ planId: "individual" });
+        expect(await change({ planId: "empresa_2_3" })).toEqual({ ok: true, data: {} });
+        expect((await rows())[0]).toMatchObject({ amount_cents: 11041, pending_change: back });
+        expect(gw.updatePreapprovalAmount).not.toHaveBeenCalled();
+      });
+    });
+
     describe("subir com um link anual da faixa antiga ainda aberto", () => {
       const yearly = async (status: MpPreapproval["status"]) => {
         const oldId = await live();
