@@ -1,0 +1,56 @@
+# Cancelar assinatura: pergunta, convite, proposta (desenho)
+
+Status: aguarda aprovação do Fernando. Nada codado. Prancha: `prancha-cancelar-assinatura.html`. Base lida: `origin/main` 9a49f02d.
+
+## O que e por quê
+Pedido (26/12/2026): a oferta de 14 dias não pode aparecer logo de cara. Ao tocar em cancelar: confirmar segurando o botão; depois "temos uma proposta, quer ouvir ou continuar cancelando?"; quem ouve vê 14 dias grátis e 15% de desconto; quem não quer cancela direto.
+
+**Metas:** oferta só para quem aceita ouvir; cancelar em um segurar e um toque.
+**Fora:** segurar em outros cancelamentos do app; Pix do assinante (ainda não existe no código); mudança de preço.
+**Não pode acontecer:** esconder a saída, cobrar valor diferente do mostrado, desconto que nunca acaba.
+
+## Decidido pelo Fernando
+Sequência das telas, segurar para confirmar, 14 dias grátis mais 15%, continuar segue direto. Desconto em **1 mensalidade só** (26/12); depois volta ao valor cheio.
+
+## Proposto por mim (corrigir se quiser)
+1. Proposta **uma vez por conta** (hoje é por assinatura). Quem já aceitou os 14 dias conta como usado.
+2. Só no **plano mensal**. Anual segura e cancela.
+3. Motivo e novidades por e-mail vêm **depois** de cancelado, opcionais. Hoje o motivo é obrigatório e trava o cancelamento.
+4. Apps sem preço (regra das lojas). No iPhone a proposta cita só os 14 dias; o desconto é dado do mesmo jeito.
+5. Desconto só sobre o plano, não sobre a Agenda automática. Subir de faixa espera a cobrança com desconto passar: até lá a assinatura está pausada e o MP recusa mudança de valor. Descer segue agendado para depois dela. Foi para o anual: o desconto acaba.
+
+## Margem (uso máximo, só mensagens a R$ 0,045 e taxa do MP de 4,49%; sem infra)
+| Plano | Mês com desconto | Média de 12 meses com a proposta |
+|---|---|---|
+| Individual | 42% | 48% |
+| Empresa 2 a 3 | 47% | 52% |
+| Empresa 4 a 6 | 38% | 44% |
+| Empresa 7 a 10 | 37% | 43% |
+
+As duas faixas maiores ficam abaixo de 40% só no mês do desconto.
+
+## Caminhos considerados
+- **A. Desconto gravado na assinatura e valor trocado no Mercado Pago (escolhido).** O cartão continua o mesmo e ninguém refaz cadastro. Exige um passo automático para voltar ao valor cheio.
+- **B. Criar outra assinatura com desconto.** Pediria o cartão de novo a quem está saindo.
+- **C. Cobrar cheio e devolver a diferença.** O valor cobrado não bate com o prometido e vira trabalho manual.
+
+## Como funciona
+- **Mercado Pago:** assinatura pausada não aceita mudança de valor ([documentação](https://www.mercadopago.com.br/developers/pt/docs/subscriptions/subscription-management)). Ordem ao aceitar: baixar o valor, pausar, gravar. Se a pausa falhar, volta o valor e nada é concedido.
+- **Banco: sem migration.** Com 1 mensalidade, o desconto usa o mecanismo que já existe para descer de plano: `amount_cents` recebe o valor com desconto e `pending_change` guarda a volta ao valor cheio, que vale a partir da próxima cobrança aprovada. `pending_change.offer.fullCents` marca que é a proposta. "Uma vez por conta" é conferido dentro da trava do estabelecimento, que todos os pedidos já usam.
+- **Arredondamento:** para baixo no preço final (R$ 110,41).
+- **Fim do desconto:** o aviso da cobrança aprovada sobe o valor no MP e depois grava (`settlePendingChange`). Se o aviso se perder, o `billing-sync` busca as cobranças em `/authorized_payments/search` e aplica igual. Repetir não faz mal.
+- **Conserto:** se MP e banco divergirem no valor (queda no meio), o `billing-sync` corrige o MP pelo banco, relendo os dois com a trava do estabelecimento.
+- **Estorno atrasado:** pagamento já registrado é aceito pelo valor que tinha na época (hoje seria ignorado após a troca de valor).
+- **Subida e descida de plano:** comparam valor cheio com valor cheio; subir fica bloqueado, com aviso claro, até a cobrança com desconto.
+- **Tela:** `CancelFlow` refeito com o `GlassHoldButton` que já existe. `cancelSubscriptionAction` deixa de exigir motivo; ação nova grava motivo e novidades depois.
+- **Meu plano no site:** mostra o valor com desconto e o valor cheio, que volta na cobrança seguinte.
+- **Biometria (plano em `claude/biometria-app`):** a confirmação fica em `cancel()`, no toque de "Continuar com o cancelamento" (ou no fim do segurar, para quem não tem proposta). Não pede para ouvir nem para aceitar. Quem entrar por último ajusta.
+
+## Conferir antes de ligar
+1. **Teste no Mercado Pago:** baixar valor, pausar, retomar e ver a data e o valor da cobrança seguinte. A documentação só manda conferir a data devolvida; essa prova já estava pendente para os 14 dias.
+2. Assinatura pausada por **90 dias é cancelada** pelo MP. Hoje a pausa começa ao aceitar e vai até a próxima cobrança mais 14 dias: no anual pode passar disso. Tirar o anual da proposta resolve aqui; no mensal, não oferecer se passar de 85 dias. A cortesia do admin (até 90 dias somados ao que já está pago) tem o mesmo risco e fica como conserto à parte.
+3. Defesa do consumidor: a saída fica à vista em todas as telas. O decreto do SAC de 2022 aparece como revogado em 2026; não li o novo, então isto não é parecer jurídico.
+4. Hoje quem está com a cobrança recusada não vê o botão de cancelar. Fora deste pedido, mas merece conserto.
+
+## Critério de pronto
+Testes de cada caminho (aceitar, recusar, já usado, anual, falha do MP em cada passo, cobrança com desconto, estorno atrasado), telas em celular e desktop, e a prova do item 1 feita.
