@@ -59,8 +59,13 @@ d("resumo de remarcar em equipe (Postgres real)", () => {
     const data = await pedido();
     expect(data.professional).toBe("Bia");
     expect(data.week?.[3]).toMatchObject({ opens: "10:00", closes: "15:00" });
-    for (const para of ["cancelled", "confirmed", "no_show"] as const) {
-      const c = await conferir(appt, para);
+    // Faltou só vale depois do início (NO_SHOW_TOO_EARLY): vai num segundo horário, no passado
+    const [{ id: passado }] = await admin`insert into appointments
+      (tenant_id,client_id,service_id,professional_id,starts_at,ends_at,price_cents,status)
+      select tenant_id,client_id,service_id,professional_id,'2020-01-08T11:00:00-03:00','2020-01-08T12:00:00-03:00',price_cents,'confirmed'
+      from appointments where id = ${appt} returning id`;
+    for (const [id, para] of [[appt, "cancelled"], [appt, "confirmed"], [passado, "no_show"]] as const) {
+      const c = await conferir(id, para);
       if (!c.ok) throw new Error(c.code);
       expect(c.data.horario.professional).toBe("Bia");
     }
