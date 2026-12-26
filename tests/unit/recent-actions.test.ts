@@ -13,6 +13,7 @@ import {
   undoKind,
   undoMessage,
   wholeWindow,
+  type ActionEvent,
   type ApptState,
   type PaymentRow,
   type RawAction,
@@ -69,7 +70,7 @@ const state: ApptState = {
   paidCents: 0,
   viaLink: false,
 };
-const one = (events: EventRow[], payments: PaymentRow[] = []): RawAction => groupActions(events, payments)[0]!;
+const one = (events: ActionEvent[], payments: PaymentRow[] = []): RawAction => groupActions(events, payments)[0]!;
 
 const created = one([ev()]);
 const movedEv = ev({
@@ -328,6 +329,22 @@ describe("voltar a aguardar confirmação", () => {
   });
 
   it("desfazer confirma de novo", () => expect(undoMessage(back, state, names)).toBe("Ana Souza voltou para Confirmado"));
+});
+
+describe("blockReason · voltou a aguardar por um pagamento desfeito", () => {
+  const resumed = ev({ kind: "resumed", fromStatus: "confirmed", toStatus: "pending_confirmation" });
+  const pending: ApptState = { ...state, status: "pending_confirmation" };
+
+  it("não dá para desfazer: confirmaria o horário sem o dinheiro", () =>
+    expect(blockReason(one([{ ...resumed, undidPayment: true }]), pending, [], now)).toBe("corrected"));
+
+  it("voltar a aguardar sem anulação continua desfazendo", () =>
+    expect(blockReason(one([resumed]), pending, [], now)).toBeNull());
+
+  it("confirmou e depois voltou a aguardar sem registro (troca de cliente): mudou de novo", () =>
+    expect(blockReason(one([ev({ kind: "confirmed", fromStatus: "pending_confirmation", toStatus: "confirmed" })]), pending, [], now)).toBe(
+      "changed",
+    ));
 });
 
 describe("asksNotice", () => {

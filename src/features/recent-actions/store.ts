@@ -1,8 +1,8 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointmentEvents, appointments, blocks, clientLedger, clients, messages, services } from "@/db/schema";
 import { professionalNames } from "@/features/appointment-history/store";
-import { slotText, type EventRow } from "@/features/appointment-history/text";
+import { slotText } from "@/features/appointment-history/text";
 import { serviceLabel } from "@/features/appointments/core";
 import { paymentView } from "@/features/appointments/payment";
 import { statusLabel } from "@/features/appointments/status-label";
@@ -23,6 +23,7 @@ import {
   returnSpan,
   undoCancels,
   wholeWindow,
+  type ActionEvent,
   type ApptState,
   type PaymentRow,
   type RawAction,
@@ -46,9 +47,16 @@ const paymentsBy = (me: Me) =>
     sql`${clientLedger.reason} is distinct from ${AUTO_DONE_REASON}`,
   );
 
-const myEvents = (tx: Tx, me: Me, where: SQL | undefined): Promise<EventRow[]> =>
+const myEvents = (tx: Tx, me: Me, where: SQL | undefined): Promise<ActionEvent[]> =>
   tx
-    .select()
+    .select({
+      ...getTableColumns(appointmentEvents),
+      // Vem junto, sem consulta por linha. Nomes por extenso: a subconsulta olha a linha de fora
+      undidPayment: sql<boolean>`appointment_events.kind = 'resumed' and appointment_events.from_status = 'confirmed'
+        and appointment_events.to_status = 'pending_confirmation' and exists (select 1 from client_ledger r
+        where r.appointment_id = appointment_events.appointment_id and r.created_at = appointment_events.created_at
+        and r.kind = 'payment' and r.reverses_id is not null)`,
+    })
     .from(appointmentEvents)
     .where(and(eventsBy(me), where))
     .orderBy(desc(appointmentEvents.createdAt), desc(appointmentEvents.id));

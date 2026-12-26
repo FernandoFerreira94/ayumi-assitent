@@ -32,6 +32,8 @@ BEGIN
       ELSIF OLD.status IN ('done', 'no_show') THEN what := array_append(what, 'resumed');
       -- Voltar a aguardar: só pela equipe e sozinho (junto de 'moved' é a remarcação, que já diz tudo)
       ELSIF NEW.status = 'pending_confirmation' AND OLD.status = 'confirmed' AND who = 'staff' AND cardinality(what) = 0
+        -- Trocar o cliente também volta a aguardar: desfazer confirmaria o horário para quem não respondeu
+        AND NEW.client_id IS NOT DISTINCT FROM OLD.client_id
         THEN what := array_append(what, 'resumed');
       ELSIF NEW.status = 'confirmed' AND OLD.status IN ('pending_confirmation', 'reschedule_requested')
         -- O link insere e confirma na mesma transação (now() é o início dela): já é o "Marcado"

@@ -194,7 +194,15 @@ async function keepReminderQuiet(tx: Tx, tenantId: string, id: string, startsAt:
   const [reminded] = await tx
     .select({ id: messages.id })
     .from(messages)
-    .where(and(eq(messages.appointmentId, id), eq(messages.direction, "out"), eq(messages.kind, "reminder")))
+    // O que falhou não chegou: igual ao `lastToldAt`
+    .where(
+      and(
+        eq(messages.appointmentId, id),
+        eq(messages.direction, "out"),
+        eq(messages.kind, "reminder"),
+        sql`${messages.delivery} is distinct from 'failed'`,
+      ),
+    )
     .limit(1);
   if (reminded) await tx.update(appointments).set({ reminderSentAt: now }).where(eq(appointments.id, id));
 }

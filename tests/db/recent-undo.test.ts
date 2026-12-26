@@ -440,8 +440,10 @@ d("desfazer e refazer (Postgres real)", () => {
   it("sessão do pacote não esconde o pagamento que virou crédito", async () => {
     const id = await book();
     await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, sessions, amount_cents)
-      values (${T}, ${C}, ${id}, 'session_reserve', 1, 8000)`;
-    await pay(id, 5000, "dinheiro");
+      values (${T}, ${C}, ${id}, 'session_reserve', 1, 5000)`;
+    // setPayment: preço 10000, a sessão cobre 5000 e conta como pago. "Tudo" grava 10000 - 5000 = 5000 em dinheiro.
+    // Depois do credit_in: pago = 5000 + 5000 - 5000 = 5000. Sem o dinheiro, 0; fora a sessão, -5000 (recusa)
+    await pay(id, 10000, "dinheiro");
     // O extra saiu do atendimento: o que foi pago por ele virou crédito
     await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents)
       values (${T}, ${C}, ${id}, 'credit_in', 5000)`;
@@ -493,6 +495,58 @@ d("desfazer e refazer (Postgres real)", () => {
     expect(undone.ok).toBe(true);
     expect([3000, 6000]).toContain(await paidCents(id));
     expect((await ledger(id)).filter((l) => l.reverses_id)).toMatchObject([{ amount_cents: -3000 }]);
+  });
+
+  it("anular o sinal: a linha 'voltou para aguardando' não desfaz, e o Refazer do pagamento segue", async () => {
+    const id = await book(nextDate(), { depositRequestCents: 5000 });
+    await pay(id, 5000);
+    const r = await done(await last("p"));
+    const back = await last();
+    expect(await undo(back)).toMatchObject({ ok: false, code: "UNDO_STALE" });
+    expect((await appt(id)).status).toBe("pending_confirmation");
+    await done(r.redoId!);
+    expect((await appt(id)).status).toBe("confirmed");
+  });
+
+  it("cancelado de profissional desativada não volta", async () => {
+    const id = await book();
+    await status(id, "cancelled");
+    const action = await last();
+    await admin`update professionals set active = false where id = ${ana}`;
+    try {
+      expect(await undo(action)).toMatchObject({ ok: false, code: "UNDO_STALE" });
+      expect((await appt(id)).status).toBe("cancelled");
+    } finally {
+      await admin`update professionals set active = true where id = ${ana}`;
+    }
+  });
+
+  it("o que sobra ainda cobre o atendimento: continua pago", async () => {
+    const id = await book();
+    await pay(id);
+    // Um segundo lançamento igual (pagamento em duplicidade), de outra transação
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, amount_cents, method, created_by)
+      values (${T}, ${C}, ${id}, 'payment', 10000, 'pix', ${CARLA_ID})`;
+    await done(await last("p"));
+    expect(await paidCents(id)).toBe(10000);
+    expect((await appt(id)).paid_at).not.toBeNull();
+  });
+
+  it.each([
+    ["sent", true],
+    ["failed", false],
+  ])("desfazer sem avisar, lembrete %s na janela: conta como enviado = %s", async (delivery, quiet) => {
+    // Amanhã (dentro das 24 h do 1º aviso), numa hora que não esbarra nos outros testes
+    const start = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 12 * 3_600_000);
+    const id = await book();
+    await admin`update appointments set starts_at = ${start}, ends_at = ${new Date(start.getTime() + 3_600_000)}
+      where id = ${id}`;
+    await admin`insert into messages (tenant_id, client_id, appointment_id, direction, kind, body, delivery, created_at)
+      values (${T}, ${C}, ${id}, 'out', 'reminder', 'x', ${delivery}, now() - interval '1 day')`;
+    await move(id, new Date(start.getTime() + 2 * 3_600_000));
+    await done(await last());
+    const [a] = await admin`select reminder_sent_at from appointments where id = ${id}`;
+    expect(a!.reminder_sent_at !== null).toBe(quiet);
   });
 
   it("dois toques juntos em Refazer: grava um pagamento só", async () => {

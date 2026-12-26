@@ -60,7 +60,9 @@ export type ApptState = {
 };
 
 /** Linhas do mesmo horário gravadas na mesma transação; num lote, os eventos de todos os horários. */
-export type RawAction = { id: string; at: Date; appointmentId: string; events: EventRow[]; payment: PaymentRow | null };
+/** `undidPayment`: o horário voltou a aguardar na mesma transação que anulou um pagamento dele */
+export type ActionEvent = EventRow & { undidPayment?: boolean };
+export type RawAction = { id: string; at: Date; appointmentId: string; events: ActionEvent[]; payment: PaymentRow | null };
 /** Faixa ocupada da agenda (com o intervalo depois); o `end` não é o fim do atendimento. */
 export type Span = { start: Date; end: Date; professionalId: string | null; appointmentId?: string };
 
@@ -100,7 +102,7 @@ export const isBatch = (a: RawAction) => appointmentCount(a) > 1;
 
 const newest = (a: RawAction) => a.events.at(-1)?.id ?? 0;
 
-export function groupActions(events: readonly EventRow[], payments: readonly PaymentRow[]): RawAction[] {
+export function groupActions(events: readonly ActionEvent[], payments: readonly PaymentRow[]): RawAction[] {
   const byKey = new Map<string, RawAction>();
   const keyOf = (r: { appointmentId: string; createdAt: Date }) => `${r.appointmentId}|${r.createdAt.getTime()}`;
   for (const e of [...events].sort((x, y) => x.id - y.id)) {
@@ -261,7 +263,8 @@ export function blockReason(a: RawAction, s: ApptState, busy: readonly Span[], n
   if (a.events[0]?.fromStatus === "reschedule_requested" && a.events.some((e) => e.kind === "moved")) return "answered";
   const after = a.payment ? afterPayment(a.payment, s) : null;
   if (after === "answered") return after;
-  if (a.payment?.corrected) return "corrected";
+  // Voltar a aguardar por um pagamento desfeito: desfazer confirmaria o horário sem o dinheiro
+  if (a.payment?.corrected || a.events.some((e) => e.undidPayment)) return "corrected";
   if (now.getTime() - a.at.getTime() > UNDO_WINDOW_MS) return "expired";
   if (after || changedSince(a, s)) return "changed";
   const target = returnSpan(a, s);
