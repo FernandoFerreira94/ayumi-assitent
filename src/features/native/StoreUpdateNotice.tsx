@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { Mascot } from "@/components/brand/Mascot";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { isNativeShell } from "@/features/install/platform";

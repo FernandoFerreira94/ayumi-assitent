@@ -26,7 +26,7 @@ describe("barra de baixo com vidro", () => {
     render(<TabBar />);
     expect(await screen.findAllByTestId("vidro", {}, { timeout: 5000 })).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Painel" })).toHaveAttribute("href", "/agenda");
-    expect(screen.getByRole("button", { name: "Novo agendamento" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Criar" })).toBeInTheDocument();
   });
   it("com transparência reduzida ou mais contraste, não liga o vidro", () => {
     media(/transparency|contrast/);

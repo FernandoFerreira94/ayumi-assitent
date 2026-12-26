@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Mascot } from "@/components/brand/Mascot";
+import { BotaoLink } from "@/components/ui/Botao";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { ResultBubble } from "@/components/feedback/ResultBubble";
 import { useNativeShell, useSettled } from "@/features/install/useNativeShell";
@@ -117,12 +118,12 @@ function Body({
       return (
         <Notice title="Esta página não abre no aplicativo" home={false}>
           <p>Seus dados do plano ficam em Ajustes.</p>
-          <Link
+          <BotaoLink
             href="/agenda"
             className="btn-glass mt-5 flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
           >
             Voltar para a agenda
-          </Link>
+          </BotaoLink>
         </Notice>
       );
     case "not_owner":

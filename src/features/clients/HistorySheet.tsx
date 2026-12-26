@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { loadClientHistory, type HistoryHeader, type HistoryItem } from "./actions";
 import { HISTORY_FILTER_LABEL, HISTORY_FILTERS, type HistoryFilter, type Tone } from "./history-rules";
@@ -252,7 +253,7 @@ export function HistorySheet({
                         </button>
                       </div>
                     ) : (
-                      <button
+                      <Botao
                         type="button"
                         onClick={loadMore}
                         disabled={state.more === "loading"}
@@ -260,7 +261,7 @@ export function HistorySheet({
                         className="btn-glass flex min-h-12 w-full items-center justify-center rounded-2xl font-bold"
                       >
                         {state.more === "loading" ? "Carregando…" : "Ver mais antigos"}
-                      </button>
+                      </Botao>
                     )}
                   </div>
                 ) : (

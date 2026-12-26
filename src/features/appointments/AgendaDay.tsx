@@ -10,8 +10,9 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "next/navigation";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
@@ -751,7 +752,7 @@ export function AgendaDay({
       {blockButton ? (
         <div className="mb-4 grid grid-cols-2 gap-2">
           {blockButton}
-          <button
+          <Botao
             type="button"
             onClick={() => openNew(nextFree(nowMin ?? 0, NEW_LEN, hours, occupants, professionalId), false)}
             className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold"
@@ -769,7 +770,7 @@ export function AgendaDay({
               <path d="M8 3v3.5M16 3v3.5M12 10.5v6M9 13.5h6" />
             </svg>
             Agendar
-          </button>
+          </Botao>
         </div>
       ) : null}
 
@@ -1133,13 +1134,13 @@ export function AgendaDay({
                 <Drawer.Title id="passar-titulo" className="pb-2 text-xl font-bold">
                   Passar para {column(passAsk.swap.to)?.label}?
                 </Drawer.Title>
-                <button
+                <Botao
                   type="button"
                   onClick={() => answerPass(true)}
                   className="btn-tint flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold"
                 >
                   Passar
-                </button>
+                </Botao>
                 <button
                   type="button"
                   autoFocus
@@ -1304,7 +1305,7 @@ function ExternalEventCard({ block, past, onConvert }: { block: AgendaBlock; pas
         </p>
       ) : null}
       {past ? null : (
-        <button
+        <Botao
           type="button"
           onClick={onConvert}
           className={`flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold ${
@@ -1313,7 +1314,7 @@ function ExternalEventCard({ block, past, onConvert }: { block: AgendaBlock; pas
         >
           <Icon name="calendar" size={18} />
           Transformar em agendamento
-        </button>
+        </Botao>
       )}
       {past ? null : (
         <p className="-mt-1 px-1 text-xs font-semibold text-muted">

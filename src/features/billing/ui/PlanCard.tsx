@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon, IconTile } from "@/components/ui/Icon";
+import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
 import { getPlan } from "../plans";
 import { payHref } from "../site-choice";
@@ -139,14 +140,14 @@ export function PlanCard({
               <span className="text-sm font-semibold text-muted">O Mercado Pago tenta de novo nos próximos dias.</span>
             </span>
           </div>
-          <a
+          <Botao como="a"
             href={MP_SUBSCRIPTIONS}
             target="_blank"
             rel="noopener noreferrer"
             className="btn-tint flex min-h-13 items-center justify-center gap-2 rounded-2xl px-5 font-bold"
           >
             Trocar cartão no Mercado Pago <Icon name="external" size={16} />
-          </a>
+          </Botao>
         </div>
       );
       break;
@@ -193,9 +194,9 @@ export function PlanCard({
             </>
           ) : null}
           {view.state === "active" && !ending && checkoutOpen ? (
-            <Link href={payHref()} className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
+            <BotaoLink href={payHref()} className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
               Mudar plano ou período
-            </Link>
+            </BotaoLink>
           ) : null}
           {view.state === "active" && !ending ? (
             <button

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
 import { messageFor } from "@/lib/errors";
@@ -186,12 +187,12 @@ function NameForm({
         </p>
       ) : null}
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className={ghost}>
+        <Botao type="button" onClick={onCancel} className={ghost}>
           Cancelar
-        </button>
-        <button type="button" disabled={busy} onClick={() => void submit()} className={main}>
+        </Botao>
+        <Botao type="button" disabled={busy} onClick={() => void submit()} className={main}>
           {busy ? "Salvando…" : submitLabel}
-        </button>
+        </Botao>
       </div>
     </div>
   );
@@ -368,9 +369,9 @@ function ManageSheet({
                   <p className="text-sm font-semibold text-muted">Nenhuma despesa usa essa categoria.</p>
                 )}
                 <div className="mt-1 flex gap-2">
-                  <button type="button" onClick={() => setRemoving(null)} className={ghost}>
+                  <Botao type="button" onClick={() => setRemoving(null)} className={ghost}>
                     Voltar
-                  </button>
+                  </Botao>
                   <button
                     type="button"
                     disabled={busy}

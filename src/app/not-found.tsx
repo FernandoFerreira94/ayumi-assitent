@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { EmptyState } from "@/components/feedback/EmptyState";
+import { BotaoLink } from "@/components/ui/Botao";
 
 export default function NotFound() {
   return (
@@ -9,9 +9,9 @@ export default function NotFound() {
         title="Não encontramos isto"
         description="O link pode estar quebrado ou o item foi apagado."
         action={
-          <Link href="/agenda" className="btn-tint grid min-h-12 place-items-center rounded-2xl px-6 font-bold">
+          <BotaoLink href="/agenda" className="btn-tint grid min-h-12 place-items-center rounded-2xl px-6 font-bold">
             Voltar para a agenda
-          </Link>
+          </BotaoLink>
         }
       />
     </main>

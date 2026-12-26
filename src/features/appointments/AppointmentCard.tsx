@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { AppointmentHistorySheet } from "@/features/appointment-history/AppointmentHistorySheet";
 import type { SyncResult } from "@/features/google/sync";
@@ -312,7 +313,7 @@ export function AppointmentCard({
   </PaymentSheet>
 ) : null;
   const reabrir = (
-            <button
+            <Botao
               type="button"
               disabled={pending}
               onClick={() => change("confirmed", "done")}
@@ -320,7 +321,7 @@ export function AppointmentCard({
             >
               <Icon name="undo" size={18} />
               {busy === "confirmed" ? "Reabrindo…" : "Reabrir horário"}
-            </button>
+            </Botao>
   );
   const pergunta = canTell ? (
             <NotifyAsk
@@ -355,7 +356,7 @@ export function AppointmentCard({
                 >
                   Cancelar horário
                 </button>
-                <button
+                <Botao
                   type="button"
                   // Foco no "Voltar": um toque sem querer não cancela
                   autoFocus
@@ -363,7 +364,7 @@ export function AppointmentCard({
                   className={`${btn} btn-glass`}
                 >
                   Voltar
-                </button>
+                </Botao>
               </div>
             </div>
           );
@@ -476,7 +477,7 @@ export function AppointmentCard({
       {pedidoVidro ? paymentRow : null}
       {/* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */}
       {action === "confirm" ? (
-        <button
+        <Botao
           type="button"
           disabled={pending}
           onClick={() => change("confirmed")}
@@ -484,19 +485,19 @@ export function AppointmentCard({
         >
           <Icon name="check" size={18} />
           {busy === "confirmed" ? "Confirmando…" : "Confirmar"}
-        </button>
+        </Botao>
       ) : action === "reschedule" && !pedidoVidro ? (
         // Recusar o pedido: discreto e com a data, para não ser lido como aceitar o horário novo
-        <button
+        <Botao
           type="button"
           disabled={pending}
           onClick={() => change("confirmed")}
           className={`${btn} btn-glass w-full`}
         >
           {busy === "confirmed" ? "Salvando…" : `Manter ${dayShort(date)} às ${startHHMM}`}
-        </button>
+        </Botao>
       ) : action === "cancel" ? (
-        <button
+        <Botao
           type="button"
           disabled={pending}
           aria-expanded={asking}
@@ -506,9 +507,9 @@ export function AppointmentCard({
         >
           <Icon name="close" size={18} />
           {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
-        </button>
+        </Botao>
       ) : action === "conclude" ? (
-        <button
+        <Botao
           type="button"
           disabled={pending}
           onClick={() => change("done", status)}
@@ -516,7 +517,7 @@ export function AppointmentCard({
         >
           <Icon name="checkCircle" size={18} />
           {busy === "done" ? "Salvando…" : "Concluir"}
-        </button>
+        </Botao>
       ) : null}
       {action === "conclude" ? (
         <ConcludeWithProductsSheet
@@ -652,7 +653,7 @@ export function AppointmentCard({
           </p>
           {status === "done" && startMs > now ? reabrir : null}
           <div className="grid grid-cols-2 gap-2">
-            <button
+            <Botao
               type="button"
               disabled={pending || !noShowOk}
               aria-describedby={noShowOk ? undefined : `falta-${id}`}
@@ -661,8 +662,8 @@ export function AppointmentCard({
             >
               <Icon name="userX" size={18} />
               {busy === "no_show" ? "Salvando…" : "Faltou"}
-            </button>
-            <button
+            </Botao>
+            <Botao
               type="button"
               disabled={pending}
               aria-expanded={asking}
@@ -672,7 +673,7 @@ export function AppointmentCard({
             >
               <Icon name="close" size={18} />
               {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
-            </button>
+            </Botao>
           </div>
           {noShowOk ? null : (
             <p id={`falta-${id}`} className="text-xs font-semibold text-muted">

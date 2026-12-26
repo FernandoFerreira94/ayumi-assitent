@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import { deliveryView, type Delivery, type DeliveryView } from "@/features/messaging/delivery-state";
@@ -84,7 +85,7 @@ export function OnlineDepositStatus({
       {view ? <OnlineDepositView c={view} pending={pending} onResend={send} canSend={canSend} /> : null}
       {showOffer && !view ? <PayoutChip /> : null}
       {showOffer ? (
-        <button
+        <Botao
           type="button"
           disabled={pending}
           onClick={send}
@@ -92,7 +93,7 @@ export function OnlineDepositStatus({
         >
           <Icon name="share" size={16} />
           {pending ? "Enviando…" : `Enviar link do restante · ${formatBRL(offer!.amountCents)}`}
-        </button>
+        </Botao>
       ) : null}
     </>
   );
@@ -201,7 +202,7 @@ export function OnlineDepositView({
           ) : null}
           {canSend ? <PayoutChip /> : null}
           {canSend ? (
-          <button
+          <Botao
             type="button"
             disabled={pending}
             onClick={resend}
@@ -209,7 +210,7 @@ export function OnlineDepositView({
           >
             <Icon name="share" size={16} />
             {pending ? "Enviando…" : expired ? "Mandar novo link" : c.link ? "Reenviar link" : "Enviar link"}
-          </button>
+          </Botao>
           ) : null}
         </>
       )}

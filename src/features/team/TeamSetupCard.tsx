@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Cartao } from "@/components/ui/Cartao";
 import { Icon, TileTitle } from "@/components/ui/Icon";
 import { dismissTeamSetup } from "./actions";
 import type { SetupStep } from "./setup-checklist";
@@ -47,7 +48,7 @@ export function TeamSetupCard({
   }
 
   return (
-    <section aria-labelledby="team-setup-title" className="glass mb-4 grid gap-3 rounded-[1.75rem] p-5">
+    <Cartao aria-labelledby="team-setup-title" className="glass mb-4 grid gap-3 rounded-[1.75rem] p-5">
       <button
         type="button"
         aria-expanded={open}
@@ -132,6 +133,6 @@ export function TeamSetupCard({
           Fazer depois
         </button>
       </div>
-    </section>
+    </Cartao>
   );
 }

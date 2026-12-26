@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Botao } from "@/components/ui/Botao";
 import type { ColorData, LashData } from "../rules";
 import type { FichaBlockData } from "../view";
 import { ColorFormulaSheet } from "./ColorFormulaSheet";
@@ -101,20 +102,20 @@ export function FichaBlock({
           {kind === "lash" ? <LashDetails data={last.data as LashData} /> : <ColorDetails data={last.data as ColorData} />}
           {notes ? <p className="text-xs font-semibold text-muted">{notes}</p> : null}
           <div className={count >= 2 ? "grid grid-cols-2 gap-2" : "grid gap-2"}>
-            <button type="button" onClick={() => setEditing(true)} className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold">
+            <Botao type="button" onClick={() => setEditing(true)} className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold">
               Repetir
-            </button>
+            </Botao>
             {count >= 2 ? (
-              <button type="button" onClick={() => setHistory(true)} className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold">
+              <Botao type="button" onClick={() => setHistory(true)} className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold">
                 Anteriores ({count})
-              </button>
+              </Botao>
             ) : null}
           </div>
         </>
       ) : (
-        <button type="button" onClick={() => setEditing(true)} className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold">
+        <Botao type="button" onClick={() => setEditing(true)} className="btn-tint min-h-11 rounded-full px-4 text-sm font-bold">
           {CREATE[kind]}
-        </button>
+        </Botao>
       )}
 
       {kind === "lash" ? (

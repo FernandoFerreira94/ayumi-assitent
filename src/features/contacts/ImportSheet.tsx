@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { CampoBusca } from "@/components/ui/CampoBusca";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
 import { maskPhone } from "@/lib/phone";
@@ -197,7 +199,7 @@ export function ImportSheet({
       }}
     >
       {trigger && (
-        <Drawer.Trigger className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
+        <Botao como={Drawer.Trigger} className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold">
           <svg
             viewBox="0 0 24 24"
             className="size-5"
@@ -211,7 +213,7 @@ export function ImportSheet({
             <path d="M12 4v10M8 10l4 4 4-4M5 17v1.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V17" />
           </svg>
           Importar
-        </Drawer.Trigger>
+        </Botao>
       )}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
@@ -328,8 +330,7 @@ export function ImportSheet({
           ) : (
             <>
               {own && (
-                <input
-                  type="search"
+                <CampoBusca
                   value={term}
                   onChange={(e) => setTerm(e.target.value)}
                   placeholder="Buscar contato"
@@ -381,7 +382,7 @@ export function ImportSheet({
                   {ignored} contato(s) sem nome ou com telefone inválido foram ignorados.
                 </p>
               )}
-              <button
+              <Botao
                 type="button"
                 onClick={doImport}
                 disabled={pending || picked.size === 0}
@@ -393,7 +394,7 @@ export function ImportSheet({
                   : own
                     ? `Trazer ${picked.size === 1 ? "1 cliente" : `${picked.size} clientes`}`
                     : `Importar ${picked.size}`}
-              </button>
+              </Botao>
             </>
           )}
         </Drawer.Content>

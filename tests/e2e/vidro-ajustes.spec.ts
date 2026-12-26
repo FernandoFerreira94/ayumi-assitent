@@ -177,7 +177,16 @@ test("cadastro: o botão mostra o salvo, sem aviso no topo; promoção ganha o s
   await sql.end();
   await page.goto("/calendario");
   const agendar = page.getByRole("dialog", { name: "Novo agendamento" });
-  await abre(page.getByRole("button", { name: /^(Agendar|Novo agendamento)$/ }).first(), agendar);
+  const novo = page.getByRole("button", { name: /^(Agendar|Novo agendamento)$/ }).first();
+  // No celular o + da barra abre as três ações
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    const criar = page.getByRole("button", { name: "Criar", exact: true });
+    await expect(criar).toBeVisible(); // até o vidro chegar, o + é o de sempre e agenda direto
+    await abre(criar, novo);
+    await expect(page.getByRole("button", { name: "Novo cliente" }).last()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Bloquear horário" })).toBeVisible();
+  }
+  await abre(novo, agendar);
   await agendar.getByRole("button", { name: /Maria Souza/ }).last().click();
   await expect(agendar.getByRole("button", { name: /Unha em gel.*Promoção −20%/ })).toBeVisible();
   await expect(agendar.locator(".selo-oferta")).toHaveCount(1);

@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { MarkRead, SupportThread } from "@/features/support/ui/SupportThread";
 import { confirmTicketAction, markTicketReadAction, writeTicketAction } from "../actions";
@@ -87,17 +88,17 @@ function TicketBody({ ticket, onOpenNew }: { ticket: TicketDetail; onOpenNew: ()
         <div className="grid shrink-0 grid-cols-2 gap-2 px-3 pb-[max(env(safe-area-inset-bottom),12px)] md:px-0">
           {asking ? (
             <>
-              <button type="button" onClick={confirm} disabled={confirming} className="btn-tint min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
+              <Botao type="button" onClick={confirm} disabled={confirming} className="btn-tint min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
                 Deu certo
-              </button>
-              <button type="button" onClick={() => setNeedsHelp(true)} className="btn-glass min-h-12 rounded-2xl px-3 font-bold">
+              </Botao>
+              <Botao type="button" onClick={() => setNeedsHelp(true)} className="btn-glass min-h-12 rounded-2xl px-3 font-bold">
                 Ainda preciso de ajuda
-              </button>
+              </Botao>
             </>
           ) : (
-            <button type="button" onClick={onOpenNew} className="btn-tint col-span-2 min-h-12 rounded-2xl px-4 font-bold">
+            <Botao type="button" onClick={onOpenNew} className="btn-tint col-span-2 min-h-12 rounded-2xl px-4 font-bold">
               Abrir chamado
-            </button>
+            </Botao>
           )}
         </div>
       )}

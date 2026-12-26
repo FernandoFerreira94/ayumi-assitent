@@ -13,6 +13,7 @@ import { Reserva } from "@/components/ui/Reserva";
 
 // Vidro só com a chave da conta: quem não tem não baixa o motor
 const BarGlass = lazy(() => import("./BarGlass"));
+const MaisAcoes = lazy(() => import("./MaisAcoes"));
 
 const svg = (d: React.ReactNode, filled = false) => (
   <svg
@@ -119,7 +120,7 @@ const TABS = [
 
 /**
  * Barra de vidro flutuante no estilo do iOS 26: pílula translúcida com as abas e uma lente lavanda que
- * desliza com mola até a aba atual, que mostra o nome embaixo do ícone; o + fica num botão redondo à parte (é ação, não aba).
+ * desliza com mola até a aba atual, que mostra o nome embaixo do ícone; o + fica num botão redondo à parte (é ação, não aba). Em vidro, ele abre em leque as três coisas de criar.
  * O menu lateral continua no avatar do topo. Tocar de novo na aba atual sobe ao topo.
  */
 export function TabBar({ role = "owner" }: { role?: Role }) {
@@ -127,13 +128,6 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
   const pill = useRef<HTMLDivElement>(null);
   const opaque = useMediaQuery("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
   const glass = useGlass() && !opaque;
-  const vidro = (part: "bar" | "plus") =>
-    glass ? (
-      <Reserva fallback={null}>
-        <BarGlass part={part} />
-      </Reserva>
-    ) : null;
-
   // Mede a aba atual e move a lente até ela (só transform/width, sem reflow da barra)
   useLayoutEffect(() => {
     const el = pill.current;
@@ -157,10 +151,25 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
     return () => window.removeEventListener("resize", place);
   }, [pathname, role]);
 
+  const mais = (
+    <button
+      type="button"
+      className="tab-act"
+      aria-label="Novo agendamento"
+      onClick={() => openNewAppointment()}
+    >
+      {svg(<path d="M12 5v14M5 12h14" />)}
+    </button>
+  );
+
   return (
     <nav className="tabbar" aria-label="Navegação">
       <div ref={pill} className="tab-pill" data-glass-host={glass || undefined}>
-        {vidro("bar")}
+        {glass ? (
+          <Reserva fallback={null}>
+            <BarGlass />
+          </Reserva>
+        ) : null}
         <span className="tab-lens" aria-hidden="true" />
         <ul>
           {TABS.filter((t) => canOpenPath(role, t.href)).map((t) => {
@@ -195,16 +204,13 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
           })}
         </ul>
       </div>
-      <button
-        type="button"
-        className="tab-act"
-        aria-label="Novo agendamento"
-        data-glass-host={glass || undefined}
-        onClick={() => openNewAppointment()}
-      >
-        {vidro("plus")}
-        {svg(<path d="M12 5v14M5 12h14" />)}
-      </button>
+      {glass ? (
+        <Reserva fallback={mais}>
+          <MaisAcoes />
+        </Reserva>
+      ) : (
+        mais
+      )}
     </nav>
   );
 }

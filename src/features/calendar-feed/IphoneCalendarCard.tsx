@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { Icon, IconTile, TileTitle, type IconName, type Tint } from "@/components/ui/Icon";
 import { StepGuide } from "@/components/ui/StepGuide";
@@ -438,7 +439,7 @@ export function IphoneCalendarCard({
               Desligar? O link do iPhone para de funcionar e os eventos do iPhone saem da agenda do app.
             </p>
             <div className="grid grid-cols-2 gap-2">
-              <button
+              <Botao
                 type="button"
                 className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
                 onClick={() => setConfirmAllOff(false)}
@@ -446,7 +447,7 @@ export function IphoneCalendarCard({
                 autoFocus
               >
                 Cancelar
-              </button>
+              </Botao>
               <button
                 type="button"
                 className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
@@ -567,7 +568,7 @@ export function IphoneCalendarCard({
                         Depois toque em <b className="text-fg">Assinar</b>.
                       </p>
                     )}
-                    <button
+                    <Botao
                       type="button"
                       onClick={() => void copy()}
                       aria-label="Copiar link"
@@ -577,7 +578,7 @@ export function IphoneCalendarCard({
                     >
                       <Icon name={copied ? "check" : "copy"} size={18} />
                       {copied ? "Copiado" : "Copiar link"}
-                    </button>
+                    </Botao>
                     <Note icon="lock">Link pessoal: não envie para ninguém. Ele só aparece agora.</Note>
                   </div>
                 ) : enabled && !url ? (
@@ -585,7 +586,7 @@ export function IphoneCalendarCard({
                     {subscribed ? null : (
                       <WaitSubscribe checking={checking} onCheck={() => void checkSubscribed(true)} />
                     )}
-                    <button
+                    <Botao
                       type="button"
                       onClick={() => void create()}
                       disabled={busy !== null}
@@ -598,11 +599,11 @@ export function IphoneCalendarCard({
                         <Icon name="refresh" size={18} />
                       )}
                       {busy === "create" ? "Criando…" : "Gerar link novo"}
-                    </button>
+                    </Botao>
                     <Note icon="phone">Para outro aparelho, gere um novo. O antigo para de funcionar.</Note>
                   </div>
                 ) : !enabled ? (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => void create()}
                     disabled={busy !== null}
@@ -613,7 +614,7 @@ export function IphoneCalendarCard({
                   >
                     {busy === "create" ? <span className="spin" aria-hidden="true" /> : <Icon name="link" size={20} />}
                     {busy === "create" ? "Criando…" : "Criar link do calendário"}
-                  </button>
+                  </Botao>
                 ) : null}
 
                 {url && !subscribed ? (
@@ -655,7 +656,7 @@ export function IphoneCalendarCard({
                         <div className="grid gap-2 py-1" role="alertdialog" aria-label="Desligar o link?">
                           <p className="text-sm font-semibold text-muted">O iPhone para de receber os agendamentos.</p>
                           <div className="grid grid-cols-2 gap-2">
-                            <button
+                            <Botao
                               type="button"
                               className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
                               onClick={() => setConfirmOff(false)}
@@ -663,7 +664,7 @@ export function IphoneCalendarCard({
                               autoFocus
                             >
                               Cancelar
-                            </button>
+                            </Botao>
                             <button
                               type="button"
                               className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
@@ -700,7 +701,7 @@ export function IphoneCalendarCard({
                   <IcloudList cals={cals} busy={icloudBusy} onRemove={(id) => void removeIcloud(id)} />
                 ) : null}
                 {icloudOn && !adding ? (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => setAdding(true)}
                     disabled={icloudBusy !== null}
@@ -708,7 +709,7 @@ export function IphoneCalendarCard({
                   >
                     <Icon name="plus" size={18} />
                     Adicionar outro calendário
-                  </button>
+                  </Botao>
                 ) : (
                   <>
                     <StepGuide steps={ICLOUD_STEPS} label="Como pegar o link no iPhone" />
@@ -717,13 +718,14 @@ export function IphoneCalendarCard({
                       <b>Adicionar outro calendário</b>.
                     </Note>
                     {ios ? (
-                      <a
+                      <Botao
+                        como="a"
                         href="calshow:"
                         className="btn-glass flex min-h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold text-primary-text"
                       >
                         <Icon name="external" size={18} />
                         Abrir o Calendário
-                      </a>
+                      </Botao>
                     ) : null}
                     <form
                       className="grid gap-2"

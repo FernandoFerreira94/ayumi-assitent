@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
@@ -159,17 +160,17 @@ export function ReturnPrompt() {
             )}
 
             <div className="grid gap-2">
-              <button type="button" onClick={() => book({ date: data.due })} className={`${btn} btn-tint`}>
+              <Botao type="button" onClick={() => book({ date: data.due })} className={`${btn} btn-tint`}>
                 <Icon name="calendar" size={18} />
                 Escolher outro dia
-              </button>
+              </Botao>
               <div className={`grid gap-2 ${data.canSkip ? "grid-cols-2" : ""}`}>
-                <button type="button" onClick={() => setOpen(false)} disabled={busy} className={`${btn} btn-glass`}>
+                <Botao type="button" onClick={() => setOpen(false)} disabled={busy} className={`${btn} btn-glass`}>
                   Agora não
-                </button>
+                </Botao>
                 {/* "Não precisa" só para quem pode pular o retorno (a dona) */}
                 {data.canSkip ? (
-                  <button
+                  <Botao
                     type="button"
                     onClick={() => void notNeeded()}
                     disabled={busy}
@@ -178,7 +179,7 @@ export function ReturnPrompt() {
                   >
                     {busy ? <span className="spin" aria-hidden="true" /> : null}
                     {busy ? "Salvando…" : "Não precisa"}
-                  </button>
+                  </Botao>
                 ) : null}
               </div>
             </div>

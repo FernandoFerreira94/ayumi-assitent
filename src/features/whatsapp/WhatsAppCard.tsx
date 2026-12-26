@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { maskPhone } from "@/lib/phone";
 import { QrImage } from "./QrImage";
 import { disconnectWhatsapp, renewWhatsappPairing, startWhatsappPairing, whatsappStatus } from "./actions";
@@ -190,9 +191,9 @@ export function WhatsAppCard({
           </p>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={btn} onClick={() => setConfirming(false)} disabled={pending} autoFocus>
+          <Botao type="button" className={btn} onClick={() => setConfirming(false)} disabled={pending} autoFocus>
             Cancelar
-          </button>
+          </Botao>
           <button
             type="button"
             className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
@@ -230,7 +231,7 @@ export function WhatsAppCard({
     );
 
   const copyButton = (
-    <button
+    <Botao
       type="button"
       className={`${btn} flex items-center justify-center gap-1.5 whitespace-nowrap px-3`}
       disabled={dead || renewing}
@@ -243,7 +244,7 @@ export function WhatsAppCard({
     >
       <Icon name="copy" size={16} />
       Copiar código
-    </button>
+    </Botao>
   );
 
   if (view === "pairing")
@@ -323,20 +324,20 @@ export function WhatsAppCard({
         ) : null}
         {dead && !renewing ? (
           <>
-            <button
+            <Botao
               type="button"
               onClick={renew}
               className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold"
             >
               <Icon name="refresh" size={20} />
               {renewFailed ? "Tentar de novo" : "Gerar novo código"}
-            </button>
+            </Botao>
             {copyButton}
           </>
         ) : (
           <div className="grid grid-cols-2 gap-2">
             {copyButton}
-            <button
+            <Botao
               type="button"
               onClick={renew}
               disabled={renewing}
@@ -345,7 +346,7 @@ export function WhatsAppCard({
             >
               {renewing ? <span className="spin" aria-hidden="true" /> : <Icon name="refresh" size={16} />}
               {renewing ? "Gerando código…" : "Gerar novo código"}
-            </button>
+            </Botao>
           </div>
         )}
         <p className="sr-only" aria-live="polite" role="status">
@@ -378,9 +379,9 @@ export function WhatsAppCard({
         </div>
         <StepGuide key={os} steps={pairingSteps(code, os)} label="Como conectar o WhatsApp" />
         <p className="text-sm font-semibold text-muted">Aguardando a conexão…</p>
-        <button type="button" className={btn} onClick={() => setView("disconnected")}>
+        <Botao type="button" className={btn} onClick={() => setView("disconnected")}>
           Cancelar
-        </button>
+        </Botao>
       </div>
     );
 
@@ -430,7 +431,7 @@ export function WhatsAppCard({
               Número do seu perfil. Se o WhatsApp do estabelecimento for outro, é só trocar.
             </p>
           ) : null}
-          <button
+          <Botao
             type="button"
             onClick={generate}
             disabled={pending || phone.replace(/\D/g, "").length < 10}
@@ -438,7 +439,7 @@ export function WhatsAppCard({
             className="btn-tint min-h-12 rounded-full px-4 font-bold disabled:opacity-60"
           >
             {pending ? "Gerando código…" : "Gerar código de conexão"}
-          </button>
+          </Botao>
         </>
       ) : null}
     </div>

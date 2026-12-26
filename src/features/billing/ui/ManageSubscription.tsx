@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
 import { switchToYearlyAction } from "../actions";
 import { getPlan, totalCents } from "../plans";
@@ -92,9 +93,9 @@ export function ManageSubscription({
       ) : null}
 
       {changeable ? (
-        <button type="button" onClick={() => setAdjust(true)} className="btn-glass min-h-12 rounded-2xl px-5 font-bold">
+        <Botao type="button" onClick={() => setAdjust(true)} className="btn-glass min-h-12 rounded-2xl px-5 font-bold">
           Ajustar plano
-        </button>
+        </Botao>
       ) : null}
       <Link href="/ajustes/plano" className="flex min-h-11 items-center justify-center font-bold text-primary-text">
         Ver meu plano

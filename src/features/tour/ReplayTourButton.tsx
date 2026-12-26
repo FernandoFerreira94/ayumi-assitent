@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { resetPageTours } from "./actions";
 import { forgetClosedPageTours } from "./PageTour";
 import { startTour } from "./Tour";
@@ -26,7 +27,7 @@ export function ReplayTourButton() {
     () => false,
   );
   return (
-    <button
+    <Botao
       type="button"
       onClick={replay}
       disabled={!hydrated}
@@ -34,6 +35,6 @@ export function ReplayTourButton() {
     >
       <Icon name="map" size={18} />
       Rever o tour do app
-    </button>
+    </Botao>
   );
 }

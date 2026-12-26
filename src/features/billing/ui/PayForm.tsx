@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Mascot } from "@/components/brand/Mascot";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
@@ -40,9 +41,9 @@ function TeamTooBig({ plan, team, onBack }: { plan: Plan; team: number; onBack: 
       <Link href="/equipe" className={primary}>
         Ver minha equipe
       </Link>
-      <button type="button" onClick={onBack} className="btn-glass min-h-12 w-full rounded-2xl px-5 font-bold">
+      <Botao type="button" onClick={onBack} className="btn-glass min-h-12 w-full rounded-2xl px-5 font-bold">
         Escolher outro plano
-      </button>
+      </Botao>
     </div>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import type { BirthdayItem } from "./birthday-data";
@@ -49,7 +50,7 @@ export function BirthdayChip({ items, today }: { items: BirthdayItem[]; today: s
         {showDate ? <span className="block text-xs font-semibold text-muted">{dayMonth(i.date)}</span> : null}
       </p>
       {i.congrats && wide ? (
-        <button
+        <Botao
           type="button"
           onClick={() => {
             if (i.gift) void grantBirthdayGift(i.id).catch(() => {});
@@ -61,7 +62,7 @@ export function BirthdayChip({ items, today }: { items: BirthdayItem[]; today: s
         >
           <ChatGlyph />
           Parabéns
-        </button>
+        </Botao>
       ) : i.congrats ? (
         <ChatSheet
           clientId={i.id}

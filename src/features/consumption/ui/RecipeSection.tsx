@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { messageFor } from "@/lib/errors";
 import { loadRecipeAction, saveRecipeAction, type PickProduct, type RecipeData } from "../actions";
@@ -138,23 +139,23 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
                   ) : null}
                 </ul>
               ) : (
-                <button
+                <Botao
                   type="button"
                   onClick={() => setAdding(true)}
                   className="btn-glass inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold"
                 >
                   <Icon name="plus" size={18} />
                   Adicionar produto à receita
-                </button>
+                </Botao>
               )}
-              <button
+              <Botao
                 type="button"
                 disabled={!dirty || pending}
                 onClick={save}
                 className="btn-tint inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-bold disabled:opacity-60"
               >
                 {pending ? "Salvando…" : "Salvar receita"}
-              </button>
+              </Botao>
             </>
           ) : (
             <p className="text-sm font-semibold text-muted">Só quem é dono do estúdio muda a receita.</p>

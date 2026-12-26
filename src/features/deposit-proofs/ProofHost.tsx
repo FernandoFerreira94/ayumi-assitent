@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
+import { Lupa } from "@/components/ui/Lupa";
 import { useGlass } from "@/features/glass/useGlass";
 import { formatBRL } from "@/lib/dates";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
@@ -155,21 +157,23 @@ export function ProofHost() {
 
           {showImage && proof.hasImage ? (
             glass ? (
-              // Prancha 9: um toque ocupa a largura toda (rola para ler), outro volta
-              <button
-                type="button"
-                aria-pressed={grande}
-                aria-label={`Comprovante enviado por ${name}: ${grande ? "diminuir" : "ampliar"}`}
-                onClick={() => setGrande((g) => !g)}
-                className={`block w-full overflow-hidden rounded-2xl ${grande ? "cursor-zoom-out" : "cursor-zoom-in"}`}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */}
-                <img
-                  src={src}
-                  alt=""
-                  className={`w-full border border-white/70 bg-white ${grande ? "h-auto" : "max-h-[50dvh] object-contain"}`}
-                />
-              </button>
+              // Prancha 9: a lente aumenta o trecho por baixo dela; um toque fora dela ocupa a largura toda, outro volta
+              <ComLupa ligada={!grande}>
+                <button
+                  type="button"
+                  aria-pressed={grande}
+                  aria-label={`Comprovante enviado por ${name}: ${grande ? "diminuir" : "ampliar"}`}
+                  onClick={() => setGrande((g) => !g)}
+                  className={`block w-full overflow-hidden rounded-2xl ${grande ? "cursor-zoom-out" : "cursor-zoom-in"}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */}
+                  <img
+                    src={src}
+                    alt=""
+                    className={`w-full border border-white/70 bg-white ${grande ? "h-auto" : "max-h-[50dvh] object-contain"}`}
+                  />
+                </button>
+              </ComLupa>
             ) : (
               /* eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria API */
               <img
@@ -184,7 +188,7 @@ export function ProofHost() {
         <div className="grid gap-2">
           {step === "diff" ? (
             <>
-              <button
+              <Botao
                 type="button"
                 disabled={pending}
                 onClick={() =>
@@ -197,19 +201,19 @@ export function ProofHost() {
                 className="btn-tint min-h-12 rounded-full px-4 font-bold disabled:opacity-60"
               >
                 {pending ? "Enviando…" : `Enviar para ${name}`}
-              </button>
-              <button
+              </Botao>
+              <Botao
                 type="button"
                 disabled={pending}
                 onClick={() => setStep("main")}
                 className="btn-glass min-h-12 rounded-full px-4 font-bold"
               >
                 Voltar
-              </button>
+              </Botao>
             </>
           ) : (
             <>
-              <button
+              <Botao
                 type="button"
                 disabled={pending}
                 onClick={() =>
@@ -226,25 +230,25 @@ export function ProofHost() {
                   : short
                     ? `Aceitar ${formatBRL(proof.amountCents!)}`
                     : `Marcar sinal de ${formatBRL(proof.leftCents)} recebido`}
-              </button>
+              </Botao>
               {short ? (
-                <button
+                <Botao
                   type="button"
                   disabled={pending}
                   onClick={() => setStep("diff")}
                   className="btn-glass min-h-12 rounded-full px-4 font-bold"
                 >
                   Pedir a diferença
-                </button>
+                </Botao>
               ) : (
-                <button
+                <Botao
                   type="button"
                   disabled={pending}
                   onClick={() => run(() => dismissProofAction(proof.id), "Ok, deixei de lado")}
                   className="btn-glass min-h-12 rounded-full px-4 font-bold"
                 >
                   Não é comprovante
-                </button>
+                </Botao>
               )}
               <div className="flex items-center justify-center gap-6 whitespace-nowrap pt-1 text-sm font-bold text-[var(--pt,#5535e6)]">
                 {proof.hasImage && !proof.isPdf ? (
@@ -281,3 +285,7 @@ export function ProofHost() {
     </dialog>
   );
 }
+
+/** Ampliada, a imagem já se lê: sem a lente por cima. */
+const ComLupa = ({ ligada, children }: { ligada: boolean; children: React.ReactNode }) =>
+  ligada ? <Lupa label="Lupa: arraste sobre o comprovante">{children}</Lupa> : children;

@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { CampoDia } from "@/components/ui/CampoDia";
-import { Drawer } from "vaul";
+import { CampoHora } from "@/components/ui/CampoHora";
+import { Botao } from "@/components/ui/Botao";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
@@ -221,23 +223,21 @@ export function EditAppointmentSheet({
                     onChange={(d) => setPick((p) => ({ ...p, date: d }))}
                   />
                 </Rotulo>
-                <label className={glass ? "contents text-sm font-bold" : "grid min-w-0 gap-1 text-sm font-bold"}>
+                <Rotulo className={glass ? "contents text-sm font-bold" : "grid min-w-0 gap-1 text-sm font-bold"}>
                   <span className="order-1">Horário</span>
-                  <select
+                  <CampoHora
+                    ariaLabel="Horário"
                     name="time"
                     required
                     id={`${formId}-hora`}
                     defaultValue={start}
+                    opcoes={timeOptions({ include: start })}
                     className={`${pair} order-2`}
                     aria-invalid={error === "SLOT_TAKEN"}
                     aria-describedby={pause ? `${formId}-pausa` : undefined}
-                    onChange={(e) => setPick((p) => ({ ...p, time: e.target.value }))}
-                  >
-                    {timeOptions({ include: start }).map((t) => (
-                      <option key={t}>{t}</option>
-                    ))}
-                  </select>
-                </label>
+                    onChange={(time) => setPick((p) => ({ ...p, time }))}
+                  />
+                </Rotulo>
               </div>
               {pause && !asking ? (
                 <p
@@ -286,14 +286,14 @@ export function EditAppointmentSheet({
                   onBack={() => setAskNotify(false)}
                 />
               ) : (
-              <button
+              <Botao
                 type="submit"
                 disabled={pending || !services}
                 className="btn-tint mt-1 flex min-h-13 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-70"
               >
                 {pending ? <span className="spin" aria-hidden="true" /> : null}
                 {pending ? "Salvando…" : "Salvar"}
-              </button>
+              </Botao>
               )}
             </form>
           </div>

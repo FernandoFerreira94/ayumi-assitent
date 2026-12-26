@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useId, useState, useTransition } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { CampoBusca } from "@/components/ui/CampoBusca";
+import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import { DateRangeField } from "@/components/ui/DateRangeField";
 import { Icon, TileTitle } from "@/components/ui/Icon";
@@ -332,13 +334,14 @@ function EditTemplateSheet({ t, professionals }: { t: TemplateView; professional
 
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Trigger
+      <Botao
+        como={Drawer.Trigger}
         aria-label={`Editar ${t.name}`}
         className="btn-glass flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold"
       >
         <Icon name="pencil" size={16} className="text-primary-text" />
         {t.status === "ended" ? "Editar datas" : "Editar"}
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content className={sheet(side)}>
@@ -402,7 +405,7 @@ function EditTemplateSheet({ t, professionals }: { t: TemplateView; professional
                 {messageFor(error)}
               </p>
             ) : null}
-            <button
+            <Botao
               type="button"
               onClick={save}
               disabled={pending || (professionals.length > 1 && !scopeReady(scope))}
@@ -410,7 +413,7 @@ function EditTemplateSheet({ t, professionals }: { t: TemplateView; professional
             >
               {pending ? <span className="spin" aria-hidden="true" /> : null}
               {pending ? "Salvando…" : "Salvar"}
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>
@@ -678,12 +681,13 @@ export function NewTemplateSheet({
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={setOpen} repositionInputs={false}>
       {control ? null : (
-        <Drawer.Trigger
+        <Botao
+          como={Drawer.Trigger}
           disabled={!services.length}
           className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
         >
           Criar pacote
-        </Drawer.Trigger>
+        </Botao>
       )}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
@@ -699,13 +703,13 @@ export function NewTemplateSheet({
             {created ? (
               <div className="grid gap-3">
                 <ShareTextPanel facts={created.facts} salon={salon} />
-                <button
+                <Botao
                   type="button"
                   onClick={() => setOpen(false)}
                   className="btn-glass min-h-13 rounded-full px-5 font-bold"
                 >
                   Pronto
-                </button>
+                </Botao>
               </div>
             ) : (
               <>
@@ -908,25 +912,25 @@ export function NewTemplateSheet({
 
                 <div className="mt-5 flex gap-2">
                   {step > 0 ? (
-                    <button
+                    <Botao
                       type="button"
                       onClick={() => setStep(step - 1)}
                       className="btn-glass min-h-13 rounded-full px-5 font-bold"
                     >
                       Voltar
-                    </button>
+                    </Botao>
                   ) : null}
                   {current !== "promo" ? (
-                    <button
+                    <Botao
                       type="button"
                       onClick={() => setStep(step + 1)}
                       disabled={(current === "services" && !stepOk) || (current === "scope" && !scopeReady(scope))}
                       className="btn-tint flex min-h-13 flex-1 items-center justify-center rounded-full px-5 font-bold disabled:opacity-60"
                     >
                       Continuar
-                    </button>
+                    </Botao>
                   ) : (
-                    <button
+                    <Botao
                       type="button"
                       onClick={save_}
                       disabled={pending}
@@ -934,7 +938,7 @@ export function NewTemplateSheet({
                     >
                       {pending ? <span className="spin" aria-hidden="true" /> : null}
                       {pending ? "Criando…" : "Criar pacote"}
-                    </button>
+                    </Botao>
                   )}
                 </div>
               </>
@@ -1189,8 +1193,7 @@ export function SellPackageSheet({
                 </Drawer.Description>
                 {asking ? (
                   <div className="grid gap-2">
-                    <input
-                      type="search"
+                    <CampoBusca
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Buscar cliente"
@@ -1225,7 +1228,7 @@ export function SellPackageSheet({
                     <p role="alert" className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
                       A venda está na carteira, mas o link não saiu. {messageFor(unsent.code)}
                     </p>
-                    <button
+                    <Botao
                       type="button"
                       onClick={resend}
                       disabled={pending}
@@ -1233,14 +1236,14 @@ export function SellPackageSheet({
                     >
                       {pending ? <span className="spin" aria-hidden="true" /> : null}
                       {pending ? "Enviando…" : "Reenviar link"}
-                    </button>
-                    <button
+                    </Botao>
+                    <Botao
                       type="button"
                       onClick={() => setOpen(false)}
                       className="btn-glass min-h-11 rounded-full px-5 font-bold"
                     >
                       Fechar
-                    </button>
+                    </Botao>
                   </div>
                 ) : list === null && !error ? (
                   <div className="grid gap-2" aria-busy="true" aria-label="Carregando pacotes">
@@ -1391,7 +1394,7 @@ export function SellPackageSheet({
                         </p>
                       </div>
                     ) : null}
-                    <button
+                    <Botao
                       type="button"
                       onClick={sell}
                       disabled={pending || !pick || (isLink && !linkReady)}
@@ -1405,7 +1408,7 @@ export function SellPackageSheet({
                             ? "Vender e agendar link"
                             : "Vender e enviar link"
                           : "Vender"}
-                    </button>
+                    </Botao>
                   </div>
                 ) : null}
                 {error ? (

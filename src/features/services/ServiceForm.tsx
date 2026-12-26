@@ -1,6 +1,7 @@
 "use client";
 
 import { Duracao, Quantidade } from "@/components/ui/Quantidade";
+import { Botao } from "@/components/ui/Botao";
 import { useGlass } from "@/features/glass/useGlass";
 import { lazy, useActionState, useState } from "react";
 import { SaveButton } from "@/components/feedback/SaveButton";
@@ -441,14 +442,14 @@ export function ServiceForm({
 
       {service ? (
         <div className="-mt-3 grid grid-cols-2 gap-2">
-          <button
+          <Botao
             type="button"
             onClick={() => onDuplicate(service)}
             className="btn-glass min-h-12 rounded-full text-sm font-bold"
           >
             Duplicar
-          </button>
-          <button
+          </Botao>
+          <Botao
             type="button"
             onClick={() => (askDelete ? onDelete(service) : setAskDelete(true))}
             className="btn-glass min-h-12 rounded-full px-3 text-sm font-bold text-fail"
@@ -458,7 +459,7 @@ export function ServiceForm({
               : service.upcoming
                 ? `Excluir? ${service.upcoming} ${service.upcoming === 1 ? "atendimento continua" : "atendimentos continuam"}`
                 : "Toque de novo para excluir"}
-          </button>
+          </Botao>
         </div>
       ) : null}
       {service && reprice ? (

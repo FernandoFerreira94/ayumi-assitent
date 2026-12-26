@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { maskPixKey } from "@/features/payments/payout";
 import { saveMyPix } from "@/features/team/actions";
@@ -117,7 +118,7 @@ function RentPix({ lineId, cents }: { lineId: string; cents: number }) {
     return (
       <div role="alert" className="grid gap-2 text-center text-sm font-semibold text-fail">
         {error}
-        <button
+        <Botao
           type="button"
           className="btn-glass min-h-12 w-full rounded-full font-bold text-fg"
           onClick={() => {
@@ -126,14 +127,14 @@ function RentPix({ lineId, cents }: { lineId: string; cents: number }) {
           }}
         >
           Tentar de novo
-        </button>
+        </Botao>
       </div>
     );
   return (
     <>
-      <button type="button" disabled={!code} onClick={copy} className={primary}>
+      <Botao type="button" disabled={!code} onClick={copy} className={primary}>
         {code ? `Copiar Pix do salão (${money(cents)})` : "Gerando o Pix…"}
-      </button>
+      </Botao>
       {showCode && code ? <p className="break-all rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{code}</p> : null}
     </>
   );
@@ -183,9 +184,9 @@ function PixForm({ current, onSaved }: { current: string | null; onSaved: () => 
           Informe um CPF, CNPJ, e-mail, celular com DDD ou chave aleatória.
         </p>
       ) : null}
-      <button type="submit" disabled={busy} className={primary}>
+      <Botao type="submit" disabled={busy} className={primary}>
         {busy ? "Salvando…" : "Salvar"}
-      </button>
+      </Botao>
     </form>
   );
 }

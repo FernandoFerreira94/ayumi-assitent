@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { IconTile } from "@/components/ui/Icon";
+import { BotaoLink } from "@/components/ui/Botao";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
 import { canBuy } from "../buyable";
@@ -115,9 +116,9 @@ export function ReadOnlyCard({
               </Link>
             </>
           ) : null}
-          <Link href="/agenda" className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
+          <BotaoLink href="/agenda" className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
             Ver minha agenda
-          </Link>
+          </BotaoLink>
         </div>
       </section>
   );

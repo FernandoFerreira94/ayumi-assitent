@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 
 /** Confirmação no rodapé quando o horário pega a pausa: escolher outro horário ou salvar mesmo assim. */
 export function PauseConfirm({
@@ -29,14 +30,14 @@ export function PauseConfirm({
         </div>
       </div>
       <div className="grid gap-2">
-        <button
+        <Botao
           type="button"
           onClick={onConfirm}
           className="btn-tint flex min-h-13 items-center justify-center rounded-full px-5 font-bold"
         >
           {confirmLabel}
-        </button>
-        <button
+        </Botao>
+        <Botao
           type="button"
           // Foco no "outro horário": um toque sem querer não salva dentro da pausa
           autoFocus
@@ -44,7 +45,7 @@ export function PauseConfirm({
           className="btn-glass flex min-h-13 items-center justify-center rounded-full px-5 font-bold"
         >
           Escolher outro horário
-        </button>
+        </Botao>
       </div>
     </div>
   );

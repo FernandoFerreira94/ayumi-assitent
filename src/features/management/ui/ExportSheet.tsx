@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { exportSubtitle } from "../core";
 import type { ProRow } from "../load";
@@ -35,10 +36,10 @@ export function ExportSheet({
 
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={setOpen}>
-      <Drawer.Trigger className="btn-glass ml-auto flex min-h-11 items-center gap-2 rounded-full px-4 font-bold">
+      <Botao como={Drawer.Trigger} className="btn-glass ml-auto flex min-h-11 items-center gap-2 rounded-full px-4 font-bold">
         <Icon name="download" size={18} />
         Exportar
-      </Drawer.Trigger>
+      </Botao>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content

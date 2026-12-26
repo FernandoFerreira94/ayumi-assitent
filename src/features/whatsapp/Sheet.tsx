@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
+import { FecharVidro } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
 import { useIsWide } from "@/lib/use-media";
 
 /** Folha no celular, diálogo pequeno no tablet/computador (mesmo padrão de `WhatsAppWarning`). */
@@ -30,7 +32,10 @@ export function Sheet({
     if (!open && d.open) d.close();
   }, [open, wide]);
 
-  const close = (
+  const glass = useGlass();
+  const close = glass ? (
+    <FecharVidro onClose={onClose} className="absolute! right-3.5 top-3.5" />
+  ) : (
     <button
       type="button"
       aria-label="Fechar"

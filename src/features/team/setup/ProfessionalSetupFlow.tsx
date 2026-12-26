@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { sheetClass, SHEET_SCROLL, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { HoursForm } from "@/features/hours/HoursForm";

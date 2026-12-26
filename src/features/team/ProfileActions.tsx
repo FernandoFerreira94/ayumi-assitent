@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { lazy, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { Botao } from "@/components/ui/Botao";
 import { useGlass } from "@/features/glass/useGlass";
 import { handoffUrl } from "@/features/messaging/AppHandoff";
 import { useIsWide } from "@/lib/use-media";
@@ -117,10 +118,10 @@ export function ProfileActions({
 
   const plain = (
     <div className="grid gap-2">
-      <button type="button" onClick={onBook} className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold">
+      <Botao type="button" onClick={onBook} className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold">
         <Icon name="calendar" size={18} />
         Agendar
-      </button>
+      </Botao>
       {owner ? null : (
         <div className="flex gap-2">
           {digits ? (

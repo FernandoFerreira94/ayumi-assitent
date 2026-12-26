@@ -1,8 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { Drawer } from "vaul";
+import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
 import { deleteClients, previewDeleteClients, type BulkDeletePreview, type BulkDeleteResult } from "./actions";
@@ -370,14 +371,14 @@ function BulkDeleteSheet({
               {busy ? <span className="spin" aria-hidden="true" /> : null}
               {busy ? "Excluindo…" : `Excluir ${n} ${word(n)}`}
             </button>
-            <button
+            <Botao
               type="button"
               onClick={() => onOpenChange(false)}
               disabled={busy}
               className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 text-base font-bold"
             >
               Cancelar
-            </button>
+            </Botao>
           </div>
         </Drawer.Content>
       </Drawer.Portal>
