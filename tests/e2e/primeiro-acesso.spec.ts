@@ -41,6 +41,13 @@ async function salaoSalvo(salao: string) {
   return t;
 }
 
+async function mascoteSalvo(salao: string) {
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const [m] = await sql`select m.mascot from memberships m join tenants t on t.id = m.tenant_id where t.name = ${salao}`;
+  await sql.end();
+  return m?.mascot;
+}
+
 test.describe("conta nova", () => {
   test.use({ tourDone: false, entradaFeita: false, perfilSalao: false });
 
@@ -63,6 +70,11 @@ test.describe("conta nova", () => {
     expect(t.owner_name).toBe("Carla Mendes");
     expect(t.business_phone).toBe("+5511987654321");
     expect(t.segments).toEqual(["colorista"]);
+    // A escolha ficou salva: mesmo sem nada guardado no aparelho, o app não volta para a Bolha
+    expect(await mascoteSalvo(salao)).toBe("topete");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-mascot", "topete");
   });
 
   test("Horários tem Voltar e volta para a tela anterior", async ({ page }) => {
