@@ -72,8 +72,8 @@ struct LivresAmanhaIntent: AppIntent {
 @available(iOS 16.0, *)
 struct ResumoIntent: AppIntent {
     static let title: LocalizedStringResource = "Resumo do dia"
-    // Fala valores em dinheiro: só com o celular desbloqueado
-    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    // Fala valores em dinheiro: só com este celular desbloqueado (o de outro aparelho, como o Watch, não vale)
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let fala = await SiriClient.fala("resumo")

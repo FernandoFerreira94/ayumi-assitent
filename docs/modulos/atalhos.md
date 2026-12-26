@@ -1,10 +1,10 @@
 # Siri e Atalhos do iPhone (só leitura)
 
-Atualizado em 26/12/2026 (branch `claude/siri-plano`, ainda não na main).
+Atualizado em 26/12/2026. Os comandos da Siri no app só chegam às pessoas numa versão nova do app, ainda não publicada.
 
 **Em linguagem simples:** a pessoa fala com a Siri ("Agenda de hoje no Bubbly") e ouve a resposta sem abrir o app. Os comandos vêm prontos no app do iPhone, sem ativar nada: basta instalar e entrar na conta. Só leem; "Novo agendamento" apenas abre o app na folha, e quem marca é a pessoa. Quem tinha um Atalho antigo, criado no PWA, continua funcionando.
 
-> **Estado em 26/12:** o Swift foi **compilado no simulador pelo `ios-check` em 26/12/2026**; **ainda não testado num iPhone**. Os comandos só chegam a quem usa o app com uma **versão nova na loja**; o que está publicado ou em análise não os tem.
+> **Estado em 26/12:** o Swift foi **compilado no simulador pelo `ios-check` em 26/12/2026**; **ainda não testado num iPhone**. Depois disso o `Resumo do dia` passou a exigir este aparelho desbloqueado: rodar o `ios-check` de novo. Os comandos só chegam às pessoas numa **versão nova do app, ainda não publicada**.
 
 **Frase falada ou comando?** O texto que a Siri responde vem do servidor: mudou, não precisa de build. Comando novo, ou outra frase para chamá-lo (`BubblyShortcuts`), precisa de build e versão nova na loja.
 
@@ -21,12 +21,13 @@ Atualizado em 26/12/2026 (branch `claude/siri-plano`, ainda não na main).
 
 - **Rota:** `GET`, `Authorization: Bearer bub_…` de escopo `siri`, resposta `{ fala }` (`app/api/v1/siri/[comando]/route.ts` → `features/siri/server.ts`). Ordem: limite por IP, comando conhecido (404), chave, limite por chave, vínculo atual do login. Sem chave, chave ruim ou sem vínculo: o mesmo 401. Limite: 429. Erro: 500 com frase, log só `errInfo` (nunca chave nem nome). `no-store`, `noindex`.
 - **Quem ouve o quê** (`resolveDevice`): profissional, só a própria agenda; dona ou gerente com profissional ativa, a dela; sem ela, todas. Valores só no resumo e só para quem pode ver (`canAs`); no salão todo, o dinheiro de quem aluga não soma. Livres sem profissional definido e com 2+ ativos: manda abrir o app.
-- **Privacidade:** só o primeiro nome. `Resumo do dia` e `Novo agendamento` pedem o celular desbloqueado; os outros respondem com a tela bloqueada.
+- **Privacidade:** só o primeiro nome. `Resumo do dia` (fala dinheiro) pede o próprio aparelho desbloqueado, mesmo se o pedido vier do Watch (`requiresLocalDeviceAuthentication`); `Novo agendamento` pede autenticação; os outros respondem com a tela bloqueada.
 
 ## Ciclo da chave
 
 - **Emissão:** `SiriLink` (layout `(app)`) roda `syncWidget` ao montar e ao voltar para a frente (`visibilitychange`, uma sincronia por vez). Dono igual (`estúdio:usuário`): nada. Sem chave ou outro dono: desliga no aparelho, `linkSiri` emite (`issueDeviceToken`) e o plugin guarda. Máximo de 3 ativas por usuário no escopo `siri`.
-- **Saída da conta ou exclusão:** `unlinkDeviceOnSignOut` (`features/native/device-link.ts`) limpa o aparelho e depois revoga (`unlinkSiri`), junto com o widget, em no máximo 2 s.
+- **Saída da conta ou exclusão:** `unlinkDeviceOnSignOut` (`features/native/device-link.ts`) limpa o aparelho e depois revoga (`unlinkSiri`), junto com o widget, em no máximo 2 s. O convite em outro e-mail ("Entrar com outra conta") faz o mesmo. Enquanto a conta sai, `syncWidget` não emite nem liga chave (`setLeaving` em `widget-core.ts`); se a saída falha, ou na exclusão (que não recarrega a página), a trava é desfeita.
+- **Troca ou redefinição de senha:** `lib/auth.ts#dropSiriKeys` revoga todas as chaves `siri` da pessoa, em todos os aparelhos (`revokeSiriKeysOfUser`); a Siri pede para abrir o app uma vez. `widget` e `read` continuam valendo. Falha na revogação não desfaz a troca (log `siri_revoke_failed`).
 - **401:** o app apaga a chave recusada e a Siri manda abrir o Bubbly; a próxima abertura emite outra.
 - **Reinstalação:** o Keychain sobrevive à desinstalação; sem a marca `siri_ligada` no `UserDefaults`, a chave antiga é apagada ao ler.
 - Trocar de conta sem sair não revoga a anterior no servidor (o limite de 3 contém).
@@ -89,4 +90,5 @@ Um Atalho só, com menu (Agenda de hoje, Próxima cliente, Resumo do dia, Agenda
 ## Testes
 
 - `tests/unit/atalhos.test.ts` (chave, frases, limite), `tests/db/atalhos.test.ts` (isolamento por estúdio, 401 igual, revogada, último uso, RLS).
+- `tests/unit/siri-resume.test.tsx` e `sign-out-device-link.test.tsx` (saída da conta), `password-revokes-siri.test.ts` e `tests/db/change-password.test.ts` (senha trocada).
 - `tests/db/siri.test.ts` (chave e rota), `tests/unit/siri-native.test.ts` (texto do Swift e do projeto Xcode: não compila).

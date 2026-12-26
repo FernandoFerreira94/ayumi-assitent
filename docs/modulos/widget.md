@@ -13,7 +13,7 @@ Atualizado em 15/12/2026 (branch `claude/widget-agenda-android`, ainda não na m
 - `features/widget/server.ts`: `issueWidgetToken`, `revokeWidgetToken` (os dois sobre `features/atalhos/device-key.ts`), `handleWidget` (casca da rota).
 - `features/widget/actions.ts` (server actions): `linkWidget` (emite a chave, devolve só aí) e `unlinkWidget(token)` (revoga).
 - `app/api/v1/widget/agenda/route.ts`: `GET`, `Authorization: Bearer bub_...`.
-- `features/native/widget-core.ts` (`syncWidget`, puro), `widget.ts` (`widgetPlugin()`), `WidgetLink.tsx` (montado no layout `(app)`): ligam o aparelho à conta aberta. `SignOutButton` e `DeleteAccountSheet` chamam o desligar (`device-link.ts`, junto com a Siri).
+- `features/native/widget-core.ts` (`syncWidget`, puro), `widget.ts` (`widgetPlugin()`), `WidgetLink.tsx` (montado no layout `(app)`): ligam o aparelho à conta aberta. `SignOutButton`, `DeleteAccountSheet` e o convite em outro e-mail chamam o desligar (`device-link.ts`, junto com a Siri); enquanto a conta sai, `syncWidget` não religa.
 - `mobile/android/app/src/main/java/br/app/bubbly/widget/`: `WidgetPlugin` (plugin Capacitor local `BubblyWidget`: `status`, `link`, `unlink`), `WidgetStore` (SharedPreferences `bubbly_widget`), `WidgetAgenda` e `WidgetView` (regra pura do que mostrar), `WidgetHttp` (busca e decide), `WidgetSyncJob` (JobScheduler), `AgendaWidget` (receiver, alarme), `WidgetRenderer` (RemoteViews). Recursos em `res/` (4 layouts, drawables, `values-night`, `xml/` e `xml-v36/`, prévia `widget_preview.webp`).
 - `MainActivity.java`: `registerPlugin` antes do `super` e `refreshNow` em `onStop`.
 

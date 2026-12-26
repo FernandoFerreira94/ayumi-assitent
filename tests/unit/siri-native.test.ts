@@ -104,10 +104,12 @@ describe("comandos de voz", () => {
   });
 
   it("só o resumo e o novo agendamento pedem o celular desbloqueado", () => {
+    // O resumo fala dinheiro: desbloquear o Watch ou outro aparelho não basta, tem que ser este
+    expect(intents).toMatch(/struct ResumoIntent[\s\S]*?authenticationPolicy[^\n]*\.requiresLocalDeviceAuthentication/);
     const blocos = intents.split(/\nstruct /).slice(1);
     expect(blocos).toHaveLength(8);
     const travados = blocos
-      .filter((b) => /authenticationPolicy[^\n]*\.requiresAuthentication/.test(b))
+      .filter((b) => /authenticationPolicy[^\n]*\.requires(LocalDevice)?Authentication/.test(b))
       .map((b) => b.split(":")[0]);
     expect(travados).toEqual(["ResumoIntent", "NovoAgendamentoIntent"]);
     expect(intents.match(/authenticationPolicy[^\n]*\.alwaysAllowed/g)).toHaveLength(6);
