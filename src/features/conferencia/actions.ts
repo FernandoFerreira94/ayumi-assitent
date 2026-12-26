@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { staffAuthor } from "@/db/author";
 import { withTenant } from "@/db/client";
 import { setStatus } from "@/features/appointments/core";
 import { mayEditAppointments } from "@/features/team/guard";
@@ -28,7 +29,7 @@ export async function conferirHorario(
       if (!r.ok) return r;
       const { wallet } = r.data;
       return ok({ horario, wallet, selo: seloDe(horario, wallet) });
-    });
+    }, staffAuthor(me));
   } catch {
     return fail("UNKNOWN");
   }
