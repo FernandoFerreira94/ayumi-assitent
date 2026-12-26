@@ -40,9 +40,9 @@ export function PlanCard({
   chargeOn?: string | null;
 }) {
   const [cancel, setCancel] = useState(false);
-  // Cada abertura recomeça o cancelar na etapa 1
+  // Cada abertura recomeça o cancelar do começo
   const [cancelRun, setCancelRun] = useState(0);
-  const [stayed, setStayed] = useState<string | null>(null);
+  const [stayed, setStayed] = useState<{ nextPaymentAt: string; offer: NonNullable<PlanView["offer"]> } | null>(null);
   const plan = view.planId ? getPlan(view.planId) : null;
 
   // Teste ou sem plano: o convite a cadastrar o cartão, com o dia em que ele é cobrado
@@ -71,7 +71,7 @@ export function PlanCard({
   let body: React.ReactNode;
   switch (stayed ? "stayed" : view.state) {
     case "stayed":
-      body = <StayedCard view={view} nextPaymentAt={stayed!} />;
+      body = <StayedCard {...stayed!} />;
       break;
 
     case "courtesy":
@@ -180,7 +180,14 @@ export function PlanCard({
             <dl>
               {view.courtesyUntil ? <Row label="Grátis até">{fmtPlanDate(view.courtesyUntil)}</Row> : null}
               <Row label={view.trialEndsAt ? "Primeira cobrança" : "Próxima cobrança"}>{fmtPlanDate(view.nextPaymentAt)}</Row>
-              <Row label="Valor">{view.amountCents != null ? formatBRL(view.amountCents) : "-"}</Row>
+              {view.discountFullCents != null && view.amountCents != null ? (
+                <>
+                  <Row label="Valor dela">{formatBRL(view.amountCents)}</Row>
+                  <Row label="Depois dela">{formatBRL(view.discountFullCents)}</Row>
+                </>
+              ) : (
+                <Row label="Valor">{view.amountCents != null ? formatBRL(view.amountCents) : "-"}</Row>
+              )}
               <Row label="Forma">Cartão pelo Mercado Pago</Row>
             </dl>
           )}
@@ -240,8 +247,8 @@ export function PlanCard({
         onOpenChange={setCancel}
         currentPeriodEnd={view.currentPeriodEnd}
         nextPaymentAt={view.nextPaymentAt}
-        offerUsed={!view.offer}
-        onStayed={setStayed}
+        offer={view.offer}
+        onStayed={(nextPaymentAt, offer) => setStayed({ nextPaymentAt, offer })}
       />
     </>
   );
