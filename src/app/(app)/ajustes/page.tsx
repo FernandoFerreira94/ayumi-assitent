@@ -5,6 +5,7 @@ import { iosStoreRequest } from "@/features/install/server";
 import { CalendarsBody, NotificationsBody, WhatsAppBody } from "@/features/settings/connection-bodies";
 import { ConnectionsAccordion } from "@/features/settings/ConnectionsAccordion";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
+import { LockCard } from "@/features/native/LockCard";
 import { LegacyHashRedirect } from "@/features/settings/LegacyHashRedirect";
 import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsList";
 import { loadSettingsSummary } from "@/features/settings/summary";
@@ -64,6 +65,7 @@ export default async function AjustesPage() {
         <div className="mt-7 grid gap-3 lg:mt-0">
           <h2 className="px-3 text-xs font-bold uppercase tracking-wide text-muted">Este aparelho</h2>
           <UpdateButton />
+          <LockCard />
           <InstallGuide />
           <ReplayTourButton />
           {/* Mesmo rodapé do login; abre o site público em outra aba para não sair do app. */}

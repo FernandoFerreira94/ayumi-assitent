@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { messageFor, type ErrorCode } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import { computeCustomSlots, deleteCustomList, saveCustomList, type CustomResult } from "./custom-actions";
 import {
   DEFAULT_CONFIG,
@@ -178,6 +179,7 @@ export function CustomSheet({
 
   async function remove() {
     if (!savedId) return;
+    if (!(await confirmIdentity("Excluir a lista de horários"))) return;
     setSaving(true);
     try {
       const r = await deleteCustomList(savedId);

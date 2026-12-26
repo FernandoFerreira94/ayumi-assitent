@@ -63,6 +63,8 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 
 **Mexeu em tela?** Confira a ficha em `src/features/suporte-ia/guia/` (é o que a IA de suporte ensina ao cliente).
 
+**Ação nova de cancelar ou excluir** chama `confirmIdentity` ([apps-loja.md](apps-loja.md), Bloqueio do app).
+
 ## Mais
 
 - [Ligações, fluxos que cruzam módulos e jobs do worker](_ligacoes.md)
