@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
+import { notify } from "@/components/feedback/toast";
 import { ERROR_MESSAGES, messageFor } from "@/lib/errors";
+import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { setLeaving } from "@/features/native/widget-core";
 import { confirmInvite, declineInvite } from "@/features/team/actions";
 import { authClient } from "@/lib/auth-client";
 
@@ -35,7 +38,15 @@ export function EmailMismatch({ token, expected, current }: { token: string; exp
   const [pending, setPending] = useState(false);
   async function other() {
     setPending(true);
-    await authClient.signOut();
+    await unlinkDeviceOnSignOut();
+    try {
+      await authClient.signOut();
+    } catch {
+      setLeaving(false);
+      setPending(false);
+      notify.error("NETWORK");
+      return;
+    }
     window.location.replace(`/convite/${token}`);
   }
   return (

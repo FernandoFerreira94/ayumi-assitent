@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { appPathFromLink } from "@/features/native/links";
+import { appPathFromLink, needsNavigation } from "@/features/native/links";
 import { syncWidget, type WidgetPlugin } from "@/features/native/widget-core";
 
 const TOKEN = `bub_${"a".repeat(43)}`;
@@ -78,10 +78,32 @@ describe("syncWidget", () => {
 });
 
 describe("appPathFromLink", () => {
-  it("só aceita br.app.bubbly://agenda", () => {
+  it("aceita br.app.bubbly://agenda e recusa o que não conhece", () => {
     expect(appPathFromLink("br.app.bubbly://agenda")).toBe("/agenda");
     expect(appPathFromLink("br.app.bubbly://agenda.evil")).toBeNull();
     expect(appPathFromLink("br.app.bubbly://auth?code=x")).toBeNull();
     expect(appPathFromLink("https://x")).toBeNull();
+  });
+
+  it("br.app.bubbly://novo abre Novo agendamento, sem parâmetros extras", () => {
+    expect(appPathFromLink("br.app.bubbly://novo")).toBe("/agenda?novo=1");
+    expect(appPathFromLink("br.app.bubbly://novo?x=1")).toBeNull();
+  });
+});
+
+describe("needsNavigation", () => {
+  const at = (pathname: string, search = "") => ({ pathname, search });
+
+  it("link agenda (widget): já no Painel não recarrega, mesmo com outro dia ou atendimento aberto", () => {
+    expect(needsNavigation("/agenda", at("/agenda"))).toBe(false);
+    expect(needsNavigation("/agenda", at("/agenda", "?d=2026-12-30"))).toBe(false);
+    expect(needsNavigation("/agenda", at("/agenda", "?appt=1"))).toBe(false);
+    expect(needsNavigation("/agenda", at("/clientes"))).toBe(true);
+  });
+
+  it("link novo (Siri): no Painel sem o ?novo=1 navega", () => {
+    expect(needsNavigation("/agenda?novo=1", at("/agenda"))).toBe(true);
+    expect(needsNavigation("/agenda?novo=1", at("/agenda", "?d=2026-12-30"))).toBe(true);
+    expect(needsNavigation("/agenda?novo=1", at("/agenda", "?novo=1"))).toBe(false);
   });
 });

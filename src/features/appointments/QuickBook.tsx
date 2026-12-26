@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { isDateStr, todayStr } from "@/lib/dates";
@@ -31,7 +31,9 @@ export function openNewAppointment(preset: BookingPreset = {}) {
 /** Folha "Novo agendamento" de qualquer tela. Busca clientes e serviços a cada abertura para vir quem acabou de entrar. */
 export function QuickBook() {
   const pathname = usePathname();
-  const d = useSearchParams().get("d");
+  const router = useRouter();
+  const params = useSearchParams();
+  const d = params.get("d");
   const [openKey, setOpenKey] = useState(0);
   const [preset, setPreset] = useState<BookingPreset>({});
   const [options, setOptions] = useState<BookingOptions | null>(null);
@@ -47,6 +49,16 @@ export function QuickBook() {
     window.addEventListener(OPEN_NEW_APPOINTMENT, onOpen);
     return () => window.removeEventListener(OPEN_NEW_APPOINTMENT, onOpen);
   }, []);
+
+  // ?novo=1 no Painel (link da Siri; em /servicos o mesmo parâmetro é do novo serviço): abre e sai do endereço, senão recarregar ou voltar reabriria a folha.
+  // Fica depois do efeito que escuta o evento, para ele já estar ouvindo.
+  useEffect(() => {
+    if (pathname !== "/agenda" || params.get("novo") !== "1") return;
+    openNewAppointment();
+    const rest = new URLSearchParams(params);
+    rest.delete("novo");
+    router.replace(rest.size ? `${pathname}?${rest}` : pathname);
+  }, [params, pathname, router]);
 
   // Na Agenda, agenda no dia que está na tela; em Vagas, no dia do horário tocado
   const shown = (pathname === "/calendario" || pathname === "/agenda") && d && isDateStr(d) ? d : todayStr();

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { SegmentSync } from "@/components/brand/SegmentSync";
+import { SiriLink } from "@/features/native/SiriLink";
 import { WidgetLink } from "@/features/native/WidgetLink";
 import { PushResync } from "@/features/push/PushResync";
 import { segmentOf } from "@/lib/segment-device";
@@ -120,6 +121,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       <GlassSync on={glassEnabled(session.user.id)} />
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
+      {rows[0] ? <SiriLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
     </>

@@ -5,7 +5,23 @@
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>pt-BR</string>
+	<!-- Siri: outros jeitos de ouvir o nome do app -->
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Bubbly</string>
+			<key>INAlternativeAppNamePronunciationHint</key>
+			<string>bâbli</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Bubli</string>
+			<key>INAlternativeAppNamePronunciationHint</key>
+			<string>bubli</string>
+		</dict>
+	</array>
 	<key>CFBundleDisplayName</key>
         <string>Bubbly</string>
 	<key>CFBundleExecutable</key>

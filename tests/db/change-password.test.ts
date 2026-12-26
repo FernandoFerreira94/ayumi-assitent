@@ -53,6 +53,31 @@ d("troca de senha logado (Postgres real)", () => {
   const endpoints = async () =>
     (await admin`select endpoint from push_subscriptions where user_id = ${userId}`).map((r) => r.endpoint as string);
 
+  const otherUserId = "troca-senha-outra";
+  /** Duas chaves da Siri (dois aparelhos), uma do widget, uma de leitura e a Siri de outra pessoa. Devolve as ligadas. */
+  const keys = async () => {
+    const [{ id }] = await admin`insert into tenants (name) values ('Troca de senha') returning id`;
+    tenants.push(id as string);
+    await admin`insert into "user" (id, name, email) values (${otherUserId}, 'Bia', 'outra-troca@example.com')
+      on conflict (id) do nothing`;
+    for (const [name, user, scope] of [
+      ["siri-1", userId, "siri"],
+      ["siri-2", userId, "siri"],
+      ["widget", userId, "widget"],
+      ["read", userId, "read"],
+      ["siri-outra", otherUserId, "siri"],
+    ]) {
+      await admin`insert into api_tokens (tenant_id, user_id, name, scope, token_hash, last4)
+        values (${id}, ${user!}, ${name!}, ${scope!}, ${`${id}-${name}`}, 'abcd')`;
+    }
+    return async () =>
+      (await admin`select name from api_tokens where tenant_id = ${id} and revoked_at is null order by name`).map(
+        (r) => r.name as string,
+      );
+  };
+  const ALL_KEYS = ["read", "siri-1", "siri-2", "siri-outra", "widget"];
+  const KEPT_KEYS = ["read", "siri-outra", "widget"];
+
   beforeAll(async () => {
     process.env.BETTER_AUTH_URL ||= "http://localhost:3100";
     process.env.BETTER_AUTH_SECRET ||= "test-secret-test-secret-test-secret";
@@ -71,7 +96,7 @@ d("troca de senha logado (Postgres real)", () => {
   });
 
   afterAll(async () => {
-    await admin`delete from "user" where id = ${userId}`;
+    await admin`delete from "user" where id in (${userId}, ${otherUserId})`;
     for (const id of tenants) await admin`delete from tenants where id = ${id}`;
     await admin.end();
   });
@@ -137,6 +162,30 @@ d("troca de senha logado (Postgres real)", () => {
     const res = await call("/reset-password", { token, newPassword: NEW });
     expect(res.status).toBe(200);
     expect(await endpoints()).toEqual([]);
+  });
+
+  it("desliga as chaves da Siri da pessoa e mantém widget, leitura e as de outra pessoa", async () => {
+    const active = await keys();
+    const cookie = await login();
+    const res = await call("/change-password", { currentPassword: OLD, newPassword: NEW }, cookie);
+    expect(res.status).toBe(200);
+    expect(await active()).toEqual(KEPT_KEYS);
+  });
+
+  it("senha atual errada não mexe nas chaves da Siri", async () => {
+    const active = await keys();
+    const cookie = await login();
+    await call("/change-password", { currentPassword: "Errada-123", newPassword: NEW }, cookie);
+    expect(await active()).toEqual(ALL_KEYS);
+  });
+
+  it("nova senha pelo link do e-mail também desliga as chaves da Siri", async () => {
+    const active = await keys();
+    const token = "tokendechavedasiri12345";
+    await admin`insert into verification (id, identifier, value, "expiresAt", "createdAt", "updatedAt")
+      values (${token}, ${"reset-password:" + token}, ${userId}, now() + interval '30 minutes', now(), now())`;
+    expect((await call("/reset-password", { token, newPassword: NEW })).status).toBe(200);
+    expect(await active()).toEqual(KEPT_KEYS);
   });
 
   it("falha no e-mail de aviso não desfaz a troca", async () => {

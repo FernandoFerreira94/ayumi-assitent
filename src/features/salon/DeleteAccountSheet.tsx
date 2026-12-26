@@ -7,7 +7,8 @@ import { IconTile } from "@/components/ui/Icon";
 import { Reserva } from "@/components/ui/Reserva";
 import { TypeToConfirmSheet } from "@/components/ui/TypeToConfirmSheet";
 import { useGlass } from "@/features/glass/useGlass";
-import { unlinkWidgetOnSignOut } from "@/features/native/widget";
+import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { setLeaving } from "@/features/native/widget-core";
 import { authClient } from "@/lib/auth-client";
 import { deleteAccount } from "./actions";
 
@@ -27,8 +28,10 @@ export function DeleteAccountSheet({ variant = "link" }: { variant?: "link" | "r
       notify.error(res && !res.ok ? res.code : "NETWORK", () => void confirm(text));
       return false;
     }
-    await unlinkWidgetOnSignOut();
+    await unlinkDeviceOnSignOut();
     await authClient.signOut().catch(() => undefined);
+    // Segue sem recarregar: o próximo login precisa poder ligar o aparelho
+    setLeaving(false);
     notify.success("Conta excluída", "Seus dados foram apagados.");
     router.replace("/login");
     router.refresh();
