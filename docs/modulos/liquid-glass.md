@@ -24,3 +24,8 @@ _Atualizado em 26/12/2026._
 - Avisos: toda chamada de ação do servidor passa por `lib/or-offline.ts` (`orOffline`), que troca a queda de internet pelo aviso NETWORK. Erro por código: `notify.error(code)`. Título sem ponto final. Formulário com `action` e `defaultValue`: `onReset={keepTyped}` (`lib/keep-typed.ts`), senão o React apaga o que foi escrito quando o salvar falha.
 - Importe o motor por `ui/vidro-motor.ts`, não direto do kit: ele desliga a fusão entre botões vizinhos (o + da barra grudava nos botões que passavam por baixo ao rolar).
 - Com uma folha aberta, o botão do aviso não recebe o toque (igual ao Sonner hoje).
+- Teste e2e com o motor ligado: `motorSemDesenho(context)` (`tests/e2e/sem-webgl2.ts`), que monta e mede tudo sem pintar. Sem placa de vídeo pintar custa segundos por tela. Fluxo em que o vidro não é o assunto: `semWebGL2`. Antes do primeiro toque numa tela da conta: `vidroLigado(page)`.
+
+## Antes de abrir para todos
+- Computador sem placa de vídeo (ou com ela desligada no navegador) desenha por software e trava alguns segundos ao abrir a tela: cair no fundo do CSS nesses casos (`failIfMajorPerformanceCaveat`).
+- Uma linha na página de privacidade sobre a nota do atendimento.

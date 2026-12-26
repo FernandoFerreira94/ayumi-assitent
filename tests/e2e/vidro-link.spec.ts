@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { expect as baseExpect, test as base, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { lastCodeSentTo } from "./fake-whatsapp";
+import { motorSemDesenho } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -114,7 +115,8 @@ test("agenda do começo ao fim no vidro", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("tela estreita (360 px): agenda sem nada passar da largura", async ({ page }) => {
+test("tela estreita (360 px): agenda sem nada passar da largura", async ({ page, context }) => {
+  await motorSemDesenho(context);
   await page.setViewportSize({ width: 360, height: 740 });
   const { id, slug } = await seed();
   await bookWithGlass(page, slug, "360");
@@ -136,7 +138,8 @@ test("sem WebGL2 e com movimento reduzido também agenda", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("quem volta remarca pelas ações em vidro", async ({ page }) => {
+test("quem volta remarca pelas ações em vidro", async ({ page, context }) => {
+  await motorSemDesenho(context);
   const { id, slug, service } = await seed();
   const phone = await identify(page);
   const [cli] = await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Bia Souza', ${phone.e164}) returning id`;
@@ -158,7 +161,8 @@ test("quem volta remarca pelas ações em vidro", async ({ page }) => {
   expect(row.starts_at.getTime()).not.toBe(start.getTime());
 });
 
-test("quem volta dá a nota da última visita, uma vez", async ({ page }) => {
+test("quem volta dá a nota da última visita, uma vez", async ({ page, context }) => {
+  await motorSemDesenho(context);
   const { id, slug, service } = await seed();
   const phone = await identify(page);
   const [cli] = await sql`insert into clients (tenant_id, name, phone_e164) values (${id}, 'Bia Souza', ${phone.e164}) returning id`;

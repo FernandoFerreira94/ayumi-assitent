@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { expect, test as base } from "./fixtures";
+import { motorSemDesenho } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -45,7 +46,8 @@ test.beforeEach(async ({ context }) => {
   await sql.end();
 });
 
-test("folha do dia em vidro: cabe na tela e a roleta não fecha a folha", async ({ page }) => {
+test("folha do dia em vidro: cabe na tela e a roleta não fecha a folha", async ({ page, context }) => {
+  await motorSemDesenho(context);
   await page.goto(`/agenda?d=${day(3)}`);
   await page.getByRole("button", { name: /Bia Souza/ }).first().click();
   const sheet = page.getByRole("dialog");
@@ -93,7 +95,8 @@ test("aceitar o pedido confirma, também em aparelho sem WebGL2", async ({ page 
   await expect(page.getByText(/^Remarcado para/)).toBeVisible(SLOW);
 });
 
-test("Pendências: mesmo desenho e recusar mantém o horário", async ({ page }) => {
+test("Pendências: mesmo desenho e recusar mantém o horário", async ({ page, context }) => {
+  await motorSemDesenho(context);
   await page.goto("/pendencias");
   const card = page.getByRole("listitem").filter({ hasText: "Bia Souza" });
   await expect(card.getByRole("button", { name: /^Aceitar .* às 12:00$/ })).toBeVisible(SLOW);

@@ -6,7 +6,7 @@ import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { weekdayOf } from "../../src/features/hours/slots";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { perfilCompleto } from "./perfil-salao";
-import { semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -194,6 +194,7 @@ test("cadastro: o botão mostra o salvo, sem aviso no topo; promoção ganha o s
 });
 
 test("com o motor ligado: sair da conta pergunta no meio da tela", async ({ page, context }, info) => {
+  await motorSemDesenho(context);
   test.setTimeout(120_000); // WebGL em software no CI: cada toque espera a página
   await estudio(context);
   await page.goto("/");
