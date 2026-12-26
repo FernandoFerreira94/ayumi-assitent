@@ -164,7 +164,9 @@ export function BuscaVidro({
         className="busca-vidro w-full! shrink-0"
         empty={
           <span className="grid justify-items-center gap-3">
-            <Mascot mood="thinking" size={64} season={null} />
+            <span className="busca-arte">
+              <Mascot mood="thinking" size={64} season={null} />
+            </span>
             {typed ? (
               <>
                 <b className="text-base">{failed ? "Nenhuma tela" : "Nada"} com &ldquo;{typed}&rdquo;</b>

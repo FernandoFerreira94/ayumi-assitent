@@ -5558,6 +5558,19 @@ html[data-tema-vidro] label > input[type="search"].bg-transparent {
 .busca-vidro .px-4.py-6 {
   opacity: 1;
 }
+/* Celular com teclado: a lista da biblioteca mede a tela inteira (60vh) e passava por baixo do teclado, e aí a folha
+   toda rolava. Aqui ela cabe no que sobra e só ela rola. --lupa-topo = o que fica acima da lista (folha, título e
+   campo); com a linha de filtros, mais 54px. */
+html[data-kb] [data-vaul-drawer] .busca-vidro [role="listbox"] {
+  --lupa-topo: 192px;
+  max-height: min(20rem, max(96px, calc(var(--vvh) - env(safe-area-inset-top, 0px) - var(--lupa-topo))));
+}
+html[data-kb] [data-vaul-drawer] .busca-vidro [data-glass-host]:has([data-glass-pick]) [role="listbox"] {
+  --lupa-topo: 246px;
+}
+html[data-kb] .busca-vidro .busca-arte {
+  display: none;
+}
 
 
 /* ===== Liquid Glass: clientes ===== */
