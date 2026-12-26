@@ -1,7 +1,7 @@
 /** Linhas e frases da tela de conferência. Puro: a tela só mostra o que sai daqui. */
 import { daySpan, outsideHours, pauseOverlap } from "@/features/appointments/agenda-grid";
 import { dayShort } from "@/features/appointments/day-short";
-import { hhmm } from "@/features/appointments/timeline";
+import { duration, hhmm } from "@/features/appointments/timeline";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import type { Linha, Efeito } from "@/components/ui/Conferencia";
 import type { Outcome } from "@/features/wallet/rules";
@@ -62,6 +62,8 @@ export type Mudanca = {
   servico: string;
   servicoAntes?: string;
   preco?: string;
+  /** Em minutos; a linha só aparece quando muda. */
+  duracao?: { de: number; para: number };
   de: Momento;
   para: Momento;
   /** Faixa da pausa que o horário novo pega, "12:00 às 13:00". */
@@ -89,6 +91,7 @@ export function avisosDoExpediente(
   };
 }
 
+const tempo = (min: number) => duration({ start: 0, end: min });
 const momento = (m: Momento) => `${dayShort(m.date).toLowerCase()}, ${m.time}`;
 
 export function conferenciaDaMudanca(m: Mudanca): { titulo: string; linhas: Linha[]; efeitos: Efeito[]; caixa?: string } {
@@ -101,13 +104,19 @@ export function conferenciaDaMudanca(m: Mudanca): { titulo: string; linhas: Linh
       ? [{ label: "Profissional", value: m.para.professional, ...antes(m.de.professional, m.para.professional) }]
       : []),
     { label: "Quando", value: momento(m.para), ...antes(momento(m.de), momento(m.para)) },
+    ...(m.duracao && m.duracao.de !== m.duracao.para
+      ? [{ label: "Duração", value: tempo(m.duracao.para), antes: tempo(m.duracao.de) }]
+      : []),
     ...(m.preco ? [{ label: "Valor", value: m.preco }] : []),
   ];
   const aviso = m.podeAvisar
     ? `${nome} ainda não sabe da mudança. Marque abaixo se quiser avisar agora.`
     : m.semTelefone
       ? `${nome} não tem WhatsApp. Avise por onde vocês conversam.`
-      : "";
+      : // Só a profissional mudou: o servidor não manda nada, e o resumo diz
+        momento(m.de) === momento(m.para)
+        ? "Nenhuma mensagem é enviada."
+        : "";
   const efeitos: Efeito[] = [
     ...(aviso ? [{ tom: "info" as const, texto: aviso }] : []),
     ...(m.pausa ? [{ tom: "wait" as const, texto: `Pega sua pausa, das ${m.pausa}.` }] : []),

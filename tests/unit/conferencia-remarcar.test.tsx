@@ -47,6 +47,13 @@ const mudanca = (extra: Partial<Mudanca> = {}): Mudanca => ({
 });
 
 describe("conferenciaDaMudanca", () => {
+  it("linha Duração só quando ela muda", () => {
+    const l = conferenciaDaMudanca(mudanca({ duracao: { de: 60, para: 90 } })).linhas;
+    expect(l).toContainEqual({ label: "Duração", value: "1h30", antes: "1h" });
+    const igual = conferenciaDaMudanca(mudanca({ duracao: { de: 60, para: 60 } })).linhas;
+    expect(igual.map((x) => x.label)).not.toContain("Duração");
+  });
+
   it("antes e depois, valor e a caixa de aviso", () => {
     expect(conferenciaDaMudanca(mudanca())).toEqual({
       titulo: "Remarcar para este horário?",

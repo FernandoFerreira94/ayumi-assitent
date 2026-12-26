@@ -360,6 +360,62 @@ describe("arrastar confere antes de salvar", () => {
     expect(aberta()).toBeNull();
   });
 
+  /** Seta para baixo (15 min) e a espera do teclado antes de abrir o resumo. */
+  async function arrow(name = /Cliente a/) {
+    fireEvent.keyDown(card(name), { key: "ArrowDown" });
+    await wait(600);
+  }
+
+  it("teclado + Voltar: o bloco volta ao horário antigo e o próximo movimento parte dele", async () => {
+    setup();
+    await arrow();
+    await press("Voltar");
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    await arrow();
+    expect(resumo().querySelector("del")).toHaveTextContent("seg 07/01, 10:00");
+    await press("Remarcar");
+    expect(rescheduleAppointment).toHaveBeenCalledWith("a", "2030-01-07", "10:15", 60, false, undefined, false, undefined, AT_10);
+  });
+
+  it("teclado em dois blocos: o primeiro volta ao lugar", async () => {
+    setup({
+      appointments: [
+        { ...appt("a", "p2", "rosa", 600), clientPhone: PHONE },
+        { ...appt("z", "p2", "rosa", 840), clientPhone: PHONE },
+      ],
+    });
+    fireEvent.keyDown(card(), { key: "ArrowDown" });
+    await arrow(/Cliente z/);
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    await press("Voltar");
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    expect(card(/Cliente z/)).toHaveAccessibleName(/14:00 a 15:00/);
+  });
+
+  it("teclado depois de uma mudança já salva: Voltar mantém o que foi salvo", async () => {
+    setup();
+    await drag(100, -80);
+    await press("Remarcar");
+    await arrow();
+    await press("Voltar");
+    expect(card()).toHaveAccessibleName(/09:00 a 10:00/);
+    expect(card().style.left).not.toContain("33.3333%");
+  });
+
+  it("troca só de profissional diz que nenhuma mensagem é enviada", async () => {
+    setup();
+    await drag(100, 0);
+    expect(resumo()).toHaveTextContent("Nenhuma mensagem é enviada.");
+  });
+
+  it("a alça de cima muda começo e duração: o resumo mostra as duas", async () => {
+    setup();
+    await drag(300, 0);
+    await drag(300, -40, card().querySelector('[data-h="t"]')!);
+    expect(resumo()).toHaveTextContent("Duração1h1h30");
+    expect([...resumo().querySelectorAll("del")].map((d) => d.textContent)).toContain("1h");
+  });
+
   it("soltar na própria coluna no mesmo horário não faz nada", async () => {
     setup();
     await drag(320, 0);

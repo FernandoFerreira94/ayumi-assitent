@@ -321,7 +321,8 @@ export function AgendaDay({
   /** Horário (e profissional, se trocou) que a tela mostra antes de o servidor responder. */
   const patch = (span: Span, to?: string) =>
     to ? { ...span, professionalId: to, proColor: column(to)?.color } : span;
-  // O bloco em conferência fica onde foi solto sem entrar em `moved`: fechar ou trocar de bloco já o devolve
+  // `ask` desenha o destino por cima; `moved` só guarda o que ainda não está salvo até o resumo abrir (setas) ou o
+  // que já foi enviado. Assim, fechar ou trocar de bloco devolve o anterior sozinho
   const appts = appointments.map((a) => {
     const shown = moved[a.id] ? { ...a, ...moved[a.id] } : a;
     return ask && !ask.busy && ask.a.id === a.id ? { ...shown, ...patch(ask.span, ask.swap?.to) } : shown;
@@ -439,6 +440,8 @@ export function AgendaDay({
       ...avisosDoExpediente(para, span.end - span.start, proWeek),
       podeAvisar: newStart && !!a.clientPhone && isFuture(date, para.time),
       semTelefone: !a.clientPhone,
+      // A alça de cima muda começo e duração juntos
+      duracao: { de: from.end - from.start, para: span.end - span.start },
     });
   }
 
@@ -450,6 +453,9 @@ export function AgendaDay({
     if (move.span.start === move.from.start && !move.swap) return void save(move, false);
     // Já com o resumo aberto (outro bloco), o foco a devolver continua sendo o de antes dele
     if (!document.activeElement?.closest("[role=alertdialog]")) foco.guardar();
+    // As setas já tinham movido o bloco: volta ao começo antigo (a profissional de uma troca já salva fica)
+    const id = move.a.id;
+    setMoved((m) => (m[id] ? { ...m, [id]: { ...m[id], ...move.from } } : m));
     setAsk({ ...move, key: ++asks.current, resumo: resumoDe(move), busy: false });
   }
 
@@ -707,7 +713,7 @@ export function AgendaDay({
     if (k) clearTimeout(k.timer);
     const from = k?.id === a.id ? k.from : { start: a.start, end: a.end };
     if (k && k.id !== a.id) drop(k.id, k.span, k.from, "move");
-    setMoved((m) => ({ ...m, [a.id]: span }));
+    setMoved((m) => ({ ...m, [a.id]: { ...m[a.id], ...span } }));
     keyMove.current = {
       id: a.id,
       from,
