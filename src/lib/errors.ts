@@ -113,6 +113,7 @@ export const ERROR_MESSAGES = {
   ADMIN_CODE_INVALID: "Código incorreto. Confira o app autenticador e tente de novo.",
   ADMIN_CODE_LOCKED: "Muitos códigos errados. Espere 15 minutos para tentar de novo.",
   ADMIN_CODE_BUSY: "Outra confirmação está em andamento. Tente de novo em instantes.",
+  ADMIN_PASSWORD_REQUIRED: "Digite a senha da sua conta.",
   ADMIN_2FA_OFF: "Esta conta ainda não tem o app autenticador ativado. Ative antes de mexer na conta que recebe.",
   ACCOUNT_READ_ONLY: "Sua conta está só para consulta. Veja os detalhes em Meu plano.",
   NOT_BIRTHDAY: "Este cliente não faz aniversário hoje, então não dá para dar o presente agora.",
