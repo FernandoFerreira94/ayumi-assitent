@@ -1,6 +1,6 @@
 // @vitest-environment node
 import postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { assertTestDatabase } from "../db-guard";
 import { MpApiError, type BillingGateway, type MpPreapproval } from "@/features/billing/gateway";
 
@@ -58,6 +58,9 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
       },
       async getAuthorizedPayment() {
         throw new Error("não deve ler cobrança");
+      },
+      async listAuthorizedPayments() {
+        throw new Error("não deve listar cobranças");
       },
       async cancelPreapproval(id) {
         if (cancelBroken.includes(id)) throw new MpApiError(500);
@@ -332,6 +335,109 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
     expect(r).toEqual({ checked: 1, changed: 1, expired: 0, failed: 0 });
     expect(await statusOf(s)).toBe("active");
     expect(await packStatus(id)).toBe("pending");
+  });
+
+  describe("proposta e conserto do valor", () => {
+    const requestedAt = "2026-11-20T12:00:00.000Z";
+    const back = { planId: "individual", interval: "month", autoAgenda: false, amountCents: 3990, requestedAt, offer: { fullCents: 3990 } };
+    const live = async (tenant: string, mp: string, offer = false) => {
+      const id = await sub(tenant, "active", { mp, nextPaymentAt: NEXT });
+      if (offer) await admin`update billing_subscriptions set amount_cents = 3391, pending_change = ${admin.json(back)} where id = ${id}`;
+      return id;
+    };
+    const courtesy = (tenant: string, id: string, endsAt: string) =>
+      admin`insert into billing_courtesy_grants (tenant_id, subscription_id, days, source, starts_at, ends_at)
+        values (${tenant}, ${id}, 14, 'cancel_offer', ${requestedAt}, ${endsAt})`;
+    const rowOf = async (id: string) => (await admin`select * from billing_subscriptions where id = ${id}`)[0];
+    /** Fake com o valor do MP em memória: o que é escrito aparece na leitura seguinte. */
+    const stateful = (mp: Record<string, { status: MpPreapproval["status"]; externalReference: string; amountCents: number }>) => {
+      const { gw } = fake(mp);
+      const writes: string[] = [];
+      gw.updatePreapprovalAmount = async (id, cents) => {
+        writes.push(`amount ${id} ${cents}`);
+        mp[id]!.amountCents = cents;
+      };
+      gw.resumePreapproval = async (id) => {
+        writes.push(`resume ${id}`);
+        mp[id]!.status = "authorized";
+      };
+      gw.listAuthorizedPayments = vi.fn(async (preapprovalId: string) => [
+        {
+          id: "ap-1",
+          preapprovalId,
+          status: "processed",
+          paymentStatus: "approved" as const,
+          paymentId: "pay-1",
+          amountCents: 3391,
+          paidAt: new Date("2026-12-04T12:00:00Z"),
+        },
+      ]);
+      return { gw, writes };
+    };
+    afterEach(async () => {
+      await admin`delete from billing_courtesy_grants`;
+    });
+
+    it("aviso perdido: registra a cobrança e volta ao valor cheio; repetir não escreve de novo", async () => {
+      const id = await live(A, "pre-1", true);
+      await courtesy(A, id, "2026-12-03T12:00:00Z");
+      const { gw, writes } = stateful({ "pre-1": { status: "authorized", externalReference: id, amountCents: 3391 } });
+      await sync.runBillingSync(gw, NOW);
+      expect(await admin`select amount_cents from billing_payments`).toEqual([{ amount_cents: 3391 }]);
+      expect(await rowOf(id)).toMatchObject({ amount_cents: 3990, pending_change: null });
+      expect(writes).toEqual(["amount pre-1 3990"]);
+      await sync.runBillingSync(gw, NOW);
+      expect(writes).toEqual(["amount pre-1 3990"]);
+    });
+
+    it("cortesia em curso: não busca cobranças", async () => {
+      const id = await live(A, "pre-1", true);
+      await courtesy(A, id, "2026-12-20T12:00:00Z");
+      const { gw, writes } = stateful({ "pre-1": { status: "paused", externalReference: id, amountCents: 3391 } });
+      await sync.runBillingSync(gw, NOW);
+      expect(gw.listAuthorizedPayments).not.toHaveBeenCalled();
+      expect(writes).toEqual([]);
+    });
+
+    it("MP com desconto e linha cheia, sem proposta: o MP volta ao valor da linha", async () => {
+      const id = await live(A, "pre-1");
+      const { gw, writes } = stateful({ "pre-1": { status: "authorized", externalReference: id, amountCents: 3391 } });
+      await sync.runBillingSync(gw, NOW);
+      expect(writes).toEqual(["amount pre-1 3990"]);
+      expect((await rowOf(id)).status).toBe("active");
+    });
+
+    it("pausada com valor errado e sem cortesia: retoma, conserta e não vira past_due", async () => {
+      const id = await live(A, "pre-1");
+      const { gw, writes } = stateful({ "pre-1": { status: "paused", externalReference: id, amountCents: 3391 } });
+      await sync.runBillingSync(gw, NOW);
+      expect(writes).toEqual(["resume pre-1", "amount pre-1 3990"]);
+      expect((await rowOf(id)).status).toBe("active");
+    });
+
+    it("valores iguais: nenhuma escrita no MP", async () => {
+      const id = await live(A, "pre-1");
+      const { gw, writes } = stateful({ "pre-1": { status: "authorized", externalReference: id, amountCents: 3990 } });
+      await sync.runBillingSync(gw, NOW);
+      expect(writes).toEqual([]);
+    });
+
+    it("falha no conserto de uma linha não para as outras", async () => {
+      const a = await live(A, "pre-1");
+      const b = await live(B, "pre-2");
+      const { gw, writes } = stateful({
+        "pre-1": { status: "authorized", externalReference: a, amountCents: 3391 },
+        "pre-2": { status: "authorized", externalReference: b, amountCents: 3391 },
+      });
+      const write = gw.updatePreapprovalAmount;
+      gw.updatePreapprovalAmount = async (id, cents) => {
+        if (id === "pre-1") throw new MpApiError(500);
+        await write(id, cents);
+      };
+      const r = await sync.runBillingSync(gw, NOW);
+      expect(r.failed).toBe(1);
+      expect(writes).toEqual(["amount pre-2 3990"]);
+    });
   });
 
   it("assinaturas canceled, expired e de cortesia (sem preapproval) não entram na conferência", async () => {

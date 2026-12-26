@@ -28,7 +28,8 @@ export class CourtesyError extends Error {
   }
 }
 
-const lock = (tenantId: string) => sql`select pg_advisory_xact_lock(hashtext(${`billing:${tenantId}`}))`;
+/** Lock de cobrança do estabelecimento: quem escreve valor ou pausa no MP passa por ele. */
+export const billingLock = (tenantId: string) => sql`select pg_advisory_xact_lock(hashtext(${`billing:${tenantId}`}))`;
 
 const pgCode = (e: unknown): string | undefined => {
   const x = e as { code?: string; cause?: { code?: string } } | null;
@@ -55,7 +56,7 @@ export async function grantCourtesy(
   const mp = await forTransaction(gw);
   try {
     return await db.transaction(async (tx) => {
-      await tx.execute(lock(input.tenantId));
+      await tx.execute(billingLock(input.tenantId));
       // Mesma ordem do checkout: a pendente travada antes de ler a vigente
       const [pending] = await tx
         .select()

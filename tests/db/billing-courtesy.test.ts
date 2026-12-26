@@ -15,6 +15,7 @@ const gw = {
   createPackCheckout: vi.fn(),
   getPayment: vi.fn(),
   findPayments: vi.fn(),
+  listAuthorizedPayments: vi.fn(),
 } satisfies BillingGateway;
 
 const url = process.env.DATABASE_URL;

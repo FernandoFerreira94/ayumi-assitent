@@ -28,6 +28,7 @@ const gw = {
   createPackCheckout: vi.fn(),
   getPayment: vi.fn(),
   findPayments: vi.fn(),
+  listAuthorizedPayments: vi.fn(),
 } satisfies BillingGateway;
 vi.mock("@/features/billing/mercadopago-billing", () => ({ createMercadoPagoBilling: () => gw }));
 
