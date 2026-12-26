@@ -1,8 +1,10 @@
 "use client";
 
+import { Etapas } from "@/components/ui/Etapas";
 import Link from "next/link";
 import { useEffect, useId, useState, useTransition } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
+import { Gatilho } from "@/components/ui/Gatilho";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { CampoBusca } from "@/components/ui/CampoBusca";
 import { Botao } from "@/components/ui/Botao";
@@ -428,6 +430,8 @@ const STEP_TITLE: Record<StepId, string> = {
   services: "Serviços e sessões",
   promo: "Promoção",
 };
+/** O nome curto que cabe nas etapas. */
+const STEP_SHORT: Record<StepId, string> = { kind: "Tipo", scope: "Para quem", services: "Serviços", promo: "Promoção" };
 /** Em que passo está o campo que o servidor recusou. */
 const STEP_OF: Record<string, StepId> = {
   kind: "kind",
@@ -713,11 +717,13 @@ export function NewTemplateSheet({
               </div>
             ) : (
               <>
+                <Etapas nomes={steps.map((s) => STEP_SHORT[s])} atual={step} className="mb-4">
                 <div className="mb-4 flex gap-1.5 *:flex-1" aria-hidden="true">
                   {steps.map((s, i) => (
                     <span key={s} className={`h-1.5 rounded-full ${i <= step ? "bg-primary" : "bg-line"}`} />
                   ))}
                 </div>
+                </Etapas>
 
                 {current === "kind" ? (
                   <div className="grid gap-2" role="radiogroup" aria-label="Tipo de pacote">
@@ -1162,7 +1168,7 @@ export function SellPackageSheet({
       }}
       repositionInputs={false}
     >
-      <Drawer.Trigger className={triggerClassName}>{label}</Drawer.Trigger>
+      <Gatilho className={triggerClassName}>{label}</Gatilho>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content className={sheet(side)}>

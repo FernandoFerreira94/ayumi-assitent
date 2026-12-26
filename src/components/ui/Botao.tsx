@@ -85,17 +85,21 @@ function apertaTexto(host: HTMLElement, largura: number) {
   );
 }
 
-type Props<C extends ElementType> = { como?: C; acao?: boolean } & Omit<ComponentProps<C>, "como" | "acao">;
+type Props<C extends ElementType> = { como?: C; acao?: boolean; claro?: boolean } & Omit<
+  ComponentProps<C>,
+  "como" | "acao" | "claro"
+>;
 
 /**
  * Botão do app. Sem a chave do vidro é o `<button>` (ou `como`) de sempre, com as mesmas classes. Com a chave:
  * - `btn-tint` vira o Action Button da prancha 1: a gota do lado leva o ícone, junta e gira enquanto a tela trabalha, e
  *   mostra o visto se o app avisou que deu certo. Num lugar estreito a gota não cabe e o ícone fica dentro.
  * - `btn-glass` ganha o corpo de vidro claro.
+ * - `claro` deixa esse corpo quase branco, como o grupo do topo.
  * - `acao` pede o Action Button para um botão principal que não usa a classe `btn-tint` no tema atual.
  * Em lista (um por linha) use o `<button>` comum: cada corpo de vidro é um desenho a mais.
  */
-export function Botao<C extends ElementType = "button">({ como, acao = false, ...props }: Props<C>) {
+export function Botao<C extends ElementType = "button">({ como, acao = false, claro = false, ...props }: Props<C>) {
   const Tag = (como ?? "button") as ElementType;
   const p = props as ComponentProps<"button">;
   const glass = useGlass();
@@ -103,7 +107,7 @@ export function Botao<C extends ElementType = "button">({ como, acao = false, ..
   if (!acao && !/\bbtn-tint\b/.test(p.className ?? ""))
     return (
       <Tag {...p} data-glass-host="" className={`vidro-solto ${p.className ?? ""}`}>
-        <Vidro />
+        <Vidro claro={claro} />
         {p.children}
       </Tag>
     );

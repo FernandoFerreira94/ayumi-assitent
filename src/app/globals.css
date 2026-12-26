@@ -6272,7 +6272,7 @@ dialog[data-saindo] .notif-panel {
   margin-block: -3px;
   border: 1px solid rgb(23 20 43 / 0.08);
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.7);
+  background: rgb(255 255 255 / 0.85);
 }
 .topo-item {
   position: relative;
@@ -6442,4 +6442,47 @@ html[data-passa] body {
   .passa-gota[data-fase="volta"] {
     transition: opacity 0.2s;
   }
+}
+
+/* Liquid Stepper do app: menor que o do link, para a pergunta não descer */
+.etapas-lugar {
+  min-height: 62px;
+}
+.etapas li > span:nth-child(2) {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+/* Liquid Glass: iniciais da conta. O aro claro é de quem chama; a conta de vidro fica por dentro */
+.avatar:has(> .avatar-vidro) {
+  background: rgb(255 255 255 / 0.85);
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 0.85),
+    0 0 0 3px color-mix(in srgb, #8b78e6 55%, transparent);
+}
+.sidenav-avatar:has(> .avatar-vidro) {
+  background: none;
+}
+.avatar-vidro {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.size-13 > .avatar-vidro {
+  width: 48px;
+  height: 48px;
+}
+.sidenav-avatar > .avatar-vidro {
+  width: 34px;
+  height: 34px;
+}
+.profile-menu-avatar > .avatar-vidro {
+  width: 48px;
+  height: 48px;
 }

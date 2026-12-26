@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Etapas } from "@/components/ui/Etapas";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
@@ -58,6 +59,7 @@ function Flow({ from, to }: { from: { icon: IconName; tint: Tint; label: string 
 /** Passos curtos em linha: feito (verde com ✓), agora (roxo) e depois (claro). */
 function Steps({ items, current }: { items: { icon: IconName; label: string }[]; current: number }) {
   return (
+    <Etapas nomes={items.map((it) => it.label)} atual={current} label="Passos">
     <ol className="grid grid-cols-3 gap-2" aria-label="Passos">
       {items.map((it, i) => {
         const done = i < current;
@@ -86,6 +88,7 @@ function Steps({ items, current }: { items: { icon: IconName; label: string }[];
         );
       })}
     </ol>
+    </Etapas>
   );
 }
 

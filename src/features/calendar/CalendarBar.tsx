@@ -49,7 +49,7 @@ export function CalendarBar({
           data-glass-host={glass ? "" : undefined}
           className={`${glass ? "vidro vidro-claro topo-voltar" : "btn-glass flex items-center gap-1"} min-h-11 rounded-full pl-3 pr-4 text-[15px] font-bold text-primary-text`}
         >
-          {glass ? <Vidro /> : null}
+          {glass ? <Vidro claro /> : null}
           {chev("M15 5l-7 7 7 7")}
           {back.label}
         </button>
@@ -59,7 +59,7 @@ export function CalendarBar({
       <div className="flex items-center gap-2">
         {loading ? <span className="spin" role="status" aria-label="Carregando atendimentos" /> : null}
         <div data-glass-host={glass ? "" : undefined} className={glass ? "vidro vidro-claro topo-setas" : "btn-glass flex items-center rounded-full"}>
-          {glass ? <Vidro /> : null}
+          {glass ? <Vidro claro /> : null}
           <button
             type="button"
             onClick={onPrev}

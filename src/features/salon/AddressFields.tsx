@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CampoVidro } from "@/components/ui/CampoVidro";
 import { CampoLista } from "@/components/ui/CampoLista";
 import { messageFor } from "@/lib/errors";
 import { cepDigits, maskCep, UFS, type StudioAddress } from "./address";
@@ -76,18 +77,20 @@ export function AddressFields({
     <div className="grid gap-3">
       <label className="grid gap-1 text-sm font-bold">
         CEP
-        <input
-          name="cep"
-          inputMode="numeric"
-          autoComplete="postal-code"
-          placeholder="00000-000"
-          value={value.cep}
-          onChange={(e) => void onCep(e.target.value)}
-          maxLength={9}
-          className={input}
-          aria-invalid={error === "cep" || cepState === "error"}
-          aria-describedby="cep-status"
-        />
+        <CampoVidro>
+          <input
+            name="cep"
+            inputMode="numeric"
+            autoComplete="postal-code"
+            placeholder="00000-000"
+            value={value.cep}
+            onChange={(e) => void onCep(e.target.value)}
+            maxLength={9}
+            className={input}
+            aria-invalid={error === "cep" || cepState === "error"}
+            aria-describedby="cep-status"
+          />
+        </CampoVidro>
       </label>
       <p id="cep-status" aria-live="polite" className="min-h-5 text-sm font-semibold text-muted">
         {cepState === "loading"
@@ -100,67 +103,77 @@ export function AddressFields({
       </p>
       <label className="grid gap-1 text-sm font-bold">
         Rua
-        <input
-          name="street"
-          autoComplete="address-line1"
-          value={value.street}
-          onChange={(e) => set("street", e.target.value)}
-          maxLength={120}
-          className={input}
-          aria-invalid={error === "street"}
-        />
+        <CampoVidro>
+          <input
+            name="street"
+            autoComplete="address-line1"
+            value={value.street}
+            onChange={(e) => set("street", e.target.value)}
+            maxLength={120}
+            className={input}
+            aria-invalid={error === "street"}
+          />
+        </CampoVidro>
       </label>
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
         <label className="grid gap-1 text-sm font-bold">
           Número
-          <input
-            ref={numberRef}
-            name="number"
-            inputMode="text"
-            placeholder="430 ou s/n"
-            value={value.number}
-            onChange={(e) => set("number", e.target.value)}
-            maxLength={10}
-            className={input}
-            aria-invalid={error === "number"}
-          />
+          <CampoVidro>
+            <input
+              ref={numberRef}
+              name="number"
+              inputMode="text"
+              placeholder="430 ou s/n"
+              value={value.number}
+              onChange={(e) => set("number", e.target.value)}
+              maxLength={10}
+              className={input}
+              aria-invalid={error === "number"}
+            />
+          </CampoVidro>
         </label>
         <label className="grid gap-1 text-sm font-bold">
           Complemento
-          <input
-            name="complement"
-            autoComplete="address-line2"
-            placeholder="Sala 2 (opcional)"
-            value={value.complement}
-            onChange={(e) => set("complement", e.target.value)}
-            maxLength={60}
-            className={input}
-          />
+          <CampoVidro>
+            <input
+              name="complement"
+              autoComplete="address-line2"
+              placeholder="Sala 2 (opcional)"
+              value={value.complement}
+              onChange={(e) => set("complement", e.target.value)}
+              maxLength={60}
+              className={input}
+            />
+          </CampoVidro>
         </label>
       </div>
       <label className="grid gap-1 text-sm font-bold">
         Bairro
-        <input
-          name="district"
-          value={value.district}
-          onChange={(e) => set("district", e.target.value)}
-          maxLength={80}
-          className={input}
-          aria-invalid={error === "district"}
-        />
+        <CampoVidro>
+          <input
+            name="district"
+            value={value.district}
+            onChange={(e) => set("district", e.target.value)}
+            maxLength={80}
+            className={input}
+            aria-invalid={error === "district"}
+          />
+        </CampoVidro>
       </label>
       <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
         <label className="grid gap-1 text-sm font-bold">
           Cidade
-          <input
-            name="city"
-            autoComplete="address-level2"
-            value={value.city}
-            onChange={(e) => set("city", e.target.value)}
-            maxLength={80}
-            className={input}
-            aria-invalid={error === "city"}
-          />
+          <CampoVidro>
+            <input
+              name="city"
+              autoComplete="address-level2"
+              value={value.city}
+              onChange={(e) => set("city", e.target.value)}
+              maxLength={80}
+              className={input}
+              aria-invalid={error === "city"}
+            />
+          </CampoVidro>
         </label>
         <label className="grid gap-1 text-sm font-bold">
           UF
