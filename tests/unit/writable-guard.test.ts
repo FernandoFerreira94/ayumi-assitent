@@ -82,6 +82,7 @@ const ALLOWED: Record<string, string> = {
   "payroll/actions.ts:rentPixCode": "leitura: monta o copia e cola do aluguel já fechado",
   "wallet/actions.ts:packageLinkShortcutsAction": "leitura",
   "products/actions.ts:productHistoryAction": "leitura",
+  "recent-actions/actions.ts:loadRecent": "leitura (a conta só para consulta vê a lista, sem ações)",
   "returns/actions.ts:loadReturnSuggestions": "leitura",
   "salon/address-actions.ts:lookupCep": "consulta de CEP, não escreve",
   "wallet/actions.ts:loadPackageTemplates": "leitura",

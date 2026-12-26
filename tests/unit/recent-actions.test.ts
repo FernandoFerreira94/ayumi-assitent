@@ -10,6 +10,8 @@ import {
   returnSpan,
   UNDO_WINDOW_MS,
   undoCancels,
+  undoKind,
+  undoMessage,
   wholeWindow,
   type ApptState,
   type PaymentRow,
@@ -362,5 +364,45 @@ describe("wholeWindow", () => {
   it("a outra lista é cortada no mesmo instante, para nenhuma ação aparecer pela metade", () => {
     expect(wholeWindow(rows(5, 4, 3), rows(4, 3, 2), 3)).toEqual([rows(5, 4, 3), rows(4, 3)]);
     expect(wholeWindow(rows(9, 1), rows(5, 4, 3), 3)).toEqual([rows(9), rows(5, 4, 3)]);
+  });
+});
+
+describe("undoKind", () => {
+  it("escolhe o que fazer pela ação", () => {
+    expect(undoKind(one([], [pay()]))).toBe("payment");
+    expect(undoKind(one([ev({ kind: "confirmed" })], [pay()]))).toBe("payment");
+    expect(undoKind(created)).toBe("cancel");
+    expect(undoKind(moved)).toBe("move");
+    expect(undoKind(one([ev({ kind: "professional_changed" })]))).toBe("move");
+    expect(undoKind(one([movedEv, ev({ id: 3, kind: "confirmed" })]))).toBe("move");
+    expect(undoKind(cancelled)).toBe("status");
+    expect(undoKind(one([ev({ kind: "reopened", fromStatus: "cancelled", toStatus: "done" })]))).toBe("status");
+  });
+});
+
+describe("undoMessage", () => {
+  const msg = (a: RawAction, s: ApptState = state) => undoMessage(a, s, names);
+  const status = (o: Partial<EventRow>) => msg(one([ev({ fromStatus: "confirmed", ...o })]));
+
+  it("um texto por ação", () => {
+    expect(msg(created)).toBe("Agendamento de Ana Souza cancelado");
+    expect(msg(moved, stMoved)).toBe("Ana Souza voltou para 10h");
+    expect(msg(cancelled, stCancelled)).toBe("Ana Souza voltou para a agenda");
+    expect(status({ kind: "confirmed" })).toBe("Confirmação de Ana Souza desfeita");
+    expect(status({ kind: "done" })).toBe("Atendimento de Ana Souza reaberto");
+    expect(status({ kind: "no_show" })).toBe("Falta de Ana Souza desfeita");
+    expect(msg(one([], [pay()]))).toBe("Pagamento de Ana Souza anulado");
+  });
+
+  it("reaberto volta para a situação de antes, mesmo quando aparece como concluído", () => {
+    expect(status({ kind: "resumed", fromStatus: "done" })).toBe("Ana Souza voltou para Concluído");
+    expect(status({ kind: "reopened", fromStatus: "cancelled", toStatus: "done" })).toBe("Ana Souza voltou para Cancelado");
+  });
+
+  it("mudança de outro dia diz o dia; troca de profissional diz de quem é a agenda", () => {
+    const next = one([{ ...movedEv, fromStartsAt: new Date("2026-12-23T15:30:00-03:00") }]);
+    expect(msg(next, stMoved)).toBe("Ana Souza voltou para qua 23/12 · 15h30");
+    const passed = one([ev({ kind: "professional_changed", fromProfessionalId: "bia", toProfessionalId: "ana" })]);
+    expect(msg(passed)).toBe("Ana Souza voltou para a agenda de Bia");
   });
 });

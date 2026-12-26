@@ -3,7 +3,7 @@ import type { IconName } from "@/components/ui/Icon";
 import { professionalName, slotText, type EventKind, type EventRow } from "@/features/appointment-history/text";
 import { METHOD_LABEL, type PaymentMethod } from "@/features/appointments/payment";
 import type { Status } from "@/features/appointments/schema";
-import type { StatusTone } from "@/features/appointments/status-label";
+import { statusLabel, type StatusTone } from "@/features/appointments/status-label";
 import { formatBRL, todayStr } from "@/lib/dates";
 
 export const UNDO_WINDOW_MS = 24 * 3_600_000;
@@ -169,6 +169,17 @@ export function primaryKind(a: RawAction): EventKind | null {
   return e ? shownKind(e) : null;
 }
 
+/**
+ * O que desfazer faz: anular o pagamento, cancelar o que marcou, voltar de lugar ou voltar a situação.
+ * Decide pelo que a ação gravou, não pelo nome dela: `reopened` pode ter terminado em concluído ou falta.
+ */
+export type UndoKind = "payment" | "cancel" | "move" | "status";
+export function undoKind(a: RawAction): UndoKind {
+  if (a.payment) return "payment";
+  if (moveOf(a)) return "move";
+  return a.events[0]!.kind === "created" ? "cancel" : "status";
+}
+
 /** Horário para onde voltaria; null se desfazer não muda de lugar. */
 export function returnSpan(a: RawAction, s: ApptState): Span | null {
   if (a.payment) return null;
@@ -302,4 +313,35 @@ export function actionTitle(
   }
   const kind = primaryKind(a) as keyof typeof VERB;
   return { title: `${VERB[kind]} ${s.clientName}`, detail: "" };
+}
+
+/** O que aparece depois de desfazer. `s` é o horário como estava antes de desfazer. */
+export function undoMessage(a: RawAction, s: ApptState, names: ReadonlyMap<string, string>): string {
+  const name = s.clientName;
+  const kind = undoKind(a);
+  if (kind === "payment") return `Pagamento de ${name} anulado`;
+  if (kind === "cancel") return `Agendamento de ${name} cancelado`;
+  if (kind === "move") {
+    const move = moveOf(a)!;
+    if (move.kind === "professional_changed")
+      return `${name} voltou para a agenda de ${professionalName(move.fromProfessionalId, names)}`;
+    const from = move.fromStartsAt ?? s.startsAt;
+    return `${name} voltou para ${todayStr(from) === todayStr(s.startsAt) ? hourOf(from) : slotText(from)}`;
+  }
+  switch (a.events.at(-1)!.kind) {
+    case "cancelled":
+      return `${name} voltou para a agenda`;
+    case "confirmed":
+      return `Confirmação de ${name} desfeita`;
+    case "done":
+      return `Atendimento de ${name} reaberto`;
+    case "no_show":
+      return `Falta de ${name} desfeita`;
+    default: {
+      // Reaberto: volta para a situação de onde saiu
+      const status = a.events[0]!.fromStatus as Status;
+      const before = { status, startsAt: s.startsAt, depositRequestedCents: null, paidCents: 0, cancelAskedAt: null };
+      return `${name} voltou para ${statusLabel(before, s.startsAt).text}`;
+    }
+  }
 }

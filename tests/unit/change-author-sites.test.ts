@@ -12,6 +12,7 @@ const WRITES: Record<string, string[]> = {
   "features/deposit-proofs/core": ["acceptProof"],
   "features/public-booking/approval": ["approvePublicBooking", "refusePublicBooking"],
   "features/fixed-slots/core": ["bookAll", "createFixedSlot", "updateFixedSlot", "endFixedSlot", "resolveMiss"],
+  "features/recent-actions/undo": ["undoAction"],
 };
 
 const AUTHOR = /staffAuthor\(|CLIENT_LINK|CLIENT_WHATSAPP|SYSTEM/;

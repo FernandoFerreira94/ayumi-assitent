@@ -94,6 +94,8 @@ export const ERROR_MESSAGES = {
   NOT_YET: "Esse período ainda não terminou. Feche depois do último dia ou escolha fechar antes.",
   ALREADY_PAID: "Esse pagamento já foi registrado. Atualize a tela para ver.",
   UNDO_EXPIRED: "Só dá para desfazer no mesmo dia em que o pagamento foi registrado.",
+  UNDO_STALE: "Esse horário mudou depois. Confira antes de desfazer.",
+  RECENT_UNDO_EXPIRED: "Só dá para desfazer em até 24 horas.",
   RECEIPT_INVALID: "Não deu para usar esse arquivo. Envie uma foto ou print de até 2 MB.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   BILLING_UNAVAILABLE: "A assinatura não está disponível agora. Tente de novo em instantes.",
