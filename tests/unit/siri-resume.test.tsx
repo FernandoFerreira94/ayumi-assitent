@@ -4,9 +4,12 @@ import type { WidgetPlugin } from "@/features/native/widget-core";
 
 const mocks = vi.hoisted(() => ({ plugin: vi.fn(), issue: vi.fn() }));
 vi.mock("@/features/native/siri", () => ({ siriPlugin: mocks.plugin }));
-vi.mock("@/features/siri/actions", () => ({ linkSiri: mocks.issue }));
+vi.mock("@/features/siri/actions", () => ({ linkSiri: mocks.issue, unlinkSiri: vi.fn() }));
+vi.mock("@/features/widget/actions", () => ({ unlinkWidget: vi.fn() }));
 
+import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
 import { SiriLink } from "@/features/native/SiriLink";
+import { setLeaving } from "@/features/native/widget-core";
 
 let owner: string | null;
 const plugin: WidgetPlugin = {
@@ -25,6 +28,7 @@ const show = async (state: "visible" | "hidden") => {
 beforeEach(() => {
   vi.clearAllMocks();
   owner = null;
+  setLeaving(false);
   mocks.plugin.mockReturnValue(plugin);
   mocks.issue.mockResolvedValue({ ok: true, data: { token: `bub_${"a".repeat(43)}` } });
 });
@@ -74,6 +78,30 @@ describe("SiriLink", () => {
     owner = null;
     await show("visible");
     expect(mocks.issue).toHaveBeenCalledTimes(1);
+  });
+
+  it("a chave que chega depois da saída da conta não é ligada", async () => {
+    let answer!: (v: unknown) => void;
+    mocks.issue.mockReturnValue(new Promise((r) => (answer = r)));
+    render(<SiriLink owner="t1:u1" />);
+    await flush();
+    await unlinkDeviceOnSignOut();
+    await act(async () => answer({ ok: true, data: { token: `bub_${"a".repeat(43)}` } }));
+    await flush();
+    expect(plugin.link).not.toHaveBeenCalled();
+  });
+
+  it("saindo da conta, voltar para a frente não emite; se a saída for desfeita, liga de novo", async () => {
+    render(<SiriLink owner="t1:u1" />);
+    await flush();
+    await unlinkDeviceOnSignOut();
+    owner = null;
+    await show("visible");
+    expect(mocks.issue).toHaveBeenCalledTimes(1);
+    setLeaving(false);
+    await show("visible");
+    expect(mocks.issue).toHaveBeenCalledTimes(2);
+    expect(owner).toBe("t1:u1");
   });
 
   it("sem o plugin, não escuta nada", () => {

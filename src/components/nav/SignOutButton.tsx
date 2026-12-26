@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Pergunta } from "@/components/ui/Pergunta";
 import { useGlass } from "@/features/glass/useGlass";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { setLeaving } from "@/features/native/widget-core";
 import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
 
@@ -18,6 +19,7 @@ export async function signOutAndReload(): Promise<boolean> {
   await Promise.all([disablePushOnSignOut(), unlinkDeviceOnSignOut()]);
   const res = await authClient.signOut().catch(() => null);
   if (!res || res.error) {
+    setLeaving(false);
     notify.error("NETWORK");
     return false;
   }
