@@ -19,7 +19,7 @@ Atualizado em 15/12/2026 (branch `claude/widget-agenda-android`, ainda não na m
 
 ## Chave e escopo
 
-- Tabela `api_tokens`, escopo **`widget`**, `user_id` preenchido. Máximo de 3 ativas por usuário (`MAX_WIDGET_TOKENS`); as mais antigas são desligadas ao emitir (trava `pg_advisory_xact_lock` por usuário).
+- Tabela `api_tokens`, escopo **`widget`**, `user_id` preenchido. Máximo de 3 ativas por usuário (`MAX_DEVICE_TOKENS`, por escopo, em `features/atalhos/device-key.ts`, que a chave da Siri também usa); as mais antigas são desligadas ao emitir (trava `pg_advisory_xact_lock` por usuário).
 - Isolamento: a rota só aceita escopo `widget`; as rotas `/api/v1/atalhos/*` só aceitam `read` (ver [atalhos.md](atalhos.md)). Uma chave nunca serve no lugar da outra.
 - A cada GET: limite por IP, chave, limite por chave, `membershipOf(userId)` (se saiu do estúdio, desligado), consulta por `withTenant`. Sem chave, chave errada, revogada, escopo errado ou sem vínculo: sempre o mesmo `401 {"erro":"desligado"}`. Limite: 429. Erro: 500 sem detalhe. Nunca loga chave nem nome. `Cache-Control: private, no-store`.
 - A chave fica só no aparelho (SharedPreferences privado), nunca no localStorage da WebView.

@@ -808,7 +808,7 @@ export const ownerNotices = pgTable(
 
 /**
  * Chaves pessoais da API (Siri e Atalhos do iPhone). Só o hash fica aqui; `last4` identifica na tela.
- * Fase 1: escopo `read` (consulta a agenda). Desligada = `revoked_at` preenchido.
+ * Só leitura: `read` (Atalhos), `widget` (Android) e `siri` (app do iPhone). Desligada = `revoked_at` preenchido.
  */
 export const apiTokens = pgTable("api_tokens", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -818,7 +818,7 @@ export const apiTokens = pgTable("api_tokens", {
   userId: text("user_id"),
   name: text("name").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
-  scope: text("scope").notNull().default("read").$type<"read" | "widget">(),
+  scope: text("scope").notNull().default("read").$type<"read" | "widget" | "siri">(),
   last4: text("last4").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
