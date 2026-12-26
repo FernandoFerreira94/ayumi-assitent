@@ -14,3 +14,11 @@ Assinatura da própria Bubbly pelo Mercado Pago (desligada por `BILLING_ENABLED`
 ## Compra de pacote
 
 Pagamento único no Checkout Pro, na conta das assinaturas. `buyPackAction` (só a dona, só salão pago pela Bubbly com direito ao saldo; o valor vem de `packs.ts`) e `openPackCheckout` (reusa a pendente do mesmo pacote e forma por 23 h; 5 compras novas por hora). `applyPackPayment` é idempotente e chamada por três caminhos: webhook (tópico `payment`), volta à tela (`syncMyPacksAction`) e `billing-sync` (`syncPendingPacks`, vira `cancelled` após 48 h; pagamento atrasado ainda aprova). Só `refunded` é final, e contestação conta como reembolso. Log `billing_pack_double_payment` = devolver o segundo pagamento no painel do MP. Cada compra manda o `notification_url` com o tópico `payment`.
+
+## Proposta ao cancelar
+
+- **Quem vê** (`offer.ts#offerFor`): uma vez por conta, só mensal no cartão, em dia, sem cortesia em curso e com a nova cobrança a até 85 dias (o MP cancela a pausa de 90).
+- **Valor:** 14 dias grátis e 15% em uma mensalidade, só sobre o plano, preço final para baixo. Sem coluna nova: `amount_cents` recebe o valor com desconto e `pending_change` guarda a volta ao cheio (`offer.fullCents`), aplicada na primeira cobrança aprovada.
+- **Aceitar** (`courtesy.ts`): baixar o valor no MP, pausar, gravar, nesta ordem (pausada recusa valor novo). Pausa falhou: restaura o valor.
+- **Trocar de plano:** compara valor cheio com valor cheio; subir espera a cobrança com desconto (`BILLING_OFFER_ACTIVE`); descer e desfazer mantêm a volta.
+- **`billing-sync`:** assinatura em dia com valor no MP diferente do gravado é levada ao da linha (pausada sem cortesia é retomada antes); sem cortesia em curso, busca as cobranças e aplica como o aviso faria.
