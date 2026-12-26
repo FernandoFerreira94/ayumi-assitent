@@ -20,7 +20,7 @@ import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { datePhrase } from "@/features/messaging/date-pref";
 import { sendRescheduleOffer, type OfferSendResult } from "@/features/reschedule-offers/send";
-import { effectiveEditNotice, sendConfirmedRescheduleNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
+import { effectiveEditNotice } from "@/features/messaging/reschedule-send";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
@@ -50,6 +50,7 @@ import {
 } from "./core";
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
+import { notifyReschedule } from "./notify-reschedule";
 import { acceptsAsked, isPastMove } from "./reschedule-rules";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { bookingOptions, serviceOptionsByPro, type BookingOptions } from "./options";
@@ -942,24 +943,6 @@ async function isAskedSlot(tx: Tx, id: string, startsAt: Date): Promise<boolean>
 /** Aceitou o horário que a cliente pediu: fica confirmado, e o aviso sai da fila (o worker reabriria a confirmação). */
 const confirmAsked = (tx: Tx, id: string) =>
   tx.update(appointments).set({ status: "confirmed", rescheduleNoticeAt: null }).where(eq(appointments.id, id));
-
-/**
- * Manda o aviso de remarcação pelo WhatsApp do próprio estúdio. Nunca lança. `confirmedAt` = o horário já ficou
- * confirmado neste início: o aviso não pede confirmação.
- */
-async function notifyReschedule(tenantId: string, id: string, confirmedAt?: Date): Promise<RescheduleNoticeResult> {
-  try {
-    const wa = await loadWaTenant(getDb(), tenantId);
-    const port = wa ? await messagingForTenant(wa) : null;
-    return await withTenant(tenantId, (tx) =>
-      confirmedAt
-        ? sendConfirmedRescheduleNotice(tx, tenantId, id, confirmedAt, port)
-        : sendRescheduleNotice(tx, tenantId, id, port),
-    );
-  } catch {
-    return "error";
-  }
-}
 
 const paymentInput = z.object({
   id: z.string().uuid(),
