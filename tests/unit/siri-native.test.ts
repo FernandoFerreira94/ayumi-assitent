@@ -60,6 +60,28 @@ describe("projeto Xcode", () => {
   });
 });
 
+describe("manifesto de privacidade", () => {
+  it("declara o UserDefaults (CA92.1), sem rastreamento", () => {
+    const manifesto = ler(`${APP}/PrivacyInfo.xcprivacy`);
+    expect(manifesto).toMatch(
+      /<key>NSPrivacyAccessedAPIType<\/key>\s*<string>NSPrivacyAccessedAPICategoryUserDefaults<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>\s*<string>CA92\.1<\/string>/,
+    );
+    expect(manifesto).toMatch(/<key>NSPrivacyTracking<\/key>\s*<false\/>/);
+  });
+
+  it("vai dentro do app (grupo App e Resources)", () => {
+    const nome = "PrivacyInfo.xcprivacy";
+    const ref = /([0-9A-F]{24}) \/\* PrivacyInfo\.xcprivacy \*\/ = \{isa = PBXFileReference;/.exec(secao("PBXFileReference"));
+    expect(ref).not.toBeNull();
+    const build = new RegExp(
+      `([0-9A-F]{24}) /\\* ${nome} in Resources \\*/ = \\{isa = PBXBuildFile; fileRef = ${ref![1]} `,
+    ).exec(secao("PBXBuildFile"));
+    expect(build).not.toBeNull();
+    expect(secao("PBXResourcesBuildPhase")).toContain(`${build![1]} /* ${nome} in Resources */`);
+    expect(secao("PBXGroup")).toContain(`${ref![1]} /* ${nome} */`);
+  });
+});
+
 describe("comandos de voz", () => {
   const intents = ler(`${SIRI}/BubblyIntents.swift`);
   const atalhos = ler(`${SIRI}/BubblyShortcuts.swift`);
@@ -99,6 +121,12 @@ describe("chave no aparelho", () => {
     expect(store).toContain("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly");
     expect(store).toContain('"br.app.bubbly.siri"');
     expect(store).toContain('"siri_ligada"');
+  });
+
+  it("sem vínculo não apaga a chave (falha passageira do Keychain)", () => {
+    const semVinculo = ler(`${SIRI}/SiriClient.swift`).split("guard let link = SiriStore.read() else {")[1]!.split("}")[0]!;
+    expect(semVinculo).toContain("return signIn");
+    expect(semVinculo).not.toContain("clear");
   });
 
   it("não vai para log nem segue redirecionamento", () => {

@@ -24,10 +24,9 @@ enum SiriClient {
     }
 
     static func fala(_ comando: String) async -> String {
-        guard let link = SiriStore.read() else {
-            _ = SiriStore.clear()
-            return signIn
-        }
+        // Sem apagar aqui: read() já limpa a sobra de outra instalação, e uma falha passageira do Keychain não pode
+        // derrubar uma chave boa
+        guard let link = SiriStore.read() else { return signIn }
         guard let url = URL(string: "\(link.baseUrl)/api/v1/siri/\(comando)") else { return failed }
 
         let config = URLSessionConfiguration.ephemeral
