@@ -15,7 +15,7 @@ Atualizado em 26/12/2026.
 
 ## Em vidro (só com a chave, prancha 13)
 - `features/search/BuscaVidro.tsx` usa o `glass-search` do kit: campo que cresce, fontes Clientes, Serviços e Telas, e "Mais usados" enquanto está vazio. `SearchHost` escolhe entre ela e a lista de sempre; se o arquivo do vidro não baixar, fica a de sempre.
-- Dados: `data-core.ts` (consulta por estabelecimento, respeita o que o profissional pode ver) e `actions.ts` (`searchDataAction`, só leitura). O texto digitado nunca vai para log. "Telas" espera até 900 ms pelos dados para o destaque não pular de linha.
+- Dados: `data-core.ts` (consulta por estabelecimento, respeita o que o profissional pode ver) e `actions.ts` (`searchDataAction`, só leitura). O texto digitado nunca vai para log. "Telas" espera até 3 s pelos dados para o destaque não pular de linha.
 - Cliente abre a ficha; serviço abre `/servicos?q=<nome>` já filtrado (`ServicesCatalog startQuery`).
 
 ## Como acrescentar um destino

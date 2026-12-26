@@ -20,7 +20,7 @@ const MAX_QUERY = 200;
 /** Espera a pessoa parar de digitar antes de ir ao servidor. */
 const DEBOUNCE_MS = 200;
 /** Quanto as telas, que já estão no aparelho, esperam pela resposta do servidor. */
-const TOGETHER_MS = 900;
+const TOGETHER_MS = 3000;
 /** Os filtros saem do campo logo que ele fica vazio, em foco (na prancha, 400 ms). */
 const LAYERS_AFTER_MS = 400;
 
