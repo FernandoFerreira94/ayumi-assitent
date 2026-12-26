@@ -1,6 +1,7 @@
 import { and, eq, max } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clients, messages, tenants } from "@/db/schema";
+import { isOfficial } from "./official-account";
 
 /** Janela de atendimento do WhatsApp oficial: só dá para mandar texto livre até 24h depois da última mensagem da cliente. */
 export const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -38,7 +39,7 @@ export async function loadHandoff(tx: Tx, tenantId: string, clientId: string, no
     .innerJoin(tenants, eq(tenants.id, clients.tenantId))
     .where(and(eq(clients.id, clientId), eq(clients.tenantId, tenantId)));
   // Cliente anonimizada guarda "anon:<id>", que não é telefone
-  if (row?.provider !== "meta" || !row.phone || !/^\+\d+$/.test(row.phone)) return null;
+  if (!row || !isOfficial(row.provider) || !row.phone || !/^\+\d+$/.test(row.phone)) return null;
   const last = await lastInboundAt(tx, tenantId, row.phone);
   return isWindowOpen(last, now) ? null : { phoneDigits: row.phone.slice(1), everWrote: last !== null };
 }

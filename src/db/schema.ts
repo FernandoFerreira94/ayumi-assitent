@@ -366,6 +366,43 @@ export const whatsappMetaTemplates = pgTable(
   (t) => [primaryKey({ columns: [t.tenantId, t.key] })],
 );
 
+/** Conta do salão na Gupshup (0167). webhook_secret e app_token ficam cifrados (token-crypto do Google). */
+export const whatsappGupshupAccounts = pgTable("whatsapp_gupshup_accounts", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  appId: text("app_id").notNull().unique(),
+  wabaId: text("waba_id"),
+  phoneNumberId: text("phone_number_id").notNull().unique(),
+  displayPhone: text("display_phone"),
+  verifiedName: text("verified_name"),
+  quality: text("quality"),
+  webhookSecret: text("webhook_secret").notNull(),
+  /** Token do app, válido por 24h; nulo até o primeiro uso (`gupshup-token.ts`). */
+  appToken: text("app_token"),
+  appTokenExpiresAt: timestamp("app_token_expires_at", { withTimezone: true }),
+  connectedAt: timestamp("connected_at", { withTimezone: true }),
+  disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
+  disconnectReason: text("disconnect_reason"),
+  templatesSyncedAt: timestamp("templates_synced_at", { withTimezone: true }),
+  templatesNotifiedAt: timestamp("templates_notified_at", { withTimezone: true }),
+  appSyncedAt: timestamp("app_synced_at", { withTimezone: true }),
+});
+
+/** Traduz o `wamid` da Meta para o id da Gupshup (`gs_id`), que é o que as mensagens e o saldo guardam (0167). */
+export const whatsappGupshupIds = pgTable(
+  "whatsapp_gupshup_ids",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    wamid: text("wamid").notNull(),
+    gsId: text("gs_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.wamid] }), index("whatsapp_gupshup_ids_created").on(t.createdAt)],
+);
+
 export const serviceCategories = pgTable("service_categories", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id")

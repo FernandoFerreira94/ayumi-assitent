@@ -48,6 +48,10 @@ Atualizado em 10/12/2026 (onda 2 PR 2.2, Tasks 6 a 10, e v2 do agendamento onlin
 - `/s/<nome>` inexistente ou desligado responde HTTP 200 com `noindex` (como `/c/`), não 404 de verdade.
 - Lista de espera não tem profissional: os horários que abrem são os do primeiro da equipe (`waitlist/match.ts`).
 
+## WhatsApp conectado e código de confirmação
+
+Ligar o link, pedir o código e agendar exigem WhatsApp conectado pela regra única `messaging/provider.waConnectedSql` (Evolution, Meta ou Gupshup); `tenantBySlug` expõe só o sim ou não (`whatsappConnected`). O código sai por `sendNotice` com o modelo `codigo`; sem saldo de mensagens a página recebe `WHATSAPP_OFF`.
+
 ## Consentimento de WhatsApp (16/12)
 
 Agendar pelo link registra o consentimento da cliente para os avisos (`features/public-booking/book.ts`); a data já gravada não muda. Teste: `tests/db/public-book.test.ts`.

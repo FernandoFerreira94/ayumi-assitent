@@ -90,3 +90,11 @@ Sem `WHATSAPP_META_ENABLED=1` nada muda: o webhook responde 200 sem processar e 
 3. **Não** assinar `history` nem `smb_app_state_sync`: trariam conversas antigas e contatos que o Bubbly não usa.
 4. Modelo recusado: corrigir o texto em `features/messaging/templates.ts` e editar o modelo na Meta com
    `POST /{template_id}` (o nome não muda); o webhook atualiza o estado e o aviso volta a sair quando for aprovado.
+
+## WhatsApp oficial pela Gupshup
+
+A chave fica **desligada**: sem `WHATSAPP_GUPSHUP_ENABLED=1` o app e o worker não chamam a Gupshup.
+
+- Variáveis no **app e no worker** (os dois leem as duas): `WHATSAPP_GUPSHUP_ENABLED` e `GUPSHUP_PARTNER_TOKEN`
+  (token geral do portal de parceiro).
+- O token geral vence (cerca de 60 dias): gerar outro no portal e trocar nos dois serviços.

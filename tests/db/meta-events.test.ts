@@ -110,6 +110,18 @@ d("eventos da Meta e conferência do worker (Postgres real)", () => {
     expect(await account()).toMatchObject({ disconnected_at: null, disconnect_reason: null });
   });
 
+  it("Gupshup: queda e volta mexem só na conta da Gupshup", async () => {
+    await admin`update tenants set whatsapp_provider = 'gupshup' where id = ${T}`;
+    await admin`insert into whatsapp_gupshup_accounts (tenant_id, app_id, waba_id, phone_number_id, webhook_secret)
+      values (${T}, 'app-1', 'waba-1', '333333', 'enc')`;
+    const gupshup = async () => (await admin`select * from whatsapp_gupshup_accounts where tenant_id = ${T}`)[0];
+    await events.applyMetaEvents([{ wabaId: "waba-1", type: "removed", reason: "X" }], push, "gupshup");
+    expect((await gupshup()).disconnect_reason).toBe("X");
+    expect((await account()).disconnected_at).toBeNull();
+    await events.applyMetaEvents([{ wabaId: "waba-1", type: "reconnected" }], push, "gupshup");
+    expect(await gupshup()).toMatchObject({ disconnected_at: null, disconnect_reason: null });
+  });
+
   const graph = (fail?: (path: string) => Response | null) => {
     const calls: string[] = [];
     const f = vi.fn(async (u: string, init?: RequestInit) => {
@@ -129,7 +141,7 @@ d("eventos da Meta e conferência do worker (Postgres real)", () => {
     const { f, calls } = graph();
     expect(await sync.runMetaSync(push, new Date(), f)).toEqual({ checked: 1, failed: 0 });
     expect((await account()).quality).toBe("YELLOW");
-    expect(calls.filter((c) => c === "POST /waba-1/message_templates")).toHaveLength(10);
+    expect(calls.filter((c) => c === "POST /waba-1/message_templates")).toHaveLength(11);
     expect(calls.filter((c) => c === "POST /111111/smb_app_data")).toHaveLength(2);
     expect((await account()).app_synced_at).not.toBeNull();
   });

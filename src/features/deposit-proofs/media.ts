@@ -1,6 +1,8 @@
 import "server-only";
 import { getDb } from "@/db/client";
 import { readToken } from "@/features/google/token-crypto";
+import { GUPSHUP_HOST } from "@/features/messaging/gupshup-api";
+import { appToken } from "@/features/messaging/gupshup-token";
 import { loadWaTenant } from "@/features/messaging/provider";
 import type { ProofFile } from "./read";
 
@@ -77,6 +79,14 @@ async function readLimited(res: Response, max: number): Promise<Buffer | null> {
   return Buffer.concat(chunks);
 }
 
+/** Corpo de um download dentro do limite; null se veio vazio ou grande demais (pelo cabeçalho ou pelo que chegou). */
+async function readProofBody(res: Response): Promise<Buffer | null> {
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_PROOF_BYTES) return null;
+  const data = await readLimited(res, MAX_PROOF_BYTES);
+  return data?.length ? data : null;
+}
+
 /**
  * Baixa a mídia de uma mensagem recebida pela Meta: `GET /{media-id}` devolve a URL (vale ~5 min) e o download dela
  * exige o mesmo Bearer. `null` em qualquer falha: a profissional confere pela conversa.
@@ -100,11 +110,48 @@ export async function fetchMetaMedia(
     // redirect "error": um 3xx não leva o Bearer para outro host
     const res = await fetchImpl(info.url, { headers, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) return null;
-    const declared = Number(res.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > MAX_PROOF_BYTES) return null;
-    const data = await readLimited(res, MAX_PROOF_BYTES);
-    if (!data || !data.length) return null;
+    const data = await readProofBody(res);
+    if (!data) return null;
     return { mime: typeof info.mime_type === "string" ? info.mime_type : "application/octet-stream", data };
+  } catch {
+    return null;
+  }
+}
+
+/** Endereço de mídia que veio no evento: só o servidor de arquivos da Gupshup, por https e sem usuário. */
+function isGupshupMediaUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" && u.hostname === "filemanager.gupshup.io" && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Baixa a mídia de uma mensagem recebida pela Gupshup. `ref` é o endereço que veio no evento (baixado sem token) ou,
+ * sem ele, o id da mídia (pedido à Partner API com o token do app). `null` em qualquer falha.
+ */
+export async function fetchGupshupMedia(
+  cfg: { appId: string; token: string },
+  ref: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ProofFile | null> {
+  const byUrl = /^[a-z][a-z\d+.-]*:/i.test(ref);
+  if (byUrl && !isGupshupMediaUrl(ref)) return null;
+  const url = byUrl
+    ? ref
+    : `https://${GUPSHUP_HOST}/partner/app/${encodeURIComponent(cfg.appId)}/media/${encodeURIComponent(ref)}`;
+  try {
+    const res = await fetchImpl(url, {
+      headers: byUrl ? {} : { Authorization: cfg.token },
+      redirect: "error",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return null;
+    const data = await readProofBody(res);
+    if (!data) return null;
+    return { mime: res.headers.get("content-type")?.split(";")[0].trim() || "application/octet-stream", data };
   } catch {
     return null;
   }
@@ -118,6 +165,12 @@ export async function fetchMedia(tenantId: string, messageId: string, env = proc
     if (env.WHATSAPP_META_ENABLED !== "1" || !env.META_GRAPH_VERSION || !t.meta) return null;
     const accessToken = await readToken(t.meta.accessToken).catch(() => null);
     return accessToken ? fetchMetaMedia({ graphVersion: env.META_GRAPH_VERSION, accessToken }, messageId) : null;
+  }
+  if (t.provider === "gupshup") {
+    if (env.WHATSAPP_GUPSHUP_ENABLED !== "1" || !t.gupshup) return null;
+    // Sem token ainda dá para baixar pelo endereço; só o download por id precisa dele
+    const token = (await appToken(tenantId, new Date(), { env }).catch(() => null)) ?? "";
+    return fetchGupshupMedia({ appId: t.gupshup.appId, token }, messageId);
   }
   return t.instance ? fetchEvolutionMedia(t.instance, messageId) : null;
 }

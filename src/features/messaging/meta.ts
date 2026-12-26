@@ -1,24 +1,15 @@
 import { SEND_TIMEOUT_MS } from "./evolution";
-import { TEMPLATE_VARS, type Notice, type TemplateKey } from "./notice";
+import { officialPort, RATE_LIMIT_CODES, type OfficialRules } from "./official-port";
 import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError, type MessagingPort } from "./port";
-import { templateName } from "./templates";
 
 type Config = {
   graphVersion: string;
   phoneNumberId: string;
   accessToken: string;
-  /** A cliente falou com o salão nas últimas 24h? Só então a Meta aceita texto livre. */
-  windowOpen: (toE164: string) => Promise<boolean>;
-  /** A Meta já aprovou este modelo para o salão, na categoria esperada? Fora da janela só sai assim. */
-  templateReady: (kind: TemplateKey) => Promise<boolean>;
-};
+} & OfficialRules;
 
-/** Código da Meta: passou de 24h desde a última mensagem da cliente (texto livre não é mais aceito). */
-const WINDOW_CLOSED_CODE = 131047;
 /** Código da Meta: token de acesso inválido ou expirado. */
 const TOKEN_EXPIRED_CODE = 190;
-/** Limites de taxa da Meta: voltam a funcionar sozinhos, então vale tentar de novo. */
-const RATE_LIMIT_CODES = new Set([4, 80007, 130429, 131056]);
 
 /** WhatsApp Cloud API (Meta). `fetch` injetável para teste. */
 export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): MessagingPort {
@@ -61,64 +52,22 @@ export function metaMessaging(cfg: Config, fetchImpl: typeof fetch = fetch): Mes
     throw new MessagingRejectedError(detail && (code === undefined || code === 100) ? `${reason}: ${detail.slice(0, 120)}` : reason);
   }
 
-  async function post(toE164: string, payload: Record<string, unknown>): Promise<{ id: string | null }> {
-    const reply = await request(
-      "messages",
-      JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: toE164.replace(/\D/g, ""), ...payload }),
-    );
-    return { id: reply?.messages?.[0]?.id ?? null };
-  }
-
-  const assertE164 = (toE164: string) => {
-    // Só número E.164 de verdade (cliente anonimizada guarda "anon:<id>", cujos dígitos não são telefone)
-    if (!/^\+\d+$/.test(toE164)) throw new MessagingRejectedError("not_e164");
-  };
-
-  async function sendTemplate(toE164: string, notice: Notice) {
-    // A Meta recusa quebra de linha, tabulação e espaços seguidos dentro de variável
-    const parameters = TEMPLATE_VARS[notice.kind].map((k) => ({
-      type: "text",
-      text: (notice.vars[k] ?? "").replace(/\s+/g, " ").trim(),
-    }));
-    // A Meta recusa parâmetro vazio: nem chama a API (ex.: cobrança sem link do Mercado Pago nem chave Pix)
-    if (parameters.some((p) => p.text === "")) throw new MessagingRejectedError("empty_param");
-    if (!(await cfg.templateReady(notice.kind))) throw new MessagingRejectedError("template_not_ready");
-    return post(toE164, {
-      type: "template",
-      template: { name: templateName(notice.kind), language: { code: "pt_BR" }, components: [{ type: "body", parameters }] },
-    });
-  }
-
-  const sendFreeText = (toE164: string, text: string) => post(toE164, { type: "text", text: { body: text } });
-
-  return {
-    async sendText(toE164, text) {
-      assertE164(toE164);
-      if (!(await cfg.windowOpen(toE164))) throw new MessagingRejectedError("window_closed");
-      return sendFreeText(toE164, text);
+  return officialPort(
+    {
+      async post(payload) {
+        const reply = await request("messages", JSON.stringify(payload));
+        return { id: reply?.messages?.[0]?.id ?? null };
+      },
+      async uploadJpeg(base64) {
+        const form = new FormData();
+        form.set("messaging_product", "whatsapp");
+        form.set("type", "image/jpeg");
+        form.set("file", new Blob([Buffer.from(base64, "base64")], { type: "image/jpeg" }), "foto.jpg");
+        const media = await request("media", form);
+        if (!media?.id) throw new MessagingTransientError("media_without_id");
+        return media.id;
+      },
     },
-    async sendImage(toE164, base64, caption) {
-      assertE164(toE164);
-      // Foto é texto livre para a Meta: com a janela fechada nem sobe a mídia
-      if (!(await cfg.windowOpen(toE164))) throw new MessagingRejectedError("window_closed");
-      const form = new FormData();
-      form.set("messaging_product", "whatsapp");
-      form.set("type", "image/jpeg");
-      form.set("file", new Blob([Buffer.from(base64, "base64")], { type: "image/jpeg" }), "foto.jpg");
-      const media = await request("media", form);
-      if (!media?.id) throw new MessagingTransientError("media_without_id");
-      return post(toE164, { type: "image", image: { id: media.id, ...(caption ? { caption } : {}) } });
-    },
-    async sendNotice(toE164, notice) {
-      assertE164(toE164);
-      if (!(await cfg.windowOpen(toE164))) return sendTemplate(toE164, notice);
-      try {
-        return await sendFreeText(toE164, notice.text);
-      } catch (e) {
-        // Janela fechou entre a consulta e o envio: uma única nova tentativa, agora como modelo
-        if (e instanceof MessagingRejectedError && e.message === String(WINDOW_CLOSED_CODE)) return sendTemplate(toE164, notice);
-        throw e;
-      }
-    },
-  };
+    cfg,
+  );
 }

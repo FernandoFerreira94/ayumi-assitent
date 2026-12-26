@@ -2,14 +2,27 @@ import type { TemplateKey } from "./notice";
 import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { whatsappMetaAccounts, whatsappMetaTemplates } from "@/db/schema";
+import { CODE_MINUTES } from "@/features/public-booking/otp-rules";
 import { graphCall, graphNext, MetaGraphError } from "./meta-graph";
-import { keyOfTemplate, TEMPLATES, templateName } from "./templates";
+import { COPY_CODE_BUTTON, keyOfTemplate, TEMPLATES, templateName } from "./templates";
 
 export type MetaAccount = { tenantId: string; wabaId: string; phoneNumberId: string; token: string; graphVersion: string };
 
 /** Corpo do `POST /{waba}/message_templates` de um modelo do catálogo. `allow_category_change` fica de fora de propósito. */
 export function templatePayload(k: TemplateKey) {
   const t = TEMPLATES[k];
+  // Autenticação: o texto é da Meta, que só deixa ligar a recomendação de segurança, a validade e o botão
+  if (t.category === "AUTHENTICATION")
+    return {
+      name: templateName(k),
+      language: "pt_BR",
+      category: t.category,
+      components: [
+        { type: "BODY", add_security_recommendation: true },
+        { type: "FOOTER", code_expiration_minutes: CODE_MINUTES },
+        { type: "BUTTONS", buttons: [{ type: "OTP", otp_type: "COPY_CODE", text: COPY_CODE_BUTTON }] },
+      ],
+    };
   const components: unknown[] = [
     { type: "BODY", text: t.body, example: { body_text: [[...t.example]] } },
   ];
@@ -26,9 +39,11 @@ export function templatePayload(k: TemplateKey) {
 /** Código da Meta para "já existe um modelo com esse nome": o estado dele chega pelo `syncTemplates`. */
 const ALREADY_EXISTS = 2388024;
 
-type Row = { key: TemplateKey; status: string; category: string | null; rejectedReason: string | null };
+/** Sem `category` ou `rejectedReason`, o que já está gravado fica como está. */
+type Row = { key: TemplateKey; status: string; category?: string | null; rejectedReason?: string | null };
 
-async function saveTemplate(tenantId: string, row: Row): Promise<void> {
+/** Os modelos ficam em `whatsapp_meta_templates` nos dois provedores oficiais. */
+export async function saveTemplate(tenantId: string, row: Row): Promise<void> {
   const { key, ...state } = row;
   await withTenant(tenantId, (tx) =>
     tx
