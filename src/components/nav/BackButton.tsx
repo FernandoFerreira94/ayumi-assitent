@@ -28,7 +28,6 @@ export function BackButton({ fallback = "/agenda" }: { fallback?: string }) {
   return (
     <Dica text="Voltar">
       <Botao
-      claro
         como="a"
         href={fallback}
         aria-label="Voltar"

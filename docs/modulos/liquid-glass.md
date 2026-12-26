@@ -15,7 +15,7 @@ _Atualizado em 26/12/2026._
   - Cartão do Painel: `ui/Cartao`. Botão + da barra: `nav/MaisAcoes` (agendamento, cliente, bloqueio).
   - Menus: `nav/MenuVidro`. O lateral (`SideNav` e `AdminNav`) é uma placa só (`.sidenav-vidro`); todo botão tem 46 px e canto de pílula com nomes ou sem (`data-fino`), e o ícone não muda de lugar ao recolher. A gota desenha o texto por onde passa: texto só de leitor de tela fica com letra 0 ali. No celular mudam só os cards (`.menu-card`, 66 px), com vidro apenas enquanto o menu está aberto.
   - Topo da página: `ui/GrupoTopo` + `BotaoTopo` (uma peça só com lupa, sino e instalar; botão novo do topo entra por `BotaoTopo`).
-  - Vidro claro: `<Vidro claro />` (ou `claro` no `Botao`) é quase branco com contorno lavanda, igual aos cartões. Vale no topo da página, na seta de voltar e nas setas do Calendário; os outros botões claros seguem no tom mais fechado até o dono escolher.
+  - Vidro claro (`ui/Vidro`): a sombra de dentro fica na metade da do motor (`SUAVE`). O dono viu o quase branco dos cartões nos botões e preferiu manter o vidro, só com menos sombra.
   - Passos com nome curto (2 a 5): `ui/Etapas`; os risquinhos de hoje vão como `children`. Primeiro acesso (9 telas) fica na barra. Iniciais da conta: `ui/Iniciais`. Gatilho de folha que recebe `triggerClassName`: `ui/Gatilho`.
   - Excluir: `ui/SegurarVidro`. A conta inteira pede segurar para abrir, digitar a palavra e segurar de novo (`semVolta` no `TypeToConfirmSheet`); os outros, só segurar.
   - Valor arrastado, sempre ao lado do campo de digitar e nunca no lugar dele: `ui/Nivel` (quantidade de 2 a 30) e `ui/Girar` (porcentagem). Os dois levam `data-vaul-no-drag`, senão arrastar puxa a gaveta. `ui/Lupa`: lente sobre imagem.

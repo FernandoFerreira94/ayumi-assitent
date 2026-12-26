@@ -15,7 +15,7 @@ export function GrupoTopo({ children }: { children: ReactNode }) {
       data-glass-host={glass ? "" : undefined}
       className={glass ? "grupo-topo" : "flex items-center justify-end gap-2"}
     >
-      {glass ? <Vidro claro /> : null}
+      {glass ? <Vidro /> : null}
       <NoGrupo value={glass}>{children}</NoGrupo>
     </div>
   );
