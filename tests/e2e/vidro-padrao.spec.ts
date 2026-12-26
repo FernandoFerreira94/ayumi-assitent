@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
 import { motorSemDesenho, semWebGL2, vidroLigado } from "./sem-webgl2";
+import { tecladoFalso } from "./teclado-falso";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -99,7 +100,36 @@ test("a lupa acha cliente, serviço e tela", async ({ page, context }) => {
   expect(violations).toEqual([]);
 });
 
-test("áudio do cliente toca na conversa e, se não baixar, dá para tentar de novo", async ({ page, context }) => {
+// Bug: a lista da lupa media a tela inteira; com o teclado ela passava por baixo dele e a folha toda rolava
+test("com o teclado aberto, os resultados da lupa cabem acima dele", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "iphone-15", "teclado na tela só no celular");
+  await semWebGL2(context);
+  await tecladoFalso(context);
+  await estudio(context);
+  await page.goto("/ajustes");
+  const campo = await lupa(page);
+  await campo.click();
+  const teclado = 336;
+  await page.evaluate((px) => (window as unknown as { __teclado: (n: number) => void }).__teclado(px), teclado);
+  // "a" traz clientes, serviços e telas: lista cheia e a linha de filtros
+  await campo.fill("a");
+  await expect(page.getByRole("option", { name: /Ana Lima/ })).toBeVisible();
+
+  const sobra = () =>
+    page.evaluate((px) => {
+      const topoDoTeclado = window.innerHeight - px;
+      const folha = document.querySelector<HTMLElement>("[data-vaul-drawer]")!;
+      const caixa = folha.querySelector(".busca-vidro [data-glass-host]")!.getBoundingClientRect();
+      return { caixa: Math.round(caixa.bottom - topoDoTeclado), folha: folha.scrollHeight - folha.clientHeight };
+    }, teclado);
+  // A caixa cresce com mola: medir só depois de assentar
+  await page.waitForTimeout(1500);
+  // A caixa de vidro termina antes do teclado e a folha não tem o que rolar: só a lista rola
+  await expect.poll(async () => (await sobra()).caixa).toBeLessThanOrEqual(0);
+  expect((await sobra()).folha).toBeLessThanOrEqual(1);
+});
+
+test("áudio do cliente toca na conversa e, se não baixar, dá para tentar de novo",async ({ page, context }) => {
   await semWebGL2(context);
   const maria = await estudio(context);
   let cai = true;
