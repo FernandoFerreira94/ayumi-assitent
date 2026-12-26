@@ -190,7 +190,7 @@ async function proFor(
 async function openTenant(slug: string, deps: Pick<OtpDeps, "whatsappOpen">) {
   const t = await tenantBySlug(slug);
   if (!t) return abort("NOT_FOUND");
-  if (!t.whatsappInstance || !(await deps.whatsappOpen(t.id))) return abort("WHATSAPP_OFF");
+  if (!t.whatsappConnected || !(await deps.whatsappOpen(t.id))) return abort("WHATSAPP_OFF");
   return t;
 }
 

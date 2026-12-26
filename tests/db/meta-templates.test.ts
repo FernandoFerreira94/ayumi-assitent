@@ -40,14 +40,14 @@ d("modelos na Meta (Postgres real)", () => {
     await admin.end();
   });
 
-  it("submitTemplates cria os 10 modelos, grava o estado e não repete os já gravados", async () => {
+  it("submitTemplates cria os 11 modelos, grava o estado e não repete os já gravados", async () => {
     const f = fake(() => json({ id: "1", status: "PENDING", category: "UTILITY" }));
     await mt.submitTemplates(account(), f);
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(11);
     expect(calls.every((c) => c.method === "POST" && c.url === "https://graph.facebook.com/v99.0/waba-1/message_templates")).toBe(true);
-    expect(await rows()).toHaveLength(10);
+    expect(await rows()).toHaveLength(11);
     await mt.submitTemplates(account(), f);
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(11);
   });
 
   it("modelo que já existe (subcode 2388024) e erro 500 não impedem os outros", async () => {
@@ -61,7 +61,7 @@ d("modelos na Meta (Postgres real)", () => {
       }),
     );
     const keys = (await rows()).map((r) => r.key);
-    expect(keys).toHaveLength(8);
+    expect(keys).toHaveLength(9);
     expect(keys).not.toContain("lembrete");
     expect(keys).not.toContain("cobranca");
   });

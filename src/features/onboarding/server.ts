@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_MASCOT, isMascotKind, type MascotKind } from "@/components/brand/mascots";
 import { sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { workingHours } from "@/db/schema";
@@ -7,7 +8,7 @@ import type { Day } from "@/features/hours/slots";
 import { isProfileComplete, shouldEnterEntry } from "./profile";
 import { ENTRY_DEFAULT_WEEK } from "./hours";
 
-export type EntryStatus = { onboardingPending: boolean; profileComplete: boolean };
+export type EntryStatus = { onboardingPending: boolean; profileComplete: boolean; mascot: MascotKind };
 
 /**
  * Estado da entrada: a sequência de Horários/permissões ainda não terminou (`onboardingPending`) e/ou
@@ -19,21 +20,24 @@ export async function entryStatus(userId: string): Promise<EntryStatus> {
     owner_name: string | null;
     name: string | null;
     segments: string[] | null;
+    mascot: string;
   }>(
     sql`select
       (m.onboarding_done_at is null and m.tour_done_at is null) as onboarding_pending,
       t.owner_name,
       t.name,
-      t.segments
+      t.segments,
+      m.mascot
     from memberships m
     join tenants t on t.id = m.tenant_id
     where m.user_id = ${userId}
     limit 1`,
   );
   const r = rows[0];
-  if (!r) return { onboardingPending: false, profileComplete: true };
+  if (!r) return { onboardingPending: false, profileComplete: true, mascot: DEFAULT_MASCOT };
   return {
     onboardingPending: r.onboarding_pending === true,
+    mascot: isMascotKind(r.mascot) ? r.mascot : DEFAULT_MASCOT,
     profileComplete: isProfileComplete({
       ownerName: r.owner_name,
       name: r.name,

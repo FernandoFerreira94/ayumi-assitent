@@ -30,6 +30,7 @@ describe("TEMPLATE_VARS (spec 4.5)", () => {
       pagamento_recebido: ["nome", "valor"],
       preco_alterado: ["nome", "servico", "data", "hora", "valor"],
       aniversario: ["nome"],
+      codigo: ["codigo"],
     });
   });
 });

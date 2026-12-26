@@ -111,6 +111,17 @@ d("limpeza dos 90 dias (Postgres real)", () => {
     expect((await counts(U)).whatsapp_meta_accounts).toBe(1);
   });
 
+  it("a conta e os ids da Gupshup são apagados na limpeza e nunca entram em KEEP_TABLES", async () => {
+    const tables = ["whatsapp_gupshup_accounts", "whatsapp_gupshup_ids"];
+    for (const t of tables) expect(mod.KEEP_TABLES).not.toContain(t);
+    await admin`insert into whatsapp_gupshup_accounts (tenant_id, app_id, phone_number_id, webhook_secret)
+      values (${T}, 'app-T', 'pn-T', 'enc:t'), (${U}, 'app-U', 'pn-U', 'enc:u')`;
+    await admin`insert into whatsapp_gupshup_ids (tenant_id, wamid, gs_id) values (${T}, 'w-T', 'g-T'), (${U}, 'w-U', 'g-U')`;
+    await mod.purgeTenantData(T, deps(), NOW);
+    expect(await counts(T)).toMatchObject({ whatsapp_gupshup_accounts: 0, whatsapp_gupshup_ids: 0 });
+    expect(await counts(U)).toMatchObject({ whatsapp_gupshup_accounts: 1, whatsapp_gupshup_ids: 1 });
+  });
+
   it("preserva o exigido por lei e o acesso: assinaturas, pagamentos, pacotes pagos, cortesias, vínculo e usuário", async () => {
     await mod.purgeTenantData(T, deps(), NOW);
     expect(await counts(T)).toMatchObject({

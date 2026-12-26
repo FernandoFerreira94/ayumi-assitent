@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { paymentAccounts, services, tenants, waitlistEntries } from "@/db/schema";
+import { waConnectedSql } from "@/features/messaging/provider";
 import { hasPgCode } from "@/lib/pg-error";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { normalizeSlug, slugProblem } from "./slug";
@@ -44,14 +45,14 @@ export async function payOnlineFor(tx: Tx, tenantId: string, depositMode?: strin
   return !!acct;
 }
 
-/** Estado atual da folha Ajustes > Agendamento online. "WhatsApp conectado" aqui é ter instância; o estado ao vivo é conferido na action. */
+/** Estado atual da folha Ajustes > Agendamento online. "WhatsApp conectado" segue `waConnectedSql`; o estado ao vivo é conferido na action. */
 export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<PublicSettings> {
   const [t] = await tx
     .select({
       on: tenants.publicBookingOn,
       slug: tenants.publicSlug,
       needsOk: tenants.publicNeedsOk,
-      instance: tenants.whatsappInstance,
+      connected: sql<boolean>`${waConnectedSql}`,
       windowDays: tenants.publicWindowDays,
       payFull: tenants.publicPayFull,
       waitlistOn: tenants.publicWaitlistOn,
@@ -80,7 +81,7 @@ export async function loadPublicSettings(tx: Tx, tenantId: string): Promise<Publ
     on: t?.on ?? false,
     slug: t?.slug ?? null,
     needsOk: t?.needsOk ?? false,
-    whatsappConnected: !!t?.instance,
+    whatsappConnected: !!t?.connected,
     windowDays: t?.windowDays ?? 14,
     payFull: t?.payFull ?? false,
     waitlistOn: t?.waitlistOn ?? true,
@@ -178,8 +179,8 @@ export async function savePublicSettings(
     const problem = slugProblem(slug);
     if (problem) return fail(problem === "reservado" ? "SLUG_RESERVED" : "VALIDATION", "slug");
   }
-  const [t] = await tx.select({ instance: tenants.whatsappInstance }).from(tenants).where(eq(tenants.id, tenantId));
-  if (input.on && !t?.instance) return fail("WHATSAPP_REQUIRED");
+  const [t] = await tx.select({ connected: sql<boolean>`${waConnectedSql}` }).from(tenants).where(eq(tenants.id, tenantId));
+  if (input.on && !t?.connected) return fail("WHATSAPP_REQUIRED");
 
   const res = await updateTenant(tx, tenantId, {
     publicBookingOn: input.on,
@@ -202,11 +203,11 @@ export async function savePublicSettings(
 export async function setPublicBookingOn(tx: Tx, tenantId: string, on: boolean): Promise<ActionResult> {
   if (on) {
     const [t] = await tx
-      .select({ slug: tenants.publicSlug, instance: tenants.whatsappInstance })
+      .select({ slug: tenants.publicSlug, connected: sql<boolean>`${waConnectedSql}` })
       .from(tenants)
       .where(eq(tenants.id, tenantId));
     if (!t?.slug) return fail("VALIDATION", "slug");
-    if (!t.instance) return fail("WHATSAPP_REQUIRED");
+    if (!t.connected) return fail("WHATSAPP_REQUIRED");
   }
   await tx.update(tenants).set({ publicBookingOn: on }).where(eq(tenants.id, tenantId));
   return ok();

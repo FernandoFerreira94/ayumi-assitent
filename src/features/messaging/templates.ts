@@ -8,7 +8,7 @@ import { TEMPLATE_VARS, type TemplateKey } from "./notice";
 
 export type TemplateDef = {
   label: string;
-  category: "UTILITY" | "MARKETING";
+  category: "UTILITY" | "MARKETING" | "AUTHENTICATION";
   body: string;
   /** A Meta exige um exemplo por variável para analisar o modelo. */
   example: readonly string[];
@@ -16,6 +16,9 @@ export type TemplateDef = {
 };
 
 const PREFIX = "bubbly_";
+
+/** Texto do botão do modelo de autenticação, que copia o código. */
+export const COPY_CODE_BUTTON = "Copiar código";
 
 export const TEMPLATES: Record<TemplateKey, TemplateDef> = {
   lembrete: {
@@ -79,6 +82,13 @@ export const TEMPLATES: Record<TemplateKey, TemplateDef> = {
     category: "MARKETING",
     body: "Feliz aniversário, {{1}}! Toda a equipe deseja um dia especial para você.",
     example: ["Ana"],
+  },
+  // A Meta fixa e traduz o texto dos modelos de autenticação: este corpo é só o que ela mostra em inglês
+  codigo: {
+    label: "Código do agendamento online",
+    category: "AUTHENTICATION",
+    body: "{{1}} is your verification code.",
+    example: ["123456"],
   },
 };
 
