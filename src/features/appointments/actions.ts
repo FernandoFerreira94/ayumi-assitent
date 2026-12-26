@@ -21,6 +21,7 @@ import { sendBookingMessage, type BookingMessageResult } from "@/features/messag
 import { datePhrase } from "@/features/messaging/date-pref";
 import { sendRescheduleOffer, type OfferSendResult } from "@/features/reschedule-offers/send";
 import { effectiveEditNotice } from "@/features/messaging/reschedule-send";
+import { lockTenant } from "@/features/blocks/core";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
@@ -994,6 +995,8 @@ export async function updatePayment(input: {
   if (!p.success) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, async (tx) => {
+      // Antes de ler: o Desfazer e o caixa mexem no mesmo extrato
+      await lockTenant(tx, tenantId);
       if (!(await mayEditAppointments(tx, me, [p.data.id], "payment.register"))) return fail("FORBIDDEN");
       const wasPending = await depositPending(tx, p.data.id);
       const r = await setPayment(
