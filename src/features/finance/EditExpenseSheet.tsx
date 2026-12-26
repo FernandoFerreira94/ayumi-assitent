@@ -11,6 +11,7 @@ import { notify } from "@/components/feedback/toast";
 import { formatBRL, formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
+import { confirmIdentity } from "@/features/native/lock";
 import { deleteExpense, editExpense } from "./actions";
 import { DateField } from "@/components/ui/DateField";
 import { CategoryField } from "./CategoryField";
@@ -66,8 +67,9 @@ export function EditExpenseSheet({
   }, null);
   const err = state && !state.ok ? state : null;
 
-  function remove() {
+  async function remove() {
     if (!shown) return;
+    if (!(await confirmIdentity("Excluir a despesa"))) return;
     startRemove(async () => {
       const res = await orOffline(deleteExpense(shown.id));
       if (res.ok) {

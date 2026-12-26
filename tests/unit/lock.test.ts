@@ -89,6 +89,15 @@ describe("confirmIdentity", () => {
 });
 
 describe("resetLock", () => {
+  it.each([
+    ["sem app nativo", { native: false }],
+    ["app sem o plugin", { installed: false }],
+  ])("%s: não chama o nativo", async (_, env) => {
+    Object.assign(m, env);
+    await resetLock();
+    expect(m.bridge.reset).not.toHaveBeenCalled();
+  });
+
   it("nativo lança: não propaga", async () => {
     m.bridge.reset.mockRejectedValue(new Error("nativo"));
     await expect(resetLock()).resolves.toBeUndefined();

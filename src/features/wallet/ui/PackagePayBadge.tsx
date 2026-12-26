@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { formatBRL, todayStr } from "@/lib/dates";
 import type { ActionResult } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import {
   cancelPackageSaleAction,
   packageBalanceAction,
@@ -273,7 +274,10 @@ export function PackagePayBadge({
             <button
               type="button"
               disabled={pending}
-              onClick={() => run(() => cancelPackageSaleAction(pkg.id), "Venda cancelada")}
+              onClick={async () => {
+                if (!(await confirmIdentity("Cancelar a venda"))) return;
+                run(() => cancelPackageSaleAction(pkg.id), "Venda cancelada");
+              }}
               className={btnDanger}
             >
               {pending ? "Cancelando…" : "Sim, cancelar"}

@@ -13,6 +13,7 @@ import { openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
 import { Dot } from "@/features/team/Dot";
@@ -437,6 +438,7 @@ export function DeleteSheet({
   const glass = useGlass();
 
   async function confirm() {
+    if (!(await confirmIdentity("Excluir o cliente"))) return;
     setBusy(true);
     const res = await deleteClient(client.id).catch(() => null);
     setBusy(false);

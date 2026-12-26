@@ -7,6 +7,7 @@ import { Botao } from "@/components/ui/Botao";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
 import { messageFor } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import { createCategory, deleteCategory, editCategory, getCategoryUsage, listCategories } from "./actions";
 import {
   CUSTOM_ICON,
@@ -230,6 +231,7 @@ function ManageSheet({
   };
   const confirmDelete = async () => {
     if (!removing) return;
+    if (!(await confirmIdentity("Excluir a categoria"))) return;
     setBusy(true);
     const res = await orOffline(deleteCategory(removing.cat.id, moveTo));
     setBusy(false);

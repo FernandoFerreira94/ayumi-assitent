@@ -8,6 +8,7 @@ import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
 import { setLeaving } from "@/features/native/widget-core";
 import { confirmInvite, declineInvite } from "@/features/team/actions";
 import { authClient } from "@/lib/auth-client";
+import { resetLock } from "@/features/native/lock";
 
 /** "Agora não" / "Continuar": tira o convite e segue para onde a conta deve ir. */
 export function InviteLeave({ label = "Agora não" }: { label?: string }) {
@@ -40,7 +41,8 @@ export function EmailMismatch({ token, expected, current }: { token: string; exp
     setPending(true);
     await unlinkDeviceOnSignOut();
     try {
-      await authClient.signOut();
+      const res = await authClient.signOut();
+      if (!res.error) await resetLock();
     } catch {
       setLeaving(false);
       setPending(false);

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { Switch } from "@/components/ui/Switch";
+import { confirmIdentity } from "@/features/native/lock";
 import { acceptRetentionOfferAction, cancelSubscriptionAction } from "../actions";
 import { closureDates } from "../closure";
 import { CANCEL_REASONS, type CancelReason } from "./cancel-reasons";
@@ -72,6 +73,7 @@ export function CancelFlow({
 
   async function cancel() {
     if (busy || !reason) return;
+    if (!(await confirmIdentity("Cancelar a assinatura"))) return;
     setBusy("cancel");
     try {
       const r = await cancelSubscriptionAction({ reason, marketingOptIn: marketing });

@@ -10,6 +10,7 @@ import { Botao } from "@/components/ui/Botao";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL } from "@/lib/dates";
+import { confirmIdentity } from "@/features/native/lock";
 import { duplicateService, reorderServices, setServiceActive } from "./actions";
 import { effectiveFor, priceRange, whoDoes, type ProLite, type ServiceLink, type ServiceLite } from "./by-professional";
 import { averagePrice, filterServices, formatDuration, formatRange, moveService, type CatalogService } from "./catalog";
@@ -209,6 +210,7 @@ export function ServicesCatalog({
 
   /* ações da folha */
   async function remove(s: CatalogService) {
+    if (!(await confirmIdentity("Excluir o serviço"))) return;
     setOpen(false);
     setHidden((h) => new Set(h).add(s.id));
     const unhide = () =>

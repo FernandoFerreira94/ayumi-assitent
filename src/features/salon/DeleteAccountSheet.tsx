@@ -8,7 +8,7 @@ import { Reserva } from "@/components/ui/Reserva";
 import { TypeToConfirmSheet } from "@/components/ui/TypeToConfirmSheet";
 import { useGlass } from "@/features/glass/useGlass";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
-import { resetLock } from "@/features/native/lock";
+import { confirmIdentity, resetLock } from "@/features/native/lock";
 import { setLeaving } from "@/features/native/widget-core";
 import { authClient } from "@/lib/auth-client";
 import { deleteAccount } from "./actions";
@@ -24,6 +24,7 @@ export function DeleteAccountSheet({ variant = "link" }: { variant?: "link" | "r
   const [open, setOpen] = useState(false);
 
   async function confirm(text: string): Promise<boolean> {
+    if (!(await confirmIdentity("Excluir a conta"))) return false;
     const res = await deleteAccount(text).catch(() => null);
     if (!res?.ok) {
       notify.error(res && !res.ok ? res.code : "NETWORK", () => void confirm(text));

@@ -7,6 +7,7 @@ import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { messageFor, type ActionResult, type ErrorCode } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import {
   bookAllAction,
   createFixedSlotAction,
@@ -270,7 +271,8 @@ export function EndFixedSheet({
   const [cancel, setCancel] = useState(true);
   const [pending, start] = useTransition();
 
-  function end() {
+  async function end() {
+    if (!(await confirmIdentity("Encerrar o horário fixo"))) return;
     start(async () => {
       const r = await endFixedSlotAction({ id: slot.id, cancelFuture: cancel && slot.upcoming > 0 }).catch(() => null);
       if (!r?.ok) {
