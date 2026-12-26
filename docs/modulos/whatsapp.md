@@ -1,6 +1,6 @@
 # WhatsApp, conversas e sino
 
-_Atualizado em 07/12/2026. O agente de IA (Bolha) tem ficha própria: [bolha.md](bolha.md)._
+_Atualizado em 26/12/2026. O agente de IA (Bolha) tem ficha própria: [bolha.md](bolha.md)._
 
 **Finalidade:** ligar o número do estúdio (Evolution API, código de pareamento), mandar mensagens (agendamento, lembretes, avulsas), receber respostas, deixar a IA ler o texto livre da cliente e avisar a dona pelo sino e push.
 
@@ -48,6 +48,7 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 - Sino/push só para: confirmou, pediu cancelar, pediu remarcar, não respondeu (e WhatsApp desconectado).
 
 ## Em vidro (só com a chave)
+- **Áudio do cliente** (prancha 12): `AudioBalao.tsx` toca o áudio recebido. O app **não guarda** o arquivo: `api/conversas/audio/[id]` confere o dono da mensagem e baixa da Evolution na hora, em MP4 por causa do iPhone (`messaging/audio.ts`, `store.playableAudio`). Só mensagem recebida, só número na Evolution; no oficial (Meta/Gupshup) continua "[áudio]". Áudio que o WhatsApp já apagou mostra "Tentar baixar de novo". Precisa de `media-src blob:` na CSP (`next.config.ts`).
 - Desconectar pergunta em `ui/Pergunta`; as mensagens do mês (`UsageCard`) usam `ui/Tubo`.
 - Conversa (`ChatSheet`): `.campo-preso` + `ui/CorpoConversa`, a conversa passa por trás. Aviso "sem telefone" e envio pelo app (`AppHandoff`) seguem fora da rolagem.
 

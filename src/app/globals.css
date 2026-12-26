@@ -5569,6 +5569,10 @@ html[data-tema-vidro] label > input[type="search"].bg-transparent {
 
 
 /* ===== Liquid Glass: clientes ===== */
+/* No menu do computador o "Ctrl K" não cabia e saía do botão; o atalho continua no title */
+html[data-tema-vidro] .sidenav-search .sidenav-kbd {
+  display: none;
+}
 /* A letra que fica no topo da lista do Agendar tem a cor da folha, não uma tarja branca */
 html[data-tema-vidro] .letra-fixa {
   background: color-mix(in srgb, #f7f5fd 90%, transparent);

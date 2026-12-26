@@ -87,8 +87,10 @@ test("Ajuda abre em blocos e a regra de pagamento salva pela lista curta", async
   await campo.click();
   await page.getByRole("option", { name: "50%" }).click();
   await expect(campo).toHaveAccessibleName("Sinal sugerido: 50%");
-  await page.getByRole("button", { name: "Salvar pagamentos" }).click();
-  await expect(page.getByText("Pagamentos salvos")).toBeVisible();
+  // O próprio botão conta que salvou
+  const salvar = page.getByRole("button", { name: "Salvar pagamentos" });
+  await salvar.click();
+  await expect(salvar.getByRole("status")).toHaveText("Pagamentos salvos");
 });
 
 test("meta com R$ dentro do campo e vencimento por cima do formulário", async ({ page, context }) => {
