@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
@@ -26,7 +26,7 @@ test("cria serviço, cliente e agendamento; avisa conflito; cancela com desfazer
     // Seletores em lista por letra, como os contatos do iPhone
     await expect(page.getByRole("region", { name: "M" })).toBeVisible();
     await preencheAgendar(page, { cliente: /Maria Silva/, servicos: [/Alongamento/], hora });
-    await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+    await confirmaAgendamento(page);
   };
 
   await agendar("09:00");

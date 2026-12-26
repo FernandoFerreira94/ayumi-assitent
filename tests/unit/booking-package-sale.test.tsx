@@ -217,17 +217,17 @@ describe("link só com Mercado Pago ativo", () => {
   it("enquanto carrega: o Agendar fica desabilitado", async () => {
     payoutNow.pending = true;
     await toReview();
-    expect(screen.getByRole("button", { name: "Agendar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento" })).toBeDisabled();
   });
 
   it("quando a busca falha: Agendar desabilitado e Tentar de novo refaz a busca", async () => {
     payoutNow.value = new Error("falhou");
     await toReview();
     expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Agendar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento" })).toBeDisabled();
     payoutNow.value = { kind: "mercadopago" };
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Agendar" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirmar agendamento" })).toBeEnabled());
   });
 
   it("quando a busca falha: avisa e fica sem link", async () => {
@@ -285,7 +285,7 @@ describe("Sinal acompanha o total", () => {
     await discount("50");
     expect(deposit()).toBe("50,00");
     expect(screen.getByText(/O sinal de .* é maior que o total/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Agendar", hidden: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento", hidden: true })).toBeDisabled();
   });
 
   it("o já recebido não muda; acima do total avisa e bloqueia o Agendar", async () => {
@@ -294,7 +294,7 @@ describe("Sinal acompanha o total", () => {
     await discount("80");
     expect(deposit()).toBe("24,00");
     expect(screen.getByText(/O sinal de .* é maior que o total/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Agendar", hidden: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento", hidden: true })).toBeDisabled();
   });
 });
 

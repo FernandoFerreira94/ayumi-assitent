@@ -442,6 +442,8 @@ export type BookingExtras = {
     proPixKeys?: Record<string, string>;
     /** "Sessão 3 de 6 do seu pacote" vai na mensagem (Ajustes > Mensagens) */
     packageLine: boolean;
+    /** WhatsApp ligado, com ou sem a mensagem de agendamento. */
+    connected: boolean;
     /** WhatsApp ligado e mensagem de agendamento ativa: agendar manda algo para a cliente. */
     sends: boolean;
   };
@@ -487,6 +489,8 @@ export async function bookingExtras(): Promise<ActionResult<BookingExtras>> {
             pixKey: t?.pixKey ?? null,
             proPixKeys: Object.fromEntries(renters.flatMap((r) => (r.key?.trim() ? [[r.id, r.key.trim()]] : []))),
             packageLine: t?.packageLine ?? true,
+            // Separado de `sends`: com a mensagem desligada, o pedido de sinal e o link do pacote ainda saem
+            connected: !!t?.connected,
             sends: !!t?.connected && t.bookingOn !== false,
           },
           linkEnabled: t?.depositMode === "mercadopago",

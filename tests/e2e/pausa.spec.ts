@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
-test("agendar na pausa do almoço avisa e pede confirmação, sem impedir", async ({ page }) => {
+test("agendar na pausa do almoço avisa no resumo, sem impedir", async ({ page }) => {
   // Todos os dias abertos com pausa 12:00–13:00, para não depender do dia da semana de hoje
   await page.goto("/ajustes/expediente");
   for (let i = 0; i < 7; i++) {
@@ -45,19 +45,9 @@ test("agendar na pausa do almoço avisa e pede confirmação, sem impedir", asyn
   await page.getByRole("button", { name: "Continuar" }).click();
   await expect(aviso).toBeVisible();
 
-  // Agendar pede confirmação; "Escolher outro horário" volta para o passo Quando?
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
-  const confirma = page.getByRole("alertdialog");
-  await expect(confirma).toContainText("Vai pegar sua pausa");
+  // A pausa não abre pergunta: é uma linha do resumo, e um toque agenda
   if (process.env.PAUSA_PRINT) await page.screenshot({ path: process.env.PAUSA_PRINT });
-  await confirma.getByRole("button", { name: "Escolher outro horário" }).click();
-  await expect(confirma).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Quando?" })).toBeVisible();
-  await page.getByRole("button", { name: "Continuar" }).click();
-
-  // Confirmando, agenda normalmente
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Agendar mesmo assim" }).click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 

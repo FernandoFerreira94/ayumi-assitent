@@ -114,7 +114,7 @@ describe("agendar: pacote só com outra profissional", () => {
     world.packages = [];
     world.sells = false;
     booking("ana");
-    await screen.findByRole("button", { name: "Agendar" });
+    await screen.findByRole("button", { name: "Confirmar agendamento" });
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByRole("button", { name: "Oferecer pacote" })).toBeNull();
   });
@@ -123,7 +123,7 @@ describe("agendar: pacote só com outra profissional", () => {
     world.packages = [];
     world.promos = [promo];
     booking("bia");
-    await screen.findByRole("button", { name: "Agendar" });
+    await screen.findByRole("button", { name: "Confirmar agendamento" });
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByRole("group", { name: "Promoção" })).toBeNull();
   });

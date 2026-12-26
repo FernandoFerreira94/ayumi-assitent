@@ -20,7 +20,7 @@ const ONDA_MAX_MS = 4000;
 const VERDE_MS = 1300;
 
 /**
- * Um botão só do começo ao fim: Agendar, Agendando, Agendado e Ver na agenda (prancha 1).
+ * Um botão só do começo ao fim: Confirmar agendamento, Agendando, Agendado e Ver na agenda (prancha 1).
  * A onda verde só sai quando o servidor confirmou; sem confirmação, o botão diz o próximo passo.
  */
 export function AgendarGlass({
@@ -39,7 +39,7 @@ export function AgendarGlass({
   disabled: boolean;
   /** Muda quando o formulário volta (campo errado, horário reservado): o botão recomeça. */
   resetKey: number;
-  /** Tocou em Agendar: o formulário confere, pergunta o que precisar e chama `start`. */
+  /** Tocou no botão: o formulário confere, pergunta o que precisar e chama `start`. */
   onAsk: () => void;
   /** Agenda e devolve o resultado; null = voltou para o formulário. */
   run: (fd: FormData) => Promise<Booking["result"]>;
@@ -110,7 +110,7 @@ export function AgendarGlass({
         errorLabel={result?.kind === "error" && result.code !== "SLOT_TAKEN" ? "Tentar de novo" : "Escolher outro horário"}
         onAction={book}
       >
-        {saved ? "Ver na agenda" : "Agendar"}
+        {saved ? "Ver na agenda" : "Confirmar agendamento"}
       </GlassActionButton>
     </div>
   );

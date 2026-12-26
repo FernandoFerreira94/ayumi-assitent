@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { addDays, todayStr } from "../../src/lib/dates";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 
 async function servico(page: Page, nome: string, preco: string) {
   await page.getByRole("button", { name: "Criar serviço" }).click();
@@ -58,14 +58,14 @@ test("agenda dois serviços com desconto: soma duração e valor", async ({ page
   await expect(desc.getByText(/fica R\$\s135,00/)).toBeVisible();
   await desc.getByRole("button", { name: "Aplicar" }).click();
   await expect(sheet.getByText("R$ 135,00").first()).toBeVisible();
-  await expect(sheet.getByRole("button", { name: "Agendar", exact: true })).toBeInViewport({ ratio: 0.99 });
+  await expect(sheet.getByRole("button", { name: "Confirmar agendamento" })).toBeInViewport({ ratio: 0.99 });
 
   // Voltar e trocar o horário mantém o resto
   await sheet.getByRole("button", { name: /^Quando:/ }).click();
   await sheet.getByRole("group", { name: "Manhã" }).getByRole("button", { name: "10:00", exact: true }).click();
   await expect(sheet.getByText("R$ 135,00").first()).toBeVisible();
 
-  await sheet.getByRole("button", { name: "Agendar", exact: true }).click();
+  await confirmaAgendamento(sheet);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 
@@ -111,7 +111,7 @@ test("ajusta a duração no Tudo certo?: término muda, valor não, e avisa conf
   if (new Date(`${dia}T12:00:00Z`).getUTCDay() === 0) dia = addDays(dia, 1);
   await page.goto(`/calendario?d=${dia}`);
   const sheet = page.getByRole("dialog", { name: "Novo agendamento" });
-  const agendar = sheet.getByRole("button", { name: "Agendar", exact: true });
+  const agendar = sheet.getByRole("button", { name: "Confirmar agendamento" });
 
   // Próximo horário: Escova às 11:00
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
@@ -190,7 +190,7 @@ test("extra no Tudo certo?: só números, soma no total, aparece no card e no hi
   await expect(sheet.getByText("Hidratação").first()).toBeVisible();
   await expect(sheet.getByText("R$ 90,00").first()).toBeVisible();
 
-  await sheet.getByRole("button", { name: "Agendar", exact: true }).click();
+  await confirmaAgendamento(sheet);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 

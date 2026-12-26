@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
 import { confirmaConferencia } from "./conferencia";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { weekdayOf } from "../../src/features/hours/slots";
 
@@ -44,7 +44,7 @@ async function agenda(page: Page, cliente: RegExp, dia: string, hora: string, pe
     await expect(s.getByRole("button", { name: "Pedir ao cliente" })).toHaveAttribute("aria-pressed", "true");
     await s.getByRole("button", { name: "Pronto" }).click();
   }
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 }
@@ -124,7 +124,7 @@ test("Cancelar reserva e agendar: sem avisar, a Ana ocupa o horário e a reserva
   await aviso.getByRole("button", { name: "Cancelar reserva e agendar" }).click();
 
   await expect(sheet.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 
@@ -175,7 +175,7 @@ test("link agendado: o cartão mostra 'Link sai ...' e Mudar dia grava a nova da
   await sinal.getByRole("button", { name: "Escolher dia" }).click();
   await sinal.getByRole("group", { name: "Dia do link" }).getByRole("button", { name: new RegExp(diaMes(primeiro)) }).click();
   await sinal.getByRole("button", { name: "Pronto" }).click();
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 

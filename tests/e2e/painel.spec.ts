@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 async function prepara(page: Page) {
@@ -33,7 +33,7 @@ test("fora do expediente não bloqueia: a folha só avisa e o agendamento sai", 
   await page.getByRole("button", { name: "Continuar" }).click();
   // o aviso segue no resumo
   await expect(aviso).toBeVisible();
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
   await expect(page.getByRole("button", { name: /Ana Lima, Escova, 21:00/ })).toBeVisible();
