@@ -98,14 +98,27 @@ export function groupActions(events: readonly EventRow[], payments: readonly Pay
     byKey.set(key, a);
   }
   const actions = [...byKey.values()];
+  // Onde cada ação entra entre as do mesmo instante: pagamento separado fica junto do horário dele
+  const rank = new Map(actions.map((a) => [a, newest(a)]));
   for (const p of payments) {
     const a = byKey.get(keyOf(p));
-    if (a && !a.payment) {
+    // Só o pagamento que confirmou o horário é a mesma ação: marcar já pago continua sendo "Marcou"
+    if (a && !a.payment && a.events.every((e) => e.kind === "confirmed")) {
       a.payment = p;
       a.id = `p:${p.id}`;
-    } else actions.push({ id: `p:${p.id}`, at: p.createdAt, appointmentId: p.appointmentId, events: [], payment: p });
+    } else {
+      const own = { id: `p:${p.id}`, at: p.createdAt, appointmentId: p.appointmentId, events: [], payment: p };
+      rank.set(own, a ? newest(a) : 0);
+      actions.push(own);
+    }
   }
-  return mergeBatches(actions).sort((x, y) => y.at.getTime() - x.at.getTime() || newest(y) - newest(x));
+  // Empate em tudo: os eventos vêm antes do pagamento
+  return mergeBatches(actions).sort(
+    (x, y) =>
+      y.at.getTime() - x.at.getTime() ||
+      (rank.get(y) ?? newest(y)) - (rank.get(x) ?? newest(x)) ||
+      y.events.length - x.events.length,
+  );
 }
 
 /** Mesmo instante e mesmo último tipo em horários diferentes (horário fixo, Concluir todos) = uma linha só. */

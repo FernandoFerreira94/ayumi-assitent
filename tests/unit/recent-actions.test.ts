@@ -100,6 +100,28 @@ describe("groupActions", () => {
     expect(groupActions([], [pay()])).toEqual([{ id: "p:L1", at: T0, appointmentId: "A1", events: [], payment: pay() }]);
   });
 
+  it("marcou já pago são duas ações, o agendamento antes do pagamento", () => {
+    const actions = groupActions([ev({ id: 4 })], [pay()]);
+    expect(actions.map((a) => a.id)).toEqual(["e:4", "p:L1"]);
+    expect(actions[0]).toMatchObject({ payment: null });
+    expect(actions[1]).toMatchObject({ events: [], payment: pay() });
+    expect(actionTitle(actions[0]!, state, names).title).toBe("Marcou Ana Souza");
+  });
+
+  it("concluiu e marcou o pagamento à mão são duas ações", () => {
+    expect(groupActions([ev({ id: 4, kind: "done" })], [pay()]).map((a) => a.id)).toEqual(["e:4", "p:L1"]);
+  });
+
+  it("confirmação junto de outro evento não puxa o pagamento", () => {
+    const actions = groupActions([ev({ id: 4, kind: "moved" }), ev({ id: 5, kind: "confirmed" })], [pay()]);
+    expect(actions.map((a) => a.id)).toEqual(["e:5", "p:L1"]);
+  });
+
+  it("no mesmo instante, o pagamento fica logo depois do agendamento dele", () => {
+    const actions = groupActions([ev({ id: 1, kind: "cancelled", appointmentId: "A2" }), ev({ id: 2 })], [pay()]);
+    expect(actions.map((a) => a.id)).toEqual(["e:2", "p:L1", "e:1"]);
+  });
+
   it("a mais nova vem primeiro", () => {
     const later = new Date(T0.getTime() + 1000);
     expect(groupActions([ev(), ev({ id: 2, appointmentId: "A2", createdAt: later })], []).map((a) => a.id)).toEqual(["e:2", "e:1"]);
@@ -181,6 +203,12 @@ describe("blockReason", () => {
     expect(blockReason(one([], [pay()]), { ...state, status: "done", lastEventId: 99 }, [], now)).toBeNull();
   });
 
+  it("anular só o pagamento não impede desfazer o agendamento", () => {
+    const [booked, payment] = groupActions([ev()], [pay({ reversed: true })]);
+    expect(blockReason(booked!, state, [], now)).toBeNull();
+    expect(blockReason(payment!, state, [], now)).toBe("changed");
+  });
+
   it("bloqueio do salão todo ocupa", () =>
     expect(blockReason(cancelled, stCancelled, [{ start: at("10:00"), end: at("11:00"), professionalId: null }], now)).toBe("busy"));
 
@@ -226,7 +254,8 @@ describe("asksNotice", () => {
     expect(asksNotice(created, { ...state, ...told, hasPhone: false }, now)).toBe(false);
     expect(asksNotice(created, { ...state, ...told }, at("10:00"))).toBe(false);
     expect(asksNotice(one([ev({ kind: "confirmed" })]), { ...state, ...told }, now)).toBe(false);
-    expect(asksNotice(one([ev()], [pay()]), { ...state, ...told }, now)).toBe(false);
+    expect(asksNotice(one([ev({ kind: "confirmed" })], [pay()]), { ...state, ...told }, now)).toBe(false);
+    expect(asksNotice(one([], [pay()]), { ...state, ...told }, now)).toBe(false);
   });
 });
 
@@ -236,7 +265,7 @@ describe("undoCancels", () => {
     expect(undoCancels(one([ev({ kind: "reopened", fromStatus: "cancelled" })]))).toBe(true);
     expect(undoCancels(moved)).toBe(false);
     expect(undoCancels(cancelled)).toBe(false);
-    expect(undoCancels(one([ev()], [pay()]))).toBe(false);
+    expect(undoCancels(one([], [pay()]))).toBe(false);
   });
 });
 

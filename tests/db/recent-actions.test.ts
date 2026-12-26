@@ -157,6 +157,37 @@ d("lista das últimas ações (Postgres real)", () => {
     }
   });
 
+  it("marcou já pago: o agendamento vem antes do pagamento e continua podendo desfazer", async () => {
+    const id = await run(async (tx) => {
+      const r = await core.insertAppointment(tx, T, {
+        clientId: C,
+        date: nextDate(),
+        time: "10:00",
+        serviceIds: [S],
+        professionalId: ana,
+        payment: { method: "pix" },
+        createdBy: "u-carla",
+      });
+      if (!r.ok) throw new Error(`não agendou: ${r.code}`);
+      return r.data.id;
+    });
+    const items = await list();
+    expect(items).toMatchObject([
+      { title: "Marcou Lia Souza", blocked: null, cancels: true },
+      { title: "Recebeu de Lia Souza", blocked: null, cancels: false },
+    ]);
+    expect(items.map((i) => i.id.slice(0, 2))).toEqual(["e:", "p:"]);
+    expect((await list(OWNER, 1)).map((i) => i.id)).toEqual([items[0]!.id]);
+    for (const item of items)
+      expect(await run((tx) => store.findRawAction(tx, OWNER, item.id))).toMatchObject({ action: { id: item.id } });
+
+    await paid(id, null);
+    expect(await list()).toMatchObject([
+      { title: "Marcou Lia Souza", blocked: null },
+      { title: "Recebeu de Lia Souza", blocked: "Mudou de novo depois" },
+    ]);
+  });
+
   it("busySpans junta horários vivos, com o intervalo depois, e bloqueios", async () => {
     const date = nextDate();
     const id = await book(CARLA, date);
