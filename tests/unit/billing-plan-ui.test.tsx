@@ -12,6 +12,7 @@ vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   changePlanAction: vi.fn(),
   cancelSubscriptionAction: vi.fn(),
+  saveCancelFeedbackAction: vi.fn(),
   acceptRetentionOfferAction: vi.fn(),
   switchToYearlyAction: vi.fn(),
   syncMySubscriptionAction: vi.fn(),
@@ -239,7 +240,7 @@ describe("PlanCard: cancelar em 3 etapas", () => {
     const confirm = screen.getAllByRole("button", { name: "Cancelar assinatura" }).at(-1)!;
     await userEvent.click(confirm);
     await waitFor(() =>
-      expect(actions.cancelSubscriptionAction).toHaveBeenCalledWith({ reason: "pouco_movimento", marketingOptIn: true }),
+      expect(actions.saveCancelFeedbackAction).toHaveBeenCalledWith({ reason: "pouco_movimento", marketingOptIn: true }),
     );
     expect(success).toHaveBeenCalledWith("Assinatura cancelada");
     expect(refresh).toHaveBeenCalled();

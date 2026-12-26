@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
@@ -327,8 +327,8 @@ export async function startSubscriptionAction(input: {
   }
 }
 
-const cancelInput = z.object({
-  reason: z.enum(CANCEL_REASON_IDS),
+const feedbackInput = z.object({
+  reason: z.enum(CANCEL_REASON_IDS).nullable(),
   marketingOptIn: z.boolean(),
 });
 
@@ -339,21 +339,16 @@ function cancelDates(s: { currentPeriodEnd: Date | null; nextPaymentAt: Date | n
 }
 
 /**
- * Cancela a renovação no MP e guarda motivo e opt-in de novidades. A assinatura segue valendo até o fim do período
- * já pago; os 90 dias de "só consulta" começam depois dele. Nada é apagado. Repetir não faz nada a mais.
+ * Cancela a renovação no MP, sem pedir nada: motivo e novidades vêm depois (`saveCancelFeedbackAction`). A assinatura
+ * segue valendo até o fim do período já pago; os 90 dias de "só consulta" começam depois dele. Nada é apagado.
+ * Repetir não faz nada a mais.
  */
-export async function cancelSubscriptionAction(input: {
-  reason: unknown;
-  marketingOptIn: unknown;
-}): Promise<ActionResult<{ usableUntil: string; readOnlyUntil: string }>> {
+export async function cancelSubscriptionAction(): Promise<ActionResult<{ usableUntil: string; readOnlyUntil: string }>> {
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId } = me;
   if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
-    const p = cancelInput.safeParse(input);
-    if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
-
     const now = new Date();
     const gw = await forTransaction(createMercadoPagoBilling());
     const s = await getDb().transaction(async (tx) => {
@@ -393,8 +388,6 @@ export async function cancelSubscriptionAction(input: {
         .set({
           canceledAt: now,
           cancelAtPeriodEnd: true,
-          cancelReason: p.data.reason,
-          marketingOptIn: p.data.marketingOptIn,
           updatedAt: now,
         })
         .where(eq(billingSubscriptions.id, live.id));
@@ -408,6 +401,46 @@ export async function cancelSubscriptionAction(input: {
     return ok(cancelDates(s, now));
   } catch (e) {
     log("error", "billing_cancel_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Motivo (opcional) e opt-in de novidades de quem já cancelou. Vale para a assinatura cancelada mais nova da conta;
+ * assinatura em dia nunca é alterada.
+ */
+export async function saveCancelFeedbackAction(input: {
+  reason: unknown;
+  marketingOptIn: unknown;
+}): Promise<ActionResult<null>> {
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId } = me;
+  if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
+  try {
+    const p = feedbackInput.safeParse(input);
+    if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+
+    const db = getDb();
+    const [canceled] = await db
+      .select({ id: billingSubscriptions.id })
+      .from(billingSubscriptions)
+      .where(
+        and(
+          eq(billingSubscriptions.tenantId, tenantId),
+          or(eq(billingSubscriptions.cancelAtPeriodEnd, true), eq(billingSubscriptions.status, "canceled")),
+        ),
+      )
+      .orderBy(desc(billingSubscriptions.createdAt))
+      .limit(1);
+    if (!canceled) return fail("NOT_FOUND");
+    await db
+      .update(billingSubscriptions)
+      .set({ cancelReason: p.data.reason, marketingOptIn: p.data.marketingOptIn, updatedAt: new Date() })
+      .where(and(eq(billingSubscriptions.id, canceled.id), eq(billingSubscriptions.tenantId, tenantId)));
+    return ok(null);
+  } catch (e) {
+    log("error", "billing_cancel_feedback_failed", errCode(e));
     return fail("UNKNOWN");
   }
 }

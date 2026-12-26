@@ -148,7 +148,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
 
     it("quem assinou consegue cancelar", async () => {
       await live();
-      expect(await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false })).toMatchObject({ ok: true });
+      expect(await act.cancelSubscriptionAction()).toMatchObject({ ok: true });
       expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-live");
     });
   });
@@ -252,7 +252,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
         nextPaymentAt: null,
       } satisfies MpPreapproval);
       await act.syncMySubscriptionAction();
-      const r = await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false });
+      const r = await act.cancelSubscriptionAction();
       expect(r).toMatchObject({ ok: true, data: { usableUntil: FIRST } });
       expect(gw.cancelPreapproval).toHaveBeenCalledWith("pre-new");
     });
@@ -491,7 +491,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       gw.cancelPreapproval.mockImplementation(async (mpId: string) => {
         if (mpId === broken) throw new MpApiError(500);
       });
-      expect(await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false })).toMatchObject({
+      expect(await act.cancelSubscriptionAction()).toMatchObject({
         ok: false,
         code: "BILLING_UNAVAILABLE",
       });
@@ -503,7 +503,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       const month = await live();
       const year = await yearlyPending(month);
       gw.getPreapproval.mockResolvedValue(atMp(year, { id: "pre-y" }));
-      expect(await act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false })).toMatchObject({ ok: true });
+      expect(await act.cancelSubscriptionAction()).toMatchObject({ ok: true });
       expect(gw.cancelPreapproval.mock.calls.map((c) => c[0])).toEqual(["pre-y", "pre-live"]);
       expect(await statuses()).toEqual([["active", "pre-live"], ["expired", "pre-y"]]);
     });
@@ -765,7 +765,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
         entered();
         await held;
       });
-      const cancel = act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false });
+      const cancel = act.cancelSubscriptionAction();
       await cancelling;
       const up = change({ autoAgenda: true });
       await new Promise((r) => setTimeout(r, 200));
@@ -787,13 +787,14 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
   });
 
   describe("cancelar e oferta de 14 dias", () => {
-    const cancel = (o: Record<string, unknown> = {}) =>
-      act.cancelSubscriptionAction({ reason: "caro", marketingOptIn: false, ...o });
+    const cancel = () => act.cancelSubscriptionAction();
+    const feedback = (o: Record<string, unknown> = {}) =>
+      act.saveCancelFeedbackAction({ reason: "caro", marketingOptIn: false, ...o });
     const grants = () => admin`select * from billing_courtesy_grants where tenant_id = ${T}`;
 
-    it("cancelar chama o MP, grava motivo e opt-in, não apaga nada e devolve as datas", async () => {
+    it("cancelar chama o MP sem pedir motivo, não apaga nada e devolve as datas", async () => {
       const id = await live();
-      expect(await cancel({ reason: "pouco_movimento", marketingOptIn: true })).toEqual({
+      expect(await cancel()).toEqual({
         ok: true,
         data: { usableUntil: "2027-01-07T12:00:00.000Z", readOnlyUntil: "2027-04-07T12:00:00.000Z" },
       });
@@ -803,8 +804,8 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
         id,
         status: "active",
         cancel_at_period_end: true,
-        cancel_reason: "pouco_movimento",
-        marketing_opt_in: true,
+        cancel_reason: null,
+        marketing_opt_in: false,
       });
       expect(s.canceled_at).not.toBeNull();
       const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
@@ -824,12 +825,25 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect((await rows())[0].cancel_at_period_end).toBe(true);
     });
 
-    it("cancelar de novo não chama o MP outra vez nem troca o motivo", async () => {
+    it("cancelar de novo não chama o MP outra vez", async () => {
       await live();
-      await cancel({ reason: "caro" });
-      expect(await cancel({ reason: "outro" })).toMatchObject({ ok: true });
+      await cancel();
+      expect(await cancel()).toMatchObject({ ok: true });
       expect(gw.cancelPreapproval).toHaveBeenCalledTimes(1);
-      expect((await rows())[0].cancel_reason).toBe("caro");
+    });
+
+    it("o retorno depois de cancelar grava o motivo e o opt-in", async () => {
+      await live();
+      await cancel();
+      expect(await feedback({ reason: "pouco_movimento", marketingOptIn: true })).toEqual({ ok: true, data: null });
+      expect((await rows())[0]).toMatchObject({ cancel_reason: "pouco_movimento", marketing_opt_in: true });
+    });
+
+    it("dá para marcar só as novidades, sem motivo", async () => {
+      await live();
+      await cancel();
+      expect(await feedback({ reason: null, marketingOptIn: true })).toMatchObject({ ok: true });
+      expect((await rows())[0]).toMatchObject({ cancel_reason: null, marketing_opt_in: true });
     });
 
     it.each([
@@ -838,9 +852,35 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       ["opt-in não booleano", { marketingOptIn: "sim" }],
     ])("%s: VALIDATION e nada muda", async (_n, over) => {
       await live();
-      expect(await cancel(over)).toMatchObject({ ok: false, code: "VALIDATION" });
-      expect(gw.cancelPreapproval).not.toHaveBeenCalled();
-      expect((await rows())[0].cancel_at_period_end).toBe(false);
+      await cancel();
+      expect(await feedback(over)).toMatchObject({ ok: false, code: "VALIDATION" });
+      expect((await rows())[0]).toMatchObject({ cancel_reason: null, marketing_opt_in: false });
+    });
+
+    it("retorno em assinatura em dia: NOT_FOUND e nada gravado", async () => {
+      await live();
+      expect(await feedback({ marketingOptIn: true })).toMatchObject({ ok: false, code: "NOT_FOUND" });
+      expect((await rows())[0]).toMatchObject({ cancel_reason: null, marketing_opt_in: false, cancel_at_period_end: false });
+    });
+
+    it("retorno sem permissão: FORBIDDEN", async () => {
+      await live();
+      await cancel();
+      session.role = "professional" as never;
+      expect(await feedback()).toMatchObject({ ok: false, code: "FORBIDDEN" });
+      session.role = "owner";
+      expect((await rows())[0].cancel_reason).toBeNull();
+    });
+
+    it("duas contas: o retorno só altera a própria", async () => {
+      await live();
+      await cancel();
+      const [{ id: other }] = await admin`insert into tenants (name) values ('Estúdio B') returning id`;
+      await admin`insert into billing_subscriptions (tenant_id, plan_id, interval, status, amount_cents, cancel_at_period_end)
+        values (${other}, 'individual', 'month', 'active', 3990, true)`;
+      await feedback();
+      const theirs = await admin`select cancel_reason from billing_subscriptions where tenant_id = ${other}`;
+      expect(theirs[0].cancel_reason).toBeNull();
     });
 
     it("cancelar sem assinatura: NOT_FOUND; com chave desligada: BILLING_UNAVAILABLE", async () => {

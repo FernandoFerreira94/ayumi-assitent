@@ -5,7 +5,7 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { Switch } from "@/components/ui/Switch";
-import { acceptRetentionOfferAction, cancelSubscriptionAction } from "../actions";
+import { acceptRetentionOfferAction, cancelSubscriptionAction, saveCancelFeedbackAction } from "../actions";
 import { closureDates } from "../closure";
 import { CANCEL_REASONS, type CancelReason } from "./cancel-reasons";
 import { PlanSheetShell, Spinner } from "./PlanSheetShell";
@@ -74,11 +74,12 @@ export function CancelFlow({
     if (busy || !reason) return;
     setBusy("cancel");
     try {
-      const r = await cancelSubscriptionAction({ reason, marketingOptIn: marketing });
+      const r = await cancelSubscriptionAction();
       if (!r.ok) {
         notify.error(r.code, () => void cancel());
         return;
       }
+      await saveCancelFeedbackAction({ reason, marketingOptIn: marketing });
       notify.success("Assinatura cancelada");
       onOpenChange(false);
       router.refresh();
