@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { Etapas } from "@/components/ui/Etapas";
 import { CampoDia } from "@/components/ui/CampoDia";
 import { Vidro } from "@/components/ui/Vidro";
 import { RoletaHora } from "@/components/ui/RoletaHora";
@@ -170,6 +171,7 @@ export type BookingStepsProps = {
 
 export function BookingSteps(p: BookingStepsProps) {
   const side = useSheetSide();
+  const glass = useGlass();
   const today = todayStr();
   // Quem atende: só existe escolha com 2+ profissionais ativas (com uma só o servidor usa a padrão, como sempre)
   const pros = p.professionals && p.professionals.length > 1 ? p.professionals : null;
@@ -650,6 +652,26 @@ export function BookingSteps(p: BookingStepsProps) {
     );
   })();
 
+  const passo = `Passo ${!pros && step > PRO ? step : step + 1} de ${pros ? 5 : 4}`;
+  const risquinhos = (
+            <ol
+              aria-label={passo}
+              className="ml-auto flex gap-1.5 md:mr-12"
+            >
+              {STEPS.map((s, i) =>
+                i === PRO && !pros ? null : (
+                  <li key={s} aria-current={i === step ? "step" : undefined}>
+                    <span className="sr-only">{s}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`block h-1.5 w-6 rounded-full transition-colors ${i <= step ? "bg-primary" : "bg-line"}`}
+                    />
+                  </li>
+                ),
+              )}
+            </ol>
+  );
+
   return (
     <form
       ref={formRef}
@@ -740,7 +762,7 @@ export function BookingSteps(p: BookingStepsProps) {
 
       <div className="flex min-h-0 flex-1 flex-col">
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-3 md:px-0">
-          <div className="flex min-h-11 items-center gap-2">
+          <div className={glass && step === CLIENT ? "hidden" : "flex min-h-11 items-center gap-2"}>
             {step > 0 ? (
               <button
                 type="button"
@@ -762,23 +784,18 @@ export function BookingSteps(p: BookingStepsProps) {
               </button>
             ) : null}
             {step > 0 && client ? <span className="truncate text-sm font-bold">{client.label}</span> : null}
-            <ol
-              aria-label={`Passo ${!pros && step > PRO ? step : step + 1} de ${pros ? 5 : 4}`}
-              className="ml-auto flex gap-1.5 md:mr-12"
-            >
-              {STEPS.map((s, i) =>
-                i === PRO && !pros ? null : (
-                  <li key={s} aria-current={i === step ? "step" : undefined}>
-                    <span className="sr-only">{s}</span>
-                    <span
-                      aria-hidden="true"
-                      className={`block h-1.5 w-6 rounded-full transition-colors ${i <= step ? "bg-primary" : "bg-line"}`}
-                    />
-                  </li>
-                ),
-              )}
-            </ol>
+            {glass ? null : risquinhos}
           </div>
+          {glass ? (
+            <Etapas
+              nomes={STEPS.filter((_, i) => pros || i !== PRO)}
+              atual={!pros && step > PRO ? step - 1 : step}
+              label={passo}
+              className="mb-3"
+            >
+              {risquinhos}
+            </Etapas>
+          ) : null}
 
           <div key={step} className="bk-step" data-in={moved ? dir : undefined}>
             {step === CLIENT ? (

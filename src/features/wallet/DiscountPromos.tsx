@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Etapas } from "@/components/ui/Etapas";
 import { useGlass } from "@/features/glass/useGlass";
 import { DateRangeField } from "@/components/ui/DateRangeField";
 import { Botao } from "@/components/ui/Botao";
@@ -191,6 +192,8 @@ const STEP_TITLE: Record<StepId, string> = {
   scope: "Para quem é esta promoção?",
   who: "Quem ganha e quando",
 };
+/** O nome curto que cabe nas etapas. */
+const STEP_SHORT: Record<StepId, string> = { discount: "Desconto", scope: "Para quem", who: "Quem ganha" };
 const STEP_OF: Record<string, StepId> = {
   discount: "discount",
   serviceIds: "discount",
@@ -413,11 +416,13 @@ export function NewPromotionSheet({
               </div>
             ) : (
               <>
+                <Etapas nomes={steps.map((s) => STEP_SHORT[s])} atual={step} className="mb-4">
                 <div className="mb-4 flex gap-1.5 *:flex-1" aria-hidden="true">
                   {steps.map((s, i) => (
                     <span key={s} className={`h-1.5 rounded-full ${i <= step ? "bg-primary" : "bg-line"}`} />
                   ))}
                 </div>
+                </Etapas>
                 {current === "scope" ? (
                   <ScopeStep professionals={professionals} value={scope} onChange={setScope} />
                 ) : null}

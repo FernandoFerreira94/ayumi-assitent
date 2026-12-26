@@ -7,7 +7,7 @@ import { weekdayOf } from "../../src/features/hours/slots";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { preencheAgendar } from "./agendar";
 import { perfilCompleto } from "./perfil-salao";
-import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
+import { motorSemDesenho, semWebGL2, vidroLigado } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -117,6 +117,19 @@ test("horário reservado: folha solta com X; Outro dia recolhe ao escolher", asy
   await page.locator(".calendario-vidro").getByRole("button", { name: /^28,/ }).first().click();
   await expect(page.locator(".calendario-vidro").first()).not.toBeInViewport();
   await semRolagemLateral(page);
+});
+
+test("etapas: o passo atual anda e os feitos ficam marcados", async ({ page, context }) => {
+  await semWebGL2(context);
+  await estudio(context);
+  await page.goto(`/calendario?d=${DIA}`);
+  await vidroLigado(page);
+  await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
+  const etapas = page.getByRole("list", { name: /^Passo \d de 4$/ });
+  await expect(etapas.locator('[aria-current="step"]')).toContainText("Cliente");
+  await page.getByRole("dialog").getByRole("button", { name: /Maria Souza/ }).last().click();
+  await expect(etapas.locator('[aria-current="step"]')).toContainText("Serviço");
+  await expect(etapas.getByRole("listitem").first()).toContainText("Concluída");
 });
 
 test("com o motor ligado: a onda passa e revela o resultado", async ({ page, context }) => {

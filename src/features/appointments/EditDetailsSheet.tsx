@@ -5,6 +5,7 @@ import { CampoDia } from "@/components/ui/CampoDia";
 import { CampoHora } from "@/components/ui/CampoHora";
 import { Botao } from "@/components/ui/Botao";
 import { Drawer } from "@/components/ui/Gaveta";
+import { Gatilho } from "@/components/ui/Gatilho";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { notify } from "@/components/feedback/toast";
 import { Icon } from "@/components/ui/Icon";
@@ -297,10 +298,10 @@ export function EditDetailsSheet({
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Trigger className={triggerClassName}>
+      <Gatilho className={triggerClassName}>
         <Icon name="pencil" size={18} />
         Editar
-      </Drawer.Trigger>
+      </Gatilho>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
+import { Gatilho } from "@/components/ui/Gatilho";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { CampoBusca } from "@/components/ui/CampoBusca";
 import { Botao } from "@/components/ui/Botao";
@@ -100,7 +101,7 @@ export function ConcludeWithProductsSheet({
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Trigger className={triggerClassName}>{children}</Drawer.Trigger>
+      <Gatilho className={triggerClassName}>{children}</Gatilho>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content

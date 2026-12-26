@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useGlass } from "@/features/glass/useGlass";
+import { GlassFill } from "./GlassFill";
 
 type Option<T extends string> = readonly [T, string];
 
@@ -26,6 +28,7 @@ export function MultiSelect<T extends string>({
   placeholder?: string;
   invalid?: boolean;
 }) {
+  const glass = useGlass();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -72,13 +75,19 @@ export function MultiSelect<T extends string>({
         aria-label={label}
         data-invalid={invalid || undefined}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-13 w-full min-w-0 items-center justify-between gap-3 rounded-full border px-5 text-left text-base font-semibold"
-        style={{
-          background: "rgba(255,255,255,0.94)",
-          borderColor: invalid ? "var(--fail)" : "color-mix(in srgb, var(--primary) 30%, #ddd7f5)",
-          boxShadow: "inset 0 1px 2px rgba(40,24,110,.07), 0 2px 6px -2px rgba(40,24,110,.12)",
-        }}
+        data-glass-host={glass ? "" : undefined}
+        className={`flex min-h-13 w-full min-w-0 items-center justify-between gap-3 rounded-full px-5 text-left text-base font-semibold ${glass ? "campo-vidro relative" : "border"}`}
+        style={
+          glass
+            ? undefined
+            : {
+                background: "rgba(255,255,255,0.94)",
+                borderColor: invalid ? "var(--fail)" : "color-mix(in srgb, var(--primary) 30%, #ddd7f5)",
+                boxShadow: "inset 0 1px 2px rgba(40,24,110,.07), 0 2px 6px -2px rgba(40,24,110,.12)",
+              }
+        }
       >
+        {glass ? <GlassFill kind="clear" parado /> : null}
         <span className={`truncate ${summary ? "" : "text-muted"}`}>{summary ?? placeholder}</span>
         <span className="flex shrink-0 items-center gap-2">
           {picked.length > 1 ? (

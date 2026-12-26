@@ -207,3 +207,36 @@ test("com o motor ligado: sair da conta pergunta no meio da tela", async ({ page
   await pergunta.getByRole("button", { name: "Cancelar" }).click();
   await expect(pergunta).toHaveCount(0);
 });
+
+test("Meu perfil: campos em vidro, e excluir a conta só segurando e com a palavra", async ({ page, context }) => {
+  await semWebGL2(context);
+  await estudio(context);
+  await page.goto("/perfil");
+  await expect(page.locator(".campo-vidro").filter({ has: page.getByLabel("Nome do estabelecimento") })).toBeVisible({
+    timeout: 15_000,
+  });
+  const folha = page.getByRole("dialog", { name: "Excluir sua conta?" });
+  const segurar = async (botao: Locator) => {
+    await botao.scrollIntoViewIfNeeded();
+    const caixa = (await botao.boundingBox())!;
+    await page.mouse.move(caixa.x + 60, caixa.y + caixa.height / 2);
+    await page.mouse.down();
+  };
+  const conta = page.getByRole("button", { name: "Segure para excluir minha conta" });
+  // Soltar antes do fim não abre nada
+  await segurar(conta);
+  await page.waitForTimeout(500);
+  await page.mouse.up();
+  await expect(folha).toHaveCount(0);
+  await segurar(conta);
+  await expect(folha).toBeVisible();
+  await page.mouse.up();
+  await expect(folha.getByRole("button", { name: "Segure para excluir" })).toBeDisabled();
+  await folha.getByLabel("Digite EXCLUIR para confirmar").fill("excluir");
+  await expect(folha.getByRole("button", { name: "Segure para excluir" })).toBeEnabled();
+  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
+  expect(violations).toEqual([]);
+  await folha.getByRole("button", { name: "Cancelar" }).click();
+  await expect(folha).toHaveCount(0);
+  await semRolagemLateral(page);
+});
