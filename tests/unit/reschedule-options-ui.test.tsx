@@ -55,7 +55,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("RescheduleOptions", () => {
-  it("marca o horário tocado como Selecionado e desmarca ao voltar", async () => {
+  it("marca o horário tocado como Selecionado, inclusive depois de Voltar", async () => {
     render(<RescheduleOptions id="a1" servico="Escova" preco="R$ 90,00" current={atual} clientName="Ana Souza" />);
     await screen.findByText("10:00");
     fireEvent.click(slot("11:00"));
@@ -64,8 +64,7 @@ describe("RescheduleOptions", () => {
     expect(screen.getAllByText("Selecionado")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Remarcar direto" }));
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(screen.queryByText("Selecionado")).toBeNull();
-    expect(slot("11:00")).toHaveAttribute("aria-pressed", "false");
+    expect(slot("11:00")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("em erro avisa, recarrega a lista e limpa a seleção", async () => {
@@ -208,6 +207,36 @@ describe("RescheduleOptions", () => {
     expect(tela.getByText(texto)).toBeInTheDocument();
     expect(!!tela.queryByRole("checkbox", { name: "Avisar Ana no WhatsApp" })).toBe(!noPhone);
     expect(resched).not.toHaveBeenCalled();
+  });
+
+  it("Voltar mantém a seleção e devolve o foco ao botão", async () => {
+    render(<RescheduleOptions id="a1" servico="Escova" current={atual} clientName="Ana" />);
+    await screen.findByText("10:00");
+    fireEvent.click(slot("11:00"));
+    const direto = screen.getByRole("button", { name: "Remarcar direto" });
+    direto.focus();
+    fireEvent.click(direto);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    await waitFor(() => expect(direto).toHaveFocus());
+    expect(direto).toBeInTheDocument();
+    expect(slot("11:00")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it.each([
+    ["2 ativos", "Bia"],
+    ["1 ativo", undefined],
+  ])("%s: linha de quem atende só em equipe, com os avisos do expediente dela", async (_n, professional) => {
+    const day = { opens: "09:00", closes: "10:30", breakStart: "10:00", breakEnd: "10:30" };
+    load.mockResolvedValue({ ok: true, data: { ...loaded.data, professional, week: Array(7).fill(day) } });
+    render(<RescheduleOptions id="a1" servico="Escova" current={atual} clientName="Ana" />);
+    await screen.findByText("10:00");
+    fireEvent.click(slot("10:00"));
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar direto" }));
+    const tela = within(screen.getByRole("alertdialog", { name: "Remarcar para este horário?" }));
+    expect(tela.queryByText("Profissional") !== null).toBe(!!professional);
+    if (professional) expect(tela.getByText("Bia").parentElement!.querySelector("del")).toBeNull();
+    expect(tela.getByText("Pega sua pausa, das 10:00 às 10:30.")).toBeInTheDocument();
+    expect(tela.getByText("Fica fora do expediente.")).toBeInTheDocument();
   });
 
   it("horário mudou por fora (CHANGED): fecha, avisa e recarrega", async () => {

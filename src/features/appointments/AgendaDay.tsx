@@ -1229,6 +1229,7 @@ export function AgendaDay({
                   serviceId={detailAppt.serviceId}
                   serviceName={detailAppt.serviceName}
                   price={detailAppt.price}
+                  professionalId={detailAppt.professionalId}
                   status={detailAppt.status}
                   cancelAskedAt={detailAppt.cancelAskedAt}
                   discount={detailAppt.discount}

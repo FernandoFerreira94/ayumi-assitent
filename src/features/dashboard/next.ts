@@ -42,6 +42,7 @@ export async function loadNext(
     serviceName: r.serviceName,
     serviceColor: r.serviceColor,
     priceCents: r.priceCents,
+    professionalId: r.professionalId,
     status: r.status,
     startsAt: r.startsAt,
     endsAt: r.endsAt,

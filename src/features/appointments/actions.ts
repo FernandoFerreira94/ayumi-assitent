@@ -32,7 +32,7 @@ import { convertExternalBlock, listBlocks } from "@/features/blocks/core";
 import { forceSyncExternalCalendars } from "@/features/blocks/external-sync";
 import { parseLinkSchedule } from "@/features/payments/link-schedule";
 import { dayRange, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
-import { freeSlots, weekdayOf } from "@/features/hours/slots";
+import { freeSlots, weekdayOf, type Day } from "@/features/hours/slots";
 import type { Outcome } from "@/features/wallet/rules";
 import {
   afterPaymentChange,
@@ -213,6 +213,10 @@ export type RescheduleOptionsData = {
   pref: DatePref | null;
   options: SlotOption[];
   durationMin: number;
+  /** Quem atende; só em conta com 2+ ativos e para quem vê a equipe */
+  professional?: string;
+  /** Expediente de quem atende, para os avisos de pausa e de fora no resumo */
+  week?: Day[];
   /** Mensagens da cliente desde o pedido; `phrase` = trecho do dia/horário entendido (índices do `body`) */
   messages: { body: string; at: Date; phrase: [number, number] | null }[];
   /** Oferta de horários mais recente: aberta, escolhida ou recusada ("nenhum desses") pela cliente; null = nenhuma */
@@ -222,9 +226,12 @@ export type RescheduleOptionsData = {
 export async function loadRescheduleOptions(
   id: string,
 ): Promise<ActionResult<RescheduleOptionsData>> {
-  const { tenantId } = await requireTenant();
+  const me = await requireTenant();
+  const { tenantId } = me;
   if (!z.string().uuid().safeParse(id).success) return fail("VALIDATION");
   try {
+    // Mesma regra do agendar: nomes só com 2+ ativos, e nunca para quem só vê a própria agenda
+    const { choices } = await loadAgendaScope(me);
     const res = await withTenant(tenantId, async (tx) => {
       const [a] = await tx
         .select({
@@ -288,8 +295,13 @@ export async function loadRescheduleOptions(
       // Expediente e ocupação de quem atende: a janela livre é a dela, não a do salão
       const prof = a.professionalId;
       const week = await getHours(tx, prof);
+      // Login de profissional não recebe nada de um horário que não é dela
+      const shown = {
+        professional: choices.find((c) => c.id === prof)?.label,
+        week: me.role === "professional" && me.professionalId !== prof ? undefined : week,
+      };
       const dates = candidateDays(pref?.date ?? original.date, today);
-      if (!dates.length) return { pref, options: [], durationMin, messages: thread, offer };
+      if (!dates.length) return { pref, options: [], durationMin, ...shown, messages: thread, offer };
       // Uma leitura para a janela toda: a conta de ocupado já ignora o que não cruza o horário
       const range: [Date, Date] = [dayRange(dates[0])[0], dayRange(dates[dates.length - 1])[1]];
       const [appts, blks] = await Promise.all([listDay(tx, range, prof), listBlocks(tx, range, prof)]);
@@ -308,7 +320,7 @@ export async function loadRescheduleOptions(
           notBefore: date === today ? now : undefined,
         }),
       }));
-      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin, messages: thread, offer };
+      return { pref, options: pickRescheduleOptions({ days, pref, original }), durationMin, ...shown, messages: thread, offer };
     });
     return res ? ok(res) : fail("NOT_FOUND");
   } catch {

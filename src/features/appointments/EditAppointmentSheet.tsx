@@ -13,14 +13,15 @@ import { Icon } from "@/components/ui/Icon";
 import { SelectBusca } from "@/components/ui/SelectBusca";
 import { useGlass } from "@/features/glass/useGlass";
 import type { PickerOption } from "@/components/ui/LetterPicker";
-import { conferenciaDaMudanca } from "@/features/conferencia/texto";
-import { weekdayOf, type Day } from "@/features/hours/slots";
+import { avisosDoExpediente, conferenciaDaMudanca } from "@/features/conferencia/texto";
+import type { Day } from "@/features/hours/slots";
+import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { timeOptions } from "@/lib/time-grid";
 import { useDevolverFoco } from "@/lib/use-devolver-foco";
 import { editAppointmentAction, loadBookingOptions } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
-import { daySpan, outsideHours, pauseOverlap, pauseWarning } from "./agenda-grid";
+import { pauseOverlap, pauseWarning } from "./agenda-grid";
 import { hhmm } from "./timeline";
 import type { ServiceOption } from "./options";
 import { PauseConfirm } from "./PauseConfirm";
@@ -43,6 +44,7 @@ export function EditAppointmentSheet({
   serviceId,
   serviceName,
   price,
+  professionalId,
   date,
   start,
   minutes,
@@ -56,6 +58,8 @@ export function EditAppointmentSheet({
   serviceName: string;
   /** Valor atual já formatado, para o resumo. Sem = o resumo não mostra o valor. */
   price?: string;
+  /** Quem atende: nome no resumo e expediente dos avisos, só em conta com equipe */
+  professionalId?: string | null;
   /** Dia atual do atendimento (AAAA-MM-DD) e horário (HH:MM), para começar preenchido. */
   date: string;
   start: string;
@@ -84,8 +88,8 @@ export function EditAppointmentSheet({
   const [conferindo, setConferindo] = useState<{ form: FormData; resumo: ReturnType<typeof conferenciaDaMudanca> } | null>(
     null,
   );
-  /** Profissionais ativos: com 2+, o expediente carregado pode não ser o de quem atende */
-  const [team, setTeam] = useState(false);
+  /** Vazia com menos de 2 ativos e para quem só vê a própria agenda */
+  const [pros, setPros] = useState<ProfessionalOption[]>([]);
   const router = useRouter();
   const foco = useDevolverFoco(!!conferindo);
   /** Reserva que prende o horário escolhido, com o pedido para repetir se a dona cancelar. */
@@ -97,7 +101,10 @@ export function EditAppointmentSheet({
   // Mesma regra do servidor: manter o serviço mantém a duração; trocar usa a do serviço escolhido
   const keep = !pick.serviceId || pick.serviceId === "keep" || (!multi && pick.serviceId === serviceId);
   const length = keep ? (minutes ?? 0) : (services?.find((s) => s.id === pick.serviceId)?.durationMin ?? 0);
-  const pause = pauseOverlap({ date: pick.date, time: pick.time, minutes: length, week });
+  const pro = pros.find((p) => p.id === professionalId);
+  // Em equipe, sem saber quem atende, não há expediente a afirmar (o carregado é o de outra pessoa)
+  const proWeek = pro?.week ?? (pros.length ? null : week);
+  const pause = pauseOverlap({ date: pick.date, time: pick.time, minutes: length, week: proWeek });
   const pickKey = `${pick.date}|${pick.time}|${length}`;
   const asking = askPause && pause !== null && pauseOk !== pickKey;
   const formId = `editar-${id}`;
@@ -106,8 +113,6 @@ export function EditAppointmentSheet({
 
   function conferir(form: FormData) {
     const service = keep ? undefined : services?.find((s) => s.id === pick.serviceId)?.label;
-    const hours = week && !team ? daySpan(week[weekdayOf(pick.date)] ?? null) : undefined;
-    const begin = Number(pick.time.slice(0, 2)) * 60 + Number(pick.time.slice(3));
     foco.guardar();
     setConferindo({
       form,
@@ -117,10 +122,9 @@ export function EditAppointmentSheet({
         servicoAntes: service ? serviceName : undefined,
         // Serviço trocado: o preço novo só é calculado ao salvar
         preco: service ? undefined : price,
-        de: seen,
-        para: pick,
-        pausa: pause ? `${hhmm(pause.start)} às ${hhmm(pause.end)}` : undefined,
-        foraDoExpediente: hours !== undefined && outsideHours({ start: begin, end: begin + Math.max(length, 1) }, hours),
+        de: { ...seen, professional: pro?.label },
+        para: { ...pick, professional: pro?.label },
+        ...avisosDoExpediente(pick, length, proWeek),
         // Só há o que avisar se o horário novo ainda vai acontecer e há WhatsApp
         podeAvisar: !noPhone && isFuture(pick.date, pick.time),
         semTelefone: noPhone,
@@ -143,7 +147,7 @@ export function EditAppointmentSheet({
         setServices(r.ok ? r.data.services : [{ id: serviceId, label: serviceName }]);
         if (r.ok) {
           setWeek(r.data.week ?? null);
-          setTeam((r.data.professionals?.length ?? 0) > 1);
+          setPros(r.data.professionals ?? []);
         }
       });
   }

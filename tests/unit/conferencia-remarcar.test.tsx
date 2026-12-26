@@ -111,8 +111,7 @@ describe("remarcar pela ficha", () => {
     vi.unstubAllGlobals();
   });
 
-  async function abrir(extra: { noPhone?: boolean } = {}) {
-    render(
+  const folha = (extra: Partial<React.ComponentProps<typeof EditAppointmentSheet>> = {}) => (
       <EditAppointmentSheet
         id="a1"
         clientName="Ana Souza"
@@ -125,10 +124,13 @@ describe("remarcar pela ficha", () => {
         nested={false}
         triggerClassName=""
         {...extra}
-      />,
-    );
+      />
+  );
+  async function abrir(extra: Partial<React.ComponentProps<typeof EditAppointmentSheet>> = {}) {
+    const view = render(folha(extra));
     fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
     await screen.findByRole("option", { name: "Corte" });
+    return view;
   }
   const horario = (time: string) => fireEvent.change(screen.getByLabelText("Horário"), { target: { value: time } });
   const servico = (id: string) => fireEvent.change(screen.getByLabelText("Serviço"), { target: { value: id } });
@@ -229,6 +231,65 @@ describe("remarcar pela ficha", () => {
     horario("19:00");
     salvar();
     expect(within(conferencia()!).getByText("Fica fora do expediente.")).toBeInTheDocument();
+  });
+
+  /** Bia trabalha das 10h às 15h e almoça às 11h; o expediente da opção padrão é o `day` (pausa às 12h). */
+  const bia = { id: "p2", label: "Bia", week: Array(7).fill({ opens: "10:00", closes: "15:00", breakStart: "11:00", breakEnd: "11:30" }) };
+  function equipe() {
+    options.mockResolvedValue({
+      ok: true,
+      data: {
+        services: [{ id: "s2", label: "Corte", durationMin: 60 }],
+        week: Array(7).fill(day),
+        professionals: [{ id: "p1", label: "Marina", week: Array(7).fill(day) }, bia],
+      },
+    });
+  }
+
+  it.each([
+    ["11:00", "Pega sua pausa, das 11:00 às 11:30."],
+    ["16:00", "Fica fora do expediente."],
+  ])("equipe, %s: linha de quem atende e avisos pelo expediente dela", async (time, aviso) => {
+    equipe();
+    await abrir({ professionalId: "p2" });
+    horario(time);
+    salvar();
+    const tela = within(conferencia()!);
+    expect(tela.getByText("Profissional")).toBeInTheDocument();
+    expect(tela.getByText("Bia").parentElement!.querySelector("del")).toBeNull();
+    expect(tela.getByText(aviso)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["sem id", undefined],
+    ["fora da lista", "p9"],
+  ])("equipe, %s: sem linha e sem expediente inventado", async (_n, professionalId) => {
+    equipe();
+    await abrir({ professionalId });
+    horario("12:00");
+    salvar();
+    const tela = within(conferencia()!);
+    expect(tela.queryByText("Profissional")).toBeNull();
+    expect(tela.queryByText(/Pega sua pausa|Fica fora do expediente/)).toBeNull();
+  });
+
+  it("1 profissional: sem linha, com o expediente do estabelecimento", async () => {
+    await abrir({ professionalId: "p1" });
+    horario("12:00");
+    salvar();
+    const tela = within(conferencia()!);
+    expect(tela.queryByText("Profissional")).toBeNull();
+    expect(tela.getByText("Pega sua pausa, das 12:00 às 13:00.")).toBeInTheDocument();
+  });
+
+  it("o começo visto ao abrir vale até o fim, mesmo com a tela atualizada por baixo", async () => {
+    const view = await abrir();
+    view.rerender(folha({ start: "15:00" }));
+    horario("16:00");
+    salvar();
+    expect(within(conferencia()!).getByText("ter 08/01, 14:00")).toBeInTheDocument();
+    confirmar();
+    await waitFor(() => expect(edit).toHaveBeenCalledWith(expect.objectContaining({ seenStart: SEEN })));
   });
 
   it("horário reservado: pergunta depois e repete com o mesmo começo visto", async () => {

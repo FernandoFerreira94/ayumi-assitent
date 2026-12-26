@@ -83,6 +83,8 @@ type Props = {
   serviceId: string;
   serviceName: string;
   price: string;
+  /** Quem atende, para a folha de remarcar */
+  professionalId?: string | null;
   status: Status;
   /** Quando a cliente pediu para cancelar (`reschedule_requested`); vazio = pedido de remarcar. */
   cancelAskedAt?: Date | null;
@@ -166,6 +168,7 @@ export function AppointmentCard({
   serviceId,
   serviceName,
   price,
+  professionalId,
   status,
   cancelAskedAt = null,
   discount,
@@ -596,6 +599,7 @@ export function AppointmentCard({
                 serviceId={serviceId}
                 serviceName={serviceName}
                 price={price}
+                professionalId={professionalId}
                 date={date}
                 start={startHHMM}
                 minutes={minutes}
@@ -658,6 +662,7 @@ export function AppointmentCard({
             serviceId={serviceId}
             serviceName={serviceName}
             price={price}
+            professionalId={professionalId}
             date={date}
             start={startHHMM}
             minutes={minutes}

@@ -1,5 +1,8 @@
 /** Linhas e frases da tela de conferência. Puro: a tela só mostra o que sai daqui. */
+import { daySpan, outsideHours, pauseOverlap } from "@/features/appointments/agenda-grid";
 import { dayShort } from "@/features/appointments/day-short";
+import { hhmm } from "@/features/appointments/timeline";
+import { weekdayOf, type Day } from "@/features/hours/slots";
 import type { Linha, Efeito } from "@/components/ui/Conferencia";
 import type { Outcome } from "@/features/wallet/rules";
 import { formatBRL, formatTime, todayStr } from "@/lib/dates";
@@ -68,6 +71,23 @@ export type Mudanca = {
   /** Separado de `podeAvisar`: horário no passado também não avisa, mas não é falta de WhatsApp. */
   semTelefone?: boolean;
 };
+
+/**
+ * Pausa e "fora do expediente" do horário novo. `week` é o expediente de quem atende; sem ele não se afirma nada.
+ */
+export function avisosDoExpediente(
+  para: { date: string; time: string },
+  minutes: number,
+  week: Day[] | null | undefined,
+): { pausa?: string; foraDoExpediente?: boolean } {
+  if (!week) return {};
+  const pause = pauseOverlap({ date: para.date, time: para.time, minutes, week });
+  const start = Number(para.time.slice(0, 2)) * 60 + Number(para.time.slice(3));
+  return {
+    pausa: pause ? `${hhmm(pause.start)} às ${hhmm(pause.end)}` : undefined,
+    foraDoExpediente: outsideHours({ start, end: start + Math.max(minutes, 1) }, daySpan(week[weekdayOf(para.date)] ?? null)),
+  };
+}
 
 const momento = (m: Momento) => `${dayShort(m.date).toLowerCase()}, ${m.time}`;
 

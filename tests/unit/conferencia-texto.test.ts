@@ -54,6 +54,14 @@ describe("linhas do horário", () => {
   });
 });
 
+describe("quem atende", () => {
+  it.each(["cancelled", "confirmed", "no_show"] as const)("%s em equipe mostra a linha Profissional", (para) => {
+    const equipe = { ...horario, professionalId: "p1", professional: "Marina" };
+    expect(linhasDoHorario(equipe, para)).toContainEqual({ label: "Profissional", value: "Marina" });
+    expect(linhasDoHorario(horario, para).map((l) => l.label)).not.toContain("Profissional");
+  });
+});
+
 describe("efeitos", () => {
   const texto = (...a: Parameters<typeof efeitosDoStatus>) => efeitosDoStatus(...a).map((e) => [e.tom, e.texto]);
 

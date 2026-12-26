@@ -6,7 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { Conferencia } from "@/components/ui/Conferencia";
 import { Icon } from "@/components/ui/Icon";
-import { conferenciaDaMudanca } from "@/features/conferencia/texto";
+import { avisosDoExpediente, conferenciaDaMudanca } from "@/features/conferencia/texto";
 import { formatDatePref } from "@/features/messaging/date-pref";
 import type { OfferSendResult } from "@/features/reschedule-offers/send";
 import { toInstant } from "@/lib/dates";
@@ -293,8 +293,9 @@ export function RescheduleOptions({
           cliente: clientName,
           servico,
           preco,
-          de: seen,
-          para: picked,
+          de: { ...seen, professional: data?.professional },
+          para: { ...picked, professional: data?.professional },
+          ...avisosDoExpediente(picked, data?.durationMin ?? 0, data?.week),
           podeAvisar: !noPhone && isFuture(picked),
           semTelefone: noPhone,
         })
@@ -313,8 +314,8 @@ export function RescheduleOptions({
       onConfirm={(avisar) => picked && seen && move(picked, seen, avisar)}
       onBack={() => {
         foco.devolver();
+        // A seleção fica: o botão que abriu continua na tela e recebe o foco de volta
         setSeen(null);
-        selectAsked(data);
       }}
     />
   );

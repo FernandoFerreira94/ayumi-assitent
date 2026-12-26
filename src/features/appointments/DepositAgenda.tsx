@@ -468,6 +468,7 @@ export function DepositAgenda({
                   serviceId={detail.serviceId}
                   serviceName={detail.serviceName}
                   price={formatBRL(detail.priceCents)}
+                  professionalId={detail.professionalId}
                   status={detail.status}
                   cancelAskedAt={detail.cancelAskedAt}
                   payment={detail.payment}

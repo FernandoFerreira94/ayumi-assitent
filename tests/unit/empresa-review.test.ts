@@ -250,6 +250,8 @@ describe("8. remarcar usa a agenda de quem atende", () => {
     const noOffer = Object.assign(Promise.resolve([row]), { orderBy: () => ({ limit: async () => [] }) });
     const tx = { select: () => ({ from: () => ({ where: () => noOffer }) }) };
     h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn(tx));
+    // A primeira leitura é a lista de profissionais (nome no resumo): salão sem equipe
+    h.withTenant.mockResolvedValueOnce([]);
     const { loadRescheduleOptions } = await import("@/features/appointments/actions");
     expect(await loadRescheduleOptions(ID)).toMatchObject({ ok: true });
     expect(h.getHours).toHaveBeenCalledWith(tx, "prof-2");

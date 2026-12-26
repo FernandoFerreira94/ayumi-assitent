@@ -124,6 +124,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
           serviceId={next.serviceId}
           serviceName={next.serviceName}
           price={masked ? undefined : formatBRL(next.priceCents)}
+          professionalId={next.professionalId}
           date={todayStr(next.startsAt)}
           start={start}
           minutes={Math.round((next.endsAt.getTime() - next.startsAt.getTime()) / 60_000)}
