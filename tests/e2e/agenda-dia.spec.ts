@@ -39,10 +39,10 @@ test("horário fora da meia hora continua o mesmo ao abrir Remarcar", async ({ p
   const bloco = page.getByRole("button", { name: /Ana Lima, Escova, 09:00/ });
   await bloco.focus();
   await page.keyboard.press("ArrowDown");
-  // Horário novo de quem tem WhatsApp: pergunta se avisa antes de salvar
-  const pergunta = page.getByRole("dialog", { name: "Ana foi para 09:15" });
-  await expect(pergunta.getByText("Avisar Ana do novo horário?")).toBeVisible();
-  await pergunta.getByRole("button", { name: "Confirmar novo horário" }).click();
+  // Horário novo: o resumo aparece antes de salvar, com o aviso desmarcado
+  const resumo = page.getByRole("alertdialog", { name: "Remarcar para este horário?" });
+  await expect(resumo.getByRole("checkbox", { name: "Avisar Ana no WhatsApp" })).not.toBeChecked();
+  await confirmaConferencia(page, "Remarcar", resumo);
   await expect(page.getByText("Ana foi para 09:15")).toBeVisible();
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 09:15/ }).click();

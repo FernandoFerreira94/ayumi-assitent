@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { confirmaConferencia } from "./conferencia";
 import { preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { weekdayOf } from "../../src/features/hours/slots";
@@ -143,7 +144,7 @@ test("arrastar (setas) outro atendimento para cima da reserva abre o aviso; Mant
   await bloco.focus();
   // 15 min para cima encosta na reserva das 09:00 às 10:00: o bloco não fica vermelho, o servidor é quem decide
   await page.keyboard.press("ArrowUp");
-  await page.getByRole("dialog", { name: "Ana foi para 09:45" }).getByRole("button", { name: "Confirmar novo horário" }).click();
+  await confirmaConferencia(page, "Remarcar", page.getByRole("alertdialog", { name: "Remarcar para este horário?" }));
 
   const aviso = page.getByRole("dialog", { name: /Horário reservado para Bia/ });
   await expect(aviso).toBeVisible();

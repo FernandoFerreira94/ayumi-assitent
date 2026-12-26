@@ -9,10 +9,12 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
+import { Conferencia } from "@/components/ui/Conferencia";
+import { avisosDoExpediente, conferenciaDaMudanca } from "@/features/conferencia/texto";
 import { notify } from "@/components/feedback/toast";
 import type { PickerOption } from "@/components/ui/LetterPicker";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
@@ -24,6 +26,7 @@ import { BlockCard } from "@/features/blocks/BlockCard";
 import { DayBlockBanner } from "@/features/blocks/DayBlockBanner";
 import type { DayRange } from "@/features/blocks/days";
 import { formatDayTitle, formatShortDate, toInstant, todayStr } from "@/lib/dates";
+import { useDevolverFoco } from "@/lib/use-devolver-foco";
 import { AppointmentCard } from "./AppointmentCard";
 import type { PaymentView } from "./payment";
 import { statusLabel } from "./status-label";
@@ -32,7 +35,6 @@ import type { SessionUse } from "@/features/wallet/session-use";
 import { rescheduleAppointment } from "./actions";
 import { notifyLinkCleared } from "@/features/payments/link-cleared";
 import { showRescheduleNotice } from "./reschedule-notice";
-import { NotifyAsk } from "./NotifyAsk";
 import { ReservedAsk } from "./ReservedAsk";
 import { isReserved } from "./reservation";
 import {
@@ -179,6 +181,10 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0];
 const isFuture = (date: string, time: string) => toInstant(date, time).getTime() > Date.now();
 /** Troca de profissional no arraste; `back` devolve no Desfazer. */
 type Swap = { to: string; back: string };
+/** Mudança pedida no arraste. `a` é o retrato do atendimento: o Desfazer não depende de dados que já podem ter mudado. */
+type Move = { a: AgendaAppointment; span: Span; from: Span; mode: DragMode; swap?: Swap; undo: boolean };
+/** Mudança esperando o último botão da conferência; `key` distingue uma abertura da outra. */
+type Ask = Move & { key: number; resumo: ReturnType<typeof conferenciaDaMudanca>; busy: boolean };
 const range = (s: Span) => `${hhmm(s.start)}–${hhmm(s.end)}`;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -276,32 +282,16 @@ export function AgendaDay({
     lunch: boolean;
     pro?: string;
   } | null>(null);
-  /** Soltou na coluna de outra: confirma antes de qualquer coisa (antes até de perguntar se avisa). */
-  const [passAsk, setPassAsk] = useState<{ id: string; span: Span; from: Span; mode: DragMode; swap: Swap } | null>(
+  const [shakeId, setShakeId] = useState<string | null>(null);
+  /** Mudou o começo ou quem atende: o resumo com antes e depois, um só por vez (fechar = desfazer) */
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const asks = useRef(0);
+  const foco = useDevolverFoco(!!ask);
+  const router = useRouter();
+  /** O servidor barrou o arraste por uma reserva: pergunta se mantém ou cancela (manter = o bloco volta). */
+  const [reservedAsk, setReservedAsk] = useState<{ reservedId: string; move: Move; notifyClient: boolean } | null>(
     null,
   );
-  const [shakeId, setShakeId] = useState<string | null>(null);
-  /** Soltou num horário novo de quem tem WhatsApp: pergunta se avisa antes de salvar (fechar = desfazer). */
-  const [ask, setAsk] = useState<{
-    id: string;
-    span: Span;
-    from: Span;
-    mode: DragMode;
-    name: string;
-    undo: boolean;
-    swap?: Swap;
-  } | null>(null);
-  /** O servidor barrou o arraste por uma reserva: pergunta se mantém ou cancela (manter = o bloco volta). */
-  const [reservedAsk, setReservedAsk] = useState<{
-    reservedId: string;
-    id: string;
-    span: Span;
-    from: Span;
-    mode: DragMode;
-    notifyClient: boolean;
-    undo: boolean;
-    swap?: Swap;
-  } | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   // Veio de "Próximos": abre a folha do agendamento; se ele não existe mais neste dia, avisa em vez de ficar mudo
   const [seenOpenId, setSeenOpenId] = useState<string | undefined>(undefined);
@@ -327,7 +317,15 @@ export function AgendaDay({
     lastDate === null || lastDate === date ? undefined : date > lastDate ? "fwd" : "back",
   );
 
-  const appts = appointments.map((a) => (moved[a.id] ? { ...a, ...moved[a.id] } : a));
+  const column = (id: string) => team?.columns.find((c) => c.id === id);
+  /** Horário (e profissional, se trocou) que a tela mostra antes de o servidor responder. */
+  const patch = (span: Span, to?: string) =>
+    to ? { ...span, professionalId: to, proColor: column(to)?.color } : span;
+  // O bloco em conferência fica onde foi solto sem entrar em `moved`: fechar ou trocar de bloco já o devolve
+  const appts = appointments.map((a) => {
+    const shown = moved[a.id] ? { ...a, ...moved[a.id] } : a;
+    return ask && !ask.busy && ask.a.id === a.id ? { ...shown, ...patch(ask.span, ask.swap?.to) } : shown;
+  });
   const occupants: Occupant[] = [
     ...appts.map((a) => ({
       id: a.id,
@@ -385,6 +383,8 @@ export function AgendaDay({
       : null;
   const lay = byPro ? null : layoutColumns(spans);
 
+  const fullDay = formatDayTitle(date);
+  const dayLabel = fullDay.charAt(0).toUpperCase() + fullDay.slice(1);
   const detailAppt = appts.find((a) => a.id === detailId);
   const detailBlock = blocks.find((b) => b.id === detailId);
   // Cancelou ou removeu: o bloco sumiu da agenda, a folha fecha junto
@@ -402,11 +402,6 @@ export function AgendaDay({
   useEffect(() => {
     live.current = { win, isOut, pause, movable, columns };
   });
-  const column = (id: string) => team?.columns.find((c) => c.id === id);
-  /** Horário (e profissional, se trocou) que a tela mostra antes de o servidor responder. */
-  const patch = (span: Span, to?: string) =>
-    to ? { ...span, professionalId: to, proColor: column(to)?.color } : span;
-
   const y = (m: number) => (m - win.start) * PPM;
   /** Começo da fração `at` da área dos blocos (0 = depois das horas, 1 = borda direita). */
   const across = (at: number) => `calc(${LEFT}px + (100% - ${LEFT}px) * ${at})`;
@@ -424,57 +419,66 @@ export function AgendaDay({
     };
   };
 
+  /** Nome e expediente saem de quem vai atender; a linha "Profissional" só existe com 2 ou mais ativas. */
+  function resumoDe({ a, span, from, swap }: Move) {
+    const team2 = (professionals?.length ?? 0) > 1;
+    const pro = (id?: string | null) => professionals?.find((p) => p.id === id);
+    const label = (id?: string | null) => (team2 && id ? (pro(id)?.label ?? column(id)?.label) : undefined);
+    const who = swap?.to ?? a.professionalId;
+    const para = { date, time: hhmm(span.start) };
+    // Em equipe, sem saber quem atende, não há expediente a afirmar (o do salão é de outra pessoa)
+    const proWeek = pro(who)?.week ?? (team2 ? null : week);
+    // O servidor só manda o aviso quando o começo muda: trocar só quem atende não oferece a caixa
+    const newStart = span.start !== from.start;
+    return conferenciaDaMudanca({
+      cliente: a.clientName,
+      servico: a.serviceName,
+      preco: a.price,
+      de: { date, time: hhmm(from.start), professional: label(swap?.back ?? a.professionalId) },
+      para: { ...para, professional: label(who) },
+      ...avisosDoExpediente(para, span.end - span.start, proWeek),
+      podeAvisar: newStart && !!a.clientPhone && isFuture(date, para.time),
+      semTelefone: !a.clientPhone,
+    });
+  }
+
   /**
-   * Arraste/teclado soltou: se o começo mudou para um horário que ainda vai acontecer e a cliente tem WhatsApp,
-   * pergunta "Avisar?" antes de salvar (nada sai sem a dona escolher). Senão salva direto, sem aviso.
+   * Arraste/teclado soltou: começo ou profissional novos passam pela conferência (nada é salvo antes do último
+   * botão). Mudar só a duração salva direto.
    */
-  function commit(id: string, span: Span, from: Span, mode: DragMode, isUndo = false, swap?: Swap) {
+  function commit(move: Move) {
+    if (move.span.start === move.from.start && !move.swap) return void save(move, false);
+    // Já com o resumo aberto (outro bloco), o foco a devolver continua sendo o de antes dele
+    if (!document.activeElement?.closest("[role=alertdialog]")) foco.guardar();
+    setAsk({ ...move, key: ++asks.current, resumo: resumoDe(move), busy: false });
+  }
+
+  /** Soltou ou parou de apertar as setas: fotografa o atendimento como estava. */
+  function drop(id: string, span: Span, from: Span, mode: DragMode, swap?: Swap) {
     const a = appointments.find((x) => x.id === id);
-    if (a?.clientPhone && span.start !== from.start && isFuture(date, hhmm(span.start))) {
-      // Outra pergunta aberta (outro atendimento): aquela volta para onde estava
-      if (ask && ask.id !== id) setMoved((m) => ({ ...m, [ask.id]: ask.from }));
-      setMoved((m) => ({ ...m, [id]: patch(span, swap?.to) }));
-      setAsk({ id, span, from, mode, name: firstName(a.clientName), undo: isUndo, swap });
-      return;
-    }
-    void save(id, span, from, mode, false, isUndo, undefined, swap);
+    if (a) commit({ a, span, from, mode, swap, undo: false });
   }
 
-  function answerPass(yes: boolean) {
-    const q = passAsk;
-    setPassAsk(null);
-    if (!q) return;
-    if (!yes) {
-      setMoved((m) => ({ ...m, [q.id]: q.from }));
-      return;
-    }
-    commit(q.id, q.span, q.from, q.mode, false, q.swap);
-  }
-
-  function answer(notifyClient: boolean | null) {
+  async function answer(notifyClient: boolean) {
     const q = ask;
-    setAsk(null);
-    if (!q) return;
-    // Desfazer (ou fechou a pergunta): volta para onde estava, nada salvo
-    if (notifyClient === null) {
-      setMoved((m) => ({ ...m, [q.id]: q.from }));
-      return;
-    }
-    void save(q.id, q.span, q.from, q.mode, notifyClient, q.undo, undefined, q.swap);
+    if (!q || q.busy) return;
+    setAsk({ ...q, busy: true });
+    await save(q, notifyClient);
+    foco.devolver();
+    // Outro resumo pode ter aberto enquanto este salvava: aquele fica
+    setAsk((cur) => (cur?.key === q.key ? null : cur));
   }
 
-  async function save(
-    id: string,
-    span: Span,
-    from: Span,
-    mode: DragMode,
-    notifyClient: boolean,
-    isUndo = false,
-    replace?: { reservedId: string; notifyClient: boolean },
-    swap?: Swap,
-  ) {
+  function back() {
+    foco.devolver();
+    setAsk(null);
+  }
+
+  async function save(move: Move, notifyClient: boolean, replace?: { reservedId: string; notifyClient: boolean }) {
+    const { a, span, from, mode, swap, undo } = move;
+    const id = a.id;
     setMoved((m) => ({ ...m, [id]: patch(span, swap?.to) }));
-    const name = firstName(appointments.find((a) => a.id === id)?.clientName ?? "");
+    const name = firstName(a.clientName);
     const res = await rescheduleAppointment(
       id,
       date,
@@ -482,35 +486,41 @@ export function AgendaDay({
       span.end - span.start,
       notifyClient,
       replace,
-      isUndo,
-      ...(swap ? [swap.to] : []),
+      undo,
+      swap?.to,
+      toInstant(date, hhmm(from.start)).toISOString(),
     ).catch(() => null);
     if (!res || !res.ok) {
       if (res && res.code === "SLOT_RESERVED" && res.reservedId) {
         // O bloco fica onde foi solto enquanto a dona decide; manter = volta (ver ReservedAsk abaixo)
-        setReservedAsk({ reservedId: res.reservedId, id, span, from, mode, notifyClient, undo: isUndo, swap });
+        setReservedAsk({ reservedId: res.reservedId, move, notifyClient });
         return;
       }
-      setMoved((m) => ({ ...m, [id]: from }));
+      if (res?.code === "CHANGED") {
+        // O horário já saiu de onde a tela mostrava: nem o "antes" vale mais, a agenda nova é que manda
+        setMoved((m) => {
+          const rest = { ...m };
+          delete rest[id];
+          return rest;
+        });
+        router.refresh();
+      } else setMoved((m) => ({ ...m, [id]: from }));
       notify.error(res ? res.code : "NETWORK");
       return;
     }
     warnSync(res.data.sync);
     if (res.data.linkCleared) notifyLinkCleared();
     if (notifyClient) showRescheduleNotice(res.data.notice, name);
-    const back = swap ? ` com ${column(swap.to)?.label}` : "";
-    if (isUndo) return notify.success(`${name} voltou para ${hhmm(span.start)}${back}`);
-    const undoSwap = swap && { to: swap.back, back: swap.to };
+    const withPro = swap ? ` com ${column(swap.to)?.label}` : "";
+    if (undo) return notify.success(`${name} voltou para ${hhmm(span.start)}${withPro}`);
     const notes = [pauseHit(span, pause) && "Pega sua pausa", isOut(span) && "Fora do expediente"].filter(
       Boolean,
     );
+    const reverse: Move = { a, span: from, from: span, mode, swap: swap && { to: swap.back, back: swap.to }, undo: true };
     notify.undoable(
-      mode === "move" ? `${name} foi para ${hhmm(span.start)}${back}` : `${name}: ${range(span)}`,
-      // Já avisou do horário novo: desfazer pergunta de novo; sem aviso, a cliente ainda conhece o de antes
-      () =>
-        notifyClient
-          ? commit(id, from, span, mode, true, undoSwap)
-          : void save(id, from, span, mode, false, true, undefined, undoSwap),
+      mode === "move" ? `${name} foi para ${hhmm(span.start)}${withPro}` : `${name}: ${range(span)}`,
+      // Já avisou do horário novo: desfazer confere de novo; sem aviso, a cliente ainda conhece o de antes
+      () => (notifyClient ? commit(reverse) : void save(reverse, false)),
       notes.length ? `${notes.join(" · ")} · lembrete reprogramado` : "Lembrete do WhatsApp reprogramado",
     );
   }
@@ -575,9 +585,7 @@ export function AgendaDay({
       }
       const swap = g.pro && g.from0 && g.pro !== g.from0 ? { to: g.pro, back: g.from0 } : undefined;
       if (!swap && g.span.start === g.from.start && g.span.end === g.from.end) return;
-      if (!swap) return commit(g.id, g.span, g.from, g.mode);
-      setMoved((m) => ({ ...m, [g.id]: patch(g.span, swap.to) }));
-      setPassAsk({ id: g.id, span: g.span, from: g.from, mode: g.mode, swap });
+      drop(g.id, g.span, g.from, g.mode, swap);
     };
   });
 
@@ -698,7 +706,7 @@ export function AgendaDay({
     const k = keyMove.current;
     if (k) clearTimeout(k.timer);
     const from = k?.id === a.id ? k.from : { start: a.start, end: a.end };
-    if (k && k.id !== a.id) commit(k.id, k.span, k.from, "move");
+    if (k && k.id !== a.id) drop(k.id, k.span, k.from, "move");
     setMoved((m) => ({ ...m, [a.id]: span }));
     keyMove.current = {
       id: a.id,
@@ -706,7 +714,7 @@ export function AgendaDay({
       span,
       timer: setTimeout(() => {
         keyMove.current = null;
-        commit(a.id, span, from, "move");
+        drop(a.id, span, from, "move");
       }, KEY_SAVE_MS),
     };
   }
@@ -746,7 +754,6 @@ export function AgendaDay({
   }
 
   const hourLines = Array.from({ length: (win.end - win.start) / 60 + 1 }, (_, i) => win.start + i * 60);
-  const dayLabel = formatDayTitle(date);
   const minWidth = byPro ? LEFT + byPro.cols.length * MIN_COL : undefined;
 
   return (
@@ -1084,90 +1091,31 @@ export function AgendaDay({
         }}
       />
 
-      <Drawer.Root
-        direction={side}
-        repositionInputs={false}
+      <Conferencia
         open={!!ask}
-        onOpenChange={(open) => !open && answer(null)}
-      >
-        <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
-          <Drawer.Content
-            className={sheetClass(
-              side,
-              "fixed inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-              "sheet z-50",
-            )}
-          >
-            <SidePanelClose />
-            <Drawer.Title className="pb-1 text-xl font-bold">
-              {ask ? `${ask.name} foi para ${hhmm(ask.span.start)}` : ""}
-            </Drawer.Title>
-            <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              {ask ? `${dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)} · era ${hhmm(ask.from.start)}` : ""}
-            </Drawer.Description>
-            {ask ? (
-              <NotifyAsk
-                title={`Avisar ${ask.name} do novo horário?`}
-                text="Ele recebe a mensagem no WhatsApp e confirma o horário novo."
-                confirmLabel="Confirmar novo horário"
-                backLabel="Desfazer"
-                onConfirm={answer}
-                onBack={() => answer(null)}
-              />
-            ) : null}
-          </Drawer.Content>
-        </Drawer.Portal>
-      </Drawer.Root>
-
-      <Drawer.Root direction={side} open={Boolean(passAsk)} onOpenChange={(open) => !open && answerPass(false)}>
-        <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
-          <Drawer.Content
-            aria-describedby={undefined}
-            className={sheetClass(
-              side,
-              "fixed inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-              "sheet z-50",
-            )}
-          >
-            {passAsk ? (
-              <div role="alertdialog" aria-labelledby="passar-titulo" className="grid gap-2">
-                <Drawer.Title id="passar-titulo" className="pb-2 text-xl font-bold">
-                  Passar para {column(passAsk.swap.to)?.label}?
-                </Drawer.Title>
-                <Botao
-                  type="button"
-                  onClick={() => answerPass(true)}
-                  className="btn-tint flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold"
-                >
-                  Passar
-                </Botao>
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={() => answerPass(false)}
-                  className="flex min-h-11 items-center justify-center rounded-full px-5 text-base font-bold text-primary-text"
-                >
-                  Voltar
-                </button>
-              </div>
-            ) : null}
-          </Drawer.Content>
-        </Drawer.Portal>
-      </Drawer.Root>
+        versao={String(ask?.key ?? "")}
+        titulo={ask?.resumo.titulo ?? ""}
+        linhas={ask?.resumo.linhas}
+        efeitos={ask?.resumo.efeitos ?? []}
+        caixa={ask?.resumo.caixa}
+        confirmar="Remarcar"
+        ocupado={ask?.busy}
+        ocupadoLabel="Remarcando…"
+        onConfirm={(avisar) => void answer(avisar)}
+        onBack={back}
+      />
 
       <ReservedAsk
         reservedId={reservedAsk?.reservedId ?? ""}
         open={!!reservedAsk}
         onKeep={() => {
-          if (reservedAsk) setMoved((m) => ({ ...m, [reservedAsk.id]: reservedAsk.from }));
+          if (reservedAsk) setMoved((m) => ({ ...m, [reservedAsk.move.a.id]: reservedAsk.move.from }));
           setReservedAsk(null);
         }}
         onReplace={(replaceNotify) => {
           const q = reservedAsk;
           setReservedAsk(null);
-          if (q) void save(q.id, q.span, q.from, q.mode, q.notifyClient, q.undo, { reservedId: q.reservedId, notifyClient: replaceNotify }, q.swap);
+          if (q) void save(q.move, q.notifyClient, { reservedId: q.reservedId, notifyClient: replaceNotify });
         }}
       />
 
@@ -1206,7 +1154,7 @@ export function AgendaDay({
                     : "Horário bloqueado"}
             </Drawer.Title>
             <Drawer.Description className="px-5 pb-4 text-sm font-semibold text-muted md:px-0">
-              {dayLabel.charAt(0).toUpperCase() + dayLabel.slice(1)}
+              {dayLabel}
               {detailAppt
                 ? ` · ${range(detailAppt)} · ${duration(detailAppt)}`
                 : detailBlock && !detailBlock.range

@@ -23,6 +23,8 @@ type Props = {
   erro?: string;
   /** O que mudou desde que a tela abriu. */
   aviso?: string;
+  /** Trocou o que se confirma sem fechar a tela: caixa desmarcada e trava de novo. */
+  versao?: string;
   linhas?: Linha[];
   itens?: Item[];
   efeitos: Efeito[] | ((marcada: boolean) => Efeito[]);
@@ -57,7 +59,7 @@ export function Conferencia(props: Props) {
   const side = useSheetSide();
   // No celular a folha fica solta das bordas, em vidro. No computador segue no painel ao lado
   const glass = useSurfaceGlass() && side !== "right";
-  const armado = useArmado(open && estado === "ready" && !ocupado, props.aviso);
+  const armado = useArmado(open && estado === "ready" && !ocupado, `${props.versao}|${props.aviso}`);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   return (
     <Root
@@ -87,7 +89,7 @@ export function Conferencia(props: Props) {
             <SidePanelClose />
           )}
           {/* Monta só aberta: a caixa nasce desmarcada em cada abertura */}
-          {open ? <Corpo {...props} side={side} armado={armado} /> : null}
+          {open ? <Corpo key={props.versao} {...props} side={side} armado={armado} /> : null}
         </Drawer.Content>
       </Drawer.Portal>
     </Root>
