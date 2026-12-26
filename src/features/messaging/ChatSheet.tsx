@@ -11,6 +11,7 @@ import { formatTime, todayStr } from "@/lib/dates";
 import { notify } from "@/components/feedback/toast";
 import { loadConversation, sendClientMessage, sendClientPhoto } from "./actions";
 import { AppHandoff } from "./AppHandoff";
+import { AudioBalao } from "./AudioBalao";
 import { COMMON_EMOJIS } from "./emoji";
 import { compressPhoto } from "./photo";
 import { MAX_MESSAGE } from "./send";
@@ -422,6 +423,9 @@ export function ChatSheet({
                   {sep ? <p className="mx-auto my-1 rounded-lg bg-surface/80 px-2.5 py-0.5 text-xs font-bold text-muted">{day}</p> : null}
                   <div className={`grid max-w-[min(82%,22rem)] gap-0.5 ${out ? "justify-items-end self-end" : "justify-items-start self-start"}`}>
                     {KIND_LABEL[m.kind] ? <span className="px-1 text-xs font-bold text-muted">{KIND_LABEL[m.kind]}</span> : null}
+                    {glass && m.audio ? (
+                      <AudioBalao id={m.id} name={clientName.trim().split(/\s+/)[0] ?? clientName} time={formatTime(new Date(m.createdAt))} />
+                    ) : (
                     <p
                       className={`whitespace-pre-wrap break-words rounded-xl px-3 pb-1 pt-1.5 text-[15px] leading-5 shadow-sm ${
                         out ? "rounded-tr-sm bg-chat-out" : "rounded-tl-sm bg-surface"
@@ -433,6 +437,7 @@ export function ChatSheet({
                         {out ? <Status state="sent" /> : null}
                       </span>
                     </p>
+                    )}
                     {m.intent ? (
                       <span className="rounded-full bg-surface px-2 text-xs font-bold leading-5 text-primary-text shadow-sm">
                         {INTENT_LABEL[m.intent]} · agenda atualizada

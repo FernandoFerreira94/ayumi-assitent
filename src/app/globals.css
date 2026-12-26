@@ -5448,6 +5448,86 @@ html[data-select] .tabbar {
   }
 }
 
+/* Áudio do cliente na conversa (prancha 12, opção 1): botão, linha e tempo, do tamanho de um balão de duas linhas */
+.audio-balao {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 264px;
+  max-width: 100%;
+  min-height: 56px;
+  padding: 6px 12px 6px 6px;
+}
+.audio-tocar {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+}
+.audio-tocar > svg {
+  position: relative;
+  z-index: 1;
+}
+.audio-girando {
+  position: relative;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid rgb(255 255 255 / 0.35);
+  border-top-color: #fff;
+  border-radius: 999px;
+  animation: audio-gira 0.8s linear infinite;
+}
+@keyframes audio-gira {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* O dedo pega 44 px de altura; a linha tem 4 e as margens devolvem a altura ao balão */
+.audio-linha {
+  position: relative;
+  height: 44px;
+  margin-block: -14px -8px;
+  cursor: pointer;
+  touch-action: none;
+}
+.audio-linha::before,
+.audio-linha::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 20px;
+  height: 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+}
+.audio-linha::after {
+  background: var(--primary);
+  transform: scaleX(var(--p));
+  transform-origin: left;
+}
+.audio-linha > span {
+  position: absolute;
+  z-index: 1;
+  top: 16px;
+  left: calc(var(--p) * (100% - 12px));
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .audio-girando {
+    animation-duration: 2.4s;
+  }
+}
+
 /* Lupa em vidro (prancha 13): o campo é da biblioteca; aqui só a letra e o alvo de toque do Bubbly */
 .busca-vidro {
   color: var(--fg);
