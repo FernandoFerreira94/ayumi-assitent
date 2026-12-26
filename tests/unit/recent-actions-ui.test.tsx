@@ -1,0 +1,298 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { undoRecent as UndoRecent } from "@/features/recent-actions/actions";
+import type { RecentAction } from "@/features/recent-actions/rules";
+
+vi.mock("@/features/recent-actions/actions", () => ({ loadRecent: vi.fn(), undoRecent: vi.fn() }));
+vi.mock("@/features/appointments/actions", () => ({ updateStatus: vi.fn() }));
+vi.mock("@/features/messaging/ConversationHost", () => ({ OPEN_CONVERSATION: "abrir", openConversation: vi.fn() }));
+vi.mock("@/components/feedback/toast", () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+}));
+// As folhas de edição têm testes próprios: aqui basta saber que salvar recarrega a lista
+vi.mock("@/features/appointments/EditDetailsSheet", () => ({
+  EditDetailsSheet: ({ onSaved }: { onSaved?: () => void }) => <button onClick={onSaved}>Editar</button>,
+}));
+vi.mock("@/features/appointments/EditAppointmentSheet", () => ({
+  EditAppointmentSheet: ({ onSaved }: { onSaved?: () => void }) => <button onClick={onSaved}>Remarcar</button>,
+}));
+
+const { RecentActionsHost, openRecentActions } = await import("@/features/recent-actions/RecentActionsHost");
+const { loadRecent, undoRecent } = await import("@/features/recent-actions/actions");
+const { updateStatus } = await import("@/features/appointments/actions");
+const { openConversation } = await import("@/features/messaging/ConversationHost");
+const { notify } = await import("@/components/feedback/toast");
+
+const appointment: NonNullable<RecentAction["appointment"]> = {
+  id: "ap1",
+  clientId: "c1",
+  clientName: "Ana Lima",
+  hasPhone: true,
+  serviceId: "s1",
+  serviceName: "Escova",
+  date: "2099-01-05",
+  start: "09:00",
+  minutes: 60,
+  status: "pending_confirmation",
+  statusText: "Aguardando confirmação",
+  statusTone: "wait",
+  dueCents: 8000,
+};
+
+const item = (id: string, extra: Partial<RecentAction> = {}): RecentAction => ({
+  id,
+  at: new Date(Date.now() - 2 * 60_000).toISOString(),
+  title: "Marcou Ana Lima",
+  detail: "",
+  slot: "seg 05/01 · 9h",
+  icon: "calendar",
+  tone: "plain",
+  blocked: null,
+  asks: false,
+  cancels: true,
+  appointment,
+  ...extra,
+});
+
+type Undo = Awaited<ReturnType<typeof UndoRecent>>;
+type UndoData = Extract<Undo, { ok: true }>["data"];
+
+const done = (over: Partial<UndoData> = {}): Undo => ({
+  ok: true,
+  data: { redoId: "e:9", message: "Agendamento de Ana cancelado", sync: "synced", notice: null, booking: null, ...over },
+});
+
+function lista(items: RecentAction[], readOnly = false) {
+  vi.mocked(loadRecent).mockResolvedValue({ ok: true, data: { items, readOnly } });
+}
+
+async function abre(openId?: string) {
+  render(<RecentActionsHost />);
+  await act(async () => openRecentActions(openId));
+}
+
+const click = (el: HTMLElement) => act(async () => void fireEvent.click(el));
+const botao = (name: string | RegExp) => screen.getByRole("button", { name });
+const semBotao = (name: string | RegExp) => expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+const linha = (title: string) => screen.getByRole("button", { name: new RegExp(title) });
+
+describe("folha Últimas ações", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(undoRecent).mockResolvedValue(done());
+    vi.mocked(updateStatus).mockResolvedValue({ ok: true, data: { sync: "synced", wallet: null, told: false } });
+  });
+
+  it("abre com a primeira linha aberta e uma só de cada vez", async () => {
+    lista([item("e:2"), item("e:1", { title: "Marcou Bia Reis" })]);
+    await abre();
+    expect(screen.getByText("Hoje")).toBeInTheDocument();
+    expect(linha("Marcou Ana Lima")).toHaveAttribute("aria-expanded", "true");
+    expect(linha("Marcou Bia Reis")).toHaveAttribute("aria-expanded", "false");
+    await click(linha("Marcou Bia Reis"));
+    expect(linha("Marcou Ana Lima")).toHaveAttribute("aria-expanded", "false");
+    expect(linha("Marcou Bia Reis")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("openId abre a linha pedida; desconhecido abre a primeira", async () => {
+    lista([item("e:2"), item("e:1", { title: "Marcou Bia Reis" })]);
+    await abre("e:1");
+    expect(linha("Marcou Bia Reis")).toHaveAttribute("aria-expanded", "true");
+    await act(async () => openRecentActions("e:777"));
+    expect(linha("Marcou Ana Lima")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("vazio e erro", async () => {
+    lista([]);
+    await abre();
+    expect(screen.getByText("Nada feito nos últimos 7 dias.")).toBeInTheDocument();
+    vi.mocked(loadRecent).mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    await act(async () => openRecentActions());
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(botao("Tentar de novo")).toBeInTheDocument();
+  });
+
+  it("linha bloqueada mostra o motivo e não tem Desfazer", async () => {
+    lista([item("e:1", { title: "Ana Lima voltou para Aguardando confirmação", blocked: "Pagamento corrigido" })]);
+    await abre();
+    expect(screen.getByText("Pagamento corrigido")).toBeInTheDocument();
+    semBotao("Desfazer");
+  });
+
+  it("um toque desfaz, mostra o resultado e Refazer chama com o redoId", async () => {
+    lista([item("e:1")]);
+    await abre();
+    lista([item("e:9", { title: "Cancelou Ana Lima", cancels: false })]);
+    await click(botao("Desfazer"));
+    expect(undoRecent).toHaveBeenCalledWith("e:1", false);
+    expect(screen.getByRole("status")).toHaveTextContent("Agendamento de Ana cancelado");
+    expect(screen.getByText("desfeito agora")).toBeInTheDocument();
+    // A linha original saiu e a ação nova está representada por esta mesma linha
+    expect(screen.queryByText("Marcou Ana Lima")).not.toBeInTheDocument();
+    expect(screen.queryByText("Cancelou Ana Lima")).not.toBeInTheDocument();
+    expect(notify.success).not.toHaveBeenCalled();
+
+    vi.mocked(undoRecent).mockResolvedValue(done({ redoId: "e:10", message: "Ana voltou para a agenda" }));
+    lista([item("e:10", { title: "Marcou Ana Lima" })]);
+    await click(botao("Refazer"));
+    expect(undoRecent).toHaveBeenLastCalledWith("e:9", false);
+    expect(screen.getByRole("status")).toHaveTextContent("Ana voltou para a agenda");
+    expect(screen.getByText("refeito agora")).toBeInTheDocument();
+    expect(botao("Desfazer")).toBeInTheDocument();
+  });
+
+  it("sem redoId mostra o resultado sem Refazer", async () => {
+    lista([item("p:1", { title: "Recebeu de Ana Lima" })]);
+    await abre();
+    vi.mocked(undoRecent).mockResolvedValue(done({ redoId: null, message: "Pagamento de Ana anulado" }));
+    lista([]);
+    await click(botao("Desfazer"));
+    expect(screen.getByRole("status")).toHaveTextContent("Pagamento de Ana anulado");
+    semBotao("Refazer");
+    semBotao("Desfazer");
+  });
+
+  it.each([
+    [{ booking: "failed" as const }, "A mensagem não foi enviada ao cliente"],
+    [{ booking: "skipped" as const }, "A mensagem não foi enviada ao cliente"],
+    [{ notice: "offline" as const }, "WhatsApp desconectado"],
+    [{ notice: "off" as const }, "A mensagem não foi enviada ao cliente"],
+  ])("avisa na linha quando a mensagem marcada não saiu: %o", async (over, text) => {
+    lista([item("e:1")]);
+    await abre();
+    vi.mocked(undoRecent).mockResolvedValue(done(over));
+    await click(botao("Desfazer"));
+    expect(screen.getByRole("status")).toHaveTextContent(text);
+  });
+
+  it("mensagem entregue não gera aviso", async () => {
+    lista([item("e:1")]);
+    await abre();
+    vi.mocked(undoRecent).mockResolvedValue(done({ notice: "sent", booking: "sent" }));
+    await click(botao("Desfazer"));
+    expect(screen.getByRole("status")).not.toHaveTextContent("mensagem");
+  });
+
+  it("asks: pergunta antes, com a caixa desmarcada", async () => {
+    lista([item("e:1", { asks: true })]);
+    await abre();
+    await click(botao("Desfazer"));
+    expect(undoRecent).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog", { name: "Desfazer: Marcou Ana Lima?" })).toHaveAccessibleDescription(
+      "O cliente já recebeu uma mensagem sobre este horário. Ela não some do WhatsApp.",
+    );
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    await click(botao("Voltar"));
+    expect(undoRecent).not.toHaveBeenCalled();
+    await click(botao("Desfazer"));
+    await click(botao("Desfazer"));
+    expect(undoRecent).toHaveBeenCalledExactlyOnceWith("e:1", false);
+  });
+
+  it("asks com a caixa marcada manda true", async () => {
+    lista([item("e:1", { asks: true })]);
+    await abre();
+    await click(botao("Desfazer"));
+    await click(screen.getByRole("checkbox"));
+    await click(botao("Desfazer"));
+    expect(undoRecent).toHaveBeenCalledExactlyOnceWith("e:1", true);
+  });
+
+  it("dois cliques fazem uma chamada e travam os botões da linha", async () => {
+    lista([item("e:1")]);
+    await abre();
+    let solta: (v: Undo) => void = () => {};
+    vi.mocked(undoRecent).mockReturnValue(new Promise((r) => (solta = r)));
+    const desfazer = botao("Desfazer");
+    await act(async () => {
+      fireEvent.click(desfazer);
+      fireEvent.click(desfazer);
+    });
+    expect(undoRecent).toHaveBeenCalledTimes(1);
+    expect(botao("Desfazendo…")).toBeDisabled();
+    expect(linha("Marcou Ana Lima")).toBeDisabled();
+    expect(botao("Cancelar")).toBeDisabled();
+    await act(async () => solta(done()));
+  });
+
+  it("Refazer que precisa avisar pergunta como Refazer", async () => {
+    lista([item("e:1")]);
+    await abre();
+    lista([item("e:9", { title: "Cancelou Ana Lima", asks: true })]);
+    await click(botao("Desfazer"));
+    await click(botao("Refazer"));
+    expect(screen.getByRole("alertdialog", { name: "Refazer: Marcou Ana Lima?" })).toBeInTheDocument();
+    expect(undoRecent).toHaveBeenCalledTimes(1);
+    await click(botao("Refazer"));
+    expect(undoRecent).toHaveBeenLastCalledWith("e:9", false);
+  });
+
+  it("erro avisa pelo catálogo e recarrega", async () => {
+    lista([item("e:1")]);
+    await abre();
+    vi.mocked(undoRecent).mockResolvedValue({ ok: false, code: "UNDO_STALE" });
+    await click(botao("Desfazer"));
+    expect(notify.error).toHaveBeenCalledWith("UNDO_STALE");
+    expect(loadRecent).toHaveBeenCalledTimes(2);
+  });
+
+  it("aberto mostra as quatro ações; sem telefone não há WhatsApp", async () => {
+    lista([item("e:1")]);
+    await abre();
+    for (const name of ["Editar", "Remarcar", "WhatsApp", "Cancelar"]) expect(botao(name)).toBeInTheDocument();
+    expect(screen.getByText("Aguardando confirmação")).toBeInTheDocument();
+    expect(screen.getByText(/80,00 a receber/)).toBeInTheDocument();
+    lista([item("e:1", { appointment: { ...appointment, hasPhone: false } })]);
+    await act(async () => openRecentActions());
+    semBotao("WhatsApp");
+  });
+
+  it("concluído: Editar e WhatsApp; cancelado: só WhatsApp", async () => {
+    lista([item("e:1", { appointment: { ...appointment, status: "done" } })]);
+    await abre();
+    expect(botao("Editar")).toBeInTheDocument();
+    expect(botao("WhatsApp")).toBeInTheDocument();
+    semBotao("Remarcar");
+    semBotao("Cancelar");
+    lista([item("e:1", { appointment: { ...appointment, status: "cancelled" } })]);
+    await act(async () => openRecentActions());
+    expect(botao("WhatsApp")).toBeInTheDocument();
+    for (const name of ["Editar", "Remarcar", "Cancelar"]) semBotao(name);
+  });
+
+  it("readOnly não tem Desfazer nem ações", async () => {
+    lista([item("e:1")], true);
+    await abre();
+    for (const name of ["Desfazer", "Editar", "Remarcar", "WhatsApp", "Cancelar"]) semBotao(name);
+  });
+
+  it("WhatsApp abre a conversa e salvar na folha de edição recarrega", async () => {
+    lista([item("e:1")]);
+    await abre();
+    await click(botao("Remarcar"));
+    expect(loadRecent).toHaveBeenCalledTimes(2);
+    await click(botao("WhatsApp"));
+    expect(openConversation).toHaveBeenCalledWith("c1", "");
+  });
+
+  it("Cancelar pergunta com a caixa desmarcada e chama updateStatus", async () => {
+    lista([item("e:1")]);
+    await abre();
+    await click(botao("Cancelar"));
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog", { name: "Cancelar o horário de Ana Lima às 09:00?" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    await click(botao("Cancelar horário"));
+    expect(updateStatus).toHaveBeenCalledExactlyOnceWith("ap1", "cancelled", false);
+    expect(loadRecent).toHaveBeenCalledTimes(2);
+  });
+
+  it("Cancelar sem telefone ou no passado não tem a caixa", async () => {
+    lista([item("e:1", { appointment: { ...appointment, date: "2020-01-05" } })]);
+    await abre();
+    await click(botao("Cancelar"));
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    await click(botao("Cancelar horário"));
+    expect(updateStatus).toHaveBeenCalledWith("ap1", "cancelled", false);
+  });
+});

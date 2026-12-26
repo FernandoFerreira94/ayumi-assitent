@@ -21,6 +21,7 @@ import { iosStoreRequest } from "@/features/install/server";
 import { entryPending } from "@/features/onboarding/server";
 import { needsSetup } from "@/features/team/core";
 import { QuickBook } from "@/features/appointments/QuickBook";
+import { RecentActionsHost } from "@/features/recent-actions/RecentActionsHost";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
 import { NoticeHost } from "@/features/owner-notices/NoticeHost";
@@ -154,6 +155,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       </Suspense>
       <Suspense fallback={null}>
         <QuickBook />
+      </Suspense>
+      {/* "Últimas ações": o que a própria pessoa fez, com Desfazer, por cima de qualquer tela */}
+      <Suspense fallback={null}>
+        <RecentActionsHost />
       </Suspense>
       <ReturnPrompt />
       {/* Lupa do topo, campo do menu e Ctrl+K: busca de telas, seções e folhas por cima da tela atual */}

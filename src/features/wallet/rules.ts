@@ -5,6 +5,7 @@
  */
 
 import { applyDiscount, type Discount } from "@/features/appointments/pricing";
+import { formatBRL } from "@/lib/dates";
 import { isUuid } from "@/lib/uuid";
 
 export const LEDGER_KINDS = [
@@ -561,3 +562,14 @@ export type Payee = "salon" | "professional";
 /** Quem fica com o dinheiro quando ninguém disse: quem aluga recebe pessoalmente; o que passa pelo salão é dele. */
 export const defaultPayee = (bond: string, channel: "salon_mp" | "salon_key" | "pro_key" | "in_person"): Payee =>
   bond === "rent" && (channel === "pro_key" || channel === "in_person") ? "professional" : "salon";
+
+/** O que aconteceu com o pago ao cancelar/faltar, para o toast: ". R$ 50,00 virou crédito; o sinal R$ 30,00 ficou". */
+export function walletNote(w: Outcome | null): string {
+  if (!w) return "";
+  const parts = [
+    w.toCredit > 0 ? `${formatBRL(w.toCredit)} virou crédito do cliente` : "",
+    w.retained > 0 ? `sinal de ${formatBRL(w.retained)} ficou para o estabelecimento` : "",
+    w.sessionBack ? "a sessão voltou para o pacote" : "",
+  ].filter(Boolean);
+  return parts.length ? `. ${parts.join("; ")}` : "";
+}

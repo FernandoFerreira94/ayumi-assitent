@@ -14,7 +14,7 @@ import { askSaveDraft, FichaHint } from "@/features/fichas/ui/FichaHint";
 import { cancelReturnPrompt, openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { FixedActions } from "@/features/fixed-slots/FixedSheets";
 import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
-import type { Outcome } from "@/features/wallet/rules";
+import { walletNote, type Outcome } from "@/features/wallet/rules";
 import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
 import { updateStatus } from "./actions";
@@ -112,17 +112,6 @@ type Props = {
 };
 
 /** Mudanças que mostram Desfazer em vez do aviso simples. */
-/** O que aconteceu com o pago ao cancelar/faltar, para o toast: ". R$ 50,00 virou crédito; o sinal R$ 30,00 ficou". */
-function walletNote(w: Outcome | null): string {
-  if (!w) return "";
-  const parts = [
-    w.toCredit > 0 ? `${formatBRL(w.toCredit)} virou crédito do cliente` : "",
-    w.retained > 0 ? `sinal de ${formatBRL(w.retained)} ficou para o estabelecimento` : "",
-    w.sessionBack ? "a sessão voltou para o pacote" : "",
-  ].filter(Boolean);
-  return parts.length ? `. ${parts.join("; ")}` : "";
-}
-
 const UNDO_TEXT: Partial<Record<Status, string>> = {
   cancelled: "Agendamento cancelado",
   no_show: "Marcado como faltou",

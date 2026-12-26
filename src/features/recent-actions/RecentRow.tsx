@@ -1,0 +1,342 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { notify } from "@/components/feedback/toast";
+import { Icon } from "@/components/ui/Icon";
+import { Vidro } from "@/components/ui/Vidro";
+import { slotText } from "@/features/appointment-history/text";
+import { updateStatus } from "@/features/appointments/actions";
+import { EditAppointmentSheet } from "@/features/appointments/EditAppointmentSheet";
+import { EditDetailsSheet } from "@/features/appointments/EditDetailsSheet";
+import { NotifyAsk } from "@/features/appointments/NotifyAsk";
+import type { StatusTone } from "@/features/appointments/status-label";
+import { warnSync } from "@/features/appointments/sync-warning";
+import { useGlass } from "@/features/glass/useGlass";
+import { openConversation } from "@/features/messaging/ConversationHost";
+import { rescheduleNoticeToast, type RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
+import { walletNote } from "@/features/wallet/rules";
+import { formatBRL, todayStr, toInstant } from "@/lib/dates";
+import { orOffline } from "@/lib/or-offline";
+import { undoRecent } from "./actions";
+import type { RecentAction } from "./rules";
+
+/** O resultado de um Desfazer ou Refazer, mostrado na própria linha. */
+export type Outcome = {
+  message: string;
+  /** A ação que o toque criou: é ela que o próximo toque desfaz. null = não há como voltar */
+  nextId: string | null;
+  redone: boolean;
+  /** A mensagem marcada não chegou ao cliente */
+  warning: string | null;
+};
+
+const NOT_SENT = "A mensagem não foi enviada ao cliente. Avise pelo WhatsApp.";
+
+function notSent(
+  res: { notice: RescheduleNoticeResult | null; booking: "sent" | "failed" | "skipped" | null },
+  clientName: string,
+): string | null {
+  if (res.booking && res.booking !== "sent") return NOT_SENT;
+  // "unchanged" = o cliente já conhece o horário; "none" = não havia nada pendente para sair
+  if (!res.notice || ["sent", "unchanged", "none"].includes(res.notice)) return null;
+  const t = rescheduleNoticeToast(res.notice, clientName);
+  return t ? [t.title, t.description].filter(Boolean).join(". ") : NOT_SENT;
+}
+
+/** "agora", "há 2 min", "há 3 h" e, de outro dia, a hora. */
+function ago(at: Date): string {
+  const minutes = Math.floor((Date.now() - at.getTime()) / 60_000);
+  if (minutes < 1) return "agora";
+  if (minutes < 60) return `há ${minutes} min`;
+  if (todayStr(at) === todayStr()) return `há ${Math.floor(minutes / 60)} h`;
+  return slotText(at).split(" · ")[1]!;
+}
+
+const TONE = { plain: "bg-soft text-primary-text", ok: "bg-ok-bg text-ok", fail: "bg-fail-bg text-fail" };
+const PILL: Record<StatusTone, string> = {
+  ok: "bg-ok-bg text-ok",
+  wait: "bg-wait-bg text-wait",
+  fail: "bg-fail-bg text-fail",
+  muted: "bg-soft text-muted",
+};
+
+export function RecentRow({
+  source,
+  next,
+  outcome,
+  readOnly,
+  open,
+  expandable,
+  onToggle,
+  onSettled,
+  onChanged,
+}: {
+  source: RecentAction;
+  /** A ação criada pelo último Desfazer/Refazer, quando a lista recarregada já a trouxe */
+  next?: RecentAction;
+  outcome?: Outcome;
+  readOnly: boolean;
+  open: boolean;
+  expandable: boolean;
+  onToggle: () => void;
+  onSettled: (outcome: Outcome) => void;
+  onChanged: () => void;
+}) {
+  const titleId = useId();
+  const [busy, setBusy] = useState<"undo" | "cancel" | null>(null);
+  const [asking, setAsking] = useState<"undo" | "cancel" | null>(null);
+  /** Decidido ao tocar em Cancelar: sem telefone ou depois do horário não há o que avisar */
+  const [canTell, setCanTell] = useState(false);
+  /** O segundo clique chega antes de a tela desabilitar o botão */
+  const lock = useRef(false);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  /** Quem recebe o foco de volta quando a pergunta fecha ou a chamada termina */
+  const refocus = useRef<typeof undoRef | null>(null);
+  useEffect(() => {
+    if (busy || asking || !refocus.current) return;
+    refocus.current.current?.focus();
+    refocus.current = null;
+  }, [busy, asking, outcome]);
+
+  // Depois de agir, a situação e o que dá para fazer vêm da ação nova
+  const action = next ?? (outcome ? { ...source, asks: false, blocked: null } : source);
+  const appointment = action.appointment;
+  const undoId = outcome ? outcome.nextId : source.id;
+  const label = outcome && !outcome.redone ? "Refazer" : "Desfazer";
+  const title = outcome?.message ?? source.title;
+  const second = outcome ? (outcome.redone ? "refeito agora" : "desfeito agora") : source.detail || appointment?.serviceName;
+  const third = outcome ? null : [source.slot, ago(new Date(source.at))].filter(Boolean).join(" · ");
+
+  async function run<T>(kind: "undo" | "cancel", call: () => Promise<T>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(kind);
+    setAsking(null);
+    try {
+      await call();
+    } finally {
+      lock.current = false;
+      setBusy(null);
+    }
+  }
+
+  const undo = (id: string, notifyClient: boolean) =>
+    run("undo", async () => {
+      refocus.current = undoRef;
+      const res = await orOffline(undoRecent(id, notifyClient));
+      if (!res.ok) {
+        notify.error(res.code);
+        return onChanged();
+      }
+      warnSync(res.data.sync);
+      onSettled({
+        message: res.data.message,
+        nextId: res.data.redoId,
+        redone: !!outcome && !outcome.redone,
+        warning: notSent(res.data, appointment?.clientName ?? ""),
+      });
+    });
+
+  const cancel = (id: string, notifyClient: boolean) =>
+    run("cancel", async () => {
+      const res = await orOffline(updateStatus(id, "cancelled", notifyClient));
+      if (!res.ok) notify.error(res.code);
+      else {
+        warnSync(res.data.sync);
+        const told = res.data.told ? ". O cliente recebe o aviso no WhatsApp" : "";
+        notify.success(`Agendamento cancelado${walletNote(res.data.wallet)}${told}`);
+      }
+      onChanged();
+    });
+
+  const closeAsk = () => {
+    refocus.current = asking === "cancel" ? cancelRef : undoRef;
+    setAsking(null);
+  };
+
+  return (
+    <li className="glass min-w-0 rounded-2xl">
+      {asking === "undo" ? (
+        <div className="p-3">
+          <NotifyAsk
+            title={`${label}: ${source.title}?`}
+            text="O cliente já recebeu uma mensagem sobre este horário. Ela não some do WhatsApp."
+            confirmLabel={label}
+            onConfirm={(tell) => undoId && void undo(undoId, tell)}
+            onBack={closeAsk}
+          />
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 p-3">
+          <button
+            type="button"
+            aria-expanded={expandable && appointment ? open : undefined}
+            disabled={!!busy}
+            onClick={() => {
+              setAsking(null);
+              onToggle();
+            }}
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left"
+          >
+            <span
+              aria-hidden="true"
+              className={`grid size-10 shrink-0 place-items-center rounded-xl ${TONE[outcome ? "plain" : source.tone]}`}
+            >
+              <Icon name={outcome ? "undo" : source.icon} size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <b id={titleId} className="block text-base leading-snug">
+                {title}
+              </b>
+              {second ? <span className="block text-sm font-semibold text-muted">{second}</span> : null}
+              {third ? <span className="block text-sm font-semibold text-muted">{third}</span> : null}
+            </span>
+          </button>
+          {readOnly ? null : action.blocked ? (
+            <span className="max-w-24 shrink-0 text-right text-[13px] font-semibold text-muted">{action.blocked}</span>
+          ) : undoId ? (
+            <button
+              ref={undoRef}
+              type="button"
+              disabled={!!busy}
+              aria-describedby={titleId}
+              onClick={() => (action.asks ? setAsking("undo") : void undo(undoId, false))}
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-soft px-3 text-sm font-bold text-primary-text disabled:opacity-60"
+            >
+              <Icon name="undo" size={17} />
+              {busy === "undo" ? (label === "Refazer" ? "Refazendo…" : "Desfazendo…") : label}
+            </button>
+          ) : null}
+        </div>
+      )}
+      {/* Sempre montado: o leitor de tela só anuncia o que muda dentro de uma região que já existia */}
+      <div role="status">
+        {outcome ? <span className="sr-only">{`${outcome.message}, ${second}.`}</span> : null}
+        {outcome?.warning ? (
+          <p className="mx-3 mb-3 flex items-center gap-2 rounded-xl bg-wait-bg px-3 py-2 text-sm font-semibold text-wait">
+            <Icon name="alert" size={18} />
+            {outcome.warning}
+          </p>
+        ) : null}
+      </div>
+      {open && appointment && asking !== "undo" ? (
+        <div className="grid gap-2 px-3 pb-3">
+          <div className="flex flex-wrap gap-1.5">
+            <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold ${PILL[appointment.statusTone]}`}>
+              {appointment.statusText}
+            </span>
+            {appointment.dueCents > 0 ? (
+              <span className="rounded-full bg-soft px-2.5 py-1 text-[13px] font-bold text-primary-text">
+                {formatBRL(appointment.dueCents)} a receber
+              </span>
+            ) : null}
+          </div>
+          {readOnly ? null : asking === "cancel" ? (
+            <NotifyAsk
+              danger
+              title={`Cancelar o horário de ${appointment.clientName} às ${appointment.start}?`}
+              confirmLabel="Cancelar horário"
+              checkboxLabel={canTell ? undefined : null}
+              onConfirm={(tell) => void cancel(appointment.id, tell)}
+              onBack={closeAsk}
+            />
+          ) : (
+            <Actions
+              appointment={appointment}
+              busy={busy}
+              cancelRef={cancelRef}
+              onCancel={() => {
+                setCanTell(appointment.hasPhone && toInstant(appointment.date, appointment.start).getTime() > Date.now());
+                setAsking("cancel");
+              }}
+              onChanged={onChanged}
+            />
+          )}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** Editar, Remarcar, WhatsApp e Cancelar conforme a situação; em vidro viram um corpo só, como no cartão. */
+function Actions({
+  appointment: a,
+  busy,
+  cancelRef,
+  onCancel,
+  onChanged,
+}: {
+  appointment: NonNullable<RecentAction["appointment"]>;
+  busy: "undo" | "cancel" | null;
+  cancelRef: React.RefObject<HTMLButtonElement | null>;
+  onCancel: () => void;
+  onChanged: () => void;
+}) {
+  const glass = useGlass();
+  const live = a.status === "pending_confirmation" || a.status === "confirmed" || a.status === "reschedule_requested";
+  const editable = live || a.status === "done";
+  if (!editable && !a.hasPhone) return null;
+  const tile = glass
+    ? ""
+    : "btn-glass action-tile flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-sm font-bold disabled:opacity-60";
+
+  const buttons = (
+    <>
+      {editable ? (
+        <EditDetailsSheet
+          id={a.id}
+          clientName={a.clientName}
+          date={a.date}
+          start={a.start}
+          nested
+          triggerClassName={tile}
+          onSaved={onChanged}
+        />
+      ) : null}
+      {live ? (
+        <EditAppointmentSheet
+          id={a.id}
+          clientName={a.clientName}
+          serviceId={a.serviceId}
+          serviceName={a.serviceName}
+          date={a.date}
+          start={a.start}
+          minutes={a.minutes}
+          nested
+          noPhone={!a.hasPhone}
+          triggerClassName={tile}
+          onSaved={onChanged}
+        />
+      ) : null}
+      {a.hasPhone ? (
+        <button type="button" onClick={() => openConversation(a.clientId, "")} className={`${tile} is-chat`}>
+          <Icon name="chat" size={18} />
+          WhatsApp
+        </button>
+      ) : null}
+      {live ? (
+        <button ref={cancelRef} type="button" onClick={onCancel} className={`${tile} is-danger`}>
+          <Icon name="close" size={18} />
+          {busy === "cancel" ? "Cancelando…" : "Cancelar"}
+        </button>
+      ) : null}
+    </>
+  );
+
+  // fieldset: trava os gatilhos das folhas junto com os botões enquanto a linha trabalha
+  return (
+    <fieldset disabled={!!busy} className="min-w-0">
+      {glass ? (
+        <div role="group" aria-label="Ações do atendimento" data-glass-host="" className="vidro vidro-claro grupo-vidro">
+          <Vidro parado />
+          <div>{buttons}</div>
+        </div>
+      ) : (
+        <div role="group" aria-label="Ações do atendimento" className="grid auto-cols-fr grid-flow-col gap-2">
+          {buttons}
+        </div>
+      )}
+    </fieldset>
+  );
+}

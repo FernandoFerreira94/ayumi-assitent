@@ -26,7 +26,8 @@ export function NotifyAsk({
   onConfirm: (notify: boolean) => void;
   onBack: () => void;
   backLabel?: string;
-  checkboxLabel?: string;
+  /** `null` = nada a avisar (sem telefone ou horário que passou): sem a caixa, `onConfirm` recebe false. */
+  checkboxLabel?: string | null;
   /** Cancelar: botão em vermelho. */
   danger?: boolean;
   busy?: boolean;
@@ -52,6 +53,7 @@ export function NotifyAsk({
           </p>
         ) : null}
       </div>
+      {checkboxLabel === null ? null : (
       <label className="flex min-h-13 cursor-pointer items-center gap-3 rounded-2xl bg-soft px-4 py-3 text-base font-semibold">
         <input
           type="checkbox"
@@ -63,6 +65,7 @@ export function NotifyAsk({
         <Icon name="chat" size={20} />
         <span>{checkboxLabel}</span>
       </label>
+      )}
       <div className="grid gap-2">
         <Botao
           type="button"
