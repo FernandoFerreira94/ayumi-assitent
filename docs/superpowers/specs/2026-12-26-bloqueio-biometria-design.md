@@ -56,7 +56,7 @@ A agenda piscasse antes do Face ID, alguém ficasse trancado para fora, o pedido
 
 ## Entrega
 - Um build só, junto com a Siri. O envio 1.0 que está na Apple não é tocado.
-- Dependência nova, só no Android: `androidx.biometric:biometric:1.1.0` (oficial do Google, versão estável), porque o Android 7 ao 9 não tem essa tela pronta no sistema.
+- Dependência nova, só no Android: `androidx.biometric:biometric:1.1.0` (oficial do Google, versão estável), porque o sistema só oferece rosto ou digital com a senha de reserva, na mesma tela, a partir do Android 11.
 - Sem mudança no banco.
 
 ## Decisões minhas, para conferir
