@@ -2,10 +2,13 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const update = vi.fn();
+const conferir = vi.fn();
+const desfazer = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/ui/vidro-motor", () => ({ GlassLayer: () => <canvas data-testid="vidro" />, followGlass: vi.fn() }));
-vi.mock("@/components/feedback/toast", () => ({ notify: { error: vi.fn(), success: vi.fn(), undoable: vi.fn() } }));
+vi.mock("@/components/feedback/toast", () => ({ notify: { error: vi.fn(), success: vi.fn(), undoable: (...a: unknown[]) => desfazer(...a) } }));
 vi.mock("@/features/appointments/actions", () => ({ updateStatus: (...a: unknown[]) => update(...a) }));
+vi.mock("@/features/conferencia/actions", () => ({ conferirHorario: (...a: unknown[]) => conferir(...a) }));
 vi.mock("@/features/consumption/ui/UsedProductsSection", () => ({ ConcludeWithProductsSheet: () => null }));
 vi.mock("@/features/messaging/ClientMessagesSheet", () => ({ ClientMessagesSheet: () => null }));
 vi.mock("@/features/fichas/ui/FichaHint", () => ({ FichaHint: () => null, askSaveDraft: vi.fn() }));
@@ -22,6 +25,7 @@ vi.mock("@/features/appointments/EditAppointmentSheet", () => ({ EditAppointment
 vi.mock("@/features/appointment-history/AppointmentHistorySheet", () => ({ AppointmentHistorySheet: () => <button type="button">Histórico</button> }));
 
 import { AppointmentCard } from "@/features/appointments/AppointmentCard";
+import type { Horario } from "@/features/conferencia/server";
 import { setGlass } from "@/features/glass/useGlass";
 
 const base = {
@@ -29,15 +33,45 @@ const base = {
   date: "2090-01-10", start: "14:00", time: "14:00", minutes: 60, price: "R$ 90,00", status: "confirmed", inSheet: true,
 };
 const show = (props: object = {}) => render(<ul><AppointmentCard {...({ ...base, ...props } as unknown as React.ComponentProps<typeof AppointmentCard>)} /></ul>);
-const grupo = () => screen.getByRole("group", { name: "Ações do atendimento" });
-const cancelar = () => within(grupo()).getByRole("button", { name: "Cancelar" });
+// `hidden`: no jsdom a folha fechada continua montada (espera a animação) e o resto segue escondido do leitor de tela
+const grupo = () => screen.getByRole("group", { name: "Ações do atendimento", hidden: true });
+const cancelar = () => within(grupo()).getByRole("button", { name: "Cancelar", hidden: true });
+
+const horario: Horario = {
+  id: "a1", clientId: "c1", clientName: "Ana Souza", service: "Escova", professionalId: null, professional: null,
+  startsAt: "2090-01-10T17:00:00.000Z", endsAt: "2090-01-10T18:00:00.000Z", status: "confirmed", priceCents: 9000,
+  paidCents: 0, temPacote: false, awaitingOwner: false, hasPhone: true, cancelNoticeOn: true,
+};
+const resumo = (extra: Partial<Horario> = {}) => ({ ok: true, data: { horario: { ...horario, ...extra }, wallet: null, selo: "selo-1" } });
+const gravado = { ok: true, data: { sync: { status: "off" }, wallet: null, told: false } };
+// A trava de 500 ms do botão final conta por performance.now
+let agora = 0;
+const passa = () => void (agora += 500);
 
 beforeEach(() => {
   vi.clearAllMocks();
-  update.mockResolvedValue({ ok: true, data: { sync: { status: "off" } } });
+  agora = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => agora);
+  // Sem animação: a folha que fecha não deixa a cópia de despedida na tela do jsdom
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), media: q, addEventListener() {}, removeEventListener() {} }));
+  update.mockResolvedValue(gravado);
+  conferir.mockResolvedValue(resumo());
   act(() => setGlass(true));
 });
-afterEach(() => act(() => setGlass(false)));
+afterEach(() => {
+  act(() => setGlass(false));
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const tela = () => screen.getByRole("alertdialog");
+const aberta = () => document.querySelector('[role="alertdialog"][data-state="open"]');
+const botao = (name: string) => within(tela()).getByRole("button", { name });
+/** Toca no botão do cartão e espera o resumo chegar. */
+async function abre(el: HTMLElement, final: string) {
+  fireEvent.click(el);
+  await waitFor(() => expect(botao(final)).toBeEnabled());
+}
 
 describe("ações do atendimento em vidro", () => {
   it("cinco ações em um corpo só, sem o título", () => {
@@ -60,46 +94,159 @@ describe("ações do atendimento em vidro", () => {
     expect(screen.getByRole("button", { name: "WhatsApp" })).toBeTruthy();
   });
 
-  it("Cancelar abre a folhinha com foco no Voltar; Esc fecha só ela e devolve o foco", () => {
-    const gaveta = vi.fn();
-    document.addEventListener("keydown", gaveta, true);
-    show();
-    fireEvent.click(cancelar());
-    const voltar = screen.getByRole("button", { name: "Voltar" });
-    expect(document.activeElement).toBe(voltar);
-    expect(cancelar().getAttribute("aria-expanded")).toBe("true");
-    fireEvent.keyDown(voltar, { key: "Escape" });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(gaveta).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(cancelar());
-    document.removeEventListener("keydown", gaveta, true);
-  });
-
-  it("tocar fora fecha e não aciona o que está embaixo", () => {
-    const fora = vi.fn();
-    render(<button type="button" onClick={fora}>Outro</button>);
-    show();
-    fireEvent.click(cancelar());
-    fireEvent.click(screen.getByRole("button", { name: "Outro" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(fora).not.toHaveBeenCalled();
-    expect(update).not.toHaveBeenCalled();
-  });
-
-  it("confirmar cancela com o aviso marcado", async () => {
-    show();
-    fireEvent.click(cancelar());
-    fireEvent.click(screen.getByRole("checkbox", { name: "Avisar o cliente no WhatsApp" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
-    await waitFor(() => expect(update).toHaveBeenCalled());
-    expect(update.mock.calls[0]).toEqual(expect.arrayContaining(["a1", "cancelled"]));
-    expect(update.mock.calls[0]).toContain(true);
-  });
-
   it("sem a chave, como hoje", () => {
     act(() => setGlass(false));
     show();
     expect(screen.queryByRole("group", { name: "Ações do atendimento" })).toBeNull();
     expect(screen.getByText("Se não acontecer")).toBeTruthy();
+  });
+});
+
+describe("conferir antes de confirmar no cartão", () => {
+  const faltou = () => screen.getByRole("button", { name: "Faltou" });
+  const passado = { date: "2020-01-10", status: "confirmed", past: true };
+
+  it.each([
+    ["Cancelar", {}, () => cancelar(), "cancelled", "Cancelar este horário?", "Cancelar horário"],
+    ["Faltou", passado, () => faltou(), "no_show", "Marcar que Maria faltou?", "Marcar falta"],
+    ["Confirmar", { status: "pending_confirmation" }, () => screen.getByRole("button", { name: "Confirmar" }), "confirmed", "Confirmar este horário?", "Confirmar horário"],
+  ] as const)("%s não grava no primeiro toque e grava com o selo no último", async (_n, props, el, para, titulo, final) => {
+    show(props);
+    await abre(el(), final);
+    expect(screen.getByRole("alertdialog", { name: titulo })).toBeTruthy();
+    expect(conferir).toHaveBeenCalledWith("a1", para);
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(botao(final));
+    expect(update).not.toHaveBeenCalled();
+    passa();
+    // Toque duplo no mesmo botão: o segundo cai nele já ocupado
+    const ultimo = botao(final);
+    fireEvent.click(ultimo);
+    fireEvent.click(ultimo);
+    await waitFor(() => expect(aberta()).toBeNull());
+    expect(update.mock.calls).toEqual([["a1", para, false, "selo-1"]]);
+  });
+
+  it("sem a chave, os botões de sempre também conferem", async () => {
+    act(() => setGlass(false));
+    show();
+    await abre(screen.getByRole("button", { name: "Cancelar" }), "Cancelar horário");
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("Voltar não grava e devolve o foco ao botão que abriu", async () => {
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    fireEvent.click(botao("Voltar"));
+    await waitFor(() => expect(document.activeElement).toBe(cancelar()));
+    expect(aberta()).toBeNull();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("confirmar cancelar com a caixa marcada avisa", async () => {
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Avisar Maria no WhatsApp" }));
+    passa();
+    fireEvent.click(botao("Cancelar horário"));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("a1", "cancelled", true, "selo-1"));
+  });
+
+  it("o Desfazer chega só depois de a conferência fechar e não abre outra", async () => {
+    let abertaAoAssentar: Element | null | undefined;
+    const onSettled = vi.fn(() => void (abertaAoAssentar = aberta()));
+    show({ onSettled });
+    await abre(cancelar(), "Cancelar horário");
+    passa();
+    fireEvent.click(botao("Cancelar horário"));
+    await waitFor(() => expect(desfazer).toHaveBeenCalled());
+    expect(onSettled).toHaveBeenCalledOnce();
+    expect(abertaAoAssentar).toBeNull();
+    act(() => (desfazer.mock.calls[0][1] as () => void)());
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith("a1", "confirmed", false));
+    expect(aberta()).toBeNull();
+    expect(conferir).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["sem telefone", { hasPhone: false }],
+    ["horário passado", { startsAt: "2020-01-10T17:00:00.000Z" }],
+    ["aviso desligado", { cancelNoticeOn: false }],
+  ])("%s: sem caixa", async (_n, extra) => {
+    conferir.mockResolvedValue(resumo(extra));
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("CHANGED: continua aberta, mostra o aviso e lê de novo", async () => {
+    update.mockResolvedValueOnce({ ok: false, code: "CHANGED" });
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    let chega!: (r: unknown) => void;
+    conferir.mockReturnValueOnce(new Promise((r) => (chega = r)));
+    passa();
+    fireEvent.click(botao("Cancelar horário"));
+    await waitFor(() => expect(conferir).toHaveBeenCalledTimes(2));
+    // Carregando: o botão final espera os dados novos
+    await waitFor(() => expect(within(tela()).getByRole("status", { name: "Carregando o resumo" })).toBeTruthy());
+    expect(botao("Cancelar horário")).toBeDisabled();
+    await act(async () => chega({ ...resumo(), data: { ...resumo().data, selo: "selo-2" } }));
+    expect(within(tela()).getByRole("alert")).toHaveTextContent("Esse horário mudou");
+    passa();
+    fireEvent.click(botao("Cancelar horário"));
+    await waitFor(() => expect(update).toHaveBeenLastCalledWith("a1", "cancelled", false, "selo-2"));
+  });
+
+  it.each([
+    ["devolve falha", () => Promise.resolve({ ok: false, code: "UNKNOWN" }), "Algo deu errado"],
+    ["sem internet", () => Promise.reject(new TypeError("Failed to fetch")), "Sem conexão"],
+    ["falta cedo", () => Promise.resolve({ ok: false, code: "NO_SHOW_TOO_EARLY" }), "Só dá para marcar falta"],
+    ["vaga ocupada", () => Promise.resolve({ ok: false, code: "SLOT_TAKEN" }), "acabou de ser ocupado"],
+  ])("leitura falha (%s): Tentar de novo, nada gravado", async (_n, falha, texto) => {
+    conferir.mockImplementationOnce(falha);
+    show();
+    fireEvent.click(cancelar());
+    const tentar = await screen.findByRole("button", { name: "Tentar de novo" });
+    expect(within(tela()).getByRole("alert")).toHaveTextContent(texto);
+    fireEvent.click(tentar);
+    await waitFor(() => expect(botao("Cancelar horário")).toBeEnabled());
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("sem internet ao confirmar: aviso, botão volta e nada gira para sempre", async () => {
+    update.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    passa();
+    fireEvent.click(botao("Cancelar horário"));
+    await waitFor(() => expect(within(tela()).getByRole("alert")).toHaveTextContent("Sem conexão"));
+    expect(botao("Cancelar horário")).toBeEnabled();
+    expect(botao("Voltar")).toBeEnabled();
+  });
+
+  it("resposta que chega depois de fechar é ignorada", async () => {
+    let chega!: (r: unknown) => void;
+    conferir.mockReturnValueOnce(new Promise((r) => (chega = r)));
+    show();
+    fireEvent.click(cancelar());
+    fireEvent.click(botao("Voltar"));
+    await act(async () => chega(resumo({ clientName: "Velha" })));
+    conferir.mockReturnValueOnce(new Promise(() => {}));
+    fireEvent.click(cancelar());
+    expect(screen.queryByText("Velha")).toBeNull();
+    expect(botao("Cancelar horário")).toBeDisabled();
+  });
+
+  it("Concluir e Reabrir não abrem conferência", async () => {
+    show(passado);
+    fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("a1", "done", false));
+    act(() => setGlass(false));
+    show({ status: "done" });
+    fireEvent.click(screen.getByRole("button", { name: "Reabrir horário" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("a1", "confirmed", false));
+    expect(conferir).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 });

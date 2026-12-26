@@ -3,6 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { addDays, todayStr } from "../../src/lib/dates";
+import { confirmaConferencia } from "./conferencia";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
 import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
@@ -61,7 +62,7 @@ async function abrir(page: Page) {
   return acoes;
 }
 
-test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botão", async ({ page, context }, info) => {
+test("Cancelar mostra o resumo em uma folha e só cancela no último botão", async ({ page, context }) => {
   await semWebGL2(context);
   await estudio(context);
   const acoes = await abrir(page);
@@ -69,36 +70,22 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
   await expect(acoes.getByRole("button", { name: "Faltou" })).toBeDisabled();
 
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  const pergunta = page.getByRole("alertdialog", { name: "Cancelar o horário de Maria Souza às 14:00?" });
+  const pergunta = page.getByRole("alertdialog", { name: "Cancelar este horário?" });
   await expect(pergunta.getByRole("button", { name: "Voltar" })).toBeFocused();
+  await expect(pergunta).toContainText("Maria Souza");
+  await expect(pergunta).toContainText("O horário fica livre.");
   // Inteira na tela
   await expect(pergunta).toBeInViewport({ ratio: 1 });
-  // Sem cobrir o botão de onde nasceu
-  const semCobrir = () => expect(async () => {
-    const folhinha = (await page.locator(".folhinha").boundingBox())!;
-    const botao = (await acoes.getByRole("button", { name: "Cancelar" }).boundingBox())!;
-    expect(Math.max(botao.y - (folhinha.y + folhinha.height), folhinha.y - (botao.y + botao.height))).toBeGreaterThanOrEqual(0);
-  }).toPass({ timeout: 5000 });
-  await semCobrir();
-  // No celular, com a ficha um pouco mais alta, ela não cabe inteira de nenhum lado: encolhe, sem cobrir e com tudo à mão
-  if (info.project.name === "iphone-15") {
-    await acoes.evaluate((el) => {
-      let rola = el.parentElement!;
-      while (rola.scrollHeight <= rola.clientHeight || !/auto|scroll/.test(getComputedStyle(rola).overflowY)) rola = rola.parentElement!;
-      rola.scrollTop += 24;
-    });
-    await expect(page.locator(".folhinha[data-justa]")).toBeVisible();
-    await semCobrir();
-    await expect(pergunta.getByRole("button", { name: "Voltar" })).toBeInViewport({ ratio: 0.9 });
-  }
-  await expect.poll(async () => (await new AxeBuilder({ page }).include(".folhinha").analyze()).violations.map((v) => v.id)).toEqual([]);
-  // Esc fecha só a pergunta: a ficha continua aberta
+  await expect
+    .poll(async () => (await new AxeBuilder({ page }).include('[role="alertdialog"]').analyze()).violations.map((v) => v.id))
+    .toEqual([]);
+  // Esc fecha só o resumo: a ficha continua aberta
   await page.keyboard.press("Escape");
   await expect(pergunta).toHaveCount(0);
   await expect(acoes.getByRole("button", { name: "Cancelar" })).toBeFocused();
 
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  await pergunta.getByRole("button", { name: "Cancelar horário" }).click();
+  await confirmaConferencia(page, "Cancelar horário", pergunta);
   await expect(page.getByText(/cancelado/i).first()).toBeVisible();
 });
 

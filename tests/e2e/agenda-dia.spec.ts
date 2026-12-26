@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 /** Serviço e cliente pela interface, como a dona faria. */
@@ -100,6 +101,8 @@ test("Faltou mostra Desfazer e volta ao status anterior", async ({ page }) => {
   await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
   await expect(page.getByText("Escova · Concluído pelo sistema").first()).toBeVisible();
   await page.getByRole("button", { name: "Faltou" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Marcar que Ana faltou?" })).toBeVisible();
+  await confirmaConferencia(page, "Marcar falta");
   await expect(page.getByText("Marcado como faltou")).toBeVisible();
   await page.getByRole("button", { name: "Desfazer" }).click();
   // Volta a concluído (o Faltou fecha a ficha; o aviso confirma) e a troca feita pela dona tira o "pelo sistema"

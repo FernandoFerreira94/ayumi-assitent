@@ -15,6 +15,7 @@ const horario: Horario = {
   status: "confirmed",
   priceCents: 9000,
   paidCents: 3000,
+  temPacote: false,
   awaitingOwner: false,
   hasPhone: true,
   cancelNoticeOn: true,

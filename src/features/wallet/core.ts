@@ -126,6 +126,10 @@ async function liveMoves(tx: Tx, appointmentId: string, kinds: LedgerKind[], onl
     );
 }
 
+/** O horário usa sessão de pacote (vale para o resumo dizer se a falta consome a sessão). */
+export const temSessaoReservada = async (tx: Tx, appointmentId: string): Promise<boolean> =>
+  (await liveMoves(tx, appointmentId, ["session_reserve"])).length > 0;
+
 export const livePayments = (tx: Tx, appointmentId: string, only?: SQL) => liveMoves(tx, appointmentId, ["payment"], only);
 
 /** Anula movimentos: cada um ganha uma linha negativa apontando para ele; nada é apagado. */

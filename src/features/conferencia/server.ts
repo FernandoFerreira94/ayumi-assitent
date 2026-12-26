@@ -5,7 +5,7 @@ import { appointments, clients, professionals, services, tenants } from "@/db/sc
 import { serviceLabel } from "@/features/appointments/core";
 import type { Status } from "@/features/appointments/schema";
 import { lockTenant } from "@/features/blocks/core";
-import { paidCentsSql } from "@/features/wallet/core";
+import { paidCentsSql, temSessaoReservada } from "@/features/wallet/core";
 import type { Outcome } from "@/features/wallet/rules";
 
 class Desfaz {
@@ -40,6 +40,7 @@ export type Horario = {
   status: Status;
   priceCents: number;
   paidCents: number;
+  temPacote: boolean;
   awaitingOwner: boolean;
   hasPhone: boolean;
   cancelNoticeOn: boolean;
@@ -84,6 +85,7 @@ export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
     startsAt: startsAt.toISOString(),
     endsAt: endsAt.toISOString(),
     hasPhone: !!phone,
+    temPacote: await temSessaoReservada(tx, id),
     cancelNoticeOn: t.cancelNotice,
   };
 }
