@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LockStatus } from "@/features/native/lock";
 
@@ -55,9 +57,18 @@ describe("LockCard", () => {
   it("celular sem senha explica e não abre a folha", async () => {
     m.status.mockResolvedValue({ ...OFF, available: false });
     render(<LockCard />);
-    fireEvent.click(await screen.findByText("Crie uma senha no celular para usar"));
+    const hint = await screen.findByText("Crie uma senha no celular para usar");
+    // Precisa quebrar linha: cortada em 320 px, a pessoa não sabe o que fazer
+    expect(hint).not.toHaveClass("truncate");
+    fireEvent.click(hint);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a folha vem da Gaveta do app, nunca direto do vaul", () => {
+    const source = readFileSync(resolve(process.cwd(), "src/features/native/LockCard.tsx"), "utf8");
+    expect(source).not.toContain('from "vaul"');
+    expect(source).toContain('from "@/components/ui/Gaveta"');
   });
 
   it.each([

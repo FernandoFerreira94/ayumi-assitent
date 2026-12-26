@@ -31,7 +31,10 @@ export function SettingsRow({ section, status, todo }: { section: SectionKey; st
   );
 }
 
-/** Miolo de uma linha de Ajustes. `chevron={false}` quando a linha não abre nada. */
+/**
+ * Miolo de uma linha de Ajustes. `chevron={false}` quando a linha não abre nada; `wrapStatus` quando o resumo é uma
+ * instrução que não pode ser cortada.
+ */
 export function RowContent({
   icon,
   tint,
@@ -39,6 +42,7 @@ export function RowContent({
   status,
   todo,
   chevron = true,
+  wrapStatus = false,
 }: {
   icon: IconName;
   tint: Tint;
@@ -46,13 +50,14 @@ export function RowContent({
   status: string;
   todo?: string;
   chevron?: boolean;
+  wrapStatus?: boolean;
 }) {
   return (
     <>
       <IconTile name={icon} tint={tint} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-bold leading-tight">{title}</span>
-        <span className="block truncate text-sm font-semibold text-muted">{status}</span>
+        <span className={`block text-sm font-semibold text-muted ${wrapStatus ? "text-pretty" : "truncate"}`}>{status}</span>
       </span>
       {todo ? (
         <span className="shrink-0 rounded-full bg-wait-bg px-2.5 py-1 text-xs font-bold text-wait">{todo}</span>

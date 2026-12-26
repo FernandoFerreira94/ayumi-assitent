@@ -8,6 +8,8 @@ const m = vi.hoisted(() => ({
   updateStatus: vi.fn(),
   deleteClient: vi.fn(),
   setServiceActive: vi.fn(),
+  reservedInfo: vi.fn(),
+  setRecurringStatus: vi.fn(),
   error: vi.fn(),
   success: vi.fn(),
   undoable: vi.fn(),
@@ -16,7 +18,10 @@ const m = vi.hoisted(() => ({
 vi.mock("@/features/native/lock", () => ({ confirmIdentity: m.confirmIdentity, resetLock: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { error: m.error, success: m.success, undoable: m.undoable } }));
-vi.mock("@/features/appointments/actions", () => ({ updateStatus: m.updateStatus }));
+vi.mock("@/features/appointments/actions", () => ({ updateStatus: m.updateStatus, reservedInfo: m.reservedInfo }));
+vi.mock("@/features/finance/actions", () => ({ editRecurring: vi.fn(), setRecurringStatus: m.setRecurringStatus }));
+vi.mock("@/features/finance/DueDayField", () => ({ DueDayField: () => null }));
+vi.mock("@/features/finance/NewExpenseSheet", () => ({ NewExpenseSheet: () => null, input: "" }));
 vi.mock("@/features/consumption/ui/UsedProductsSection", () => ({ ConcludeWithProductsSheet: () => null }));
 vi.mock("@/features/consumption/ui/RecipeSection", () => ({ RecipeSection: () => null }));
 vi.mock("@/features/messaging/ClientMessagesSheet", () => ({ ClientMessagesSheet: () => null }));
@@ -53,7 +58,9 @@ vi.mock("@/features/services/actions", () => ({
 }));
 
 import { AppointmentCard } from "@/features/appointments/AppointmentCard";
+import { ReservedAsk } from "@/features/appointments/ReservedAsk";
 import { DeleteSheet, type Client } from "@/features/clients/ClientRow";
+import { RecurringCard } from "@/features/finance/RecurringCard";
 import type { CatalogService } from "@/features/services/catalog";
 import { ServicesCatalog } from "@/features/services/ServicesCatalog";
 
@@ -69,11 +76,14 @@ beforeEach(() => {
   m.updateStatus.mockResolvedValue({ ok: true, data: { sync: { status: "off" }, wallet: null, told: false } });
   m.deleteClient.mockResolvedValue({ ok: true });
   m.setServiceActive.mockResolvedValue({ ok: true });
+  m.setRecurringStatus.mockResolvedValue({ ok: true });
 });
 
 // Rede de segurança: nenhuma tela da lista pode ficar de fora
 it.each([
   "appointments/AppointmentCard.tsx",
+  "appointments/ReservedAsk.tsx",
+  "finance/RecurringCard.tsx",
   "fixed-slots/FixedSheets.tsx",
   "wallet/ui/PackagePayBadge.tsx",
   "billing/ui/CancelFlow.tsx",
@@ -214,5 +224,92 @@ describe("excluir serviço", () => {
     await tapTwice();
     expect(m.setServiceActive).toHaveBeenCalledWith("sob", false);
     expect(screen.queryByRole("button", { name: "Editar Sobrancelha", hidden: true })).toBeNull();
+  });
+});
+
+describe("cancelar a reserva de outra cliente para usar o horário", () => {
+  const tap = async (hasPhone: boolean, warn = false) => {
+    m.reservedInfo.mockResolvedValue({
+      ok: true,
+      data: {
+        client: "Maria", hasPhone, service: "Escova", startsAt: "2090-01-10T17:00:00Z", endsAt: "2090-01-10T18:00:00Z",
+        leftCents: 2000, full: false, linkExpiresAt: null, linkAt: null,
+      },
+    });
+    const onReplace = vi.fn();
+    render(<ReservedAsk reservedId="r1" open onKeep={vi.fn()} onReplace={onReplace} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar reserva e agendar" }));
+    if (hasPhone) {
+      if (warn) fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar reserva e agendar" }));
+    }
+    await settle();
+    return onReplace;
+  };
+
+  it.each([
+    ["com telefone", true],
+    ["sem telefone", false],
+  ])("%s, não confirmou: a reserva fica", async (_, hasPhone) => {
+    m.confirmIdentity.mockResolvedValue(false);
+    const onReplace = await tap(hasPhone);
+    expect(m.confirmIdentity).toHaveBeenCalledWith("Cancelar a reserva");
+    expect(onReplace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["com telefone e aviso marcado", true, true],
+    ["com telefone sem aviso", true, false],
+    ["sem telefone", false, false],
+  ])("%s, confirmou: troca uma vez", async (_, hasPhone, warn) => {
+    const onReplace = await tap(hasPhone, warn);
+    expect(m.confirmIdentity).toHaveBeenCalledTimes(1);
+    expect(onReplace).toHaveBeenCalledTimes(1);
+    expect(onReplace).toHaveBeenCalledWith(warn);
+  });
+});
+
+describe("despesa fixa", () => {
+  const tap = async (button: string) => {
+    render(
+      <RecurringCard
+        rows={[{ id: "f1", name: "Aluguel", amountCents: 100000, category: "rent", dueDay: 5, status: "active", lastMonth: null }]}
+        today="2090-01-10"
+        viewing="2090-01"
+        categories={[]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Editar Aluguel/ }));
+    fireEvent.click(await screen.findByRole("button", { name: button }));
+    await settle();
+  };
+
+  it("Encerrar sem confirmar: nada muda", async () => {
+    m.confirmIdentity.mockResolvedValue(false);
+    await tap("Encerrar");
+    expect(m.confirmIdentity).toHaveBeenCalledWith("Encerrar a despesa fixa");
+    expect(m.setRecurringStatus).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Encerrar" })).toBeEnabled();
+  });
+
+  it("Encerrar confirmado: encerra uma vez", async () => {
+    await tap("Encerrar");
+    expect(m.setRecurringStatus).toHaveBeenCalledTimes(1);
+    expect(m.setRecurringStatus).toHaveBeenCalledWith("f1", "ended");
+  });
+
+  it("Tentar de novo de um encerramento que falhou pede outra vez", async () => {
+    m.setRecurringStatus.mockResolvedValueOnce({ ok: false, code: "NETWORK" });
+    await tap("Encerrar");
+    m.confirmIdentity.mockResolvedValue(false);
+    await act(async () => m.error.mock.calls[0]![1]());
+    expect(m.confirmIdentity).toHaveBeenCalledTimes(2);
+    expect(m.setRecurringStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("Pausar não pede confirmação", async () => {
+    await tap("Pausar");
+    expect(m.setRecurringStatus).toHaveBeenCalledWith("f1", "paused");
+    expect(m.confirmIdentity).not.toHaveBeenCalled();
   });
 });

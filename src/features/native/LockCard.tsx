@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Drawer } from "vaul";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
+import { Drawer } from "@/components/ui/Gaveta";
 import { Switch } from "@/components/ui/Switch";
 import { RowContent } from "@/features/settings/SettingsList";
 import { lockPlugin, notifyConfirmFailed, type LockStatus } from "./lock";
@@ -91,6 +91,7 @@ export function LockCard() {
             title="Bloqueio do app"
             status="Crie uma senha no celular para usar"
             chevron={false}
+            wrapStatus
           />
         </div>
       )}
