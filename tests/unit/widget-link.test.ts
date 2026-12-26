@@ -78,10 +78,15 @@ describe("syncWidget", () => {
 });
 
 describe("appPathFromLink", () => {
-  it("só aceita br.app.bubbly://agenda", () => {
+  it("aceita br.app.bubbly://agenda e recusa o que não conhece", () => {
     expect(appPathFromLink("br.app.bubbly://agenda")).toBe("/agenda");
     expect(appPathFromLink("br.app.bubbly://agenda.evil")).toBeNull();
     expect(appPathFromLink("br.app.bubbly://auth?code=x")).toBeNull();
     expect(appPathFromLink("https://x")).toBeNull();
+  });
+
+  it("br.app.bubbly://novo abre Novo agendamento, sem parâmetros extras", () => {
+    expect(appPathFromLink("br.app.bubbly://novo")).toBe("/agenda?novo=1");
+    expect(appPathFromLink("br.app.bubbly://novo?x=1")).toBeNull();
   });
 });

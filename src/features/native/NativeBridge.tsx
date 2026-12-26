@@ -32,10 +32,10 @@ export function NativeBridge() {
       const { App } = await import("@capacitor/app");
       handles.push(
         await App.addListener("appUrlOpen", async ({ url }) => {
-          // Toque no widget: só vai para a agenda, sem recarregar se já está nela
+          // Toque no widget ou comando da Siri: vai para a tela, sem recarregar se já está nela
           const path = appPathFromLink(url);
           if (path) {
-            if (location.pathname !== path) location.assign(path);
+            if (location.pathname + location.search !== path) location.assign(path);
             return;
           }
           if (url.startsWith(`${APP_LINK_PREFIX}google`)) {

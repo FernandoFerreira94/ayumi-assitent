@@ -4,7 +4,7 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Pergunta } from "@/components/ui/Pergunta";
 import { useGlass } from "@/features/glass/useGlass";
-import { unlinkWidgetOnSignOut } from "@/features/native/widget";
+import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
 import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
 
@@ -15,7 +15,7 @@ import { authClient } from "@/lib/auth-client";
  */
 export async function signOutAndReload(): Promise<boolean> {
   // Antes de sair (ainda logada): o aviso deste aparelho não fica preso ao estúdio
-  await Promise.all([disablePushOnSignOut(), unlinkWidgetOnSignOut()]);
+  await Promise.all([disablePushOnSignOut(), unlinkDeviceOnSignOut()]);
   const res = await authClient.signOut().catch(() => null);
   if (!res || res.error) {
     notify.error("NETWORK");
