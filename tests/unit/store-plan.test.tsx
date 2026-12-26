@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,10 +13,16 @@ vi.mock("@/features/billing/actions", () => ({
   switchToYearlyAction: vi.fn(),
   syncMySubscriptionAction: vi.fn(),
   restartAccountAction: vi.fn(),
+  saveCancelFeedbackAction: vi.fn(),
+}));
+vi.mock("@/components/liquid-glass/glass-layer", () => ({
+  GlassLayer: () => null,
+  GlassSwap: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock("@/features/salon/actions", () => ({ deleteAccount: vi.fn(), exportMyData: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { success: vi.fn(), error: vi.fn(), problem: vi.fn() } }));
 
+import * as actions from "@/features/billing/actions";
 import { MyPlan } from "@/features/billing/ui/MyPlan";
 import { StorePlan } from "@/features/billing/ui/StorePlan";
 
@@ -37,7 +43,8 @@ const base: PlanView = {
   currentPeriodEnd: "2027-01-04T12:00:00.000Z",
   autoAgenda: false,
   courtesyUntil: "2027-01-04T12:00:00.000Z",
-  retentionOfferUsed: false,
+  offer: { fullCents: 3990, discountedCents: 3391 },
+  discountFullCents: null,
   readOnlyUntil: "2027-04-04T12:00:00.000Z",
   trialEndsAt: "2027-01-07T12:00:00.000Z",
   readOnlyReason: "canceled",
@@ -76,12 +83,35 @@ describe("Meu plano no app do iPhone", () => {
     expect(screen.getByRole("link", { name: "Ver minha agenda" })).toHaveAttribute("href", "/agenda");
   });
 
-  it("ativa: cancela pelo fluxo de sempre, sem preço em nenhuma etapa", async () => {
-    render(<StorePlan view={{ ...base, state: "active" }} />);
-    await userEvent.click(screen.getByRole("button", { name: "Cancelar assinatura" }));
-    await screen.findByText("Etapa 1 de 3");
-    expect(document.body.textContent).not.toMatch(FORBIDDEN);
-  });
+  for (const [store, android] of [["iPhone", false], ["Android", true]] as const) {
+    it(`${store}: cancelar sem preço em nenhuma etapa; desconto só citado no Android`, async () => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = vi.fn(() => ({ onfinish: null, cancel: vi.fn(), updatePlaybackRate: vi.fn() })) as unknown as typeof animate;
+      vi.mocked(actions.cancelSubscriptionAction).mockResolvedValue({
+        ok: true,
+        data: { usableUntil: "2027-01-04T12:00:00.000Z", readOnlyUntil: "2027-04-04T12:00:00.000Z" },
+      });
+      const clean = () => expect(document.body.textContent).not.toMatch(FORBIDDEN);
+
+      render(<StorePlan view={{ ...base, state: "active" }} android={android} />);
+      await userEvent.click(screen.getByRole("button", { name: "Cancelar assinatura" }));
+      const hold = await screen.findByRole("button", { name: "Segure para cancelar" });
+      clean();
+      for (let i = 0; i < 2; i++) {
+        fireEvent.pointerDown(hold, { button: 0 });
+        fireEvent.pointerUp(hold);
+      }
+      await userEvent.click(await screen.findByRole("button", { name: "Quero ouvir a proposta" }));
+      clean();
+      expect(document.body.textContent).toContain("14 dias grátis");
+      if (android) expect(document.body.textContent).toContain("15% de desconto na próxima mensalidade");
+      else expect(document.body.textContent).not.toMatch(/desconto|15%/);
+      await userEvent.click(screen.getByRole("button", { name: "Continuar com o cancelamento" }));
+      await screen.findByText("Quer contar o motivo? (opcional)");
+      clean();
+      Element.prototype.animate = animate;
+    });
+  }
 
   it("cancelamento agendado: até quando usa, sem botão de cancelar", () => {
     render(<StorePlan view={{ ...base, state: "active", cancelAtPeriodEnd: true }} />);

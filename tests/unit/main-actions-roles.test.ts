@@ -24,7 +24,8 @@ type Call = () => Promise<unknown>;
 /** Ações novas da main que só a dona (e a gerente onde a tela é dela) mexe. */
 const OWNER_ONLY: [string, Call][] = [
   ["startSubscriptionAction", () => billing.startSubscriptionAction({} as never)],
-  ["cancelSubscriptionAction", () => billing.cancelSubscriptionAction({} as never)],
+  ["cancelSubscriptionAction", () => billing.cancelSubscriptionAction()],
+  ["saveCancelFeedbackAction", () => billing.saveCancelFeedbackAction({} as never)],
   ["acceptRetentionOfferAction", () => billing.acceptRetentionOfferAction()],
   ["switchToYearlyAction", () => billing.switchToYearlyAction()],
   ["syncMySubscriptionAction", () => billing.syncMySubscriptionAction()],

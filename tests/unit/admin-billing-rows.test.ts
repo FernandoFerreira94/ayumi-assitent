@@ -37,7 +37,7 @@ describe("toOverviewRow", () => {
     });
   });
   it("cancelReason vem da coluna, com o texto do motivo; valor desconhecido passa como veio", () => {
-    expect(toOverviewRow({ ...sub, cancelReason: "caro" }, now).cancelReason).toBe("Está caro para mim agora");
+    expect(toOverviewRow({ ...sub, cancelReason: "caro" }, now).cancelReason).toBe("Está caro para mim");
     expect(toOverviewRow({ ...sub, cancelReason: "xyz" }, now).cancelReason).toBe("xyz");
     expect(toOverviewRow({ ...sub, cancelReason: null }, now).cancelReason).toBeNull();
   });

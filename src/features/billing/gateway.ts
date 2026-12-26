@@ -61,6 +61,8 @@ export interface BillingGateway {
   }): Promise<{ id: string; initPoint: string }>;
   getPreapproval(id: string): Promise<MpPreapproval>;
   getAuthorizedPayment(id: string): Promise<MpAuthorizedPayment>;
+  /** Cobranças de uma assinatura, para quando o aviso se perde. */
+  listAuthorizedPayments(preapprovalId: string): Promise<MpAuthorizedPayment[]>;
   cancelPreapproval(id: string): Promise<void>;
   /** Muda o valor das próximas cobranças da assinatura (vale na hora). */
   updatePreapprovalAmount(id: string, amountCents: number): Promise<void>;

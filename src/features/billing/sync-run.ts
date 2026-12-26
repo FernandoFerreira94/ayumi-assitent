@@ -4,8 +4,8 @@ import { getDb } from "@/db/client";
 import { billingSubscriptions } from "@/db/schema";
 import { errCode } from "@/lib/log";
 import { reportBillingProblem } from "./alert";
-import { applyPreapproval } from "./apply";
-import { resumeEndedCourtesies } from "./courtesy";
+import { applyAuthorizedPayment, applyPreapproval, settlePendingChange } from "./apply";
+import { activeCourtesy, billingLock, resumeEndedCourtesies } from "./courtesy";
 import { notifyBillingPastDue } from "./notify";
 import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
 import { yearlyLinkTooLate } from "./first-charge";
@@ -24,6 +24,8 @@ const BATCH = 200;
  * chegou perto da renovação da mensal e a autorização que nunca vai ativar.
  * Decide só pelo que a API devolve (mesmo `applyPreapproval` do webhook); falha numa linha não para as outras.
  * Linha com id do MP só vence depois do cancelamento confirmado; sem ele, fica como está até a próxima rodada.
+ * Valor que ficou diferente entre o MP e o banco (queda no meio) é consertado pelo banco (`repairAmount`), e a volta ao
+ * valor cheio depois da proposta não depende do aviso: as cobranças são buscadas aqui.
  * Confere também as compras de pacote pendentes (`syncPendingPacks`).
  */
 export async function runBillingSync(gw: BillingGateway, now = new Date()) {
@@ -45,6 +47,8 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
       createdAt: billingSubscriptions.createdAt,
       tenantId: billingSubscriptions.tenantId,
       replacesId: billingSubscriptions.replacesId,
+      amountCents: billingSubscriptions.amountCents,
+      pendingChange: billingSubscriptions.pendingChange,
     })
     .from(billingSubscriptions)
     .where(
@@ -77,9 +81,17 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
     try {
       let stillPending = r.status === "pending";
       // null = o MP não a conhece: nada a aplicar, e a pendente antiga pode vencer
-      const mp = r.mpPreapprovalId ? await readLink(gw, r.mpPreapprovalId) : null;
+      let mp = r.mpPreapprovalId ? await readLink(gw, r.mpPreapprovalId) : null;
+      // Antes de aplicar: valor diferente do gravado seria ignorado
+      if (mp && r.status === "active" && mp.amountCents !== r.amountCents) {
+        mp = (await repairAmount(db, gw, r, collector, now)) ?? mp;
+      }
       if (mp) stillPending = (await apply(mp)) && stillPending;
       else if (r.mpPreapprovalId) console.error(JSON.stringify({ level: "warn", msg: "billing_sync_unknown_preapproval", subscription: r.id }));
+      const ours = !!mp && (collector === null || mp.collectorId === collector);
+      if (ours && r.status !== "pending" && r.pendingChange?.offer && !(await activeCourtesy(db, r.tenantId, now))) {
+        changed += await applyCharges(db, gw, r.mpPreapprovalId!, now);
+      }
       const due =
         stillPending &&
         (r.createdAt.getTime() <= now.getTime() - PENDING_EXPIRES_MS ||
@@ -114,6 +126,51 @@ export async function runBillingSync(gw: BillingGateway, now = new Date()) {
     console.error(JSON.stringify({ level: "warn", msg: "billing_pack_sync_failed", ...errCode(e) }));
   }
   return { checked: rows.length, changed, expired, failed };
+}
+
+/**
+ * Leva o MP ao valor da linha, relendo os dois com o lock de cobrança. Só mexe em assinatura em dia, sem cancelamento
+ * agendado e que recebe na nossa conta. Pausada não aceita valor novo: sem cortesia em curso, retoma antes.
+ * Devolve como o MP ficou, ou null se não era caso de mexer.
+ */
+async function repairAmount(
+  db: ReturnType<typeof getDb>,
+  gateway: BillingGateway,
+  sub: { id: string; tenantId: string },
+  collector: string | null,
+  now: Date,
+): Promise<MpPreapproval | null> {
+  const gw = await forTransaction(gateway);
+  return db.transaction(async (tx) => {
+    await tx.execute(billingLock(sub.tenantId));
+    const [row] = await tx.select().from(billingSubscriptions).where(eq(billingSubscriptions.id, sub.id)).for("update");
+    if (!row || row.status !== "active" || row.cancelAtPeriodEnd || !row.mpPreapprovalId) return null;
+    const link = await readLink(gw, row.mpPreapprovalId);
+    if (!link || (collector !== null && link.collectorId !== collector)) return null;
+    if (link.status !== "authorized" && link.status !== "paused") return null;
+    if (link.amountCents === row.amountCents) return link;
+    if (link.status === "paused") {
+      if (await activeCourtesy(tx, row.tenantId, now)) return null;
+      await gw.resumePreapproval(row.mpPreapprovalId);
+    }
+    await gw.updatePreapprovalAmount(row.mpPreapprovalId, row.amountCents);
+    console.log(JSON.stringify({ level: "info", msg: "billing_amount_repaired", subscription: row.id }));
+    return { ...link, status: "authorized" as const, amountCents: row.amountCents };
+  });
+}
+
+/** Aplica as cobranças da assinatura, da mais antiga para a mais nova, como o aviso faria. Devolve quantas mudaram algo. */
+async function applyCharges(db: ReturnType<typeof getDb>, gw: BillingGateway, mpId: string, now: Date): Promise<number> {
+  const charges = await gw.listAuthorizedPayments(mpId);
+  charges.sort((a, b) => (a.paidAt?.getTime() ?? 0) - (b.paidAt?.getTime() ?? 0));
+  let changed = 0;
+  for (const charge of charges) {
+    const res = await applyAuthorizedPayment(db, charge, mpId, now);
+    if (res.applied !== "unchanged" && res.applied !== "ignored") changed++;
+    if (res.settle) await settlePendingChange(db, gw, res.settle, now);
+    if (res.applied === "past_due" && res.tenantId) await notifyBillingPastDue(res.tenantId);
+  }
+  return changed;
 }
 
 /** Fim do período já pago pela assinatura que a anual substitui. */

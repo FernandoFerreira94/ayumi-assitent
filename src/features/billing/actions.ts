@@ -1,10 +1,10 @@
 "use server";
 
-import { and, count, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
-import { billingSubscriptions, tenants } from "@/db/schema";
+import { billingSubscriptions, tenants, type PendingPlanChange } from "@/db/schema";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
@@ -17,6 +17,7 @@ import { closureDates } from "./closure";
 import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
 import { canSwitchYearly, chargeStartAt } from "./first-charge";
+import { fullCents } from "./offer";
 import { billingEnabledFor, canCheckout, checkoutOpenFor, isTestAccount } from "./tenant-flag";
 import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } from "./gateway";
 import { cancelOrThrow, expireRow, readLink } from "./preapproval";
@@ -326,8 +327,8 @@ export async function startSubscriptionAction(input: {
   }
 }
 
-const cancelInput = z.object({
-  reason: z.enum(CANCEL_REASON_IDS),
+const feedbackInput = z.object({
+  reason: z.enum(CANCEL_REASON_IDS).nullable(),
   marketingOptIn: z.boolean(),
 });
 
@@ -338,21 +339,16 @@ function cancelDates(s: { currentPeriodEnd: Date | null; nextPaymentAt: Date | n
 }
 
 /**
- * Cancela a renovação no MP e guarda motivo e opt-in de novidades. A assinatura segue valendo até o fim do período
- * já pago; os 90 dias de "só consulta" começam depois dele. Nada é apagado. Repetir não faz nada a mais.
+ * Cancela a renovação no MP, sem pedir nada: motivo e novidades vêm depois (`saveCancelFeedbackAction`). A assinatura
+ * segue valendo até o fim do período já pago; os 90 dias de "só consulta" começam depois dele. Nada é apagado.
+ * Repetir não faz nada a mais.
  */
-export async function cancelSubscriptionAction(input: {
-  reason: unknown;
-  marketingOptIn: unknown;
-}): Promise<ActionResult<{ usableUntil: string; readOnlyUntil: string }>> {
+export async function cancelSubscriptionAction(): Promise<ActionResult<{ usableUntil: string; readOnlyUntil: string }>> {
   const me = await requireTenant();
   if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
   const { tenantId } = me;
   if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
-    const p = cancelInput.safeParse(input);
-    if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
-
     const now = new Date();
     const gw = await forTransaction(createMercadoPagoBilling());
     const s = await getDb().transaction(async (tx) => {
@@ -392,8 +388,6 @@ export async function cancelSubscriptionAction(input: {
         .set({
           canceledAt: now,
           cancelAtPeriodEnd: true,
-          cancelReason: p.data.reason,
-          marketingOptIn: p.data.marketingOptIn,
           updatedAt: now,
         })
         .where(eq(billingSubscriptions.id, live.id));
@@ -407,6 +401,46 @@ export async function cancelSubscriptionAction(input: {
     return ok(cancelDates(s, now));
   } catch (e) {
     log("error", "billing_cancel_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+}
+
+/**
+ * Motivo (opcional) e opt-in de novidades de quem já cancelou. Vale para a assinatura cancelada mais nova da conta;
+ * assinatura em dia nunca é alterada.
+ */
+export async function saveCancelFeedbackAction(input: {
+  reason: unknown;
+  marketingOptIn: unknown;
+}): Promise<ActionResult<null>> {
+  const me = await requireTenant();
+  if (!canAs(me, "billing.manage")) return fail("FORBIDDEN");
+  const { tenantId } = me;
+  if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
+  try {
+    const p = feedbackInput.safeParse(input);
+    if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+
+    const db = getDb();
+    const [canceled] = await db
+      .select({ id: billingSubscriptions.id })
+      .from(billingSubscriptions)
+      .where(
+        and(
+          eq(billingSubscriptions.tenantId, tenantId),
+          or(eq(billingSubscriptions.cancelAtPeriodEnd, true), eq(billingSubscriptions.status, "canceled")),
+        ),
+      )
+      .orderBy(desc(billingSubscriptions.createdAt))
+      .limit(1);
+    if (!canceled) return fail("NOT_FOUND");
+    await db
+      .update(billingSubscriptions)
+      .set({ cancelReason: p.data.reason, marketingOptIn: p.data.marketingOptIn, updatedAt: new Date() })
+      .where(and(eq(billingSubscriptions.id, canceled.id), eq(billingSubscriptions.tenantId, tenantId)));
+    return ok(null);
+  } catch (e) {
+    log("error", "billing_cancel_feedback_failed", errCode(e));
     return fail("UNKNOWN");
   }
 }
@@ -547,6 +581,8 @@ async function upgradeSubscription(
       .where(and(eq(billingSubscriptions.tenantId, u.tenantId), inArray(billingSubscriptions.status, ["active", "past_due"])))
       .for("update");
     if (!live || live.id !== u.subscriptionId || !live.mpPreapprovalId) return { code: "VALIDATION" };
+    // Repetido dentro do lock: a proposta pode ter sido aceita agora, e a assinatura pausada recusa valor novo
+    if (live.pendingChange?.offer) return { code: "BILLING_OFFER_ACTIVE" };
     if (live.status !== "active" || live.cancelAtPeriodEnd || u.amountCents < live.amountCents) return { code: "VALIDATION" };
 
     try {
@@ -581,10 +617,49 @@ async function upgradeSubscription(
   return result;
 }
 
+type ScheduledPlan = Omit<PendingPlanChange, "requestedAt" | "offer">;
+
+/**
+ * Agenda a descida de faixa, ou desfaz a agendada (`next` null), com o lock de cobrança para não cruzar com um aceite
+ * da proposta. Com o desconto em curso, a volta ao valor cheio nunca é apagada e mantém a data do aceite.
+ */
+async function scheduleChange(
+  db: Db,
+  tenantId: string,
+  subscriptionId: string,
+  next: ScheduledPlan | null,
+  now: Date,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sqlLock(tenantId));
+    const [live] = await tx
+      .select()
+      .from(billingSubscriptions)
+      .where(and(eq(billingSubscriptions.id, subscriptionId), eq(billingSubscriptions.tenantId, tenantId)))
+      .for("update");
+    if (!live || live.status !== "active" || live.cancelAtPeriodEnd) return false;
+
+    const held = live.pendingChange;
+    let pendingChange: PendingPlanChange | null = next ? { ...next, requestedAt: now.toISOString() } : null;
+    if (held?.offer) {
+      const current = {
+        planId: live.planId,
+        interval: live.interval,
+        autoAgenda: live.autoAgenda,
+        amountCents: held.offer.fullCents,
+      };
+      pendingChange = { ...(next ?? current), requestedAt: held.requestedAt, offer: held.offer };
+    }
+    await tx.update(billingSubscriptions).set({ pendingChange, updatedAt: now }).where(eq(billingSubscriptions.id, live.id));
+    return true;
+  });
+}
+
 /**
  * Trocar de faixa ou ligar/desligar a Agenda automática na assinatura vigente.
  * Subir (valor maior ou igual): vale na hora, o valor novo vai ao MP e à linha.
  * Descer: fica em `pending_change` e vale a partir da próxima cobrança aprovada.
+ * Com a proposta valendo, subir espera essa cobrança (`BILLING_OFFER_ACTIVE`); a comparação é sempre entre valores cheios.
  * Mensal para anual segue `switchToYearlyAction`; anual para mensal não existe.
  */
 export async function changePlanAction(input: {
@@ -625,28 +700,17 @@ export async function changePlanAction(input: {
     if (team > entitlementsFor(plan.id, false).seats) return fail("BILLING_SEATS_EXCEED", String(team));
 
     const amountCents = totalCents(plan, interval, autoAgenda);
-    if (plan.id === s.planId && autoAgenda === s.autoAgenda) {
-      // Voltou ao que já tem: só desfaz uma descida agendada
-      await db
-        .update(billingSubscriptions)
-        .set({ pendingChange: null, updatedAt: now })
-        .where(eq(billingSubscriptions.id, s.id));
-      done();
-      return ok({});
-    }
-    if (await overHourlyLimit(db, tenantId, now)) return fail("RATE_LIMITED");
+    // Voltou ao que já tem: só desfaz uma descida agendada
+    const same = plan.id === s.planId && autoAgenda === s.autoAgenda;
+    if (!same && (await overHourlyLimit(db, tenantId, now))) return fail("RATE_LIMITED");
 
-    if (amountCents < s.amountCents) {
-      await db
-        .update(billingSubscriptions)
-        .set({
-          pendingChange: { planId: plan.id, interval, autoAgenda, amountCents, requestedAt: now.toISOString() },
-          updatedAt: now,
-        })
-        .where(eq(billingSubscriptions.id, s.id));
+    if (same || amountCents < fullCents(s)) {
+      const next = same ? null : { planId: plan.id, interval, autoAgenda, amountCents };
+      if (!(await scheduleChange(db, tenantId, s.id, next, now))) return fail("VALIDATION");
       done();
       return ok({});
     }
+    if (s.pendingChange?.offer) return fail("BILLING_OFFER_ACTIVE");
 
     const r = await upgradeSubscription(
       db,

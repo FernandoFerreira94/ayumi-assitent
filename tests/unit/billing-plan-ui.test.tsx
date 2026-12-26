@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
@@ -6,12 +6,17 @@ import type { PlanView } from "@/features/billing/view";
 const refresh = vi.fn();
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
+vi.mock("@/components/liquid-glass/glass-layer", () => ({
+  GlassLayer: () => null,
+  GlassSwap: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 vi.mock("@/features/salon/actions", () => ({ exportMyData: vi.fn(), deleteAccount: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({ authClient: { signOut: vi.fn() } }));
 vi.mock("@/features/billing/actions", () => ({
   startSubscriptionAction: vi.fn(),
   changePlanAction: vi.fn(),
   cancelSubscriptionAction: vi.fn(),
+  saveCancelFeedbackAction: vi.fn(),
   acceptRetentionOfferAction: vi.fn(),
   switchToYearlyAction: vi.fn(),
   syncMySubscriptionAction: vi.fn(),
@@ -57,7 +62,8 @@ const base: PlanView = {
   currentPeriodEnd: null,
   autoAgenda: false,
   courtesyUntil: null,
-  retentionOfferUsed: false,
+  offer: null,
+  discountFullCents: null,
   readOnlyUntil: null,
   trialEndsAt: null,
   readOnlyReason: null,
@@ -143,116 +149,169 @@ describe("PlanCard: estados da prancha", () => {
   });
 });
 
-describe("PlanCard: cancelar em 3 etapas", () => {
-  const view: PlanView = { ...active, nextPaymentAt: "2027-01-07T12:00:00.000Z", currentPeriodEnd: "2027-01-07T12:00:00.000Z" };
+describe("PlanCard: cancelar segurando, convite e proposta", () => {
+  const view: PlanView = {
+    ...active,
+    offer: { fullCents: 3990, discountedCents: 3391 },
+    nextPaymentAt: "2027-01-07T12:00:00.000Z",
+    currentPeriodEnd: "2027-01-07T12:00:00.000Z",
+  };
+  const canceled = {
+    ok: true as const,
+    data: { usableUntil: "2027-01-07T12:00:00.000Z", readOnlyUntil: "2027-04-07T12:00:00.000Z" },
+  };
+  let animate: typeof Element.prototype.animate;
+  beforeEach(() => {
+    animate = Element.prototype.animate;
+    Element.prototype.animate = vi.fn(() => ({ onfinish: null, cancel: vi.fn(), updatePlaybackRate: vi.fn() })) as unknown as typeof animate;
+    vi.mocked(actions.cancelSubscriptionAction).mockResolvedValue(canceled);
+    vi.mocked(actions.saveCancelFeedbackAction).mockResolvedValue({ ok: true, data: null });
+  });
+  afterEach(() => {
+    Element.prototype.animate = animate;
+  });
   const open = async (v: PlanView = view) => {
     render(<PlanCard view={v} />);
     await userEvent.click(screen.getByRole("button", { name: "Cancelar assinatura" }));
+    return screen.findByRole("button", { name: "Segure para cancelar" });
   };
-  const toStep2 = async () => {
-    await userEvent.click(screen.getByRole("button", { name: "Não, continuar cancelando" }));
-    await screen.findByText("O que fez você querer sair?");
+  /** Quem não consegue segurar toca duas vezes. */
+  const confirm = (button: HTMLElement) => {
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(button, { button: 0 });
+      fireEvent.pointerUp(button);
+    }
+  };
+  const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
+  const toInvite = async () => {
+    confirm(await open());
+    await screen.findByText("Temos uma proposta para você seguir com a gente");
+  };
+  const toOffer = async () => {
+    await toInvite();
+    await press("Quero ouvir a proposta");
+  };
+  const toDone = async () => {
+    await toInvite();
+    await press("Continuar com o cancelamento");
+    await screen.findByText("Assinatura cancelada", { selector: "h2" });
   };
 
-  it("etapa 1: oferta de 14 dias com a cobrança de hoje e a nova data, sem cancelar nada", async () => {
+  it("abrir: linha do tempo, sem proposta à vista e sem chamar ação", async () => {
     await open();
-    expect(await screen.findByText("Etapa 1 de 3")).toBeInTheDocument();
-    expect(screen.getByText("Antes de ir, fica mais 14 dias por nossa conta?")).toBeInTheDocument();
-    expect(screen.getByText("Próxima cobrança hoje")).toBeInTheDocument();
-    expect(screen.getByText("07/01")).toBeInTheDocument();
-    expect(screen.getByText("21/01, 14 dias depois")).toBeInTheDocument();
-    expect(screen.getByText("Grátis")).toBeInTheDocument();
-    expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
-  });
-
-  it("aceitar a oferta mostra 'Que bom que você ficou!' com a nova data e não cancela", async () => {
-    vi.mocked(actions.acceptRetentionOfferAction).mockResolvedValue({ ok: true, data: { nextPaymentAt: "2027-01-21T12:00:00.000Z" } });
-    await open();
-    await userEvent.click(await screen.findByRole("button", { name: "Quero os 14 dias grátis" }));
-    expect(await screen.findByText("Que bom que você ficou!")).toBeInTheDocument();
-    expect(screen.getByText(/Seus 14 dias grátis já começaram/)).toHaveTextContent("21/01");
-    expect(screen.getByText("Grátis até 21/01")).toBeInTheDocument();
-    expect(screen.getByText("R$ 39,90 por mês")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Voltar para a agenda", hidden: true })).toBeInTheDocument();
-    expect(refresh).toHaveBeenCalled();
-    expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
-  });
-
-  it("erro ao aceitar a oferta vai para o toast e libera os botões", async () => {
-    vi.mocked(actions.acceptRetentionOfferAction).mockResolvedValue({ ok: false, code: "BILLING_UNAVAILABLE" });
-    await open();
-    await userEvent.click(await screen.findByRole("button", { name: "Quero os 14 dias grátis" }));
-    await waitFor(() => expect(problem).toHaveBeenCalledWith("BILLING_UNAVAILABLE", expect.anything()));
-    expect(screen.getByRole("button", { name: "Quero os 14 dias grátis" })).toBeEnabled();
-  });
-
-  it("etapa 2: os 5 motivos; o bloco dos 14 dias só aparece para 'Está caro'", async () => {
-    await open();
-    await toStep2();
-    expect(screen.getByText("Etapa 2 de 3")).toBeInTheDocument();
-    expect(screen.getAllByRole("radio")).toHaveLength(5);
-    expect(screen.queryByText("Para quem está achando caro")).toBeNull();
-    expect(screen.getByRole("button", { name: "Continuar" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("radio", { name: "Vou usar outro sistema" }));
-    expect(screen.queryByText("Para quem está achando caro")).toBeNull();
-    await userEvent.click(screen.getByRole("radio", { name: "Está caro para mim agora" }));
-    expect(screen.getByText("Para quem está achando caro")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Fico com os 14 dias grátis" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mesmo assim, quero cancelar" })).toBeEnabled();
-  });
-
-  it("oferta já usada: pula a etapa 1 e não mostra o bloco dos 14 dias para 'Está caro'", async () => {
-    await open({ ...view, retentionOfferUsed: true });
-    expect(await screen.findByText("O que fez você querer sair?")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Está caro para mim agora" }));
-    expect(screen.queryByText("Para quem está achando caro")).toBeNull();
-    expect(screen.getByRole("button", { name: "Continuar" })).toBeEnabled();
-  });
-
-  it("etapa 3: linha do tempo, novidades desmarcado e 'Mudei de ideia' não cancela", async () => {
-    await open();
-    await toStep2();
-    await userEvent.click(screen.getByRole("radio", { name: "Outro motivo" }));
-    await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    expect(await screen.findByText("Tudo certo para cancelar")).toBeInTheDocument();
-    expect(screen.getByText("Etapa 3 de 3")).toBeInTheDocument();
+    expect(screen.getByText("Quer mesmo cancelar a assinatura?")).toBeInTheDocument();
     const tl = screen.getByTestId("cancel-timeline");
     expect(tl).toHaveTextContent("Até 07/01");
     expect(tl).toHaveTextContent("De 07/01 a 07/04");
     expect(tl).toHaveTextContent("Depois de 07/04");
-    expect(screen.getByRole("switch", { name: "Receber novidades da Bubbly" })).toHaveAttribute("aria-checked", "false");
-    await userEvent.click(screen.getByRole("button", { name: "Mudei de ideia, quero ficar" }));
+    expect(document.body.textContent).not.toMatch(/14 dias|15%/);
+    expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
+    expect(actions.acceptRetentionOfferAction).not.toHaveBeenCalled();
+  });
+
+  it("segurar com proposta: convite, sem contar a proposta e sem cancelar", async () => {
+    await toInvite();
+    expect(document.body.textContent).not.toMatch(/14 dias|15%/);
+    expect(screen.getByRole("button", { name: "Continuar com o cancelamento" })).toBeInTheDocument();
     expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
   });
 
-  it("confirmar cancela com o motivo e o opt-in escolhidos e atualiza a tela", async () => {
-    vi.mocked(actions.cancelSubscriptionAction).mockResolvedValue({
-      ok: true,
-      data: { usableUntil: "2027-01-07T12:00:00.000Z", readOnlyUntil: "2027-04-07T12:00:00.000Z" },
-    });
-    await open();
-    await toStep2();
-    await userEvent.click(screen.getByRole("radio", { name: "Estou com pouco movimento" }));
-    await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    await userEvent.click(await screen.findByRole("switch", { name: "Receber novidades da Bubbly" }));
-    const confirm = screen.getAllByRole("button", { name: "Cancelar assinatura" }).at(-1)!;
-    await userEvent.click(confirm);
-    await waitFor(() =>
-      expect(actions.cancelSubscriptionAction).toHaveBeenCalledWith({ reason: "pouco_movimento", marketingOptIn: true }),
-    );
-    expect(success).toHaveBeenCalledWith("Assinatura cancelada");
+  it("ouvir: nova data e valores; aceitar mostra 'Que bom que você ficou!' e não cancela", async () => {
+    vi.mocked(actions.acceptRetentionOfferAction).mockResolvedValue({ ok: true, data: { nextPaymentAt: "2027-01-21T12:00:00.000Z" } });
+    await toOffer();
+    expect(screen.getByText("14 dias grátis e 15% de desconto")).toBeInTheDocument();
+    expect(screen.getByText("21/01")).toBeInTheDocument();
+    expect(screen.getByText("R$ 33,91")).toBeInTheDocument();
+    expect(screen.getAllByText("R$ 39,90").length).toBeGreaterThan(0);
+    await press("Aceitar a proposta");
+    expect(await screen.findByText("Que bom que você ficou!")).toBeInTheDocument();
+    const card = screen.getByTestId("stayed-card");
+    expect(card).toHaveTextContent("21/01/2027");
+    expect(card).toHaveTextContent("R$ 33,91");
+    expect(card).toHaveTextContent("R$ 39,90");
+    expect(actions.acceptRetentionOfferAction).toHaveBeenCalledOnce();
+    expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("erro ao cancelar aparece em toast, nunca em branco", async () => {
-    vi.mocked(actions.cancelSubscriptionAction).mockResolvedValue({ ok: false, code: "BILLING_UNAVAILABLE" });
-    await open();
-    await toStep2();
-    await userEvent.click(screen.getByRole("radio", { name: "Outro motivo" }));
-    await userEvent.click(screen.getByRole("button", { name: "Continuar" }));
-    await screen.findByText("Tudo certo para cancelar");
-    await userEvent.click(screen.getAllByRole("button", { name: "Cancelar assinatura" }).at(-1)!);
+  it.each([
+    ["no convite", toInvite],
+    ["na proposta", toOffer],
+  ])("continuar com o cancelamento %s: cancela uma vez, sem argumentos", async (_, go) => {
+    await go();
+    await press("Continuar com o cancelamento");
+    expect(await screen.findByText("Quer contar o motivo? (opcional)")).toBeInTheDocument();
+    expect(actions.cancelSubscriptionAction).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("sem proposta: segurar cancela direto, sem convite", async () => {
+    confirm(await open({ ...view, offer: null }));
+    expect(await screen.findByText("Quer contar o motivo? (opcional)")).toBeInTheDocument();
+    expect(screen.queryByText("Temos uma proposta para você seguir com a gente")).toBeNull();
+    expect(actions.cancelSubscriptionAction).toHaveBeenCalledOnce();
+  });
+
+  it("concluir sem marcar nada: só fecha e atualiza a tela", async () => {
+    await toDone();
+    await press("Concluir");
+    expect(actions.saveCancelFeedbackAction).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("fechar a folha depois de cancelar, sem dizer o motivo: nada é enviado e a tela se atualiza", async () => {
+    await toDone();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(actions.saveCancelFeedbackAction).not.toHaveBeenCalled();
+  });
+
+  it("concluir com motivo e novidades envia os dois", async () => {
+    await toDone();
+    await press("Pouco movimento");
+    await userEvent.click(screen.getByRole("switch", { name: "Receber novidades da Bubbly por e-mail" }));
+    await press("Concluir");
+    await waitFor(() =>
+      expect(actions.saveCancelFeedbackAction).toHaveBeenCalledWith({ reason: "pouco_movimento", marketingOptIn: true }),
+    );
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("falha do envio avisa e não diz que o cancelamento falhou", async () => {
+    vi.mocked(actions.saveCancelFeedbackAction).mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    await toDone();
+    await press("Outro motivo");
+    await press("Concluir");
+    await waitFor(() => expect(problem).toHaveBeenCalledWith("UNKNOWN", expect.anything()));
+    expect(screen.getByText("Assinatura cancelada", { selector: "h2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Concluir" })).toBeEnabled();
+  });
+
+  it.each([
+    ["cancelar", toInvite, "Continuar com o cancelamento", () => actions.cancelSubscriptionAction],
+    ["aceitar", toOffer, "Aceitar a proposta", () => actions.acceptRetentionOfferAction],
+  ])("erro ao %s: toast, mesma etapa e botões liberados", async (_, go, name, action) => {
+    vi.mocked(action()).mockResolvedValue({ ok: false, code: "BILLING_UNAVAILABLE" });
+    await go();
+    await press(name);
     await waitFor(() => expect(problem).toHaveBeenCalledWith("BILLING_UNAVAILABLE", expect.anything()));
+    expect(screen.getByRole("button", { name })).toBeEnabled();
+  });
+
+  it("dois toques rápidos em cancelar: uma chamada", async () => {
+    vi.mocked(actions.cancelSubscriptionAction).mockReturnValue(new Promise(() => {}));
+    await toInvite();
+    const button = screen.getByRole("button", { name: "Continuar com o cancelamento" });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(actions.cancelSubscriptionAction).toHaveBeenCalledOnce();
+  });
+
+  it("com o desconto em curso, mostra o valor desta cobrança e o da seguinte", () => {
+    render(<PlanCard view={{ ...view, offer: null, amountCents: 3391, discountFullCents: 3990 }} />);
+    expect(screen.getByText("Valor dela").parentElement).toHaveTextContent("R$ 33,91");
+    expect(screen.getByText("Depois dela").parentElement).toHaveTextContent("R$ 39,90");
   });
 
   it("cancelada: 'continua usando até' vem do fim do período, não da próxima cobrança", () => {

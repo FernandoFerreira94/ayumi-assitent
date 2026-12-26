@@ -104,6 +104,36 @@ describe("getPreapproval", () => {
   });
 });
 
+describe("listAuthorizedPayments", () => {
+  it("busca as cobranças da assinatura e lê cada uma", async () => {
+    const { fetchFn, gw } = setup(
+      json({
+        results: [
+          {
+            id: 777,
+            preapproval_id: "mp-1",
+            status: "processed",
+            transaction_amount: 33.91,
+            debit_date: "2026-12-10T10:00:00.000-03:00",
+            payment: { id: 123456, status: "approved" },
+          },
+        ],
+      }),
+    );
+    const r = await gw.listAuthorizedPayments("mp-1");
+    expect(lastCall(fetchFn).url).toBe("https://api.mercadopago.com/authorized_payments/search?preapproval_id=mp-1&limit=15");
+    expect(r).toEqual([
+      expect.objectContaining({ id: "777", preapprovalId: "mp-1", paymentStatus: "approved", paymentId: "123456", amountCents: 3391 }),
+    ]);
+  });
+
+  it("recusa id inválido sem chamar a API", async () => {
+    const { fetchFn, gw } = setup(json({ results: [] }));
+    await expect(gw.listAuthorizedPayments("a&b")).rejects.toBeInstanceOf(MpApiError);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe("getAuthorizedPayment", () => {
   it("lê o pagamento da cobrança", async () => {
     const { fetchFn, gw } = setup(
