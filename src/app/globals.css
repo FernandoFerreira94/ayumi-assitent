@@ -3117,14 +3117,6 @@ main:has(> .cal-layer[data-view="month"]) {
   overflow-anchor: none;
   padding-bottom: 9rem;
 }
-.cal-wk-stick {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
 .cal-sec {
   padding-top: 14px;
 }
