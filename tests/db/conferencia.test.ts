@@ -226,6 +226,69 @@ d("conferir antes de confirmar (Postgres real)", () => {
     expect(await inicio(id)).toBe(new Date(`${dia}T16:00:00-03:00`).toISOString());
   });
 
+  it("falta com o horário movido para o futuro: CHANGED, não NO_SHOW_TOO_EARLY", async () => {
+    const id = await agendar({ passado: true });
+    const c = await resumo(id, "no_show");
+    await admin`update appointments set starts_at = starts_at + interval '10 years', ends_at = ends_at + interval '10 years'
+      where id = ${id}`;
+    const antes = await foto(id);
+    expect(await actions.updateStatus(id, "no_show", false, c.selo)).toMatchObject({ ok: false, code: "CHANGED" });
+    expect(await foto(id)).toEqual(antes);
+  });
+
+  it("cliente trocada depois do resumo: CHANGED, nada muda nem é avisado", async () => {
+    const id = await agendar();
+    const c = await resumo(id);
+    const [{ id: nova }] = await admin`insert into clients (tenant_id,name,phone_e164)
+      values (${T},'Bruna','+5511977773333') returning id`;
+    await admin`update appointments set client_id = ${nova} where id = ${id}`;
+    const antes = await foto(id);
+    expect(await actions.updateStatus(id, "cancelled", true, c.selo)).toMatchObject({ ok: false, code: "CHANGED" });
+    // inclui `cancel_notice_at`: nenhum aviso fica na fila
+    expect(await foto(id)).toEqual(antes);
+    expect(sync).not.toHaveBeenCalled();
+  });
+
+  it("só o profissional trocado depois do resumo: CHANGED", async () => {
+    const id = await agendar();
+    const c = await resumo(id);
+    const [{ professional_id: p1 }] = await admin`select professional_id from appointments where id = ${id}`;
+    const [{ id: p2 }] = await admin`insert into professionals (tenant_id, display_name, position) values (${T}, 'Eva', 4) returning id`;
+    try {
+      await admin`update appointments set professional_id = ${p2} where id = ${id}`;
+      const antes = await foto(id);
+      expect(await actions.updateStatus(id, "cancelled", false, c.selo)).toMatchObject({ ok: false, code: "CHANGED" });
+      expect(await foto(id)).toEqual(antes);
+    } finally {
+      await admin`update appointments set professional_id = ${p1} where id = ${id}`;
+      await admin`delete from professionals where id = ${p2}`;
+    }
+  });
+
+  it("ensaio de concluído com consumo de produto não deixa rastro", async () => {
+    const consumo = await import("@/features/consumption/core");
+    const [{ id: produto }] = await admin`insert into products (tenant_id,name,use_kind) values (${T},'Óleo','both') returning id`;
+    await admin`insert into stock_moves (tenant_id,product_id,kind,qty) values (${T},${produto},'purchase',10)`;
+    const id = await agendar({ passado: true });
+    expect(await actions.updateStatus(id, "done")).toMatchObject({ ok: true });
+    await withTenant(T, (tx) =>
+      consumo.confirmConsumption(tx, {
+        tenantId: T,
+        appointmentId: id,
+        items: [{ productId: produto, qty: 1, kind: "salon", origin: "manual", priceCents: 0 }],
+        createdBy: me.userId,
+      }),
+    );
+    const estoque = async () => ({
+      movimentos: [...(await admin`select * from stock_moves where product_id = ${produto} order by created_at, id`)],
+      usados: [...(await admin`select * from appointment_products where appointment_id = ${id}`)],
+    });
+    const antes = { ...(await foto(id)), ...(await estoque()) };
+    expect(antes.movimentos).toHaveLength(2);
+    await resumo(id);
+    expect({ ...(await foto(id)), ...(await estoque()) }).toEqual(antes);
+  });
+
   it("sem selo (Desfazer): funciona como hoje", async () => {
     const id = await agendar({ pago: 3000 });
     expect(await actions.updateStatus(id, "cancelled")).toMatchObject({ ok: true, data: { wallet: { toCredit: 3000 } } });

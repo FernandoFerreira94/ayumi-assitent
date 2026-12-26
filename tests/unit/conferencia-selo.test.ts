@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Tx } from "@/db/client";
-import { ensaio, seloDe, type Horario } from "@/features/conferencia/server";
+import { ensaio, mesmoHorario, seloDe, type Horario } from "@/features/conferencia/server";
 import type { Outcome } from "@/features/wallet/rules";
 
 const horario: Horario = {
   id: "a",
+  clientId: "c1",
   clientName: "Ana",
   service: "Unha",
+  professionalId: "p1",
   professional: null,
   startsAt: "2030-06-10T12:00:00.000Z",
   endsAt: "2030-06-10T13:00:00.000Z",
@@ -31,8 +33,19 @@ describe("selo da conferência", () => {
     ["serviço", { service: "Escova" }],
     ["valor", { priceCents: 9500 }],
     ["pago", { paidCents: 0 }],
+    ["cliente", { clientId: "c2" }],
+    ["profissional", { professionalId: "p2" }],
   ])("mudou %s: selo diferente", (_, mudanca) => {
     expect(seloDe({ ...horario, ...mudanca }, wallet)).not.toBe(seloDe(horario, wallet));
+  });
+
+  it("parte do horário: vale sem saber o destino do dinheiro", () => {
+    const selo = seloDe(horario, wallet);
+    expect(mesmoHorario(horario, selo)).toBe(true);
+    expect(mesmoHorario(horario, seloDe(horario, null))).toBe(true);
+    for (const mudanca of [{ startsAt: "2030-06-11T12:00:00.000Z" }, { clientId: "c2" }, { professionalId: "p2" }])
+      expect(mesmoHorario({ ...horario, ...mudanca }, selo)).toBe(false);
+    expect(mesmoHorario(horario, "")).toBe(false);
   });
 
   it.each([

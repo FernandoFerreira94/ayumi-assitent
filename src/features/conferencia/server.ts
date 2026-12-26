@@ -29,8 +29,10 @@ export async function ensaio<T>(tx: Tx, fn: (sp: Tx) => Promise<T>): Promise<T> 
 
 export type Horario = {
   id: string;
+  clientId: string;
   clientName: string;
   service: string;
+  professionalId: string | null;
   /** Só em conta com 2 ou mais profissionais ativos */
   professional: string | null;
   startsAt: string;
@@ -54,9 +56,11 @@ export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
   // Outro comando depois da trava: a soma do extrato precisa enxergar o pagamento que entrou enquanto ela esperava
   const [a] = await tx
     .select({
+      clientId: appointments.clientId,
       clientName: clients.name,
       phone: clients.phoneE164,
       service: serviceLabel,
+      professionalId: appointments.professionalId,
       professional: professionals.displayName,
       startsAt: appointments.startsAt,
       endsAt: appointments.endsAt,
@@ -84,17 +88,18 @@ export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
   };
 }
 
+// Cliente e profissional vão pelo id: a tela mostra os dois, e trocar só um deles não muda o resto
+const parteDoHorario = (h: Horario) =>
+  JSON.stringify([h.status, h.startsAt, h.endsAt, h.clientId, h.professionalId, h.service, h.priceCents, h.paidCents]) +
+  // O JSON escapa quebra de linha: ela separa as duas partes sem ambiguidade
+  "\n";
+
 /** Retrato do que o resumo mostrou: se qualquer item mudar até o toque final, nada é feito. */
 export function seloDe(h: Horario, wallet: Outcome | null): string {
-  return JSON.stringify([
-    h.status,
-    h.startsAt,
-    h.endsAt,
-    h.service,
-    h.priceCents,
-    h.paidCents,
-    wallet && [wallet.toCredit, wallet.retained, wallet.sessionBack],
-  ]);
+  return parteDoHorario(h) + JSON.stringify(wallet && [wallet.toCredit, wallet.retained, wallet.sessionBack]);
 }
+
+/** O horário ainda é o do resumo? Dá para conferir antes de gravar, sem saber o destino do dinheiro. */
+export const mesmoHorario = (h: Horario, selo: string): boolean => selo.startsWith(parteDoHorario(h));
 
 export type ConferenciaHorario = { horario: Horario; wallet: Outcome | null; selo: string };

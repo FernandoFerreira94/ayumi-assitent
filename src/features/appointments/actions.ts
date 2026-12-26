@@ -66,7 +66,7 @@ import { parsePackageSale } from "@/features/wallet/package-sale";
 import { sellWithBooking } from "@/features/wallet/book-sale";
 import { maySellPackage } from "@/features/wallet/offer-actor";
 import { relinkOnRenew } from "@/features/fixed-slots/core";
-import { lerHorario, seloDe } from "@/features/conferencia/server";
+import { lerHorario, mesmoHorario, seloDe } from "@/features/conferencia/server";
 import { sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
 
 class RollbackWith extends Error {
@@ -1089,6 +1089,8 @@ export async function updateStatus(
       // Lido (e travado) antes de gravar: o selo compara com o que o resumo mostrou
       const antes = p.data.selo === undefined ? undefined : await lerHorario(tx, p.data.id);
       if (antes === null) return fail("NOT_FOUND");
+      // Antes de gravar: num horário que mudou, `setStatus` poderia recusar com outro erro (falta cedo, ocupado)
+      if (antes && !mesmoHorario(antes, p.data.selo!)) return fail("CHANGED");
       const r = await setStatus(tx, p.data.id, p.data.status, new Date(), userId, told);
       // Só depois de gravar se sabe o destino do dinheiro; diferente do resumo, desfaz a transação inteira
       if (antes && r.ok && seloDe(antes, r.data.wallet) !== p.data.selo) throw new RollbackWith(fail("CHANGED"));
