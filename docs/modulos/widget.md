@@ -10,10 +10,10 @@ Atualizado em 15/12/2026 (branch `claude/widget-agenda-android`, ainda não na m
 
 - Banco: `db/migrations/0146_widget_token_scope.sql` e `db/schema.ts` (escopo `widget` em `api_tokens`).
 - `features/widget/core.ts` (puro): `buildWidgetPayload(rows, now)`. Payload `{ v: 1, visto, vistoEm, dias: [hoje, amanhã] }`; cada dia tem `de`, `ate` (ms) e `itens` com `i`, `f`, `hora`, `fim`, `cliente` (só o primeiro nome), `servico`, `aberto`. **Nunca** sobrenome, telefone, valor, observação ou id. `no_show` fica de fora.
-- `features/widget/server.ts`: `issueWidgetToken`, `revokeWidgetToken`, `handleWidget` (casca da rota).
+- `features/widget/server.ts`: `issueWidgetToken`, `revokeWidgetToken` (os dois sobre `features/atalhos/device-key.ts`), `handleWidget` (casca da rota).
 - `features/widget/actions.ts` (server actions): `linkWidget` (emite a chave, devolve só aí) e `unlinkWidget(token)` (revoga).
 - `app/api/v1/widget/agenda/route.ts`: `GET`, `Authorization: Bearer bub_...`.
-- `features/native/widget-core.ts` (`syncWidget`, puro), `widget.ts` (`widgetPlugin()`, `unlinkWidgetOnSignOut`), `WidgetLink.tsx` (montado no layout `(app)`): ligam o aparelho à conta aberta. `SignOutButton` e `DeleteAccountSheet` chamam o desligar.
+- `features/native/widget-core.ts` (`syncWidget`, puro), `widget.ts` (`widgetPlugin()`), `WidgetLink.tsx` (montado no layout `(app)`): ligam o aparelho à conta aberta. `SignOutButton` e `DeleteAccountSheet` chamam o desligar (`device-link.ts`, junto com a Siri).
 - `mobile/android/app/src/main/java/br/app/bubbly/widget/`: `WidgetPlugin` (plugin Capacitor local `BubblyWidget`: `status`, `link`, `unlink`), `WidgetStore` (SharedPreferences `bubbly_widget`), `WidgetAgenda` e `WidgetView` (regra pura do que mostrar), `WidgetHttp` (busca e decide), `WidgetSyncJob` (JobScheduler), `AgendaWidget` (receiver, alarme), `WidgetRenderer` (RemoteViews). Recursos em `res/` (4 layouts, drawables, `values-night`, `xml/` e `xml-v36/`, prévia `widget_preview.webp`).
 - `MainActivity.java`: `registerPlugin` antes do `super` e `refreshNow` em `onStop`.
 
@@ -43,7 +43,7 @@ Estados: PRÓXIMO, AGORA, ÚLTIMO DO DIA, LIVRE, TUDO ATENDIDO, vazio e SIGNED_O
 
 ## Ligações
 
-- **Usa:** atalhos (`activeTokenByHash`, `loadRows`, `allowIp`, `allowToken`, `OPEN`, `firstName`, `spokenTime`), team (`membershipOf`, `listProfessionals`), lib/dates, `@capacitor/app` (`appUrlOpen` abre `/agenda`).
+- **Usa:** atalhos (`device-key.ts`: emitir, desligar e resolver a chave; `loadRows`, `allowIp`, `OPEN`, `firstName`, `spokenTime`), lib/dates, `@capacitor/app` (`appUrlOpen` abre `/agenda`).
 - **Usado por:** o app Android da loja ([apps-loja.md](apps-loja.md)).
 
 ## Testes
