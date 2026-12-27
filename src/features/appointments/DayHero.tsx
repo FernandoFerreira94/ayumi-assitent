@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useBond } from "@/components/brand/bond-store";
 import { Mascot } from "@/components/brand/Mascot";
+import { useMascotKind } from "@/components/brand/useMascotKind";
+import { speak } from "@/components/brand/voice";
 import { useWeather } from "@/components/brand/useWeather";
 import { Contador } from "@/components/ui/Contador";
 import { Dica } from "@/components/ui/Dica";
@@ -14,7 +17,7 @@ import { formatBRL } from "@/lib/dates";
 import { nowLine, outfitFor, weatherLine } from "@/features/owner-notices/weather";
 import type { Briefing } from "./briefing";
 import { SpeechBubble } from "./SpeechBubble";
-import { agendaLines, HIGHLIGHT, type MascotFacts, moneyLines, rotation } from "./mascot-lines";
+import { agendaLines, HIGHLIGHT, type MascotFacts, moneyLines, openingLine, rotation, type Say } from "./mascot-lines";
 
 /** Balão na tela antes de sumir sozinho. */
 const SHOW_MS = 6000;
@@ -32,7 +35,7 @@ function Spoken({ text }: { text: string }) {
 }
 
 /**
- * Topo do Painel: a Bolha (maior) com a fala do dia num balão que aparece e some sozinho, alternando as
+ * Topo do Painel: o mascote (maior) com a fala do dia num balão que aparece e some sozinho, alternando as
  * informações, e à direita os ganhos do dia (recebido x o que falta) com olhinho para esconder os valores.
  * Tocar na Bolha mostra a próxima fala; tocar no balão fecha. Hoje, a roupa segue o clima de agora e as falas
  * do tempo (agora e previsão do dia), do dinheiro e da agenda (vagas de hoje, amanhã) alternam um assunto por vez.
@@ -43,6 +46,7 @@ export function DayHero({
   receivedCents,
   forecastCents,
   facts,
+  name = null,
 }: {
   briefing: Briefing;
   isToday: boolean;
@@ -51,22 +55,31 @@ export function DayHero({
   forecastCents: number | null;
   /** Só hoje: vagas livres, amanhã e o mês (ver `loadMascotFacts`). */
   facts?: MascotFacts;
+  /** Primeiro nome de quem está logado, para o mascote chamar. */
+  name?: string | null;
 }) {
   const weather = useWeather();
   const glass = useGlass();
   const mascotBox = useRef<HTMLDivElement>(null);
   const hidden = useValuesHidden() !== false;
+  const kind = useMascotKind();
+  const { level } = useBond();
+  const say: Say = (moment, vars) => speak(kind, level, moment, { nome: name, ...vars });
   const sky = isToday && weather ? [nowLine(weather.now), weatherLine(weather.today)] : [];
   const money = moneyLines(
     { isToday, receivedCents, forecastCents, monthReceivedCents: facts?.monthReceivedCents },
     hidden,
+    say,
   );
   const [first, ...rest] = briefing.lines;
-  const agenda = [...rest, ...(isToday && facts ? agendaLines(facts) : [])];
-  const lines = rotation(first, [sky, money, agenda]);
+  const agenda = [...rest, ...(isToday && facts ? agendaLines(facts, briefing.active, say) : [])];
+  const opening = openingLine(briefing, isToday, name, say);
+  const lines = [...(opening ? [opening] : []), ...rotation(first, [sky, money, agenda])];
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(false);
   const [hop, setHop] = useState(0);
+  // Piscada só no balão que a pessoa pediu; a fala automática fica neutra
+  const [tapped, setTapped] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Ciclo: aparece, fica SHOW_MS, some, espera GAP_MS e volta com a próxima fala
@@ -74,6 +87,7 @@ export function DayHero({
     clearTimeout(timer.current);
     timer.current = setTimeout(
       () => {
+        setTapped(false);
         if (shown) setShown(false);
         else {
           setI((n) => n + 1);
@@ -91,11 +105,12 @@ export function DayHero({
   const mascot = (
     <button
       type="button"
-      aria-label={shown ? "Ver a próxima fala da Bolha" : "Ouvir a Bolha"}
+      aria-label={shown ? "Ver a próxima fala do mascote" : "Ouvir o mascote"}
       onClick={() => {
         setHop((n) => n + 1);
         setI((n) => n + 1);
         setShown(true);
+        setTapped(true);
       }}
       className="grid size-21 shrink-0 place-items-center rounded-full"
     >
@@ -103,7 +118,7 @@ export function DayHero({
       <span key={hop} className={hop ? "mascot-hop" : "mascot-float"}>
         <Mascot
           size={80}
-          mood="neutral"
+          mood={tapped && shown ? "wink" : "neutral"}
           weather={isToday && weather ? outfitFor(weather.now) : undefined}
           idle
         />

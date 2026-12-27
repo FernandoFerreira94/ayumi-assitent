@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agendaLines, HIGHLIGHT, moneyLines, rotation } from "@/features/appointments/mascot-lines";
+import { speak } from "@/components/brand/voice";
+import { agendaLines, HIGHLIGHT, moneyLines, rotation, openingLine, type Say } from "@/features/appointments/mascot-lines";
 
 describe("rotation", () => {
   it("põe o resumo primeiro e alterna um assunto por vez", () => {
@@ -61,5 +62,33 @@ describe("HIGHLIGHT", () => {
   it("separa horas e valores para destaque", () => {
     const parts = "Sobrou 1 horário livre hoje, às 14:30.".split(HIGHLIGHT);
     expect(parts.filter((_, n) => n % 2)).toEqual(["1", "14:30"]);
+  });
+});
+
+describe("voz do mascote no Painel", () => {
+  const say: Say = (moment, vars) => speak("gorila", 2, moment, vars);
+  const day = { active: 7, allDone: false, morning: true };
+  const facts = { monthReceivedCents: null, freeToday: ["15:00"], tomorrowCount: 1 };
+
+  it("abre com bom dia de manhã e com fim do dia quando tudo foi concluído", () => {
+    expect(openingLine(day, true, "Lia", say)).toBe("Acordou, monstro? 7 hoje. A gente amassa.");
+    expect(openingLine({ ...day, morning: false }, true, "Lia", say)).toBeNull();
+    expect(openingLine({ ...day, active: 1 }, true, "Lia", say)).toBeNull();
+    expect(openingLine(day, false, "Lia", say)).toBeNull();
+    expect(openingLine({ ...day, active: 0 }, true, "Lia", say)).toBeNull();
+    expect(openingLine({ active: 3, allDone: true, morning: false }, true, "Lia", say)).toBe(say("fimDoDia"));
+  });
+
+  it("não fala de dinheiro com a voz quando o valor está escondido", () => {
+    const input = { isToday: true, receivedCents: 19000, forecastCents: 19000 };
+    expect(moneyLines(input, false, say)[0]).toMatch(/Bati no peito/);
+    expect(moneyLines(input, true, say)).toEqual(moneyLines(input, true));
+  });
+
+  it("vagas: voz com um horário livre e agenda cheia só com atendimento", () => {
+    expect(agendaLines(facts, 3, say)[0]).toBe("15:00 tá vazio, hein. Bora, monstro!");
+    expect(agendaLines({ ...facts, freeToday: ["15:00", "16:00"] }, 3, say)[0]).toMatch(/2 horários livres/);
+    expect(agendaLines({ ...facts, freeToday: [] }, 3, say)[0]).toBe(say("agendaCheia"));
+    expect(agendaLines({ ...facts, freeToday: [] }, 0, say)).toEqual(["Amanhã você tem 1 atendimento."]);
   });
 });
