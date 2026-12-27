@@ -90,7 +90,7 @@ export function ConnectionsAccordion({
                         tint={s.tint}
                         title={s.title}
                         status={l.status || "\u00a0"}
-                        selo={l.badge ? <StatusBadge badge={l.badge} /> : null}
+                        selo={l.badge ? <StatusBadge badge={l.badge} compact /> : null}
                       />
                     </>
                   ) : (

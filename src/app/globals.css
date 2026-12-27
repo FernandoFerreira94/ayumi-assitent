@@ -6513,6 +6513,20 @@ html[data-passa] body {
 .blocos .bloco-nome {
   overflow-wrap: anywhere;
 }
+/* Celular: meio bloco é estreito; bolinha menor e sem seta para a palavra longa caber */
+@media (max-width: 440px) {
+  .bloco-chave {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .bloco-bolha {
+    width: 36px;
+    height: 36px;
+  }
+  .bloco-texto > svg {
+    display: none;
+  }
+}
 /* Dentro da folha o cartão perde a moldura e o título, que a folha já mostra */
 .folha-bloco section.glass {
   background: none;
