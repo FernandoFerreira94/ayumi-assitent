@@ -24,6 +24,7 @@ import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { firstName } from "@/lib/names";
 import { orOffline } from "@/lib/or-offline";
+import { confirmIdentity } from "@/features/native/lock";
 import { updateStatus } from "./actions";
 import { useGlass } from "@/features/glass/useGlass";
 import { Vidro } from "@/components/ui/Vidro";
@@ -292,6 +293,11 @@ export function AppointmentCard({
     setBusy(para);
     setAviso(undefined);
     start(async () => {
+      // Bloqueio por biometria do app: só o cancelamento pede; desfazer passa por `change` e não pede
+      if (para === "cancelled" && !(await confirmIdentity("Cancelar o horário"))) {
+        setBusy(null);
+        return;
+      }
       const res = await orOffline(updateStatus(id, para, avisar, selo));
       setBusy(null);
       if (!res.ok) {

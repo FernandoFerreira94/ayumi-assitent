@@ -229,3 +229,35 @@ test("suporte: o dono responde e resolve um chamado, troca o número e publica a
   await expect(page.getByRole("heading", { name: "Encerrados" })).toBeVisible();
   await salon.close();
 });
+
+/** Código do app autenticador (TOTP, RFC 6238) a partir da chave em base32 mostrada na tela. */
+function totp(secret: string, now = Date.now()) {
+  const bits = [...secret.replace(/=+$/, "").toUpperCase()]
+    .map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now / 30_000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = mac[mac.length - 1]! & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+test("Recebimento: o dono sem autenticador ativa na própria tela e depois conecta", async ({ page, context }, info) => {
+  test.skip(!process.env.MP_BILLING_CLIENT_ID, "precisa das chaves MP_BILLING_* no servidor de teste");
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`delete from "twoFactor" where "userId" = ${ADMIN}`;
+  await sql`update "user" set "twoFactorEnabled" = false where id = ${ADMIN}`;
+  await sql.end();
+  await loginAsAdmin(context);
+  await page.goto("/admin/recebimento");
+  await expect(page.getByRole("button", { name: "Conectar Mercado Pago" })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("1-ativar.png"), fullPage: true });
+  await page.getByRole("button", { name: "Ativar autenticador" }).click();
+  const secret = await page.getByText("Está no celular?").locator("span").innerText();
+  await page.screenshot({ path: info.outputPath("2-qr.png"), fullPage: true });
+  await page.getByRole("button", { name: "Já guardei, continuar" }).click();
+  await page.getByLabel("3. Código de 6 números que aparece no app").fill(totp(secret));
+  await page.getByRole("button", { name: "Confirmar" }).click();
+  await expect(page.getByRole("button", { name: "Conectar Mercado Pago" })).toBeVisible();
+});

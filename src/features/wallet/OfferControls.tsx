@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { TypeToConfirmSheet } from "@/components/ui/TypeToConfirmSheet";
+import { confirmIdentity } from "@/features/native/lock";
 import { deleteOfferAction, promotionControlAction } from "./actions";
 import { DELETE_WORD, type PromoStatus } from "./rules";
 
@@ -144,6 +145,7 @@ export function DeleteOffer({
         word={DELETE_WORD}
         confirmLabel={`Excluir ${what}`}
         onConfirm={async (typed) => {
+          if (!(await confirmIdentity(isPkg ? "Excluir o pacote" : "Excluir a promoção"))) return false;
           const r = await deleteOfferAction({ target, id, confirm: typed }).catch(() => null);
           if (!r?.ok) {
             notify.error(r && !r.ok ? r.code : "NETWORK");

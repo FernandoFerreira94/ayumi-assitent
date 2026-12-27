@@ -6,6 +6,7 @@ import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/Adapti
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { notify } from "@/components/feedback/toast";
+import { confirmIdentity } from "@/features/native/lock";
 import { deleteClients, previewDeleteClients, type BulkDeletePreview, type BulkDeleteResult } from "./actions";
 import { BULK_DELETE_MAX } from "./schema";
 import type { ErrorCode } from "@/lib/errors";
@@ -258,6 +259,7 @@ function BulkDeleteSheet({
   }, [open, key, tag]);
 
   async function confirm() {
+    if (!(await confirmIdentity("Excluir os clientes"))) return;
     setBusy(true);
     const toastId = notify.loading(`Excluindo ${ids.length} ${word(ids.length)}…`);
     const res = await deleteAll(ids);

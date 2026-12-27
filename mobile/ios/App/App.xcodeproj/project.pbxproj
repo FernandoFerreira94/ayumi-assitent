@@ -23,6 +23,9 @@
 		5121B1000000000000000005 /* SiriPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A1000000000000000005 /* SiriPlugin.swift */; };
 		5121B1000000000000000006 /* SiriStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A1000000000000000006 /* SiriStore.swift */; };
 		5121B1000000000000000007 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5121A1000000000000000007 /* PrivacyInfo.xcprivacy */; };
+		5121B1000000000000000008 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A1000000000000000008 /* AppLock.swift */; };
+		5121B1000000000000000009 /* LockPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A1000000000000000009 /* LockPlugin.swift */; };
+		5121B100000000000000000A /* LockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A100000000000000000A /* LockStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +47,9 @@
 		5121A1000000000000000005 /* SiriPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriPlugin.swift; sourceTree = "<group>"; };
 		5121A1000000000000000006 /* SiriStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriStore.swift; sourceTree = "<group>"; };
 		5121A1000000000000000007 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		5121A1000000000000000008 /* AppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
+		5121A1000000000000000009 /* LockPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockPlugin.swift; sourceTree = "<group>"; };
+		5121A100000000000000000A /* LockStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockStore.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -80,6 +86,7 @@
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				5121C1000000000000000001 /* Siri */,
+				5121C1000000000000000002 /* Lock */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -104,6 +111,16 @@
 				5121A1000000000000000006 /* SiriStore.swift */,
 			);
 			path = Siri;
+			sourceTree = "<group>";
+		};
+		5121C1000000000000000002 /* Lock */ = {
+			isa = PBXGroup;
+			children = (
+				5121A1000000000000000008 /* AppLock.swift */,
+				5121A1000000000000000009 /* LockPlugin.swift */,
+				5121A100000000000000000A /* LockStore.swift */,
+			);
+			path = Lock;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -196,6 +213,9 @@
 				5121B1000000000000000004 /* SiriClient.swift in Sources */,
 				5121B1000000000000000005 /* SiriPlugin.swift in Sources */,
 				5121B1000000000000000006 /* SiriStore.swift in Sources */,
+				5121B1000000000000000008 /* AppLock.swift in Sources */,
+				5121B1000000000000000009 /* LockPlugin.swift in Sources */,
+				5121B100000000000000000A /* LockStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

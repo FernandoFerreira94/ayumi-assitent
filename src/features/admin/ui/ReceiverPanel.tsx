@@ -11,6 +11,7 @@ import type { ReceiverFlash } from "@/features/billing/receiver-urls";
 import { startReceiverConnectAction } from "../receiver-actions";
 import { AdminBlock, AdminBlockBody } from "./AdminBlock";
 import { adminInput } from "./styles";
+import { TwoFactorSetup } from "./TwoFactorSetup";
 
 export type ReceiverPanelView = {
   status: "env" | "connected" | "refused";
@@ -23,6 +24,8 @@ export type ReceiverPanelView = {
   pix: number;
   /** O servidor tem MP_BILLING_CLIENT_ID e MP_BILLING_CLIENT_SECRET */
   canConnect: boolean;
+  /** A conta do dono já tem o app autenticador; sem ele não dá para conectar nem trocar */
+  hasAuthenticator: boolean;
 };
 
 const chip = "rounded-full px-3 py-0.5 text-xs font-bold";
@@ -116,7 +119,9 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
           </>
         )}
 
-        {!connected || refused ? (
+        {!view.hasAuthenticator && view.canConnect ? (
+          <TwoFactorSetup />
+        ) : !connected || refused ? (
           <>
             <Botao type="button" disabled={!view.canConnect} onClick={() => setCodeOpen(true)} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold disabled:opacity-60">
               {refused ? "Conectar de novo" : "Conectar Mercado Pago"}
@@ -131,7 +136,7 @@ export function ReceiverPanel({ view, flash }: { view: ReceiverPanelView; flash:
         </AdminBlockBody>
       </AdminBlock>
 
-      {view.status === "connected" ? (
+      {view.status === "connected" && view.hasAuthenticator ? (
         <AdminBlock id="rec-troca" title="Trocar de conta" icon="swap" tint="lavender">
           <AdminBlockBody>
           <p className="text-sm font-semibold text-muted">
