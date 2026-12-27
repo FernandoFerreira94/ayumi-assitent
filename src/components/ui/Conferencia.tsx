@@ -4,6 +4,7 @@ import { useRef, useState, type Ref } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide, type SheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
+import { BotaoCancelar } from "@/components/ui/BotaoCancelar";
 import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
@@ -33,6 +34,7 @@ type Props = {
   confirmar: string;
   ocupado?: boolean;
   ocupadoLabel?: string;
+  /** Cancelamento: botão vermelho; no vidro, de segurar. */
   danger?: boolean;
   onConfirm: (marcada: boolean) => void;
   /** Voltar, fechar, Esc e toque fora. */
@@ -124,8 +126,7 @@ function Corpo({
   // Caixa que sumiu depois de marcada não pode mandar mensagem
   const avisar = !!caixa && marcada;
   const lista = typeof efeitos === "function" ? efeitos(avisar) : efeitos;
-  // Perigo é botão comum, como na Pergunta: no vidro o Botao cobre o vermelho com vidro claro
-  const Confirmar = danger ? "button" : Botao;
+  const confirma = () => armado() && onConfirm(avisar);
 
   return (
     <>
@@ -216,16 +217,28 @@ function Corpo({
         <div className="grid gap-2">
           {estado !== "error" ? (
             // Chaves distintas: o foco de "Tentar de novo" não pode cair no botão que confirma
-            <Confirmar
-              key="confirmar"
-              type="button"
-              disabled={!pronta || ocupado}
-              aria-busy={ocupado}
-              onClick={() => armado() && onConfirm(avisar)}
-              className={`${BTN} ${danger ? "bg-fail text-white" : "btn-tint"}`}
-            >
-              {ocupado ? (ocupadoLabel ?? confirmar) : confirmar}
-            </Confirmar>
+            danger ? (
+              <BotaoCancelar
+                key="confirmar"
+                label={confirmar}
+                busy={ocupado}
+                busyLabel={ocupadoLabel}
+                disabled={!pronta}
+                onConfirm={confirma}
+                className={BTN}
+              />
+            ) : (
+              <Botao
+                key="confirmar"
+                type="button"
+                disabled={!pronta || ocupado}
+                aria-busy={ocupado}
+                onClick={confirma}
+                className={`${BTN} btn-tint`}
+              >
+                {ocupado ? (ocupadoLabel ?? confirmar) : confirmar}
+              </Botao>
+            )
           ) : onRetry ? (
             <Botao key="tentar" type="button" onClick={onRetry} className={`${BTN} btn-tint`}>
               Tentar de novo

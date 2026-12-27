@@ -3,7 +3,6 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { BrowserContext, Page } from "@playwright/test";
 import postgres from "postgres";
 import { addDays, todayStr } from "../../src/lib/dates";
-import { confirmaConferencia } from "./conferencia";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
 import { motorSemDesenho, semWebGL2 } from "./sem-webgl2";
@@ -85,7 +84,10 @@ test("Cancelar mostra o resumo em uma folha e só cancela no último botão", as
   await expect(acoes.getByRole("button", { name: "Cancelar" })).toBeFocused();
 
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  await confirmaConferencia(page, "Cancelar horário", pergunta);
+  // No vidro é de segurar; dois toques também confirmam. O resumo ignora toques nos primeiros 500 ms
+  await pergunta.getByRole("button", { name: /Segure para cancelar horário/ }).click();
+  await page.waitForTimeout(600);
+  await pergunta.getByRole("button", { name: /Toque de novo para cancelar/ }).click();
   await expect(page.getByText(/cancelado/i).first()).toBeVisible();
 });
 
@@ -153,5 +155,5 @@ test("com o motor ligado, as ações viram vidro e respondem ao toque", async ({
   const acoes = await abrir(page);
   await expect(page.locator(".grupo-vidro[data-glass-ready]")).toBeVisible({ timeout: 30_000 });
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  await expect(page.getByRole("button", { name: "Cancelar horário" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Segure para cancelar horário/ })).toBeVisible();
 });

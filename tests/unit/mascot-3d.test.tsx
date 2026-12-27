@@ -65,7 +65,10 @@ describe("bochecha", () => {
   });
 
   it("Bolha, feminino e animais continuam com bochecha", () => {
-    for (const m of MASCOTS.filter((m) => m.group !== "masculino")) expect(cheeks(m.id), m.id).toBe(true);
+    const proprias = ["capivara", "papagaio"]; // desenham o rosto inteiro no corpo
+    for (const m of MASCOTS.filter((m) => m.group !== "masculino" && !proprias.includes(m.id)))
+      expect(cheeks(m.id), m.id).toBe(true);
+    expect(render(<Mascot size={120} kind="capivara" season={null} />)).toContain("var(--m-cheek");
   });
 });
 

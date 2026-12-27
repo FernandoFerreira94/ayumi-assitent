@@ -1,10 +1,10 @@
 /**
  * Entrada de primeiro acesso: Seu assistente (o mascote, sempre primeiro) → Você → Seu salão → Trazer clientes (só profissional de equipe) → Horários → Mensagens → Avisos → Agenda → Localização →
- * O que o Bubbly faz → Tudo pronto. O WhatsApp não é conectado aqui (a pessoa conhece o produto antes; fica em
+ * Bloqueio do app (só no app da loja) → O que o Bubbly faz → Tudo pronto. O WhatsApp não é conectado aqui (a pessoa conhece o produto antes; fica em
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
 export type EntryStep =
-  "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "intro" | "install" | "done";
+  "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "lock" | "intro" | "install" | "done";
 
 export const ENTRY_ORDER: readonly EntryStep[] = [
   "assistant",
@@ -16,6 +16,7 @@ export const ENTRY_ORDER: readonly EntryStep[] = [
   "push",
   "calendar",
   "location",
+  "lock",
   "intro",
   "install",
   "done",
@@ -55,12 +56,17 @@ export type InstallHow = "safari-ios" | "in-app" | "android" | "app-store";
 
 export type PushFact = "checking" | "on" | "ask" | "denied" | "install" | "none";
 
+/** Bloqueio neste aparelho: `ask` dá para ligar · `none` navegador, sem plugin, sem senha ou já ligado. */
+export type LockFact = "checking" | "ask" | "none";
+
 export type EntryFacts = {
   push: PushFact;
   /** Google ligado com a permissão da agenda aceita. */
   googleConnected: boolean;
   /** Localização do celular já ligada para o estúdio. */
   locationOn: boolean;
+  /** Vazio = `none`. */
+  lock?: LockFact;
   /** Como instalar neste aparelho; vazio = nada a ensinar (a tela de instalar é pulada). */
   installHow?: InstallHow | null;
   /** Nome, salão, telefone e segmento já preenchidos (endereço não conta). */
@@ -85,6 +91,9 @@ export function isSkipped(step: EntryStep, facts: EntryFacts): boolean {
       return facts.googleConnected;
     case "location":
       return facts.locationOn;
+    case "lock":
+      // `checking` não se pula: senão quem anda rápido nunca veria a tela
+      return (facts.lock ?? "none") === "none";
     case "you":
     case "salon":
       return facts.profileComplete;
@@ -122,6 +131,7 @@ export function canSkip(step: EntryStep): boolean {
     step === "push" ||
     step === "calendar" ||
     step === "location" ||
+    step === "lock" ||
     step === "intro" ||
     step === "install"
   );
@@ -136,7 +146,8 @@ export type DotState = "now" | "done" | "next";
 
 /** Estado de cada trecho da barra para a tela atual (telas puladas contam como feitas). */
 export function dotStates(step: EntryStep, dots: readonly DotStep[] = DOT_STEPS): DotState[] {
-  const at = dots.indexOf(step as DotStep);
+  // O bloqueio divide o trecho da localização: a barra continua "N de 9"
+  const at = dots.indexOf((step === "lock" ? "location" : step) as DotStep);
   return dots.map((_, i) => (at < 0 || i < at ? "done" : i === at ? "now" : "next"));
 }
 
@@ -146,9 +157,10 @@ export type EntryResults = {
   /** `bubbly`: escolheu usar só a agenda do Bubbly, sem ligar a do celular (escolha válida, não pendência). */
   calendar: "google" | "iphone" | "bubbly" | "skipped";
   location: "on" | "denied" | "skipped";
+  lock: "on" | "skipped";
 };
 
-export type SummaryRow = { key: "push" | "calendar" | "location"; label: string; status: string; ok: boolean };
+export type SummaryRow = { key: "push" | "calendar" | "location" | "lock"; label: string; status: string; ok: boolean };
 
 export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRow[] {
   const push =
@@ -162,6 +174,11 @@ export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRo
         ? "Só a do Bubbly"
         : "Pulada";
   const locationOn = facts.locationOn || results.location === "on";
+  // A linha do bloqueio só para quem viu a opção
+  const lock: SummaryRow[] =
+    results.lock === "on" || facts.lock === "ask"
+      ? [{ key: "lock", label: "Bloqueio", status: results.lock === "on" ? "Ligado" : "Pulado", ok: results.lock === "on" }]
+      : [];
   return [
     { key: "push", label: "Avisos", status: push, ok: push === "Ligados" },
     {
@@ -176,5 +193,6 @@ export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRo
       status: locationOn ? "Ligada" : results.location === "denied" ? "Bloqueada" : "Pulada",
       ok: locationOn,
     },
+    ...lock,
   ];
 }

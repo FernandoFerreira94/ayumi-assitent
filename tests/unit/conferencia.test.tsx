@@ -231,11 +231,20 @@ describe("Conferencia", () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
-  // O Botao punha vidro claro por cima do vermelho: texto branco em fundo branco
-  it("com o vidro, o botão de perigo continua vermelho, sem corpo de vidro", () => {
+  // O botão vermelho comum vira vidro e o texto some: no vidro o cancelar é de segurar, com o vermelho fraco
+  it("com o vidro, o botão de perigo é de segurar e só vale depois da trava", async () => {
+    vi.useRealTimers();
     act(() => setGlass(true));
     show({ danger: true });
-    expect(final()).toHaveClass("bg-fail", "text-white");
-    expect(final()).not.toHaveAttribute("data-glass-host");
+    const segurar = await screen.findByRole("button", { name: /Segure para cancelar horário/ });
+    expect(segurar).toHaveClass("segurar-excluir", "segurar-suave");
+    expect(screen.getByRole("button", { name: "Voltar" })).toHaveFocus();
+    fireEvent.click(segurar);
+    fireEvent.click(segurar);
+    expect(onConfirm).not.toHaveBeenCalled();
+    await act(() => new Promise((r) => setTimeout(r, 550)));
+    fireEvent.click(segurar);
+    fireEvent.click(segurar);
+    expect(onConfirm).toHaveBeenCalledOnce();
   });
 });

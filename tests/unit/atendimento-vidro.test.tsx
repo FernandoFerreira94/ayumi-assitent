@@ -72,11 +72,20 @@ afterEach(() => {
 
 const tela = () => screen.getByRole("alertdialog");
 const aberta = () => document.querySelector('[role="alertdialog"][data-state="open"]');
-const botao = (name: string) => within(tela()).getByRole("button", { name });
-/** Toca no botão do cartão e espera o resumo chegar. */
-async function abre(el: HTMLElement, final: string) {
+const botao = (name: string | RegExp) => within(tela()).getByRole("button", { name });
+// No vidro o cancelar é de segurar: o nome muda e a peça é baixada à parte
+const CANCELA = /Segure para cancelar horário|Toque de novo para cancelar|^Cancelar horário$|^Cancelando…$/;
+const ultimoBotao = (name: string) => botao(name === "Cancelar horário" ? CANCELA : name);
+/** Dois toques no botão de segurar (quem não consegue segurar); nos outros, um. */
+function toca(name: string) {
+  const el = ultimoBotao(name);
   fireEvent.click(el);
-  await waitFor(() => expect(botao(final)).toBeEnabled());
+  if (/Segure|Toque de novo/.test(el.textContent ?? "")) fireEvent.click(el);
+}
+/** Toca no botão do cartão e espera o resumo chegar. */
+async function abre(el: HTMLElement, nome: string) {
+  fireEvent.click(el);
+  await waitFor(() => expect(ultimoBotao(nome)).toBeEnabled());
 }
 
 describe("ações do atendimento em vidro", () => {
@@ -122,15 +131,25 @@ describe("conferir antes de confirmar no cartão", () => {
     expect(screen.getByRole("alertdialog", { name: titulo })).toBeTruthy();
     expect(conferir).toHaveBeenCalledWith("a1", para);
     expect(update).not.toHaveBeenCalled();
-    fireEvent.click(botao(final));
+    toca(final);
     expect(update).not.toHaveBeenCalled();
     passa();
     // Toque duplo no mesmo botão: o segundo cai nele já ocupado
-    const ultimo = botao(final);
-    fireEvent.click(ultimo);
+    const ultimo = ultimoBotao(final);
+    toca(final);
     fireEvent.click(ultimo);
     await waitFor(() => expect(aberta()).toBeNull());
     expect(update.mock.calls).toEqual([["a1", para, false, "selo-1"]]);
+  });
+
+  it("com o vidro, o último botão do cancelar é de segurar: um toque só arma", async () => {
+    show();
+    await abre(cancelar(), "Cancelar horário");
+    await waitFor(() => expect(ultimoBotao("Cancelar horário")).toHaveTextContent("Segure para cancelar horário"));
+    passa();
+    fireEvent.click(ultimoBotao("Cancelar horário"));
+    expect(ultimoBotao("Cancelar horário")).toHaveTextContent("Toque de novo para cancelar");
+    expect(update).not.toHaveBeenCalled();
   });
 
   it("sem a chave, os botões de sempre também conferem", async () => {
@@ -154,7 +173,7 @@ describe("conferir antes de confirmar no cartão", () => {
     await abre(cancelar(), "Cancelar horário");
     fireEvent.click(screen.getByRole("checkbox", { name: "Avisar Maria no WhatsApp" }));
     passa();
-    fireEvent.click(botao("Cancelar horário"));
+    toca("Cancelar horário");
     await waitFor(() => expect(update).toHaveBeenCalledWith("a1", "cancelled", true, "selo-1"));
   });
 
@@ -164,7 +183,7 @@ describe("conferir antes de confirmar no cartão", () => {
     show({ onSettled });
     await abre(cancelar(), "Cancelar horário");
     passa();
-    fireEvent.click(botao("Cancelar horário"));
+    toca("Cancelar horário");
     await waitFor(() => expect(desfazer).toHaveBeenCalled());
     expect(onSettled).toHaveBeenCalledOnce();
     expect(abertaAoAssentar).toBeNull();
@@ -179,7 +198,7 @@ describe("conferir antes de confirmar no cartão", () => {
     show({ status: "confirmed" });
     await abre(cancelar(), "Cancelar horário");
     passa();
-    fireEvent.click(botao("Cancelar horário"));
+    toca("Cancelar horário");
     await waitFor(() => expect(desfazer).toHaveBeenCalled());
     act(() => (desfazer.mock.calls[0][1] as () => void)());
     await waitFor(() => expect(update).toHaveBeenLastCalledWith("a1", "done", false));
@@ -190,9 +209,9 @@ describe("conferir antes de confirmar no cartão", () => {
     show();
     await abre(cancelar(), "Cancelar horário");
     passa();
-    fireEvent.click(botao("Cancelar horário"));
+    toca("Cancelar horário");
     await waitFor(() => expect(conferir).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(botao("Cancelar horário")).toBeEnabled());
+    await waitFor(() => expect(ultimoBotao("Cancelar horário")).toBeEnabled());
     expect(refresh).not.toHaveBeenCalled();
     fireEvent.click(botao("Voltar"));
     expect(refresh).toHaveBeenCalledOnce();
@@ -223,15 +242,15 @@ describe("conferir antes de confirmar no cartão", () => {
     let chega!: (r: unknown) => void;
     conferir.mockReturnValueOnce(new Promise((r) => (chega = r)));
     passa();
-    fireEvent.click(botao("Cancelar horário"));
+    toca("Cancelar horário");
     await waitFor(() => expect(conferir).toHaveBeenCalledTimes(2));
     // Carregando: o botão final espera os dados novos
     await waitFor(() => expect(within(tela()).getByRole("status", { name: "Carregando o resumo" })).toBeTruthy());
-    expect(botao("Cancelar horário")).toBeDisabled();
+    expect(ultimoBotao("Cancelar horário")).toBeDisabled();
     await act(async () => chega({ ...resumo(), data: { ...resumo().data, selo: "selo-2" } }));
     expect(within(tela()).getByRole("alert")).toHaveTextContent("Esse horário mudou");
     passa();
-    fireEvent.click(botao("Cancelar horário"));
+    toca("Cancelar horário");
     await waitFor(() => expect(update).toHaveBeenLastCalledWith("a1", "cancelled", false, "selo-2"));
   });
 
@@ -247,7 +266,7 @@ describe("conferir antes de confirmar no cartão", () => {
     const tentar = await screen.findByRole("button", { name: "Tentar de novo" });
     expect(within(tela()).getByRole("alert")).toHaveTextContent(texto);
     fireEvent.click(tentar);
-    await waitFor(() => expect(botao("Cancelar horário")).toBeEnabled());
+    await waitFor(() => expect(ultimoBotao("Cancelar horário")).toBeEnabled());
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -256,9 +275,9 @@ describe("conferir antes de confirmar no cartão", () => {
     show();
     await abre(cancelar(), "Cancelar horário");
     passa();
-    fireEvent.click(botao("Cancelar horário"));
+    toca("Cancelar horário");
     await waitFor(() => expect(within(tela()).getByRole("alert")).toHaveTextContent("Sem conexão"));
-    expect(botao("Cancelar horário")).toBeEnabled();
+    expect(ultimoBotao("Cancelar horário")).toBeEnabled();
     expect(botao("Voltar")).toBeEnabled();
   });
 
@@ -272,7 +291,7 @@ describe("conferir antes de confirmar no cartão", () => {
     conferir.mockReturnValueOnce(new Promise(() => {}));
     fireEvent.click(cancelar());
     expect(screen.queryByText("Velha")).toBeNull();
-    expect(botao("Cancelar horário")).toBeDisabled();
+    expect(ultimoBotao("Cancelar horário")).toBeDisabled();
   });
 
   it("Concluir e Reabrir não abrem conferência", async () => {
