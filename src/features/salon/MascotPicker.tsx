@@ -5,6 +5,7 @@ import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Mascot } from "@/components/brand/Mascot";
 import { applyMascot } from "@/components/brand/applyMascot";
+import { setBond } from "@/components/brand/bond-store";
 import { MASCOTS, type MascotKind } from "@/components/brand/mascots";
 import { useMascotKind } from "@/components/brand/useMascotKind";
 import { notify } from "@/components/feedback/toast";
@@ -28,8 +29,10 @@ export function MascotPicker() {
     setOpen(false);
     start(async () => {
       const res = await orOffline(saveMascot(kind));
-      if (res.ok) notify.success(`Agora com ${MASCOTS.find((m) => m.id === kind)?.name}`);
-      else {
+      if (res.ok) {
+        setBond(res.data);
+        notify.success(`Agora com ${MASCOTS.find((m) => m.id === kind)?.name}`);
+      } else {
         applyMascot(before);
         notify.error(res.code);
       }

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
+import { BondSync } from "@/components/brand/BondSync";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { SegmentSync } from "@/components/brand/SegmentSync";
 import { SiriLink } from "@/features/native/SiriLink";
@@ -62,6 +63,8 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   const [rows, pending] = await Promise.all([
     getDb().execute<{
       mascot: string;
+      mascot_formal: boolean;
+      bond_days: number;
       role: Role;
       segments: string[] | null;
       read_only_since: Date | null;
@@ -75,7 +78,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       professional_id: string | null;
       whatsapp_provider: WaTenant["provider"];
     }>(
-      sql`select m.mascot, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test, t.whatsapp_provider,
+      sql`select m.mascot, m.mascot_formal, coalesce((select b.days from mascot_bonds b where b.user_id = m.user_id and b.mascot = m.mascot), 0) as bond_days, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test, t.whatsapp_provider,
         exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and (
           s.status in ('active', 'past_due')
           or (s.status = 'pending' and s.created_at > now() - interval '24 hours')
@@ -120,6 +123,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {rows[0] ? <PushResync /> : null}
       <GlassSync on={glassEnabled(session.user.id)} />
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
+      {rows[0] ? <BondSync initial={{ days: rows[0].bond_days, formal: rows[0].mascot_formal }} /> : null}
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SiriLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
