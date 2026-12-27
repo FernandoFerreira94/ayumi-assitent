@@ -12,6 +12,7 @@ import { TypeToConfirmSheet } from "@/components/ui/TypeToConfirmSheet";
 import { formatShortDate, todayStr } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
 import { maskMoney, parseMoney } from "@/lib/money";
+import { confirmIdentity } from "@/features/native/lock";
 import { deleteProductAction, productHistoryAction, saveProductAction, type HistoryRow } from "../actions";
 import type { ProductRow } from "../core";
 import { marginPct, type StockKind, type UseKind } from "../rules";
@@ -69,6 +70,7 @@ export function ProductSheet({
   const [confirming, setConfirming] = useState(false);
 
   async function remove(p: ProductRow): Promise<boolean> {
+    if (!(await confirmIdentity("Excluir o produto"))) return false;
     const fd = new FormData();
     fd.set("id", p.id);
     const res = await orOffline(deleteProductAction(null, fd));

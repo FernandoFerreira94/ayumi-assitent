@@ -1,12 +1,18 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { lazy, useState, type ReactNode } from "react";
 import { Botao } from "@/components/ui/Botao";
+import { CampoVidro } from "@/components/ui/CampoVidro";
 import { Drawer } from "@/components/ui/Gaveta";
+import { Reserva } from "@/components/ui/Reserva";
+import { useGlass } from "@/features/glass/useGlass";
+
+const SegurarVidro = lazy(() => import("@/components/ui/SegurarVidro"));
 
 /**
  * Folha de confirmação forte: o botão vermelho só libera depois de digitar a palavra (sem diferença de maiúscula).
- * Usada no Excluir minha conta e no Excluir de pacote/promoção. `onConfirm` devolve true para fechar.
+ * Usada no Excluir minha conta e no Excluir de pacote/promoção/produto. `onConfirm` devolve true para fechar.
+ * Com a chave do vidro o botão vira "segure para excluir", no lugar da palavra; `semVolta` pede os dois (a conta inteira).
  */
 export function TypeToConfirmSheet({
   open,
@@ -17,6 +23,7 @@ export function TypeToConfirmSheet({
   confirmLabel,
   busyLabel = "Excluindo…",
   onConfirm,
+  semVolta = false,
   children,
 }: {
   open: boolean;
@@ -28,22 +35,39 @@ export function TypeToConfirmSheet({
   confirmLabel: string;
   busyLabel?: string;
   onConfirm: (typed: string) => Promise<boolean>;
+  /** apaga tudo de uma vez: no vidro também digita a palavra antes de segurar */
+  semVolta?: boolean;
   /** conteúdo extra entre a explicação e o campo (ex.: o que acontece com quem já usou) */
   children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
-  const ready = text.trim().toLowerCase() === word.toLowerCase();
+  const glass = useGlass();
+  const digita = !glass || semVolta;
+  const ready = !digita || text.trim().toLowerCase() === word.toLowerCase();
 
   async function confirm() {
     setBusy(true);
-    const done = await onConfirm(text).catch(() => false);
+    const done = await onConfirm(digita ? text : word).catch(() => false);
     setBusy(false);
     if (done) {
       setText("");
       onOpenChange(false);
     }
   }
+
+  const plain = (
+    <button
+      type="button"
+      onClick={() => void confirm()}
+      disabled={busy || !ready}
+      aria-busy={busy}
+      className="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-fail px-5 font-bold text-white disabled:opacity-50"
+    >
+      {busy ? <span className="spin" aria-hidden="true" /> : null}
+      {busy ? busyLabel : confirmLabel}
+    </button>
+  );
 
   return (
     <Drawer.Root
@@ -62,30 +86,31 @@ export function TypeToConfirmSheet({
           <Drawer.Title className="pb-1 text-xl font-bold">{title}</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">{description}</Drawer.Description>
           {children}
-          <label className="grid gap-1 pb-4 text-sm font-bold">
-            Digite {word} para confirmar
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              autoCapitalize={word === word.toUpperCase() ? "characters" : "none"}
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              disabled={busy}
-              className="min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold"
-            />
-          </label>
+          {digita ? (
+            <label className="grid gap-1 pb-4 text-sm font-bold">
+              Digite {word} para confirmar
+              <CampoVidro>
+                <input
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  autoCapitalize={word === word.toUpperCase() ? "characters" : "none"}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  disabled={busy}
+                  className="min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold"
+                />
+              </CampoVidro>
+            </label>
+          ) : null}
           <div className="grid gap-2">
-            <button
-              type="button"
-              onClick={() => void confirm()}
-              disabled={busy || !ready}
-              aria-busy={busy}
-              className="flex min-h-13 items-center justify-center gap-2 rounded-2xl bg-fail px-5 font-bold text-white disabled:opacity-50"
-            >
-              {busy ? <span className="spin" aria-hidden="true" /> : null}
-              {busy ? busyLabel : confirmLabel}
-            </button>
+            {glass ? (
+              <Reserva fallback={<div className="skel h-13 rounded-2xl" />} failed={plain}>
+                <SegurarVidro busy={busy} busyLabel={busyLabel} disabled={!ready} onConfirm={() => void confirm()} />
+              </Reserva>
+            ) : (
+              plain
+            )}
             <Botao
               type="button"
               onClick={() => onOpenChange(false)}

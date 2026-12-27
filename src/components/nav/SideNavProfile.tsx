@@ -1,5 +1,6 @@
 "use client";
 
+import { Iniciais } from "@/components/ui/Iniciais";
 import Link from "next/link";
 import { useRef } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -85,7 +86,7 @@ export function SideNavProfile({
         className="sidenav-link sidenav-profile"
       >
         <span aria-hidden="true" className="sidenav-avatar">
-          {abbr}
+          <Iniciais>{abbr}</Iniciais>
         </span>
         <span data-sn-text className="sr-only xl:not-sr-only xl:grid xl:min-w-0 xl:flex-1 xl:text-left xl:leading-tight">
           <span className="truncate font-bold">{title}</span>{" "}
@@ -106,7 +107,7 @@ export function SideNavProfile({
         <div className="grid gap-0.5 p-2.5">
           <div className="flex items-center gap-3 px-2.5 pb-2 pt-2.5">
             <span aria-hidden="true" className="sidenav-avatar profile-menu-avatar">
-              {abbr}
+              <Iniciais>{abbr}</Iniciais>
             </span>
             <div className="min-w-0">
               <b className="block truncate text-[17px] leading-tight">{name ?? "Você"}</b>

@@ -21,7 +21,7 @@ import { CALENDAR_SCOPE, CONTACTS_SCOPE } from "@/features/google/scope";
 import { INVITE_COOKIE, isInviteToken } from "@/features/team/invite";
 import { isEmailAllowed } from "./allowed-emails";
 import { sendEmail } from "./email";
-import { errCode, log } from "./log";
+import { errCode, errInfo, log } from "./log";
 import { isStrongPassword } from "./password";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -70,6 +70,16 @@ async function dropPushSubscriptions(userId: string, keep: string | null) {
   await pool
     .query("delete from push_subscriptions where user_id = $1 and endpoint is distinct from $2", [userId, keep])
     .catch((e) => log("error", "push_revoke_failed", { userId, ...errCode(e) }));
+}
+
+/** Senha trocada: a Siri pede para abrir o app de novo. Falhar aqui não desfaz a troca, que já foi gravada. */
+async function dropSiriKeys(userId: string) {
+  try {
+    const { revokeSiriKeysOfUser } = await import("@/features/atalhos/device-key");
+    await revokeSiriKeysOfUser(userId);
+  } catch (e) {
+    log("error", "siri_revoke_failed", errInfo(e));
+  }
 }
 
 /** Volta do link de confirmação com o plano escolhido no site, para valer também em outro navegador (sem o cookie). */
@@ -149,7 +159,10 @@ export const auth = betterAuth({
     // Trocou a senha: derruba as sessões abertas (quem tinha a senha antiga sai de todos os aparelhos)
     revokeSessionsOnPasswordReset: true,
     // Pelo link do e-mail nenhum aparelho fica na conta, então nenhum segue recebendo avisos
-    onPasswordReset: async ({ user }) => dropPushSubscriptions(user.id, null),
+    onPasswordReset: async ({ user }) => {
+      await dropPushSubscriptions(user.id, null);
+      await dropSiriKeys(user.id);
+    },
     sendResetPassword: async ({ user, url }) => {
       void (async () => {
         // Teto por conta (além do limite por IP): no máximo 3 links a cada 15 min, para ninguém lotar a caixa
@@ -316,6 +329,7 @@ export const auth = betterAuth({
       const user = ctx.context.newSession?.user;
       if (!user) return;
       await dropPushSubscriptions(user.id, ctx.headers?.get("x-push-endpoint") ?? null);
+      await dropSiriKeys(user.id);
       void sendEmail(passwordChangedEmail(user.email, user.name, "changed")).catch(() => undefined);
     }),
   },

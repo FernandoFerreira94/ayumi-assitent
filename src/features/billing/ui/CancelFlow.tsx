@@ -6,6 +6,7 @@ import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { Switch } from "@/components/ui/Switch";
 import { formatBRL } from "@/lib/dates";
+import { confirmIdentity } from "@/features/native/lock";
 import { acceptRetentionOfferAction, cancelSubscriptionAction, saveCancelFeedbackAction } from "../actions";
 import { closureDates } from "../closure";
 import { OFFER_DAYS, OFFER_PERCENT } from "../offer";
@@ -97,11 +98,12 @@ export function CancelFlow({
     }
   }
 
-  /** Ponto único de cancelar de verdade. */
+  /** Ponto único de cancelar de verdade; no app com bloqueio, confirma quem é antes. */
   function cancel(): void {
     void once(
       "cancel",
       async () => {
+        if (!(await confirmIdentity("Cancelar a assinatura"))) return;
         const r = await cancelSubscriptionAction();
         if (!r.ok) return notify.error(r.code, cancel);
         setUsableUntil(new Date(r.data.usableUntil));

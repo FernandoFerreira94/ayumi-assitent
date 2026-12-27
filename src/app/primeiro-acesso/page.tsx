@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { MascotSync } from "@/components/brand/MascotSync";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
 import { waConnectedSql } from "@/features/messaging/provider";
@@ -75,6 +76,8 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
   return (
     <>
       <GlassSync on={glassEnabled(userId)} />
+      {/* O aparelho pode guardar o mascote de outra conta, ou nenhum: vale o que está salvo nesta */}
+      <MascotSync value={status.mascot} />
       <EntryFlow
         firstName={firstName(salon?.ownerName) || firstName(userName) || "você"}
         person={person}

@@ -6,6 +6,7 @@ import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/Adapti
 import { Botao } from "@/components/ui/Botao";
 import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
+import { confirmIdentity } from "@/features/native/lock";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { reservedInfo, type ReservedInfo } from "./actions";
 import { NotifyAsk } from "./NotifyAsk";
@@ -36,6 +37,10 @@ export function ReservedAsk({
   // Pergunta curta: no celular a folha fica solta das bordas, em vidro. No computador segue no painel ao lado
   const glass = useSurfaceGlass() && side !== "right";
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
+  // As duas saídas que cancelam a reserva passam por aqui: quem abre esta folha não pede de novo
+  async function replace(notify: boolean) {
+    if (await confirmIdentity("Cancelar a reserva")) onReplace(notify);
+  }
   // Sempre por cima das folhas de agendar/editar (z-50), com ou sem Drawer pai
   return (
     <Root direction={side} repositionInputs={false} open={open} onOpenChange={(o) => !o && onKeep()}>
@@ -58,7 +63,7 @@ export function ReservedAsk({
             <SidePanelClose />
           )}
           {/* Monta só aberta: cada abertura começa no passo 1 e busca os dados de novo */}
-          {open ? <Body reservedId={reservedId} onKeep={onKeep} onReplace={onReplace} /> : null}
+          {open ? <Body reservedId={reservedId} onKeep={onKeep} onReplace={(notify) => void replace(notify)} /> : null}
         </Drawer.Content>
       </Drawer.Portal>
     </Root>

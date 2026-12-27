@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { expect, PAGE_TOUR_IDS, test as base } from "./fixtures";
 import { perfilCompleto } from "./perfil-salao";
 import { motorSemDesenho, semWebGL2, vidroLigado } from "./sem-webgl2";
+import { tecladoFalso } from "./teclado-falso";
 import { umPorVez } from "./vidro-vez";
 
 const test = base.extend(umPorVez);
@@ -80,7 +81,8 @@ test("a lupa acha cliente, serviço e tela", async ({ page, context }) => {
   const maria = await estudio(context);
   await page.goto("/ajustes");
   let campo = await lupa(page);
-  await expect(page.getByRole("heading", { name: "Mais usados" })).toBeVisible();
+  // Computador: título da lupa em vidro. Celular: grupo da lista
+  await expect(page.getByRole("heading", { name: "Mais usados" }).or(page.getByRole("group", { name: "Mais usados" }))).toBeVisible();
   await campo.fill("mária");
   await page.getByRole("option", { name: /Maria Souza/ }).click();
   await expect(page).toHaveURL(new RegExp(`/clientes(\\?c=${maria})?$`));
@@ -95,11 +97,47 @@ test("a lupa acha cliente, serviço e tela", async ({ page, context }) => {
   campo = await lupa(page);
   await campo.fill("nota fiscal");
   await expect(page.getByRole("link", { name: "Pedir ao suporte" })).toHaveAttribute("href", /texto=nota%20fiscal/);
-  const { violations } = await new AxeBuilder({ page }).include(".busca-vidro").analyze();
+  const { violations } = await new AxeBuilder({ page }).include("[role=dialog], dialog[open]").analyze();
   expect(violations).toEqual([]);
 });
 
-test("áudio do cliente toca na conversa e, se não baixar, dá para tentar de novo", async ({ page, context }) => {
+// Bug: a lista da lupa media a tela inteira e passava por baixo do teclado. No celular o campo fica colado nele
+test("com o teclado aberto, o campo da lupa fica logo acima dele e os resultados acima do campo", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "iphone-15", "teclado na tela só no celular");
+  await semWebGL2(context);
+  await tecladoFalso(context);
+  await estudio(context);
+  await page.goto("/ajustes");
+  const campo = await lupa(page);
+  await campo.click();
+  const teclado = 336;
+  await page.evaluate((px) => (window as unknown as { __teclado: (n: number) => void }).__teclado(px), teclado);
+  // "a" traz clientes, serviços e telas: lista cheia e a linha de filtros
+  await campo.fill("a");
+  await expect(page.getByRole("option", { name: /Ana Lima/ })).toBeVisible();
+
+  const medir = () =>
+    page.evaluate((px) => {
+      const folha = document.querySelector<HTMLElement>("[data-vaul-drawer]")!;
+      const caixa = folha.querySelector("[role=combobox]")!.getBoundingClientRect();
+      const lista = folha.querySelector("[data-vaul-no-drag]")!.getBoundingClientRect();
+      return {
+        vao: Math.round(window.innerHeight - px - caixa.bottom),
+        listaAcima: Math.round(caixa.top - lista.bottom),
+        folha: folha.scrollHeight - folha.clientHeight,
+      };
+    }, teclado);
+  // A folha sobe com o teclado numa transição
+  await page.waitForTimeout(1000);
+  await expect.poll(async () => (await medir()).vao).toBeGreaterThanOrEqual(0);
+  const { vao, listaAcima, folha } = await medir();
+  expect(vao).toBeLessThanOrEqual(24);
+  expect(listaAcima).toBeGreaterThanOrEqual(0);
+  // Só a lista rola
+  expect(folha).toBeLessThanOrEqual(1);
+});
+
+test("áudio do cliente toca na conversa e, se não baixar, dá para tentar de novo",async ({ page, context }) => {
   await semWebGL2(context);
   const maria = await estudio(context);
   let cai = true;
