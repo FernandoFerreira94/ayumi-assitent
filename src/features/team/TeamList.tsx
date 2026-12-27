@@ -239,7 +239,8 @@ export function TeamList({
             <SidePanelClose />
             <Drawer.Handle className="mb-3 shrink-0 md:hidden" />
             {/* A rolagem fica num filho: o vaul põe touch-action: none na folha e, se ela mesma rolar, o iPhone trava */}
-            <div data-testid="team-sheet-scroll" className={`${SHEET_SCROLL} !px-0`}>
+            {/* A rolagem ocupa a margem da folha: o vidro dos campos vaza alguns px e sem folga a folha anda de lado */}
+            <div data-testid="team-sheet-scroll" className={`${SHEET_SCROLL} -mx-5 md:-mx-2 md:!px-2`}>
               {sheet?.kind === "profile" && current ? (
                 <Drawer.Title className="sr-only">{current.name}</Drawer.Title>
               ) : (sheet?.kind === "pro" || sheet?.kind === "clients") && current ? (
