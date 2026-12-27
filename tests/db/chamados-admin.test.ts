@@ -144,6 +144,20 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     await db`delete from support_tickets where number = ${n}`;
   });
 
+  it("o detalhe diz se a pessoa responde no sistema; salão encerrado não", async () => {
+    const n = await ticket();
+    const inApp = async () => (await read.getAdminTicket(n))!.inApp;
+    expect(await inApp()).toBe(false);
+    await db`update support_tickets set in_app = true where number = ${n}`;
+    expect(await inApp()).toBe(true);
+    await db`update tenants set closed_at = now() where id = ${tid}`;
+    try {
+      expect(await inApp()).toBe(false);
+    } finally {
+      await db`update tenants set closed_at = null where id = ${tid}`;
+    }
+  });
+
   it("o push vai para a dona e quem abriu, não para a colega", async () => {
     for (const u of [owner, opener, colleague]) {
       await db`insert into push_subscriptions (tenant_id, user_id, endpoint, p256dh, auth)

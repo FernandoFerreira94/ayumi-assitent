@@ -43,23 +43,25 @@ const ticket = (o: Partial<AdminTicketDetail> = {}): AdminTicketDetail => ({
   tenantId: "t",
   summary: "Lembrete de hoje não saiu.",
   suggestion: null,
+  inApp: true,
   messages: [{ id: "m1", author: "customer", body: "O lembrete não saiu", createdAt: hoursAgo(3), waStatus: "none" }],
   ...o,
 });
 const open = (o: Partial<AdminTicketDetail> = {}) =>
   render(<AdminTicketSheet ticket={ticket(o)} closeHref="/admin/suporte" />);
-const BUTTONS = ["Resolver e avisar", "Responder", "Pedir informação"];
+const BUTTONS = ["Responder", "Pedir informação"];
 const button = (name: string) => screen.getByRole("button", { name });
 const field = () => screen.getByLabelText("Sua mensagem no chamado #1042");
 
 beforeEach(() => vi.clearAllMocks());
 
 describe("folha do chamado no Admin", () => {
-  it("mostra o resumo e a conversa; os três envios ficam desligados sem texto", async () => {
+  it("mostra o resumo e a conversa; os envios ficam desligados sem texto, mas concluir não", async () => {
     open();
     expect(screen.getByText("Lembrete de hoje não saiu.")).toBeInTheDocument();
     expect(screen.getByText("O lembrete não saiu")).toBeInTheDocument();
     for (const b of BUTTONS) expect(button(b)).toBeDisabled();
+    expect(button("Concluir chamado")).toBeEnabled();
     await userEvent.type(field(), "   ");
     for (const b of BUTTONS) expect(button(b)).toBeDisabled();
     await userEvent.type(field(), "oi");
@@ -67,7 +69,6 @@ describe("folha do chamado no Admin", () => {
   });
 
   it.each([
-    ["Resolver e avisar", "resolve"],
     ["Responder", "reply"],
     ["Pedir informação", "ask"],
   ])("%s envia como %s e limpa o campo", async (name, kind) => {
@@ -112,21 +113,123 @@ describe("folha do chamado no Admin", () => {
     expect(toast.error).not.toHaveBeenCalled();
     rerender(<AdminTicketSheet ticket={ticket({ status: "resolved", waitingSince: null })} closeHref="/admin/suporte" />);
     expect(field()).toHaveValue("Já voltou");
-    for (const b of BUTTONS) expect(button(b)).toBeDisabled();
+    for (const b of [...BUTTONS, "Concluir chamado"]) expect(button(b)).toBeDisabled();
   });
 
-  it("Abrir no WhatsApp só com telefone", () => {
-    const { unmount } = open();
+  it("Abrir no WhatsApp só com telefone e para quem não responde no sistema", () => {
+    const { unmount } = open({ inApp: false });
     expect(screen.getByRole("link", { name: "Abrir no WhatsApp" })).toHaveAttribute("href", "https://wa.me/5512992180001");
     unmount();
-    open({ phone: null });
+    const inApp = open();
     expect(screen.queryByRole("link", { name: "Abrir no WhatsApp" })).not.toBeInTheDocument();
+    inApp.unmount();
+    open({ inApp: false, phone: null });
+    expect(screen.queryByRole("link", { name: "Abrir no WhatsApp" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["no sistema", {}, "Ela lê e responde no sistema. No WhatsApp vai só o aviso."],
+    ["no sistema, sem telefone", { phone: null }, "Ela lê e responde no sistema."],
+    ["sem acesso", { inApp: false }, "Sem acesso ao sistema: vai pelo WhatsApp."],
+  ] as const)("ajuda sob o campo: %s", (_name, o, help) => {
+    open(o);
+    expect(screen.getByText(help)).toBeInTheDocument();
   });
 
   it("resolvido é só leitura", () => {
     open({ status: "resolved", waitingSince: null });
     expect(screen.queryByLabelText("Sua mensagem no chamado #1042")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Responder" })).not.toBeInTheDocument();
+  });
+});
+
+describe("concluir chamado", () => {
+  const note = () => screen.getByLabelText("Nota de conclusão");
+  const noteHelp = "A nota fica no chamado e a pessoa consegue ler.";
+
+  it("troca o formulário pela nota, com o foco nela; Concluir só com texto", async () => {
+    open();
+    await userEvent.click(button("Concluir chamado"));
+    expect(screen.getByRole("heading", { name: "Concluir chamado #1042" })).toBeInTheDocument();
+    expect(note()).toHaveFocus();
+    expect(screen.getByText(noteHelp)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Sua mensagem no chamado #1042")).not.toBeInTheDocument();
+    for (const b of [...BUTTONS, "Concluir chamado"]) expect(screen.queryByRole("button", { name: b })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(button("Concluir")).toBeDisabled();
+    await userEvent.type(note(), "  ");
+    expect(button("Concluir")).toBeDisabled();
+    await userEvent.type(note(), "ok");
+    expect(button("Concluir")).toBeEnabled();
+    for (const b of ["Concluir", "Voltar"]) expect(button(b).className).toMatch(/\bmin-h-1[12]\b/);
+  });
+
+  it("Voltar traz o texto da resposta e devolve o foco ao botão", async () => {
+    open();
+    await userEvent.type(field(), "Já voltou");
+    await userEvent.click(button("Concluir chamado"));
+    await userEvent.click(button("Voltar"));
+    expect(field()).toHaveValue("Já voltou");
+    expect(button("Concluir chamado")).toHaveFocus();
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("Concluir envia a nota como resolve", async () => {
+    answer.mockResolvedValue({ ok: true });
+    open();
+    await userEvent.click(button("Concluir chamado"));
+    await userEvent.type(note(), "Reconectamos o WhatsApp.");
+    await userEvent.click(button("Concluir"));
+    expect(answer).toHaveBeenCalledWith({ number: 1042, kind: "resolve", body: "Reconectamos o WhatsApp." });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Chamado concluído"));
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
+  it("se falha, a nota fica no campo", async () => {
+    answer.mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    open();
+    await userEvent.click(button("Concluir chamado"));
+    await userEvent.type(note(), "Reconectamos.");
+    await userEvent.click(button("Concluir"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("UNKNOWN"));
+    expect(note()).toHaveValue("Reconectamos.");
+  });
+
+  it("concluído em outra aba: a nota continua à vista, sem enviar de novo", async () => {
+    answer.mockResolvedValue({ ok: false, code: "TICKET_CLOSED" });
+    const { rerender } = open();
+    await userEvent.click(button("Concluir chamado"));
+    await userEvent.type(note(), "Reconectamos.");
+    await userEvent.click(button("Concluir"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    rerender(<AdminTicketSheet ticket={ticket({ status: "resolved", waitingSince: null })} closeHref="/admin/suporte" />);
+    expect(note()).toHaveValue("Reconectamos.");
+    expect(button("Concluir")).toBeDisabled();
+  });
+
+  it("disponível também com uma sugestão pronta na tela", async () => {
+    open({
+      suggestion: {
+        id: "run-1",
+        status: "done",
+        stale: false,
+        runs: 1,
+        result: "resolvido",
+        cause: "O WhatsApp caiu.",
+        lines: [],
+        failingSalons: 0,
+        fix: null,
+        draft: "Reconecte o WhatsApp.",
+        decision: "waiting",
+      },
+    });
+    expect(button("Responder de outro jeito")).toBeInTheDocument();
+    expect(button("Concluir chamado")).toBeEnabled();
+    await userEvent.click(button("Concluir chamado"));
+    expect(note()).toHaveFocus();
+    await userEvent.click(button("Voltar"));
+    expect(button("Concluir chamado")).toHaveFocus();
+    expect(screen.queryByLabelText("Sua mensagem no chamado #1042")).not.toBeInTheDocument();
   });
 });
 
@@ -200,6 +303,11 @@ describe("fila do Admin", () => {
     expect(screen.getByRole("link", { name: /Lembrete/ })).toHaveTextContent("aviso não saiu");
     rerender(<AdminTickets tab={tab} needsTeam={0} tickets={[ticket()]} now={new Date()} />);
     expect(screen.queryByText("aviso não saiu")).not.toBeInTheDocument();
+  });
+
+  it("Concluídos vazia", () => {
+    render(<AdminTickets tab="resolvidos" needsTeam={0} tickets={[]} now={new Date()} />);
+    expect(screen.getByText("Nenhum chamado concluído ainda.")).toBeInTheDocument();
   });
 
   it("aba vazia diz o que falta", () => {

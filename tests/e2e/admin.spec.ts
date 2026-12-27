@@ -187,8 +187,9 @@ test("suporte: o dono responde e resolve um chamado, troca o número e publica a
   await expect(sp.getByText("1 nova")).toHaveCount(0);
 
   // Dono resolve
-  await field.fill("Tudo certo por aqui.");
-  await sheet.getByRole("button", { name: "Resolver e avisar" }).click();
+  await sheet.getByRole("button", { name: "Concluir chamado" }).click();
+  await sheet.getByLabel("Nota de conclusão").fill("Tudo certo por aqui.");
+  await sheet.getByRole("button", { name: "Concluir", exact: true }).click();
   await expect(sheet.getByText("Concluído", { exact: false }).first()).toBeVisible();
   await expect(field).toHaveCount(0);
   await sp.goto(`/ajustes/suporte?chamado=${number}`);
