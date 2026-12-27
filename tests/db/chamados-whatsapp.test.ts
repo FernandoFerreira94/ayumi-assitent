@@ -78,7 +78,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
 
   /** Profissional cadastrada sem login: não entra no sistema, segue atendida pelo WhatsApp. */
   async function professional(tenantId: string, phone: string) {
-    await db`insert into professionals (tenant_id, name, phone_e164) values (${tenantId}, 'x', ${phone})`;
+    await db`insert into professionals (tenant_id, display_name, phone_e164) values (${tenantId}, 'x', ${phone})`;
   }
 
   it("junta a conversa recente na primeira mensagem e abre com o login do telefone", async () => {
@@ -126,6 +126,23 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ title: "Chamado aberto pelo sistema", inApp: true });
     await db`update tenants set closed_at = now() where id = ${tid}`;
     expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ inApp: false });
+  });
+
+  it("webhook repetido num chamado do app também não devolve o título", async () => {
+    const phone = newPhone();
+    const tid = await salon();
+    const userId = await member(tid, phone);
+    const opened = await client.withTenant(tid, (tx) =>
+      core.openTicket(tx, { userId, role: "professional" }, { tenantId: tid, phone }, "Cobrança em dobro"),
+    );
+    if (opened.status !== "opened") throw new Error("chamado não abriu");
+    const externalId = `wa-${randomUUID()}`;
+    await db`update support_ticket_messages set external_id = ${externalId}
+      where author = 'customer' and ticket_id = (select id from support_tickets where number = ${opened.number})`;
+    expect(await open(phone, { tenantId: tid, externalId })).toMatchObject({
+      number: opened.number,
+      title: "Chamado aberto pelo sistema",
+    });
   });
 
   it("no sistema, nada que chega pelo WhatsApp é gravado", async () => {

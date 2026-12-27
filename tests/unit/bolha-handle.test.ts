@@ -1166,6 +1166,14 @@ describe("handleBolha com chamados", () => {
       expect(s.sent()).toEqual([`${openedText(1043, "cobrança em dobro", true)}\n\n${onlyInSystemText(1042)}`]);
     });
 
+    it("so_no_sistema no mesmo chamado em que o handoff juntou: o link sai uma vez só", async () => {
+      const s = await noticed();
+      s.run.mockResolvedValue({ output: money(null), onlyInSystem: 1042 });
+      s.tickets.open.mockResolvedValue({ number: 1042, title: "x", joined: true, inApp: true });
+      await handleBolha(inbound("fui cobrada duas vezes"), s.deps);
+      expect(s.sent()).toEqual([alreadyOpenText(1042)]);
+    });
+
     it.each(["bug", "reclamacao"] as const)("handoff que junta (%s): aponta o chamado, sem silenciar", async (reason) => {
       const s = await noticed(handoffOutput(reason));
       s.tickets.open.mockResolvedValue({ number: 1042, title: "x", joined: true, inApp: true });

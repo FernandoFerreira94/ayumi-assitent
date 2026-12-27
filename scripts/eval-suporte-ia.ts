@@ -2,6 +2,7 @@
 // Uso: `pnpm eval:suporte` (precisa de ANTHROPIC_API_KEY no ambiente ou em .env.local). Nunca roda no CI: gasta API.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { onlyInSystemText } from "@/features/chamados/texts";
 import { anthropicSupportModel, PROMPT_VERSION, runSupportAgent, toText, type AgentDeps } from "@/features/suporte-ia/agent";
 import { startEmailLink, type CodeRow, type EmailCodeDeps } from "@/features/suporte-ia/email-code";
 import type { Sender } from "@/features/suporte-ia/identify";
@@ -89,13 +90,15 @@ async function runCase(c: EvalCase) {
     canReopen: t.situacao === "resolved",
     inApp: t.inApp ?? false,
   }));
-  const { output, run, updated } = await runSupportAgent(
+  const { output, run, updated, onlyInSystem } = await runSupportAgent(
     { phone: PHONE, text: c.mensagem, messageId: "eval", history: c.historico ?? [], ctx: { phone: PHONE, sender, tenantId, verified: false, tickets } },
     deps,
   );
+  // Como na produção (`handle.ts`): fora do handoff, o texto do modelo é trocado pelo do link
+  const sent = onlyInSystem === undefined || output.kind === "handoff" ? output : { kind: "reply" as const, text: onlyInSystemText(onlyInSystem) };
   // O fallback é um template: sem isto, falha de rede contaria como resposta do modelo
-  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output, tools: run.tools, fichas, updated });
-  return { errors, output, run };
+  const errors = run.output === "fallback" ? ["falha do modelo ou saída inválida"] : grade(c, { output: sent, tools: run.tools, fichas, updated });
+  return { errors, output: sent, run };
 }
 
 async function main() {
