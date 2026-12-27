@@ -21,6 +21,7 @@ _Atualizado em 26/12/2026._
   - Valor arrastado, sempre ao lado do campo de digitar e nunca no lugar dele: `ui/Nivel` (quantidade de 2 a 30) e `ui/Girar` (porcentagem). Os dois levam `data-vaul-no-drag`, senão arrastar puxa a gaveta. `ui/Lupa`: lente sobre imagem.
   - Passar de tela: `nav/PassaTela`, só no Painel (arrastar para a esquerda, solto depois de 110 px, abre a próxima da barra). Peça nova no Painel com gesto de lado leva `data-passa-nao`; lista que rola de lado já fica de fora.
   - Código de 6 números: `ui/TecladoCodigo` (link do cliente e convite): casas e, no celular, teclado de vidro no lugar do do aparelho, com Colar. Perfil da Equipe: `GlassRetrato` (a foto salva tem 256 px, grande só desfocada).
+  - Abas que são links: `ui/AbasLink` (a gota só obedece a opções com `role="tab"`). Blocos lado a lado: classe `blocos`; cartão grande que vira bloco e abre em folha: `ui/BlocoFolha`; lista de Ajustes: `settings/BlocosAjustes`. Barra em linha de lista: `ui/Tubo` com `fino` e sem motor.
   - Liga e desliga com texto próprio: `reminders/MessageTile` (a bolinha é a chave, o nome abre; cor do grupo).
   - Peça de vidro baixada à parte: envolva com `ui/Reserva`, nunca `<Suspense>` puro. Se o arquivo não vier (sem internet, versão nova no ar) fica o `fallback` em vez de "Algo deu errado"; `failed` quando o `fallback` é só um carregando.
   - `ui/Dica` só dentro de componente `"use client"`: elemento criado no servidor chega embrulhado e a página cai (aconteceu na Gestão).

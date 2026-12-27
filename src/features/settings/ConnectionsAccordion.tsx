@@ -1,7 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { GlassFill } from "@/components/ui/GlassFill";
 import { IconTile } from "@/components/ui/Icon";
+import { useGlass } from "@/features/glass/useGlass";
+import { BlocoMiolo } from "./BlocosAjustes";
 import { connectionsSummary } from "./connection-status";
 import { SECTIONS, type SectionKey } from "./sections";
 import { StatusBadge } from "./StatusBadge";
@@ -23,6 +26,7 @@ export function ConnectionsAccordion({
   bodies: Partial<Record<SectionKey, React.ReactNode>>;
 }) {
   const lines = useLiveLines(serverLines);
+  const glass = useGlass();
   const [open, setOpen] = useState<SectionKey | null>(null);
   const [mounted, setMounted] = useState<ReadonlySet<SectionKey>>(new Set());
   const items = useRef(new Map<SectionKey, HTMLLIElement>());
@@ -52,7 +56,7 @@ export function ConnectionsAccordion({
           ) : null}
         </p>
       </div>
-      <ul className="glass divide-y divide-line overflow-hidden rounded-[1.4rem]">
+      <ul className={glass ? "blocos items-start" : "glass divide-y divide-line overflow-hidden rounded-[1.4rem]"}>
         {lines.map((l) => {
           const s = SECTIONS[l.section];
           const isOpen = open === l.section;
@@ -64,7 +68,7 @@ export function ConnectionsAccordion({
                 if (el) items.current.set(l.section, el);
                 else items.current.delete(l.section);
               }}
-              className="scroll-mb-28 scroll-mt-4"
+              className={`scroll-mb-28 scroll-mt-4 ${glass && isOpen ? "is-larga" : ""}`}
             >
               <h3>
                 <button
@@ -73,8 +77,24 @@ export function ConnectionsAccordion({
                   aria-expanded={isOpen}
                   aria-controls={panel}
                   onClick={() => toggle(l.section)}
-                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left active:bg-soft md:hover:bg-soft/50"
+                  data-glass-host={glass ? "" : undefined}
+                  className={
+                    glass ? "bloco-chave h-full w-full" : "flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left active:bg-soft md:hover:bg-soft/50"
+                  }
                 >
+                  {glass ? (
+                    <>
+                      <GlassFill kind="clear" parado />
+                      <BlocoMiolo
+                        icon={s.icon}
+                        tint={s.tint}
+                        title={s.title}
+                        status={l.status || "\u00a0"}
+                        selo={l.badge ? <StatusBadge badge={l.badge} /> : null}
+                      />
+                    </>
+                  ) : (
+                    <>
                   <IconTile name={s.icon} tint={s.tint} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold leading-tight">{s.title}</span>
@@ -95,6 +115,8 @@ export function ConnectionsAccordion({
                   >
                     <path d="M9 5l7 7-7 7" />
                   </svg>
+                    </>
+                  )}
                 </button>
               </h3>
               <div

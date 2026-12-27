@@ -1,3 +1,4 @@
+import { Tubo } from "@/components/ui/Tubo";
 import { nowLabel, rowMoney, type NowStatus, type RowMoney } from "./overview";
 import { Dot, RoleBadge, bondLine, brlShort, day, type TeamMember } from "./ProfessionalSheet";
 
@@ -53,10 +54,16 @@ export function NowLine({ t, short = false }: { t: TeamMember; short?: boolean }
 
 export function Occupancy({ pct, color }: { pct: number; color: string | null }) {
   return (
-    <span aria-hidden="true" className="block h-1.5 flex-1 overflow-hidden rounded-full bg-soft">
-      <span
-        className="block h-full rounded-full"
-        style={{ width: `${pct}%`, background: `var(--svc-${color ?? "lav"})` }}
+    <span aria-hidden="true" className="block flex-1">
+      <Tubo
+        fino
+        label="Ocupação"
+        now={pct}
+        max={100}
+        pct={pct}
+        color={`var(--svc-${color ?? "lav"})`}
+        roxo={false}
+        className="h-1.5 overflow-hidden rounded-full bg-soft"
       />
     </span>
   );

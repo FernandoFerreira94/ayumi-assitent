@@ -1,3 +1,4 @@
+import { Tubo } from "@/components/ui/Tubo";
 import { Dot } from "@/features/team/Dot";
 import { formatBRL } from "@/lib/dates";
 import type { TeamFinanceView } from "../core";
@@ -56,10 +57,16 @@ export function TeamList({
             <span className="block text-xs font-semibold text-muted">
               {bondLabel(p)} · {p.services} atend.
             </span>
-            <span aria-hidden="true" className="mt-1 block h-1.5 overflow-hidden rounded-full bg-soft">
-              <span
-                className="block h-full rounded-full"
-                style={{ width: `${p.sharePct}%`, background: solidColor(p.color) }}
+            <span aria-hidden="true" className="mt-1 block">
+              <Tubo
+                fino
+                label="Parte do total"
+                now={p.sharePct}
+                max={100}
+                pct={p.sharePct}
+                color={solidColor(p.color)}
+                roxo={false}
+                className="h-1.5 overflow-hidden rounded-full bg-soft"
               />
             </span>
           </span>
