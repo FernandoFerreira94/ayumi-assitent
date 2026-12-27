@@ -148,7 +148,7 @@ export const ajustes: readonly Ficha[] = [
     passos: [
       "Abra o menu, toque em “Ajustes” e depois em “Ajuda e suporte”.",
       "Toque em “Abrir chamado” e conte o que aconteceu. Você recebe um número.",
-      "Em “Seus chamados” dá para ver a situação e responder. Com os avisos ligados, a novidade também chega no celular.",
+      "Em “Seus chamados” dá para ver a situação. A resposta da equipe chega ali, e é ali que você responde. O WhatsApp e o celular só avisam.",
     ],
     fonte: "suporte.md",
   },

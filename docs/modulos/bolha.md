@@ -1,6 +1,6 @@
 # Bolha (mascote, IA do WhatsApp do salão e bot da Bubbly)
 
-**Atualizado em 23/12/2026 (chamados pelo WhatsApp).** Só fatos conferidos no código da `main`; o que é só plano vem marcado. Detalhes de leitura de respostas em [whatsapp.md](whatsapp.md), [lembretes.md](lembretes.md) e [avisos-push.md](avisos-push.md).
+**Atualizado em 27/12/2026 (chamados no sistema).** Só fatos conferidos no código da `main`; o que é só plano vem marcado. Detalhes de leitura de respostas em [whatsapp.md](whatsapp.md), [lembretes.md](lembretes.md) e [avisos-push.md](avisos-push.md).
 
 **Legenda de status:** **No ar** = código na `main`. **Só no Empresa** = apenas em `origin/claude/empresa`. **Planejado** = decisão ou texto de produto, não está no código.
 
@@ -163,7 +163,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 
 ## O que o bot faz
 
-- A conversa é de quem escreve primeiro. A Bubbly também inicia: o aviso de fim do teste (ver "Avisos ativos", desligado por padrão) e os avisos dos chamados (recebido pelo app, resposta, pergunta, resolvido, encerrado). Tom leve e próximo, frases curtas, no máximo um emoji.
+- A conversa é de quem escreve primeiro. A Bubbly também inicia: o aviso de fim do teste (ver "Avisos ativos", desligado por padrão) e os avisos dos chamados (com `in_app`, só número e link). Tom leve e próximo, frases curtas, no máximo um emoji.
 - Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 7 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
 - Quem fala é sempre a **Bubbly** ("eu sou a Bubbly 🫧"), nunca "Bolha" nem "assistente virtual", e sem ensinar `PARAR`. Regras do tom em `voice.ts`, usadas pelas duas IAs; `brandName` troca o nome no envio, por garantia. Perguntou "tudo bem?": responde e pergunta de volta. Só diz que é atendimento automático se perguntarem.
@@ -182,7 +182,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 8. IA ligada: o agente. Desligada: `answerWaiting`; sem chamado, Haiku (`reply.ts`) com a base fixa em cache e as últimas 10 mensagens. Falha, timeout (8 s), sem chave ou saída fora do formato = menu numerado.
 9. Pausa de 1 a 3 s antes de cada envio (ritmo de gente, para o número não parecer disparo).
 
-`answerWaiting` grava no chamado em Esperando você perguntado por último ou, sem nenhum, reabre o encerrado por falta de resposta há até 7 dias. Fora do silêncio, a pessoa recebe "Anotei no chamado #N e já avisei a equipe".
+`answerWaiting` grava no chamado em Esperando você perguntado por último ou, sem nenhum, reabre o encerrado por falta de resposta há até 7 dias. Fora do silêncio, a pessoa recebe "Anotei no chamado #N e já avisei a equipe". Chamado `in_app` não grava o que chega aqui ([suporte.md](suporte.md)).
 
 Menu numerado (reserva, `menu.ts`): 1 O que é a Bubbly, 2 Planos e valores, 3 Teste grátis, 4 Vídeo, 5 Lembretes pelo WhatsApp, 6 Falar com uma pessoa.
 

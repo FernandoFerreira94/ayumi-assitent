@@ -75,8 +75,8 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 - **Frases do mês**: worker `notice-month` → `owner-notices/month-run` → `generate` (IA) → `platform_notice_months` → aviso ao dono → aprovação em `/admin/frases` → sorteio em `owner-notices/run`.
 - **Vagas**: `hours/slots` (expediente − agendamentos − bloqueios − eventos Google) → `ShareSheet`/`CustomSheet` → texto `share-text`.
 - **Retorno da cliente**: Concluir → `appointments/core.setStatus` grava `return_due_on` → `returns/ReturnPrompt` sugere dias/horários (`freeSlots`) → agendar normal; "Para chamar" em Clientes lista quem está no prazo.
-- **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push à dona e a quem abriu (`sendToAll`).
-- **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp.
+- **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push (`chamados/push.pushTicketNews`: resposta esperada só a quem abriu ou, sem autor, à dona; o resto à dona e a quem abriu).
+- **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp. Com `in_app`, a volta é só aviso com link e a resposta é no sistema (Painel → `TicketSheet`); o que chega pelo WhatsApp não é gravado.
 - **Agente dos chamados**: falha de envio (`messaging/send-failures`) → worker `support-ticket-agent` → `chamados/agente` (`findings` → `diagnose` → `support_ticket_runs`) → aviso ao dono → aprovação em `/admin/suporte` (`decide`) → fila do chamado e, no reenvio, `appointments.booking_retry_at` → `send-reminders`.
 - **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` (código de uso único, 2 min) → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
 - **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar ao app; recarrega só sem sheet/diálogo/campo em foco; depois só o toast "App atualizado".
@@ -105,7 +105,8 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
 | `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`); com o número fora do ar esperam na fila |
 | `support-ticket-agent` | 1 min | investiga os chamados novos e guarda a sugestão para o dono aprovar (`chamados/agente/runs`); só com o agente ligado; precisa `ANTHROPIC_API_KEY` no worker |
-| `support-ticket-close` | 10:00 BRT | encerra o chamado em "Esperando você" há 7 dias sem mensagem da pessoa, com aviso |
+| `support-ticket-nudge` | de hora em hora, 9h às 20h BRT | lembrete ao chamado `in_app` em "Esperando você" há 24 h (`chamados/nudge`): mensagem, push e aviso na fila |
+| `support-ticket-close` | 10:00 BRT | encerra o chamado em "Esperando você" há 7 dias sem resposta, com aviso (sem `in_app`, mensagem dela no WhatsApp segura) |
 | `admin-digest` | 09:00 BRT | resumo do dia anterior ao dono (precisa `ADMIN_USER_IDS` no worker) |
 | `birthdays` | 09:00 BRT (`0 12 * * *`) | parabéns automático (`clients/birthday-run`): só salões com `birthday_auto_send` e WhatsApp; janela 9h-20h; idempotente por cliente/ano (`birthday_sends`) |
 
