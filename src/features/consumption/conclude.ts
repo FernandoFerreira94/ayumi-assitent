@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, products } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
+import { lockTenant } from "@/features/blocks/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { confirmConsumption } from "./core";
 import type { UsedItem } from "./rules";
@@ -17,6 +18,8 @@ export async function concludeWithProducts(
   tx: Tx,
   input: { tenantId: string; appointmentId: string; lines: ConcludeLine[]; userId: string; now?: Date },
 ): Promise<ActionResult<{ debited: number; pendingClient: number }>> {
+  // Salão antes do horário, a ordem de quem marca pagamento e do Desfazer: ao contrário daria deadlock
+  await lockTenant(tx, input.tenantId);
   const [appt] = await tx
     .select({ status: appointments.status })
     .from(appointments)

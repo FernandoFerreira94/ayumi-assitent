@@ -144,6 +144,20 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     await db`delete from support_tickets where number = ${n}`;
   });
 
+  it("o detalhe diz se a pessoa responde no sistema; salão encerrado não", async () => {
+    const n = await ticket();
+    const inApp = async () => (await read.getAdminTicket(n))!.inApp;
+    expect(await inApp()).toBe(false);
+    await db`update support_tickets set in_app = true where number = ${n}`;
+    expect(await inApp()).toBe(true);
+    await db`update tenants set closed_at = now() where id = ${tid}`;
+    try {
+      expect(await inApp()).toBe(false);
+    } finally {
+      await db`update tenants set closed_at = null where id = ${tid}`;
+    }
+  });
+
   it("o push vai para a dona e quem abriu, não para a colega", async () => {
     for (const u of [owner, opener, colleague]) {
       await db`insert into push_subscriptions (tenant_id, user_id, endpoint, p256dh, auth)
@@ -151,9 +165,15 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     }
     const got: string[] = [];
     const port = { send: async (s: { endpoint: string }) => void got.push(s.endpoint) };
-    const only = await write.pushTargets(tid, opener);
+    const only = await write.pushTargets(tid, opener, false);
     await client.withTenant(tid, (tx) => push.sendToAll(tx, port, { title: "t", body: "b", url: "/" }, only));
     expect(got.sort()).toEqual([owner, opener].map((u) => "https://push.test/" + u).sort());
+  });
+
+  it("o push que espera resposta vai só para quem abriu; sem autor, para os donos", async () => {
+    expect(await write.pushTargets(tid, opener, true)).toEqual(new Set([opener]));
+    expect(await write.pushTargets(tid, null, true)).toEqual(new Set([owner]));
+    expect(await write.pushTargets(tid, null, false)).toEqual(new Set([owner]));
   });
 
   it("não reenvia a pergunta de um chamado que já não espera resposta", async () => {
@@ -166,6 +186,20 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     expect((await read.getAdminTicket(n))!.messages[0]).toMatchObject({ waStatus: "failed", noRetry: true });
     await send(n, "ask", "E agora?");
     expect(await write.teamRetry(m!.id, new Date())).toEqual({ tenantId: tid });
+  });
+
+  it("lembrete: pulado não ganha selo; o que falhou só reenvia com o chamado esperando", async () => {
+    const n = await ticket();
+    await send(n, "ask", "Qual tela?");
+    const [m] = await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status)
+      select id, tenant_id, 'system', 'Lembrete', 'nudge', 'skipped' from support_tickets where number = ${n}
+      returning id`;
+    const nudge = async () => (await read.getAdminTicket(n))!.messages.find((x) => x.id === m!.id);
+    expect(await nudge()).toMatchObject({ waStatus: "none" });
+    await db`update support_ticket_messages set wa_status = 'failed' where id = ${m!.id}`;
+    await send(n, "reply");
+    expect(await write.teamRetry(m!.id, new Date())).toBe("not_waiting");
+    expect(await nudge()).toMatchObject({ waStatus: "failed", noRetry: true });
   });
 
   it("o link antigo do salão leva ao chamado mais recente", async () => {

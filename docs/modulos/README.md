@@ -23,6 +23,7 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 | Módulo | Ficha | Pastas | Finalidade | Mexeu aqui? Confira | Status |
 | --- | --- | --- | --- | --- | --- |
 | Agenda | [agenda.md](agenda.md) | `features/appointments`, `features/appointment-history` (histórico e avisos), `features/calendar`, `features/conferencia` (resumo antes de gravar), `features/blocks`, `features/consumption` (produtos ao concluir), `features/dashboard` (Painel no desktop), telas `agenda`, `calendario`, `pendencias` | Agendar, editar, remarcar, status, bloqueios/pausas, dia/mês/ano | Google (sync), WhatsApp (msg de agendamento), lembretes, financeiro (valores), vagas (horário ocupado), sino/push | Na main |
+| Últimas ações | [ultimas-acoes.md](ultimas-acoes.md) | `features/recent-actions` | Desfazer o que fez | Histórico, carteira, sino, busca | Na main |
 | Clientes | [clientes.md](clientes.md) | `features/clients`, `features/contacts`, `features/fichas` (ficha técnica), tela `clientes` | Cadastro, busca, cartão da cliente, importar contatos | Agenda (cliente do agendamento), WhatsApp (telefone/conversa), Google Contatos | Na main |
 | Serviços | [servicos.md](servicos.md) | `features/services`, tela `servicos` | Catálogo: valor, duração, cor, ordem, pausar | Agenda (preço/duração), vagas (duração), financeiro (pizza), cores `--svc-*` | Na main |
 | Vagas e expediente | [vagas.md](vagas.md) | `features/hours`, tela `vagas`, Ajustes > Expediente | Expediente/pausa por dia, horários livres, texto para divulgar | Agenda e bloqueios (ocupado), Google importado, avisos do dia (folga/fim do expediente) | Na main |
@@ -57,11 +58,11 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 
 ## Por plano
 
-- **Individual** (quem trabalha sozinha): as fichas do núcleo, todas na main: [agenda.md](agenda.md), [clientes.md](clientes.md), [servicos.md](servicos.md), [vagas.md](vagas.md), [financeiro.md](financeiro.md), [produtos.md](produtos.md), [carteira.md](carteira.md), [google.md](google.md), [calendario-iphone.md](calendario-iphone.md), [avisos-push.md](avisos-push.md), [perfil-ajustes.md](perfil-ajustes.md) e [marca-ui.md](marca-ui.md).
+- **Individual** (quem trabalha sozinha): [agenda.md](agenda.md), [clientes.md](clientes.md), [servicos.md](servicos.md), [vagas.md](vagas.md), [financeiro.md](financeiro.md), [produtos.md](produtos.md), [carteira.md](carteira.md), [google.md](google.md), [calendario-iphone.md](calendario-iphone.md), [avisos-push.md](avisos-push.md), [perfil-ajustes.md](perfil-ajustes.md) e [marca-ui.md](marca-ui.md).
 - **Empresa** (equipe, papéis, comissão, fechamento): [plano-empresa.md](plano-empresa.md).
 - **Bolha e IA do WhatsApp:** [bolha.md](bolha.md) (IA que lê respostas, bot da Bubbly e mascote), [whatsapp.md](whatsapp.md) e [lembretes.md](lembretes.md). Agenda automática e tela de regras da IA são só plano.
 
-**Mexeu em tela?** Confira a ficha em `src/features/suporte-ia/guia/` (é o que a IA de suporte ensina ao cliente).
+**Mexeu em tela?** Confira a ficha em `src/features/suporte-ia/guia/` (base do suporte).
 
 **Ação nova de cancelar ou excluir** chama `confirmIdentity` ([apps-loja.md](apps-loja.md), Bloqueio do app).
 

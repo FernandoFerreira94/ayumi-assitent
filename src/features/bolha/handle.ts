@@ -1,4 +1,13 @@
-import { askedTicket, checkedTicket, customerUpdateText, joinedText, openedText } from "@/features/chamados/texts";
+import {
+  alreadyOpenText,
+  askedTicket,
+  checkedTicket,
+  customerUpdateText,
+  joinedText,
+  onlyInSystemText,
+  openedText,
+  ticketLink,
+} from "@/features/chamados/texts";
 import { saysItWorked, type TicketReason } from "@/features/chamados/rules";
 import type { OpenInput, PhoneTicket, TicketPort } from "@/features/chamados/whatsapp";
 import type { MessagingPort } from "@/features/messaging/port";
@@ -64,7 +73,9 @@ export type SupportDeps = {
   identify(phone: string): Promise<Sender>;
   /** Estúdio salvo no contato (escolhido ou vinculado por e-mail) e se o e-mail foi confirmado. */
   contact(phone: string): Promise<{ tenantId: string | null; verified: boolean }>;
-  run(input: AgentInput): Promise<{ output: AgentOutput; updated?: TicketUpdate; run?: Pick<RunLog, "tenantId"> }>;
+  run(
+    input: AgentInput,
+  ): Promise<{ output: AgentOutput; updated?: TicketUpdate; onlyInSystem?: number; run?: Pick<RunLog, "tenantId"> }>;
 };
 
 /**
@@ -193,13 +204,18 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
 
   /**
    * Único caminho para passar à equipe. `plain` é o texto de quando a IA está desligada. `blocked`: o motivo dito
-   * antes do número e o texto de quando o chamado não abre.
+   * antes do número e o texto de quando o chamado não abre. `onlyInSystem`: chamado em que o agente tentou gravar
+   * e só se responde no sistema.
    */
   const handoff = async (
     draft: Draft,
     plain: string,
     kind: OutKind,
-    { written, blocked }: { written?: Written; blocked?: { lead: string; fallback: string } } = {},
+    {
+      written,
+      blocked,
+      onlyInSystem,
+    }: { written?: Written; blocked?: { lead: string; fallback: string }; onlyInSystem?: number } = {},
   ) => {
     const { reason, summary } = draft;
     // A mensagem já está no chamado atualizado. Sendo outro assunto, precisa de id próprio: com o mesmo, `open`
@@ -208,19 +224,38 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     const id = incoming.externalId;
     // `storedAs`: se o assunto cair no próprio chamado atualizado, a mensagem não entra de novo
     const opened = await openTicket(draft, apart ? { externalId: `${id}:handoff`, storedAs: id } : { externalId: id });
+    // Juntou num chamado respondido no sistema: nada foi gravado, então a equipe só é chamada se for caso de pessoa
+    const kept = !!(opened?.joined && opened.inApp);
+    const alertHuman = () => alertSafely(() => deps.notifyHuman(phone, summary || msg.text, reason));
     // Juntos: dois avisos lentos não somam a espera da pessoa
     await Promise.all([
-      opened
-        ? alertTicket(opened.number, opened.joined ? "resposta" : "novo", reason)
-        : alertSafely(() => deps.notifyHuman(phone, summary || msg.text, reason)),
+      !opened
+        ? alertHuman()
+        : !kept
+          ? alertTicket(opened.number, opened.joined ? "resposta" : "novo", reason)
+          : WAITS_TEAM.has(reason)
+            ? alertHuman()
+            : null,
       written && written.number !== opened?.number ? written.alert() : null,
     ]);
+    let out = ticketing ? (blocked?.fallback ?? renderTemplate("passei_para_equipe", {})) : plain;
     if (opened) {
-      const text = opened.joined ? joinedText(opened.number) : openedText(opened.number, opened.title);
-      await reply(blocked ? `${blocked.lead} ${text}` : text, kind);
-    } else await reply(ticketing ? (blocked?.fallback ?? renderTemplate("passei_para_equipe", {})) : plain, kind);
-    if (!ticketing || WAITS_TEAM.has(reason)) await waitForTeam();
+      const text = kept
+        ? alreadyOpenText(opened.number)
+        : opened.joined
+          ? joinedText(opened.number)
+          : openedText(opened.number, opened.title, opened.inApp);
+      out = blocked ? `${blocked.lead} ${text}` : text;
+    }
+    // O próprio chamado já leva o link: não repete
+    if (onlyInSystem !== undefined && onlyInSystem !== opened?.number) out = `${out}\n\n${onlyInSystemText(onlyInSystem)}`;
+    await reply(out, kind);
+    if (!ticketing || (WAITS_TEAM.has(reason) && !kept)) await waitForTeam();
   };
+
+  // Última coisa que a pessoa recebeu: um aviso que pede resposta aponta de qual chamado
+  const lastOut = rows.findLast((h) => h.role === "out");
+  const question = lastOut?.kind === "notice" ? askedTicket(lastOut.text) : null;
 
   /** Resposta a um "Esperando você" entra no chamado (ou o encerra) pelo código, sem depender do modelo. */
   const answerWaiting = async (only?: number) => {
@@ -228,20 +263,31 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     let answered: Awaited<ReturnType<TicketPort["answerWaiting"]>>;
     try {
       answered = await deps.tickets.answerWaiting(phone, incoming, now, only);
+      // Com dois esperando, a fila pode apontar um do sistema que não é o do lembrete: vale o do lembrete
+      if (only === undefined && question !== null && answered?.inApp && answered.number !== question) {
+        answered = (await deps.tickets.answerWaiting(phone, incoming, now, question)) ?? answered;
+      }
     } catch (e) {
       logTicketError(e);
       return null;
     }
     // "Deu certo" não precisa de ninguém
-    if (answered && !answered.confirmed) await alertTicket(answered.number, "resposta", null);
+    if (answered && !answered.confirmed && !answered.inApp) await alertTicket(answered.number, "resposta", null);
     return answered;
   };
 
   /** O mesmo, fora do silêncio: a pessoa recebe a confirmação no lugar da resposta automática. */
   const acknowledgeWaiting = async (kind: OutKind = "fixed", only?: number) => {
     const answered = await answerWaiting(only);
-    if (answered) await reply(customerUpdateText(answered.number, answered.confirmed ? "confirmou" : "respondeu"), kind);
-    return answered !== null;
+    if (!answered) return false;
+    if (!answered.inApp) {
+      await reply(customerUpdateText(answered.number, answered.confirmed ? "confirmou" : "respondeu"), kind);
+      return true;
+    }
+    // Só quem responde ao aviso daquele chamado recebe o link; senão a conversa segue, sem repeti-lo
+    if (answered.number !== question) return false;
+    await reply(onlyInSystemText(answered.number), kind);
+    return true;
   };
 
   const sendVideo = async (video: VideoKey) => {
@@ -279,7 +325,8 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   }
   if (contact.humanUntil && contact.humanUntil > now) {
     // O aviso do chamado, quando há, substitui o "esperando"
-    if ((await answerWaiting()) === null && !ownerIsTalking) await deps.notifyHuman(phone, msg.text, "esperando");
+    const answered = await answerWaiting();
+    if ((!answered || answered.inApp) && !ownerIsTalking) await deps.notifyHuman(phone, msg.text, "esperando");
     return { handled: true, reason: "human" };
   }
 
@@ -307,7 +354,6 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
   }
 
   // "Deu certo" ao que a equipe perguntou encerra antes de qualquer chamada ao modelo, mesmo com o limite estourado
-  const lastOut = rows.findLast((h) => h.role === "out");
   const checked = lastOut?.kind === "notice" ? checkedTicket(lastOut.text) : null;
   if (checked !== null && saysItWorked(incoming.text) && (await acknowledgeWaiting("fixed", checked))) {
     return { handled: true, reason: "ticket" };
@@ -337,7 +383,7 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     ]);
     const ctx = { ...conversation, tickets };
     // O agente nunca lança: erro e saída inválida já viram o template de fallback com aviso à equipe
-    const { output, updated, run } = await deps.support.run({ phone, text: msg.text, messageId: msg.externalId, history, ctx });
+    const { output, updated, onlyInSystem, run } = await deps.support.run({ phone, text: msg.text, messageId: msg.externalId, history, ctx });
     // O agente pode ter descoberto o estúdio nesta mensagem (escolha ou código do e-mail)
     const tenantId = run?.tenantId ?? ctx.tenantId;
     // "Deu certo" não precisa de ninguém
@@ -352,7 +398,6 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     const template = output.kind === "template" ? output.id : null;
     // A última coisa que a pessoa recebeu foi uma pergunta da equipe e o agente não gravou nada: o que ela escreveu
     // é a resposta, e isso não pode depender do modelo
-    const question = lastOut?.kind === "notice" ? askedTicket(lastOut.text) : null;
     const asked = updated ? undefined : tickets.find((t) => t.number === question && t.status === "waiting");
     // Toda saída do agente custou uma chamada ao modelo: grava como `ai` para contar no limite do dia
     if (output.kind === "handoff") {
@@ -361,16 +406,25 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
       // Chamado aberto pelo app não tem motivo: nele, "algo quebrado" é o próprio assunto
       const answers = asked && (reason === "nao_sei" || reason === (asked.reason ?? "bug"));
       const ticket = output.ticket ?? (answers ? asked.number : null);
-      await handoff({ reason, title, summary, ticket, at: { ...ctx, tenantId } }, toText(output), "ai", { written });
+      const draft = { reason, title, summary, ticket, at: { ...ctx, tenantId } };
+      await handoff(draft, toText(output), "ai", { written, onlyInSystem });
     } else if (ticketing && template === "codigo_bloqueado") {
       const draft: Draft = { reason: "nao_sei", title: "Confirmar a conta", summary: "", ticket: null, at: { ...ctx, tenantId } };
-      await handoff(draft, toText(output), "ai", { written, blocked: { lead: BLOCKED_TEXT, fallback: toText(output) } });
+      const blocked = { lead: BLOCKED_TEXT, fallback: toText(output) };
+      await handoff(draft, toText(output), "ai", { written, blocked, onlyInSystem });
+    } else if (onlyInSystem !== undefined) {
+      await written?.alert();
+      // O texto do modelo não vale: ele não pode dizer que registrou
+      await reply(onlyInSystemText(onlyInSystem), "ai");
     } else {
       await written?.alert();
       // Modelo fora do ar não pode perder a resposta a um "Esperando você". Já gravada pelo agente: nada a repetir
       if (template === "fallback_humano" && !updated && (await acknowledgeWaiting("ai", asked?.number))) return { handled: true, reason: "support" };
-      if (asked) await answerWaiting(asked.number);
-      await reply(toText(output), "ai", output.kind === "reply");
+      let text = toText(output);
+      if (asked?.inApp) {
+        if (!text.includes(ticketLink(asked.number))) text = `${text}\n\n${onlyInSystemText(asked.number)}`;
+      } else if (asked) await answerWaiting(asked.number);
+      await reply(text, "ai", output.kind === "reply");
       // O texto diz que a equipe foi avisada. Sem silenciar: a próxima mensagem tenta de novo
       if (template && PROMISES_TEAM.has(template)) await deps.notifyHuman(phone, msg.text, "falha");
     }

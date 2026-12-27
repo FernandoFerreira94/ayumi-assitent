@@ -52,6 +52,27 @@ export const agenda: readonly Ficha[] = [
     fonte: "agenda/agendar.md",
   },
   {
+    id: "desfazer-acao",
+    titulo: "Desfazer o que você fez",
+    resumo: "Últimas ações: desfazer ou refazer algo que você marcou, mudou, cancelou ou recebeu.",
+    quem: "todos",
+    plano: "todos",
+    telas: [],
+    busca: ["ultimas-acoes"],
+    passos: [
+      "Toque no sino e na aba “O que eu fiz”, ou procure “Últimas ações” na lupa.",
+      "Logo depois de uma ação, um botão com o nome dela também aparece no canto de baixo da tela, por alguns minutos.",
+      "Ache a ação e toque em “Desfazer”. Se o app perguntar, marque “Avisar o cliente no WhatsApp” só se quiser mandar mensagem.",
+      "Mudou de ideia? Toque em “Refazer”, quando aparecer.",
+      "Tocando na linha, dá para editar, remarcar, falar no WhatsApp ou cancelar, conforme a situação do horário.",
+    ],
+    duvidas: [
+      { p: "Não aparece o botão “Desfazer”.", r: "A linha diz o motivo: passou de 24 horas, mudou de novo depois, o horário antigo já está ocupado, o pedido já foi respondido, o pagamento foi corrigido ou foram vários de uma vez." },
+      { p: "Vejo o que outra pessoa fez?", r: "Não. A lista mostra só o que você fez nos últimos 7 dias." },
+    ],
+    fonte: "ultimas-acoes.md",
+  },
+  {
     id: "remarcar-cancelar",
     titulo: "Remarcar ou cancelar um agendamento",
     resumo: "Mudar dia e horário, ou cancelar, pelo cartão do atendimento.",

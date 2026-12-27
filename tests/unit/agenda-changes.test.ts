@@ -83,6 +83,10 @@ describe("netChangeFor", () => {
   it("tipos que mudam a agenda", () => {
     expect(SCHEDULE_KINDS).toEqual(["created", "moved", "professional_changed", "cancelled", "refused", "reopened"]);
   });
+
+  it("concluir, faltar e reabrir um concluído ficam calados no sino e no celular", () => {
+    for (const k of ["done", "no_show", "resumed"]) expect(SCHEDULE_KINDS).not.toContain(k);
+  });
 });
 
 describe("bellChangeFor", () => {

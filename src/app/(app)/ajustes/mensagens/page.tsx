@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
+import { BlocoFolha, Blocos } from "@/components/ui/BlocoFolha";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
@@ -53,17 +54,21 @@ export default async function MensagensPage() {
           address={salon?.address ?? ""}
           official={official}
           extra={
-            <>
+            <Blocos>
               <div id="aniversario" className="scroll-mt-6">
-                <BirthdayOfferCard pct={salon?.offerPct ?? null} days={salon?.offerDays ?? 30} autoSend={salon?.autoSend ?? false} profileLink={salon?.profileLink ?? false} cost={cost} />
+                <BlocoFolha icon="sparkles" tint="pink" nome="Aniversário" estado={salon?.autoSend ? "Parabéns ligado" : "Parabéns manual"}>
+                  <BirthdayOfferCard pct={salon?.offerPct ?? null} days={salon?.offerDays ?? 30} autoSend={salon?.autoSend ?? false} profileLink={salon?.profileLink ?? false} cost={cost} />
+                </BlocoFolha>
               </div>
               <div id="saldo-pacote" className="scroll-mt-6">
-                <PackageNudgeCard enabled={salon?.packageNudge ?? false} />
+                <BlocoFolha icon="ticket" tint="pink" nome="Saldo do pacote" estado={salon?.packageNudge ? "Aviso ligado" : "Aviso desligado"}>
+                  <PackageNudgeCard enabled={salon?.packageNudge ?? false} />
+                </BlocoFolha>
               </div>
-              <section id="ia" aria-label="Leitura das respostas" className="scroll-mt-6">
+              <section id="ia" aria-label="Leitura das respostas" className="is-larga scroll-mt-6">
                 <AiRepliesForm />
               </section>
-            </>
+            </Blocos>
           }
         />
       </section>

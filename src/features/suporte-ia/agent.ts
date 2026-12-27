@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { sanitizeOutput, type HistoryItem } from "@/features/bolha/reply";
 import { STATUS_LABEL, TITLE_MAX } from "@/features/chamados/rules";
+import { ticketLink } from "@/features/chamados/texts";
 import type { Incoming, PhoneTicket } from "@/features/chamados/whatsapp";
 import { VOICE } from "@/features/bolha/voice";
 import { errCode } from "@/lib/log";
@@ -16,7 +17,7 @@ import type { TemplateId } from "./types";
  * com uma de três saídas: `template` (o código monta o texto), `reply` (texto curto) ou `handoff` (equipe assume).
  * Qualquer falha (rede, formato, limite) vira o template `fallback_humano`: nunca volta ao menu numerado.
  */
-export const PROMPT_VERSION = "suporte-v6";
+export const PROMPT_VERSION = "suporte-v7";
 const MODEL = "claude-haiku-5-5";
 const MAX_TOKENS = 700;
 const TIMEOUT_MS = 8_000;
@@ -197,7 +198,7 @@ Regras:
   Quem pede uma pessoa, reclama ou se irrita: handoff na hora, sem pergunta.
   No handoff, title é o problema em poucas palavras (até ${TITLE_MAX} caracteres), sem nome nem telefone.
   Mesmo assunto de um chamado listado no contexto que não está resolvido: handoff com "chamado" igual ao número dele, sem abrir ficha de novo.
-  Pergunta sobre a situação de um chamado: responda pela lista do contexto, com o número, sem prometer prazo.
+  Pergunta sobre a situação de um chamado: responda pela lista do contexto, com o número, sem prometer prazo. Se ele traz 'responde em', diga que a conversa é dentro do sistema e mande esse link.
   A pessoa responde ao que a equipe pediu ou acrescenta informação: atualizar_chamado responder. Num chamado resolvido, "deu certo": confirmar; "não deu certo" ou o problema continua: reabrir.
   atualizar_chamado é uma vez por mensagem e não precisa de outra ferramenta. Depois dela, termine com um reply curto dizendo que ficou registrado no chamado. Handoff junto, só se a mensagem trouxer também outro assunto.
   Nunca invente número de chamado, não fale de chamado fora da lista e não escreva que abriu um: o sistema escreve isso.
@@ -223,7 +224,8 @@ const KIND_LABEL: Record<ToolContext["sender"]["kind"], string> = {
 };
 
 /** O título veio de texto livre: entra como dado, sem o que fecharia o bloco de contexto. */
-const ticketLine = (t: PhoneTicket) => `#${t.number} "${t.title.replace(/[<>]/g, "")}" (${STATUS_LABEL[t.status]})`;
+const ticketLine = (t: PhoneTicket) =>
+  `#${t.number} "${t.title.replace(/[<>]/g, "")}" (${STATUS_LABEL[t.status]}${t.inApp ? `, responde em ${ticketLink(t.number)}` : ""})`;
 
 /** Bloco variável, depois do cache: quem escreve e qual estúdio. Nada de dados da conta antes de uma ferramenta. */
 function contextBlock(ctx: ToolContext): string {
@@ -384,6 +386,9 @@ function mentions(text: string, name: string): boolean {
   return plain(text).includes(plain(name));
 }
 
+/** O que as ferramentas fizeram com chamados nesta mensagem. */
+type Turn = { wroteTicket: boolean; updated?: TicketUpdate; onlyInSystem?: number };
+
 /** Ferramentas internas: conferem no código quem pode usar e só mexem no contexto desta conversa. */
 async function runAgentTool(
   name: string,
@@ -391,7 +396,7 @@ async function runAgentTool(
   ctx: ToolContext,
   deps: AgentDeps,
   chat: Pick<AgentInput, "text" | "messageId" | "history">,
-  turn: { wroteTicket: boolean; updated?: TicketUpdate },
+  turn: Turn,
 ): Promise<ToolResult> {
   const args = (input ?? {}) as Record<string, unknown>;
   if (name === "atualizar_chamado") {
@@ -404,6 +409,7 @@ async function runAgentTool(
     // O texto é o que a pessoa escreveu: o modelo não redige o que vai para a equipe
     const result = await deps.updateTicket(ctx, ticket.number, action, { text: chat.text, externalId: chat.messageId });
     if (result.ok) turn.updated = { number: ticket.number, action };
+    else if (result.data === "so_no_sistema") turn.onlyInSystem = ticket.number;
     return result;
   }
   if (name === "escolher_estudio") {
@@ -445,8 +451,8 @@ async function runAgentTool(
 export async function runSupportAgent(
   input: AgentInput,
   deps: AgentDeps,
-): Promise<{ output: AgentOutput; run: RunLog; updated?: TicketUpdate }> {
-  const turn: { wroteTicket: boolean; updated?: TicketUpdate } = { wroteTicket: false };
+): Promise<{ output: AgentOutput; run: RunLog; updated?: TicketUpdate; onlyInSystem?: number }> {
+  const turn: Turn = { wroteTicket: false };
   const started = deps.now().getTime();
   // Cópia: as ferramentas internas podem trocar estúdio/verificação só dentro desta mensagem
   const ctx: ToolContext = { ...input.ctx, sender: input.ctx.sender };
@@ -532,7 +538,7 @@ export async function runSupportAgent(
     console.error(JSON.stringify({ level: "error", msg: "support_run_log_failed", ...errCode(e) }));
   }
   // Sai mesmo com fallback: o que foi gravado no chamado precisa de aviso
-  return { output: final, run, updated: turn.updated };
+  return { output: final, run, updated: turn.updated, onlyInSystem: turn.onlyInSystem };
 }
 
 /** `callModel` real: Haiku 5.5, 700 tokens (salvo pedido), 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */

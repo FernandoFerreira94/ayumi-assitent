@@ -55,6 +55,7 @@ export function EditAppointmentSheet({
   triggerClassName,
   noPhone = false,
   optedOut = false,
+  onSaved,
 }: {
   id: string;
   clientName: string;
@@ -75,6 +76,8 @@ export function EditAppointmentSheet({
   noPhone?: boolean;
   /** Respondeu SAIR: nada a avisar */
   optedOut?: boolean;
+  /** Chamado quando salva */
+  onSaved?: () => void;
 }) {
   const side = useSheetSide();
   const glass = useGlass();
@@ -210,6 +213,7 @@ export function EditAppointmentSheet({
       if (res.data.linkCleared) notifyLinkCleared();
       showRescheduleNotice(res.data.notice, clientName);
       setOpen(false);
+      onSaved?.();
     });
   }
 

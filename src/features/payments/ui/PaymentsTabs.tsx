@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { AbasLink } from "@/components/ui/AbasLink";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { TabLabel, TabMark, TabsLens } from "@/components/ui/TabsLens";
 import { useGlass } from "@/features/glass/useGlass";
@@ -26,28 +27,22 @@ const SIDES = [
 export function SalonTeamSwitch({ current }: { current: (typeof SIDES)[number]["id"] }) {
   const glass = useGlass();
   return (
-    <nav
-      aria-label="Salão ou Equipe"
-      data-glass-host={glass || undefined}
-      className={glass ? "abas-vidro relative isolate mb-4 flex md:w-72" : "glass mb-4 flex gap-1 rounded-full p-1 md:w-72"}
-    >
-      <TabsLens value={current} />
-      {SIDES.map((s) => (
-        <Link
-          key={s.id}
-          href={s.href}
-          scroll={false}
-          aria-current={current === s.id ? "page" : undefined}
-          className={
-            glass
-              ? glassTab
-              : "flex min-h-11 flex-1 items-center justify-center rounded-full px-2 text-base font-bold text-muted aria-[current=page]:bg-primary aria-[current=page]:text-on-primary aria-[current=page]:shadow-sm"
-          }
-        >
-          <TabMark on={current === s.id} />
-          <TabLabel>{s.label}</TabLabel>
-        </Link>
-      ))}
+    <nav aria-label="Salão ou Equipe" className={glass ? "mb-4 md:w-72" : "glass mb-4 flex gap-1 rounded-full p-1 md:w-72"}>
+      {glass ? (
+        <AbasLink active={current} abas={SIDES.map((s) => ({ ...s, children: s.label }))} className="flex" />
+      ) : (
+        SIDES.map((s) => (
+          <Link
+            key={s.id}
+            href={s.href}
+            scroll={false}
+            aria-current={current === s.id ? "page" : undefined}
+            className="flex min-h-11 flex-1 items-center justify-center rounded-full px-2 text-base font-bold text-muted aria-[current=page]:bg-primary aria-[current=page]:text-on-primary aria-[current=page]:shadow-sm"
+          >
+            {s.label}
+          </Link>
+        ))
+      )}
     </nav>
   );
 }

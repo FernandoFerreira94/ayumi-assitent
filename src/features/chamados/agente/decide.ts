@@ -17,7 +17,14 @@ export type DecideDeps = {
   waState(tenantId: string): Promise<WaState>;
   sendPasswordReset(tenantId: string): Promise<boolean>;
 };
-type Approved = { ok: true; tenantId: string | null; openedBy: string | null; number: number; edited: boolean };
+type Approved = {
+  ok: true;
+  tenantId: string | null;
+  openedBy: string | null;
+  number: number;
+  edited: boolean;
+  kind: TeamKind;
+};
 
 /** `so_equipe` não tem tipo: não se aprova. */
 const KIND: Record<Exclude<RunResult, "so_equipe">, TeamKind> = {
@@ -132,7 +139,8 @@ export async function approveSuggestion(
       }
 
       const number = Number(r!.number);
-      const done = await teamWriteTx(tx, number, KIND[result as keyof typeof KIND], userId, body, now);
+      const kind = KIND[result as keyof typeof KIND];
+      const done = await teamWriteTx(tx, number, kind, userId, body, now);
       if (!done) throw new Refused("closed");
       // Mesma limpeza do corpo: quebra de linha diferente não conta como edição
       const edited = supportBody.safeParse(draft ?? "").data !== body.trim();
@@ -140,7 +148,7 @@ export async function approveSuggestion(
         update support_ticket_runs set decision = ${edited ? "edited" : "approved"}, sent_body = ${body},
           decided_by = ${userId}, decided_at = ${now.toISOString()}::timestamptz
         where id = ${runId}`);
-      return { ok: true, ...done, number, edited };
+      return { ok: true, ...done, number, edited, kind };
     });
   } catch (e) {
     if (e instanceof Refused) return { ok: false, error: e.reason };

@@ -6,6 +6,8 @@ import type { HandoffReason } from "@/features/suporte-ia/agent";
 export const REOPEN_DAYS = 7;
 /** Esperando a pessoa há tanto tempo sem resposta, o chamado encerra sozinho. */
 export const AUTO_CLOSE_DAYS = 7;
+/** Sem resposta há tanto tempo, quem responde no sistema ganha um lembrete (um por pergunta). */
+export const NUDGE_HOURS = 24;
 /** Não resolvidos por pessoa: passando disso, o assunto entra no mais recente. */
 export const MAX_OPEN = 3;
 /** Mesmo motivo dentro desta janela é o mesmo assunto, não um chamado novo. */
@@ -38,7 +40,7 @@ export const STATUS_LABEL: Record<TicketStatus, string> = {
   open: "Aberto",
   in_progress: "Em andamento",
   waiting: "Esperando você",
-  resolved: "Resolvido",
+  resolved: "Concluído",
 };
 
 /** O que cada evento faz em cada situação; situação ausente = não permitido. */

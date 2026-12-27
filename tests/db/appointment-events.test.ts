@@ -145,6 +145,35 @@ d("histórico de mudanças do horário (Postgres real)", () => {
     expect(await kinds(id)).toEqual(["created", "confirmed", "moved"]);
   });
 
+  it("equipe devolve o confirmado a aguardar = resumed; sem autor (reinício do aviso) não registra", async () => {
+    const id = await book(CARLA);
+    await set(id, { status: "confirmed" }, CARLA);
+    await set(id, { status: "pending_confirmation" }, CARLA);
+    expect(await kinds(id)).toEqual(["created", "confirmed", "resumed"]);
+    expect((await ev(id)).at(-1)).toMatchObject({ from_status: "confirmed", to_status: "pending_confirmation" });
+    await set(id, { status: "confirmed" }, CARLA);
+    await set(id, { status: "pending_confirmation" });
+    await set(id, { status: "confirmed" }, CARLA);
+    await set(id, { status: "pending_confirmation" }, SYSTEM);
+    expect(await kinds(id)).toEqual(["created", "confirmed", "resumed", "confirmed", "confirmed"]);
+  });
+
+  it("confirmado que passa a aguardar trocando de profissional = só professional_changed", async () => {
+    const id = await book(CARLA);
+    await set(id, { status: "confirmed" }, CARLA);
+    await set(id, { status: "pending_confirmation", professionalId: bia }, CARLA);
+    expect(await kinds(id)).toEqual(["created", "confirmed", "professional_changed"]);
+  });
+
+  it("trocar o cliente de um confirmado volta a aguardar sem registrar nada", async () => {
+    const id = await book(CARLA);
+    await set(id, { status: "confirmed" }, CARLA);
+    const [{ id: next }] = await admin`insert into clients (tenant_id,name,phone_e164)
+      values (${T},'Outra','+5511900000069') returning id`;
+    await set(id, { status: "pending_confirmation", clientId: next }, CARLA);
+    expect(await kinds(id)).toEqual(["created", "confirmed"]);
+  });
+
   it("cancelar = cancelled; desfazer = reopened", async () => {
     const id = await book(CARLA);
     await set(id, { status: "cancelled" }, CARLA);
@@ -152,11 +181,25 @@ d("histórico de mudanças do horário (Postgres real)", () => {
     expect(await kinds(id)).toEqual(["created", "cancelled", "reopened"]);
   });
 
-  it("reabrir um concluído não vira confirmed", async () => {
+  it("concluir e reabrir = done e resumed", async () => {
     const id = await book(CARLA);
     await set(id, { status: "done" }, CARLA);
     await set(id, { status: "confirmed" }, CARLA);
-    expect(await kinds(id)).toEqual(["created"]);
+    expect(await kinds(id)).toEqual(["created", "done", "resumed"]);
+  });
+
+  it("falta = no_show; falta que vira cancelado = cancelled", async () => {
+    const id = await book(CARLA);
+    await set(id, { status: "no_show" }, CARLA);
+    await set(id, { status: "cancelled" }, CARLA);
+    expect(await kinds(id)).toEqual(["created", "no_show", "cancelled"]);
+  });
+
+  it("concluído direto de cancelado continua reopened", async () => {
+    const id = await book(CARLA);
+    await set(id, { status: "cancelled" }, CARLA);
+    await set(id, { status: "done" }, CARLA);
+    expect(await kinds(id)).toEqual(["created", "cancelled", "reopened"]);
   });
 
   it("pedido do link: staff confirma = approved; staff cancela = refused; sistema cancela = cancelled", async () => {

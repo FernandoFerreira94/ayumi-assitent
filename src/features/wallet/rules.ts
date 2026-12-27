@@ -5,6 +5,7 @@
  */
 
 import { applyDiscount, type Discount } from "@/features/appointments/pricing";
+import { formatBRL } from "@/lib/dates";
 import { isUuid } from "@/lib/uuid";
 
 export const LEDGER_KINDS = [
@@ -78,6 +79,15 @@ export function walletEffect(m: Move): number {
  * passou ao crédito. Sai: crédito usado, devolução/retenção sem atendimento e vencimento.
  */
 export const walletBalance = (moves: readonly Move[]) => moves.reduce((t, m) => t + walletEffect(m), 0);
+
+/**
+ * O cliente já gastou o crédito que o cancelamento (ou a falta) deste horário deu? Aí voltar para a agenda deixaria
+ * o saldo negativo. `moves` = todo o extrato do cliente.
+ */
+export function creditAlreadySpent(moves: readonly Move[], appointmentId: string): boolean {
+  const credit = moves.reduce((t, m) => t + (m.appointmentId === appointmentId && m.kind === "credit_in" ? m.amountCents : 0), 0);
+  return credit > 0 && walletBalance(moves) < credit;
+}
 
 const WALLET_LABEL: Partial<Record<LedgerKind, string>> = {
   credit_in: "Virou crédito",
@@ -561,3 +571,14 @@ export type Payee = "salon" | "professional";
 /** Quem fica com o dinheiro quando ninguém disse: quem aluga recebe pessoalmente; o que passa pelo salão é dele. */
 export const defaultPayee = (bond: string, channel: "salon_mp" | "salon_key" | "pro_key" | "in_person"): Payee =>
   bond === "rent" && (channel === "pro_key" || channel === "in_person") ? "professional" : "salon";
+
+/** O que aconteceu com o pago ao cancelar/faltar, para o toast: ". R$ 50,00 virou crédito; o sinal R$ 30,00 ficou". */
+export function walletNote(w: Outcome | null): string {
+  if (!w) return "";
+  const parts = [
+    w.toCredit > 0 ? `${formatBRL(w.toCredit)} virou crédito do cliente` : "",
+    w.retained > 0 ? `sinal de ${formatBRL(w.retained)} ficou para o estabelecimento` : "",
+    w.sessionBack ? "a sessão voltou para o pacote" : "",
+  ].filter(Boolean);
+  return parts.length ? `. ${parts.join("; ")}` : "";
+}

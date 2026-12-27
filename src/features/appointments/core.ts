@@ -522,6 +522,20 @@ export async function setStatus(
     await syncGiftWithStatus(tx, id, status);
     // Saiu de concluído (reabrir, cancelar, faltou): o uso do salão volta para o estoque, uma vez só
     if (before.status === "done" && status !== "done") await undoConsumption(tx, a.tenantId, id, createdBy ?? null);
+    // Cancelar/faltar: o pago vira crédito (ou o sinal fica); voltar desfaz
+    const settle = () =>
+      settleStatusChange(
+        tx,
+        { id, tenantId: a.tenantId, clientId: a.clientId, startsAt: before.startsAt, priceCents: a.priceCents },
+        before.status,
+        status,
+        now,
+        createdBy,
+      );
+    // De cancelado/falta direto para concluído: o crédito, o sinal retido e a sessão voltam ao atendimento antes da
+    // conta do que falta. Na outra ordem o mesmo dinheiro contaria duas vezes
+    const reopenedAsDone = status === "done" && (before.status === "cancelled" || before.status === "no_show");
+    if (reopenedAsDone) await settle();
     // Carteira: concluir dá baixa no que faltava (pago no atendimento); sair de concluído anula essa baixa
     if (status === "done") {
       const rest = a.priceCents - (await appointmentPaidCents(tx, id));
@@ -536,15 +550,7 @@ export async function setStatus(
           occurredAt: paidAt,
         });
     } else await reverseAppointmentPayments(tx, id, createdBy, { onlyAuto: true, reason: "Saiu de concluído" });
-    // Cancelar/faltar: o pago vira crédito (ou o sinal fica); voltar desfaz
-    const wallet = await settleStatusChange(
-      tx,
-      { id, tenantId: a.tenantId, clientId: a.clientId, startsAt: before.startsAt, priceCents: a.priceCents },
-      before.status,
-      status,
-      now,
-      createdBy,
-    );
+    const wallet = reopenedAsDone ? null : await settle();
     return ok({ wallet });
   } catch (e) {
     if (pgCode(e) === "23P01") return fail("SLOT_TAKEN");

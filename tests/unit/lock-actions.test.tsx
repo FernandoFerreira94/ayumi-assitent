@@ -99,6 +99,7 @@ beforeEach(() => {
 it.each([
   "appointments/AppointmentCard.tsx",
   "appointments/ReservedAsk.tsx",
+  "recent-actions/RecentRow.tsx",
   "finance/RecurringCard.tsx",
   "fixed-slots/FixedSheets.tsx",
   "wallet/ui/PackagePayBadge.tsx",

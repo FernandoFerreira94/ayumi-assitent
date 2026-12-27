@@ -20,7 +20,8 @@ import { syncAppointmentSafe } from "@/features/google/server";
 import { sendBookingMessage, type BookingMessageResult } from "@/features/messaging/booking-send";
 import { datePhrase } from "@/features/messaging/date-pref";
 import { sendRescheduleOffer, type OfferSendResult } from "@/features/reschedule-offers/send";
-import { effectiveEditNotice, sendConfirmedRescheduleNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
+import { effectiveEditNotice } from "@/features/messaging/reschedule-send";
+import { lockTenant } from "@/features/blocks/core";
 import type { RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { loadWaTenant, messagingForTenant, waConnectedSql } from "@/features/messaging/provider";
 import type { SyncResult } from "@/features/google/sync";
@@ -51,6 +52,7 @@ import {
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
 import { isAskedSlot } from "./asked-slot";
+import { notifyReschedule } from "./notify-reschedule";
 import { isPastMove } from "./reschedule-rules";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { bookingOptions, serviceOptionsByPro, type BookingOptions } from "./options";
@@ -963,24 +965,6 @@ async function movedSinceSeen(tx: Tx, id: string, seenStart?: string): Promise<A
 const confirmAsked = (tx: Tx, id: string) =>
   tx.update(appointments).set({ status: "confirmed", rescheduleNoticeAt: null }).where(eq(appointments.id, id));
 
-/**
- * Manda o aviso de remarcação pelo WhatsApp do próprio estúdio. Nunca lança. `confirmedAt` = o horário já ficou
- * confirmado neste início: o aviso não pede confirmação.
- */
-async function notifyReschedule(tenantId: string, id: string, confirmedAt?: Date): Promise<RescheduleNoticeResult> {
-  try {
-    const wa = await loadWaTenant(getDb(), tenantId);
-    const port = wa ? await messagingForTenant(wa) : null;
-    return await withTenant(tenantId, (tx) =>
-      confirmedAt
-        ? sendConfirmedRescheduleNotice(tx, tenantId, id, confirmedAt, port)
-        : sendRescheduleNotice(tx, tenantId, id, port),
-    );
-  } catch {
-    return "error";
-  }
-}
-
 const paymentInput = z.object({
   id: z.string().uuid(),
   paid: z.boolean(),
@@ -1031,6 +1015,8 @@ export async function updatePayment(input: {
   if (!p.success) return fail("VALIDATION");
   try {
     const res = await withTenant(tenantId, async (tx) => {
+      // Antes de ler: o Desfazer e o caixa mexem no mesmo extrato
+      await lockTenant(tx, tenantId);
       if (!(await mayEditAppointments(tx, me, [p.data.id], "payment.register"))) return fail("FORBIDDEN");
       const wasPending = await depositPending(tx, p.data.id);
       const r = await setPayment(
