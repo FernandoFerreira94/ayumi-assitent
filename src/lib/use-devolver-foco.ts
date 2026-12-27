@@ -21,5 +21,9 @@ export function useDevolverFoco(aberta: boolean) {
     devolver: useCallback(() => {
       pendente.current = true;
     }, []),
+    /** A folha vai fechar: o botão pendente vai junto, e o foco é de quem a abriu */
+    esquecer: useCallback(() => {
+      pendente.current = false;
+    }, []),
   };
 }

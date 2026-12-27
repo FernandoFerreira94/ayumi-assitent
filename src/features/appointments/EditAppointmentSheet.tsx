@@ -204,6 +204,7 @@ export function EditAppointmentSheet({
         setError(res && !res.ok ? res.code : "NETWORK");
         return;
       }
+      foco.esquecer();
       warnSync(res.data.sync);
       notify.success("Agendamento atualizado");
       if (res.data.linkCleared) notifyLinkCleared();

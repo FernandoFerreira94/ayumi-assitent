@@ -1182,7 +1182,7 @@ export type ReservedInfo = {
   full: boolean;
   linkExpiresAt: string | null;
   linkAt: string | null;
-  /** Cliente com WhatsApp: só então a tela pergunta se avisa do cancelamento. */
+  /** Cliente com WhatsApp e sem SAIR: só então a tela pergunta se avisa do cancelamento. */
   hasPhone: boolean;
 };
 
@@ -1203,6 +1203,7 @@ export async function reservedInfo(id: string): Promise<ActionResult<ReservedInf
           linkSentAt: appointments.depositLinkSentAt,
           client: clients.name,
           phone: clients.phoneE164,
+          optedOutAt: clients.optedOutAt,
           service: serviceLabel,
         })
         .from(appointments)
@@ -1231,7 +1232,7 @@ export async function reservedInfo(id: string): Promise<ActionResult<ReservedInf
         full: isFullRequest(requested, a.owed),
         linkExpiresAt: charge?.expiresAt.toISOString() ?? null,
         linkAt: pending?.toISOString() ?? null,
-        hasPhone: !!a.phone,
+        hasPhone: !!a.phone && !a.optedOutAt,
       });
     });
   } catch {

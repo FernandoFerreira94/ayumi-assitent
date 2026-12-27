@@ -176,7 +176,7 @@ function Body({
         </Botao>
         <button
           type="button"
-          // Sem telefone não há o que avisar: cancela direto
+          // Sem telefone ou com SAIR não há o que avisar: cancela direto
           onClick={() => (info.hasPhone ? setAsking(true) : onReplace(false))}
           className={`${btn} border border-fail text-fail`}
         >

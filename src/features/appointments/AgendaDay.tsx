@@ -43,7 +43,6 @@ import {
   dragSpan,
   layoutColumns,
   nextFree,
-  OUTSIDE_HOURS,
   PAUSE_ID,
   pauseHit,
   professionalColumns,

@@ -365,7 +365,7 @@ export function AppointmentCard({
     price={price}
     payment={payment}
     nested={inSheet}
-    canNotify={canTell}
+    canNotify={canTell && !optedOut}
     triggerClassName={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-bold ${
       payment.state === "unpaid"
         ? "bg-soft text-primary-text"

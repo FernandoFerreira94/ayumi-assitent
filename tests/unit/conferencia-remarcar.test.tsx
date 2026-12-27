@@ -323,6 +323,22 @@ describe("remarcar pela ficha", () => {
     );
   });
 
+  it("reserva trocada com sucesso: o foco não vai para o Salvar da folha que fecha", async () => {
+    edit.mockResolvedValueOnce({ ok: false, code: "SLOT_RESERVED", reservedId: "r1" });
+    await abrir();
+    horario("16:00");
+    const botao = screen.getByRole("button", { name: "Salvar" });
+    botao.focus();
+    await salvar();
+    await confirmar();
+    const trocar = await screen.findByRole("button", { name: "trocar reserva", hidden: true });
+    const foco = vi.spyOn(botao, "focus");
+    fireEvent.click(trocar);
+    await waitFor(() => expect(success).toHaveBeenCalled());
+    await waitFor(() => expect(aberta("dialog")).toBeNull());
+    expect(foco).not.toHaveBeenCalled();
+  });
+
   it("horário mudou por fora (CHANGED): fecha, avisa e recarrega", async () => {
     edit.mockResolvedValue({ ok: false, code: "CHANGED" });
     await abrir();

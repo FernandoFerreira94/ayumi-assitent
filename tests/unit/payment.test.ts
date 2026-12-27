@@ -172,3 +172,10 @@ describe("sinal pedido à cliente", () => {
     expect(r.advance).toHaveLength(0);
   });
 });
+
+describe("SAIR no Financeiro", () => {
+  it("o item leva o SAIR, para a folha não oferecer o aviso", () => {
+    const row = { id: "a", startsAt: start, status: "confirmed", priceCents: 5000, clientName: "Ana", serviceName: "Corte", paidAt: null, paymentMethod: null };
+    expect(splitPayments([{ ...row, clientOptedOut: true }]).toPay[0]).toMatchObject({ optedOut: true });
+  });
+});

@@ -89,6 +89,7 @@ export function PaymentList({
                 clientName={x.clientName}
                 price={formatBRL(x.priceCents)}
                 payment={x.payment}
+                canNotify={!x.optedOut}
                 triggerClassName="flex min-h-14 w-full items-center gap-3 py-2 text-left"
               >
                 <span className="w-14 shrink-0 text-xs font-bold text-muted tabular-nums">

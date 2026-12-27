@@ -5,6 +5,7 @@ const update = vi.fn();
 const conferir = vi.fn();
 const desfazer = vi.fn();
 const refresh = vi.fn();
+const payCanNotify = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => refresh() }) }));
 vi.mock("@/components/ui/vidro-motor", () => ({ GlassLayer: () => <canvas data-testid="vidro" />, followGlass: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { error: vi.fn(), success: vi.fn(), undoable: (...a: unknown[]) => desfazer(...a) } }));
@@ -18,7 +19,10 @@ vi.mock("@/features/fixed-slots/FixedSheets", () => ({ FixedActions: () => null 
 vi.mock("@/features/payments/ui/OnlineDepositStatus", () => ({ OnlineDepositStatus: () => null }));
 vi.mock("@/features/payments/ui/ScheduledLinkRow", () => ({ ScheduledLinkRow: () => null }));
 vi.mock("@/features/payments/ui/PixKeyLine", () => ({ PixKeyLineFor: () => null }));
-vi.mock("@/features/appointments/PaymentSheet", () => ({ PaymentSheet: () => null }));
+vi.mock("@/features/appointments/PaymentSheet", () => ({ PaymentSheet: (p: { canNotify?: boolean }) => {
+  payCanNotify(p.canNotify);
+  return null;
+} }));
 vi.mock("@/features/appointments/RescheduleOptions", () => ({ RescheduleOptions: () => null }));
 vi.mock("@/features/messaging/ChatSheet", () => ({ ChatGlyph: () => null, ChatSheet: () => <button type="button">WhatsApp</button> }));
 vi.mock("@/features/appointments/EditDetailsSheet", () => ({ EditDetailsSheet: () => <button type="button">Editar</button> }));
@@ -281,5 +285,17 @@ describe("conferir antes de confirmar no cartão", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith("a1", "confirmed", false));
     expect(conferir).not.toHaveBeenCalled();
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+});
+
+describe("aviso do sinal no cartão", () => {
+  const payment = { state: "deposit_requested", label: "Sinal pedido", paidCents: 0, remainingCents: 9000, requestedCents: 3000 };
+
+  it.each([
+    ["aceita mensagens", false, true],
+    ["pediu SAIR", true, false],
+  ])("%s", (_n, optedOut, canNotify) => {
+    show({ payment, optedOut });
+    expect(payCanNotify).toHaveBeenLastCalledWith(canNotify);
   });
 });
