@@ -67,6 +67,41 @@ const gloss = (x: number, y: number, rot: number, dx: number, dy: number, opacit
 
 export function mascotBody(kind: Exclude<MascotKind, "bolha">, id: string): Body {
   switch (kind) {
+    case "capivara":
+      return {
+        top: 78, dy: 30,
+        shapes: (<>
+          <circle cx="152" cy="172" r="24" /><circle cx="328" cy="172" r="24" />
+          <path d="M240 142C306 142 344 176 354 236C364 306 340 388 240 388C140 388 116 306 126 236C136 176 174 142 240 142Z" />
+        </>),
+        detail: (<>
+          <circle cx="152" cy="170" r="12" fill={v("x")} opacity="0.75" /><circle cx="328" cy="170" r="12" fill={v("x")} opacity="0.75" />
+          <path d="M240 254C292 254 316 276 316 314C316 354 286 374 240 374C194 374 164 354 164 314C164 276 188 254 240 254Z" fill={v("x")} opacity="0.55" />
+          <ellipse cx="216" cy="288" rx="9" ry="7" fill={v("eye")} /><ellipse cx="264" cy="288" rx="9" ry="7" fill={v("eye")} />
+          <circle cx="144" cy="284" r="20" fill={v("cheek")} opacity="0.45" /><circle cx="336" cy="284" r="20" fill={v("cheek")} opacity="0.45" />
+          <g className="g-fruta">
+            <ellipse cx="240" cy="142" rx="30" ry="7" fill={v("rim-3")} opacity="0.35" />
+            <circle cx="240" cy="116" r="28" fill="#FF9F2E" /><path d="M262 100A28 28 0 0 1 222 137A34 34 0 0 0 262 100Z" fill="#E77A0C" opacity="0.6" />
+            <ellipse cx="229" cy="106" rx="9" ry="5" transform="rotate(-35 229 106)" fill="#fff" opacity="0.75" />
+            <path d="M240 90Q250 72 274 80Q264 98 240 90Z" fill="#4E9A2B" />
+          </g>
+        </>),
+        gloss: <ellipse cx="184" cy="180" rx="26" ry="9" transform="rotate(-30 184 180)" fill="#fff" opacity="0.6" />,
+      };
+    case "papagaio":
+      return {
+        top: 78, dy: 40,
+        back: (<g className="g-crista">
+          <path d="M228 168Q176 134 178 92Q222 100 246 158Z" fill={v("rim-2")} /><path d="M234 164Q222 110 250 76Q276 116 256 164Z" fill="#FF6B4A" /><path d="M248 166Q268 118 312 104Q312 146 268 176Z" fill={v("rim-2")} />
+        </g>),
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: (<>
+          <path d="M240 160C196 160 180 178 160 188Q196 170 240 206Q284 170 320 188C300 178 284 160 240 160Z" fill="#FF6B4A" opacity="0.9" />
+          <ellipse cx="190" cy="250" rx="42" ry="46" fill="#fff" opacity="0.92" /><ellipse cx="290" cy="250" rx="42" ry="46" fill="#fff" opacity="0.92" />
+          <path d="M132 296Q150 350 196 372Q150 356 132 296Z" fill={v("x")} opacity="0.7" /><path d="M348 296Q330 350 284 372Q330 356 348 296Z" fill={v("x")} opacity="0.7" />
+        </>),
+        gloss: gloss(172, 184, -40, 36, -14, 0.7),
+      };
     case "abobora":
       return {
         top: 100,
