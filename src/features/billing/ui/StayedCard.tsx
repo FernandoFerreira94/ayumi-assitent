@@ -1,36 +1,32 @@
 import { IconTile } from "@/components/ui/Icon";
 import { BotaoLink } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
-import { getPlan } from "../plans";
 import type { PlanView } from "../view";
-import { fmtPlanDay } from "./status-line";
+import { fmtPlanDate } from "./status-line";
 
-/** "Que bom que você ficou!": depois de aceitar os 14 dias, com a nova data da cobrança. */
-export function StayedCard({ view, nextPaymentAt }: { view: PlanView; nextPaymentAt: string }) {
-  const plan = view.planId ? getPlan(view.planId) : null;
-  const day = fmtPlanDay(nextPaymentAt);
+/** "Que bom que você ficou!": depois de aceitar a proposta, com a nova data e os dois valores. */
+export function StayedCard({ nextPaymentAt, offer }: { nextPaymentAt: string; offer: NonNullable<PlanView["offer"]> }) {
+  const rows = [
+    ["Próxima cobrança", fmtPlanDate(nextPaymentAt)],
+    ["Valor dela", formatBRL(offer.discountedCents)],
+    ["Depois dela", formatBRL(offer.fullCents)],
+  ];
   return (
     <div className="grid gap-3" data-testid="stayed-card">
       <div className="flex items-center gap-3">
         <IconTile name="check" tint="green" />
         <span className="grid">
           <span className="text-lg font-bold">Que bom que você ficou!</span>
-          <span className="text-sm font-semibold text-muted">
-            Seus 14 dias grátis já começaram. A próxima cobrança passou para <strong>{day}</strong>.
-          </span>
+          <span className="text-sm font-semibold text-muted">Sua proposta já está valendo.</span>
         </span>
       </div>
       <dl>
-        <div className="flex items-baseline justify-between gap-3 border-b border-line py-2.5">
-          <dt className="text-sm font-semibold text-muted">Bubbly {plan?.name ?? "Plano"}</dt>
-          <dd className="text-sm font-bold">Grátis até {day}</dd>
-        </div>
-        <div className="flex items-baseline justify-between gap-3 py-2.5">
-          <dt className="text-sm font-semibold text-muted">Depois</dt>
-          <dd className="text-sm font-bold">
-            {view.amountCents != null ? `${formatBRL(view.amountCents)} por ${view.interval === "year" ? "ano" : "mês"}` : "-"}
-          </dd>
-        </div>
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3 border-b border-line py-2.5 last:border-0">
+            <dt className="text-sm font-semibold text-muted">{label}</dt>
+            <dd className="text-sm font-bold">{value}</dd>
+          </div>
+        ))}
       </dl>
       <BotaoLink href="/agenda" className="btn-tint flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold">
         Voltar para a agenda

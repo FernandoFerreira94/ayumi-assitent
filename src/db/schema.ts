@@ -1392,6 +1392,8 @@ export type PendingPlanChange = {
   autoAgenda: boolean;
   amountCents: number;
   requestedAt: string;
+  /** Proposta ao cancelar: valor cheio do plano atual enquanto o desconto vale */
+  offer?: { fullCents: number };
 };
 
 /** Assinatura do estabelecimento na Bubbly (0122). Escrita só pelo dono do banco; app_user só lê. */
