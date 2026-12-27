@@ -10,7 +10,7 @@ export type EvalCase = {
   /** Já existe um código de e-mail esperando confirmação para este número. */
   codigoPendente?: boolean;
   /** Chamados falsos deste número, como o contexto os listaria. */
-  chamados?: { numero: number; titulo: string; situacao: TicketStatus }[];
+  chamados?: { numero: number; titulo: string; situacao: TicketStatus; inApp?: boolean }[];
   espera: {
     kind: AgentOutput["kind"][];
     /** Vale só quando a saída é template. */

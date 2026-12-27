@@ -3,6 +3,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { requireAdmin } from "@/features/admin/guard";
+import { inAppSql } from "./access";
 import { latestSuggestion, type Suggestion } from "./agente/runs";
 import type { TicketMessage } from "./core";
 import type { TicketReason, TicketStatus } from "./rules";
@@ -21,12 +22,14 @@ export type AdminTicket = {
   unsent: boolean;
 };
 export type WaStatus = "none" | "pending" | "sending" | "sent" | "failed" | "skipped";
-/** `noRetry`: pergunta de um chamado que já não espera resposta. */
+/** `noRetry`: pergunta (ou lembrete) de um chamado que já não espera resposta. */
 export type AdminTicketMessage = TicketMessage & { waStatus: WaStatus; noRetry?: boolean };
 /** `tenantId` é nulo para quem escreveu pelo WhatsApp sem conta. */
 export type AdminTicketDetail = AdminTicket & {
   tenantId: string | null;
   summary: string;
+  /** Responde no sistema; o WhatsApp só avisa. */
+  inApp: boolean;
   messages: AdminTicketMessage[];
   /** Última investigação do agente; nula = nunca investigado. */
   suggestion: Suggestion | null;
@@ -74,8 +77,8 @@ export async function listAdminTickets(tab: AdminTab): Promise<AdminTicket[]> {
 
 export async function getAdminTicket(number: number): Promise<AdminTicketDetail | null> {
   await requireAdmin();
-  const [t] = await getDb().execute<Row & { id: string; tenant_id: string | null; summary: string }>(
-    sql`select s.id, s.tenant_id, s.summary, ${ROW} from ${FROM} where s.number = ${number}`,
+  const [t] = await getDb().execute<Row & { id: string; tenant_id: string | null; summary: string; in_app: boolean }>(
+    sql`select s.id, s.tenant_id, s.summary, ${inAppSql("s")} as in_app, ${ROW} from ${FROM} where s.number = ${number}`,
   );
   if (!t) return null;
   // Mesma ordem do lado do salão: no empate de horário, a mensagem da pessoa vem antes
@@ -95,14 +98,16 @@ export async function getAdminTicket(number: number): Promise<AdminTicketDetail 
     ...toTicket(t),
     tenantId: t.tenant_id,
     summary: t.summary,
+    inApp: t.in_app,
     suggestion: await latestSuggestion(t.id),
     messages: messages.map((m) => ({
       id: m.id,
       author: m.author,
       body: m.body,
       createdAt: new Date(m.created_at),
-      waStatus: m.wa_status,
-      noRetry: (m.wa_kind === "ask" || m.wa_kind === "check") && t.status !== "waiting",
+      // Lembrete pulado é porque perdeu o sentido: o selo de "pulado" diria que a pessoa pediu para parar
+      waStatus: m.wa_kind === "nudge" && m.wa_status === "skipped" ? "none" : m.wa_status,
+      noRetry: ["ask", "check", "nudge"].includes(m.wa_kind ?? "") && t.status !== "waiting",
     })),
   };
 }

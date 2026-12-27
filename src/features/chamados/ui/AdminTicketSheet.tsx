@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
@@ -15,7 +15,7 @@ import { STATUS_LABEL } from "../rules";
 import { ticketContext } from "./AdminTickets";
 import { SuggestionCard, suggestionView } from "./SuggestionCard";
 
-const SENT: Record<ManualKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado resolvido" };
+const SENT: Record<ManualKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado concluído" };
 
 /** Chamado no /admin (folha no celular, painel à direita no desktop). Abre pelo ?chamado=. */
 export function AdminTicketSheet({ ticket, closeHref }: { ticket: AdminTicketDetail | null; closeHref: string }) {
@@ -73,10 +73,11 @@ function TicketBody({ ticket }: { ticket: AdminTicketDetail }) {
           number={ticket.number}
           hasAccount={ticket.tenantId !== null}
           hasPhone={ticket.phone !== null}
+          inApp={ticket.inApp}
           resolved={ticket.status === "resolved"}
           tucked={suggestionView(ticket.suggestion, ticket.status) === "ready"}
         />
-        {ticket.phone ? (
+        {ticket.phone && !ticket.inApp ? (
           <a
             href={`https://wa.me/${ticket.phone.replace(/\D/g, "")}`}
             target="_blank"
@@ -123,39 +124,53 @@ function WaNote({ id, status, noRetry }: { id: string; status: Exclude<WaStatus,
   );
 }
 
+const FIELD = "w-full resize-none rounded-2xl border border-line bg-bg px-3 py-2.5 text-base font-semibold";
+
 /**
- * Um campo e três envios. O texto só sai do campo quando o servidor confirma. Num chamado resolvido o formulário
- * some, a não ser que ainda tenha texto não enviado (resolvido em outra aba): ele fica à vista para copiar.
+ * Responder ou pedir informação num campo; concluir troca o campo pela nota, na mesma folha. O texto só sai do
+ * campo quando o servidor confirma. Num chamado resolvido o formulário some, a não ser que ainda tenha texto não
+ * enviado (resolvido em outra aba): ele fica à vista para copiar.
  */
 function AnswerForm({
   number,
   hasAccount,
   hasPhone,
+  inApp,
   resolved,
   tucked,
 }: {
   number: number;
   hasAccount: boolean;
   hasPhone: boolean;
+  inApp: boolean;
   resolved: boolean;
   /** Há uma sugestão para aprovar: o envio manual fica atrás de um toque. */
   tucked: boolean;
 }) {
   const router = useRouter();
   const [text, setText] = useState("");
+  const [note, setNote] = useState("");
+  const [closing, setClosing] = useState(false);
   const [opened, setOpened] = useState(false);
   const [pending, start] = useTransition();
   const blocked = pending || resolved || !text.trim();
+  /** Voltou da nota: o foco retorna ao botão que a abriu, quando ele reaparece. */
+  const returning = useRef(false);
+  const concludeRef = (el: HTMLButtonElement | null) => {
+    if (!el || !returning.current) return;
+    returning.current = false;
+    el.focus();
+  };
 
   function send(kind: ManualKind) {
-    const body = text.trim();
+    const body = (kind === "resolve" ? note : text).trim();
     if (!body) return;
     start(async () => {
       const res = await answerTicket({ number, kind, body }).catch(() => null);
       if (!res?.ok) {
         if (res?.code === "TICKET_CLOSED") {
           // Texto próprio: o do catálogo fala com o salão. A tela atualiza e mostra a situação de agora
-          notify.problem("Esse chamado já foi resolvido", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
+          notify.problem("Esse chamado já foi concluído", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
           router.refresh();
           return;
         }
@@ -163,24 +178,84 @@ function AnswerForm({
         notify.error(res ? res.code : "NETWORK");
         return;
       }
-      setText("");
+      if (kind === "resolve") {
+        setNote("");
+        setClosing(false);
+      } else setText("");
       notify.success(SENT[kind]);
       router.refresh();
     });
   }
 
-  if (resolved && !text) return null;
+  if (resolved && !text && !(closing && note)) return null;
+
+  if (closing) {
+    return (
+      <div className="grid shrink-0 gap-2">
+        <h3 className="font-bold">Concluir chamado #{number}</h3>
+        <label className="grid gap-1 text-sm font-bold">
+          Nota de conclusão
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            readOnly={pending}
+            maxLength={SUPPORT_MAX_LEN}
+            rows={3}
+            autoFocus
+            className={FIELD}
+          />
+        </label>
+        <p className="px-1 text-xs font-semibold text-muted">
+          {resolved ? "Este chamado já está concluído." : "A nota fica no chamado e a pessoa consegue ler."}
+        </p>
+        <Botao
+          type="button"
+          onClick={() => send("resolve")}
+          disabled={pending || resolved || !note.trim()}
+          className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60"
+        >
+          Concluir
+        </Botao>
+        <Botao
+          type="button"
+          onClick={() => {
+            returning.current = true;
+            setClosing(false);
+          }}
+          disabled={pending}
+          className="btn-glass min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60"
+        >
+          Voltar
+        </Botao>
+      </div>
+    );
+  }
+
+  const conclude = (
+    <Botao
+      ref={concludeRef}
+      type="button"
+      onClick={() => setClosing(true)}
+      disabled={pending || resolved}
+      className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60"
+    >
+      Concluir chamado
+    </Botao>
+  );
 
   // Quem já começou a escrever continua vendo o campo quando a sugestão chega
   if (tucked && !opened && !text) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpened(true)}
-        className="flex min-h-11 shrink-0 items-center justify-center text-sm font-bold text-primary-text"
-      >
-        Responder de outro jeito
-      </button>
+      <div className="grid shrink-0 gap-2">
+        <button
+          type="button"
+          onClick={() => setOpened(true)}
+          className="flex min-h-11 items-center justify-center text-sm font-bold text-primary-text"
+        >
+          Responder de outro jeito
+        </button>
+        {conclude}
+      </div>
     );
   }
 
@@ -194,20 +269,17 @@ function AnswerForm({
         rows={3}
         aria-label={`Sua mensagem no chamado #${number}`}
         placeholder="Escreva sua mensagem"
-        className="w-full resize-none rounded-2xl border border-line bg-bg px-3 py-2.5 text-base font-semibold"
+        className={FIELD}
       />
       <p className="px-1 text-xs font-semibold text-muted">
         {resolved
-          ? "Este chamado já está resolvido."
-          : !hasAccount
-            ? "Sem conta no app: vai pelo WhatsApp."
+          ? "Este chamado já está concluído."
+          : !inApp
+            ? "Sem acesso ao sistema: vai pelo WhatsApp."
             : hasPhone
-              ? "Aparece no app do estabelecimento e vai pelo WhatsApp."
-              : "Aparece no app do estabelecimento."}
+              ? "Ela lê e responde no sistema. No WhatsApp vai só o aviso."
+              : "Ela lê e responde no sistema."}
       </p>
-      <Botao type="button" onClick={() => send("resolve")} disabled={blocked} className="btn-tint min-h-12 rounded-2xl px-4 font-bold disabled:opacity-60">
-        Resolver e avisar
-      </Botao>
       <div className="grid grid-cols-2 gap-2">
         <Botao type="button" onClick={() => send("reply")} disabled={blocked} className="btn-glass min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
           Responder
@@ -216,6 +288,7 @@ function AnswerForm({
           Pedir informação
         </Botao>
       </div>
+      {conclude}
     </div>
   );
 }

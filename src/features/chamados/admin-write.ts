@@ -84,14 +84,14 @@ export async function teamWrite(
 
 /**
  * "Enviar de novo": só o que falhou volta para a fila, com as tentativas zeradas e as 24 h contando de agora.
- * `not_waiting`: era uma pergunta e o chamado já não espera resposta.
+ * `not_waiting`: era uma pergunta (ou o lembrete dela) e o chamado já não espera resposta.
  */
 export async function teamRetry(messageId: string, now: Date): Promise<{ tenantId: string | null } | "not_waiting" | null> {
   const [m] = await getDb().execute<{ tenant_id: string | null }>(sql`
     update support_ticket_messages m set wa_status = 'pending', wa_attempts = 0, wa_claimed_at = ${now.toISOString()}::timestamptz
     from support_tickets t
     where t.id = m.ticket_id and m.id = ${messageId} and m.wa_status = 'failed'
-      and (m.wa_kind is null or m.wa_kind not in ('ask', 'check') or t.status = 'waiting')
+      and (m.wa_kind is null or m.wa_kind not in ('ask', 'check', 'nudge') or t.status = 'waiting')
     returning m.tenant_id`);
   if (m) return { tenantId: m.tenant_id };
   const [failed] = await getDb().execute(
@@ -102,9 +102,11 @@ export async function teamRetry(messageId: string, now: Date): Promise<{ tenantI
 
 /**
  * Logins que recebem o push de um chamado: os donos do salão e quem abriu (o chamado pode falar de dinheiro).
+ * `awaits` (a equipe espera resposta): só quem abriu ou, sem autor, os donos, como o alerta do Painel.
  * `memberships` só o dono do banco lê: chame ANTES do `withTenant`.
  */
-export async function pushTargets(tenantId: string, openedBy: string | null): Promise<Set<string>> {
+export async function pushTargets(tenantId: string, openedBy: string | null, awaits: boolean): Promise<Set<string>> {
+  if (awaits && openedBy) return new Set([openedBy]);
   const owners = await getDb().execute<{ user_id: string }>(
     sql`select user_id from memberships where tenant_id = ${tenantId} and role = 'owner'`,
   );

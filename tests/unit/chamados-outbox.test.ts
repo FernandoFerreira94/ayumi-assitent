@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runTicketOutbox, type OutboxDeps, type OutboxStore } from "@/features/chamados/outbox";
-import { MessagingOfflineError, MessagingRejectedError, MessagingTransientError } from "@/features/messaging/port";
+import { noticeText } from "@/features/chamados/texts";
+import { MessagingOfflineError,MessagingRejectedError, MessagingTransientError } from "@/features/messaging/port";
 
 const log = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/log", () => ({ log, errCode: () => ({}) }));
@@ -12,12 +13,14 @@ const NOW = new Date("2026-12-23T12:00:00Z");
 type Row = {
   id: string;
   ticket: number;
-  kind: "received" | "reply" | "ask" | "resolve" | "auto_close" | "check";
+  kind: "received" | "reply" | "ask" | "resolve" | "auto_close" | "check" | "nudge";
   body: string;
   status: "pending" | "sending" | "sent" | "failed" | "skipped";
   attempts: number;
   claimedAt: Date | null;
   createdAt: Date;
+  inApp: boolean;
+  waiting: boolean;
 };
 
 const row = (o: Partial<Row> = {}): Row => ({
@@ -29,6 +32,8 @@ const row = (o: Partial<Row> = {}): Row => ({
   attempts: 0,
   claimedAt: null,
   createdAt: new Date(NOW.getTime() - 60_000),
+  inApp: false,
+  waiting: true,
   ...o,
 });
 
@@ -55,8 +60,9 @@ function memory(rows: Row[]) {
       const retriedAt = next.claimedAt;
       next.status = "sending";
       next.claimedAt = now;
-      const { id, kind, body, attempts, ticket } = next;
-      return { id, kind, body, attempts, retriedAt, number: ticket, title: "Lembrete não sai", phone: PHONE };
+      const { id, kind, body, attempts, ticket, inApp, waiting } = next;
+      const title = "Lembrete não sai";
+      return { id, kind, body, attempts, retriedAt, number: ticket, title, phone: PHONE, inApp, waiting };
     },
     async settle(id, { status, attempts, claimedAt }) {
       Object.assign(rows.find((r) => r.id === id)!, { status, attempts, claimedAt });
@@ -105,7 +111,11 @@ describe("fila de avisos do chamado", () => {
   });
 
   it.each([
-    ["received", "Recebemos o chamado #1042: Lembrete não sai. Te aviso por aqui quando tiver novidade 🫧", null],
+    [
+      "received",
+      "Recebemos o chamado #1042. A resposta vai chegar dentro do sistema, e eu te aviso quando chegar 🫧\nhttps://app.bubbly.app.br/ajustes/suporte?chamado=1042",
+      null,
+    ],
     ["reply", "Sobre o chamado #1042:\nJá voltou", "m1"],
     ["ask", "Sobre o chamado #1042:\nJá voltou\n\nMe responde por aqui que eu encaminho.", "m1"],
     ["resolve", "Chamado #1042 resolvido ✅\nJá voltou\n\nDeu certo por aí?", "m1"],
@@ -116,6 +126,34 @@ describe("fila de avisos do chamado", () => {
     expect(await runTicketOutbox(deps(), store)).toEqual({ sent: 1, failed: 0, skipped: 0 });
     expect(sendText).toHaveBeenCalledWith(PHONE, text);
     expect(records).toEqual([{ phone: PHONE, text, answers }]);
+  });
+
+  it.each(["reply", "ask", "resolve", "check", "auto_close"] as const)(
+    "%s de quem responde no sistema: só o aviso com link, sem o texto da equipe",
+    async (kind) => {
+      const { store } = memory([row({ kind, inApp: true })]);
+      await runTicketOutbox(deps(), store);
+      expect(sendText).toHaveBeenCalledWith(PHONE, noticeText(kind, 1042));
+      expect(JSON.stringify(sendText.mock.calls)).not.toContain("Já voltou");
+    },
+  );
+
+  it("lembrete: sai o aviso com link e não mexe no silêncio da conversa", async () => {
+    const { store, records } = memory([row({ kind: "nudge", inApp: true })]);
+    await runTicketOutbox(deps(), store);
+    const text = noticeText("nudge", 1042);
+    expect(sendText).toHaveBeenCalledWith(PHONE, text);
+    expect(records).toEqual([{ phone: PHONE, text, answers: null }]);
+  });
+
+  it.each([
+    ["o chamado já não espera resposta", { inApp: true, waiting: false }],
+    ["o salão encerrou e o link não abre", { inApp: false, waiting: true }],
+  ])("lembrete na fila quando %s: pulado, sem envio", async (_, over) => {
+    const rows = [row({ kind: "nudge", ...over })];
+    expect(await runTicketOutbox(deps(), memory(rows).store)).toEqual({ sent: 0, failed: 0, skipped: 1 });
+    expect(sendText).not.toHaveBeenCalled();
+    expect(rows[0]!.status).toBe("skipped");
   });
 
   it("falha ao gravar no histórico não volta para a fila", async () => {

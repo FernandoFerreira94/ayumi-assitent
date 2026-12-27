@@ -40,9 +40,20 @@ describe("answerTicket", () => {
     expect(await answer()).toMatchObject({ ok: true });
     await settle();
     expect(logAdminAccess).toHaveBeenCalledWith({ userId: "admin", action: "ticket_reply", target: "salao" });
-    expect(pushTargets).toHaveBeenCalledWith("salao", "quem");
+    expect(pushTargets).toHaveBeenCalledWith("salao", "quem", false);
     expect(sendToAll).toHaveBeenCalledTimes(1);
     expect(teamWrite.mock.invocationCallOrder[0]!).toBeLessThan(sendToAll.mock.invocationCallOrder[0]!);
+  });
+
+  it.each([
+    ["ask", true, "A equipe espera sua resposta no chamado #1042."],
+    ["resolve", false, "Novidade no chamado #1042."],
+  ] as const)("%s: o push diz se espera resposta", async (kind, awaits, body) => {
+    teamWrite.mockResolvedValue({ tenantId: "salao", openedBy: "quem" });
+    expect(await answerTicket({ number: 1042, kind, body: "Qual tela?" })).toMatchObject({ ok: true });
+    await settle();
+    expect(pushTargets).toHaveBeenCalledWith("salao", "quem", awaits);
+    expect(sendToAll).toHaveBeenCalledWith({}, port, expect.objectContaining({ body }), new Set(["dona"]));
   });
 
   it("sem conta: registra sem alvo e não manda push", async () => {
@@ -102,7 +113,7 @@ describe("retryTicketMessage", () => {
 describe("sugestão do agente", () => {
   const RUN = "8f4e8a1c-1b2d-4c3e-9f10-123456789abc";
   const approve = (body = "Reconecte o WhatsApp.", runId = RUN) => approveSuggestionAction({ runId, body });
-  const done = { ok: true, tenantId: "salao", openedBy: "quem", number: 1042, edited: false };
+  const done = { ok: true, tenantId: "salao", openedBy: "quem", number: 1042, edited: false, kind: "reply" };
 
   it("sugestão vencida pede para ler a mensagem nova, sem prometer outra investigação", () => {
     expect(ERROR_MESSAGES.SUGGESTION_STALE).toBe("A pessoa escreveu de novo. Confira a mensagem nova antes de responder.");
@@ -152,9 +163,16 @@ describe("sugestão do agente", () => {
     expect(waState).toHaveBeenCalledWith("salao");
     expect(sendPasswordReset).toHaveBeenCalledWith("salao");
     expect(logAdminAccess).toHaveBeenCalledWith({ userId: "admin", action: "ticket_agent_approve", target: "salao" });
-    expect(pushTargets).toHaveBeenCalledWith("salao", "quem");
+    expect(pushTargets).toHaveBeenCalledWith("salao", "quem", false);
     expect(sendToAll).toHaveBeenCalledTimes(1);
     expect(approveSuggestion.mock.invocationCallOrder[0]!).toBeLessThan(sendToAll.mock.invocationCallOrder[0]!);
+  });
+
+  it.each(["ask", "check"])("sugestão '%s': o push avisa que espera resposta", async (kind) => {
+    approveSuggestion.mockResolvedValue({ ...done, kind });
+    expect(await approve()).toMatchObject({ ok: true });
+    await settle();
+    expect(pushTargets).toHaveBeenCalledWith("salao", "quem", true);
   });
 
   it("texto editado registra como edição; sem salão, sem push", async () => {

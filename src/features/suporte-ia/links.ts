@@ -26,6 +26,11 @@ const URL_RE = /https?:\/\/[^\s<>"']+/g;
 /** Os fixos mais o link de cada ficha (com ?aba ou #ancora): a ficha é a fonte dos endereços do app. */
 const ALLOWED: ReadonlySet<string> = new Set([...Object.values(LINKS), ...GUIA.flatMap((f) => (f.link ? [fichaUrl(f.link)] : []))]);
 
+/** O link de um chamado (`ticketLink`): o número varia, o resto não. */
+const TICKET_URL = `${APP_URL}/ajustes/suporte?chamado=`;
+const isAllowed = (url: string) =>
+  ALLOWED.has(url) || (url.startsWith(TICKET_URL) && /^\d+$/.test(url.slice(TICKET_URL.length)));
+
 /** Do mais específico para o mais geral: "link do site para criar a conta" é o cadastro. */
 const PROMISES: [RegExp, string][] = [
   [/\blink\b[^.!?\n]{0,30}\b(criar (a |sua |uma )*conta|cadastro)\b/i, LINKS.signup],
@@ -41,7 +46,7 @@ function split(raw: string): { url: string; tail: string } {
 
 /** O texto traz endereço que `withLinks` trocaria. Serve para quem pode pedir ao modelo que corrija. */
 export function hasUnknownLink(text: string): boolean {
-  return Array.from(text.matchAll(URL_RE), (m) => split(m[0]).url).some((url) => !ALLOWED.has(url));
+  return Array.from(text.matchAll(URL_RE), (m) => split(m[0]).url).some((url) => !isAllowed(url));
 }
 
 /**
@@ -53,7 +58,7 @@ export function withLinks(text: string): string {
   const safe = text.replace(URL_RE, (raw) => {
     hasLink = true;
     const { url, tail } = split(raw);
-    return (ALLOWED.has(url) ? url : LINKS.site) + tail;
+    return (isAllowed(url) ? url : LINKS.site) + tail;
   });
   if (hasLink) return safe;
   const promised = PROMISES.find(([re]) => re.test(safe));

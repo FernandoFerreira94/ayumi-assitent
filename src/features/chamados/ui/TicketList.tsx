@@ -41,7 +41,7 @@ export function TicketList({
 
   const pending = tickets.filter((t) => t.status !== "resolved");
   const resolved = tickets.filter((t) => t.status === "resolved");
-  // Resolvido com novidade fica à vista: é nele que a equipe pergunta se deu certo
+  // Concluído com novidade fica à vista: é nele que está a nota da equipe
   const shown = [...pending, ...resolved.filter((t) => showResolved || t.unread)];
   const clearUrl = () => router.replace(pathname, { scroll: false });
 
@@ -94,7 +94,7 @@ export function TicketList({
           ) : null}
           {shown.length < tickets.length ? (
             <Botao type="button" onClick={() => setShowResolved(true)} className="btn-glass min-h-12 rounded-2xl px-4 font-bold">
-              Ver resolvidos
+              Ver concluídos
             </Botao>
           ) : null}
         </section>

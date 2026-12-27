@@ -3,7 +3,7 @@ import type { AdminTab } from "../admin";
 export const TABS: { tab: AdminTab; label: string; empty: string }[] = [
   { tab: "voce", label: "Precisa de você", empty: "Nenhum chamado esperando você." },
   { tab: "cliente", label: "Com o cliente", empty: "Nenhum chamado esperando o cliente." },
-  { tab: "resolvidos", label: "Resolvidos", empty: "Nenhum chamado resolvido ainda." },
+  { tab: "resolvidos", label: "Concluídos", empty: "Nenhum chamado concluído ainda." },
 ];
 
 /** Endereço da fila, com a aba e (opcional) a folha de um chamado aberta. */

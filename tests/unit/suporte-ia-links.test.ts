@@ -35,6 +35,16 @@ describe("withLinks", () => {
     expect(withLinks("Entre por https://app.bubbly.app.br/login")).toBe("Entre por https://app.bubbly.app.br/login");
     expect(withLinks("Veja https://app.bubbly.app.br/nao-existe.")).toBe("Veja https://bubbly.app.br.");
   });
+  it("link do chamado passa; com outro formato vira o do site", () => {
+    const ok = "Responda em https://app.bubbly.app.br/ajustes/suporte?chamado=1042";
+    expect(withLinks(ok)).toBe(ok);
+    expect(hasUnknownLink(ok)).toBe(false);
+    for (const query of ["chamado=abc", "chamado=1042&x=1"]) {
+      const bad = `https://app.bubbly.app.br/ajustes/suporte?${query}`;
+      expect(withLinks(bad)).toBe("https://bubbly.app.br");
+      expect(hasUnknownLink(bad)).toBe(true);
+    }
+  });
   it("link de outro assunto não ganha endereço", () => {
     const t = "Divulgue o link público do seu estúdio no Instagram.";
     expect(withLinks(t)).toBe(t);

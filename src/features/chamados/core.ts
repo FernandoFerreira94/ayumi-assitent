@@ -6,7 +6,7 @@ import { phoneKey } from "@/features/suporte-ia/identify";
 import { SUPPORT_MAX_PER_HOUR } from "@/features/support/rules";
 import type { Role } from "@/features/team/permissions";
 import { canReopen, NEW_PER_DAY, nextStatus, titleFrom, type TicketStatus } from "./rules";
-import { receivedText } from "./texts";
+import { receivedBody } from "./texts";
 
 export type Viewer = { userId: string; role: Role };
 export type TicketRow = {
@@ -21,7 +21,8 @@ export type TicketRow = {
   checking: boolean;
 };
 export type TicketMessage = { id: string; author: "customer" | "team" | "system"; body: string; createdAt: Date };
-export type TicketDetail = TicketRow & { messages: TicketMessage[] };
+/** `note`: o que a equipe escreveu ao concluir; sai da conversa para aparecer em destaque. */
+export type TicketDetail = TicketRow & { messages: TicketMessage[]; note: string | null };
 export type WriteResult = "sent" | "reopened" | "not_found" | "closed" | "rate_limited";
 
 /** ÚNICO ponto do recorte por papel: a dona vê todos; os outros, só os que abriram (chamado pode falar de dinheiro). */
@@ -72,31 +73,62 @@ export async function listTickets(tx: Tx, v: Viewer): Promise<TicketRow[]> {
   return rows.map(toRow);
 }
 
+/** Perguntas e encerramentos da equipe ou do sistema (`wa_kind`), para achar a nota que ainda vale. */
+const CYCLE: ReadonlySet<string> = new Set(["ask", "check", "resolve", "auto_close"]);
+
 export async function getTicket(tx: Tx, v: Viewer, number: number): Promise<TicketDetail | null> {
   const [t] = await tx.execute<Row & { id: string }>(sql`
     select support_tickets.id, ${ROW} from support_tickets
     where support_tickets.number = ${number} and ${visibleTo(v)}`);
   if (!t) return null;
   // Abrir grava a mensagem e o "recebemos" na mesma transação (mesmo horário): a da pessoa vem antes
-  const messages = await tx.execute<{ id: string; author: TicketMessage["author"]; body: string; created_at: string | Date }>(sql`
+  const messages = await tx.execute<{
+    id: string;
+    author: TicketMessage["author"];
+    body: string;
+    created_at: string | Date;
+    wa_kind: string | null;
+  }>(sql`
     select * from (
-      select id, author, body, created_at from support_ticket_messages
+      select id, author, body, created_at, wa_kind from support_ticket_messages
       where ticket_id = ${t.id} order by created_at desc limit 200
     ) m order by created_at, (author <> 'customer'), id`);
+  // Encerrar de novo sempre passa por uma destas: se a última não é "concluir", a nota antiga não vale mais
+  const last = messages.findLast((m) => CYCLE.has(m.wa_kind ?? ""));
+  const closing = t.status === "resolved" && last?.wa_kind === "resolve" ? last : null;
   return {
     ...toRow(t),
-    messages: messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: new Date(m.created_at) })),
+    note: closing?.body ?? null,
+    messages: messages
+      .filter((m) => m !== closing)
+      .map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: new Date(m.created_at) })),
   };
 }
 
-/** Quantos chamados têm novidade e qual foi o último (selo do menu e cartão do Painel). */
-export async function unreadTickets(tx: Tx, v: Viewer): Promise<{ count: number; latest: number | null }> {
+/**
+ * Quantos chamados têm novidade e qual foi o último (selo do menu e cartão do Painel). `except`: chamado que a tela
+ * já mostra de outro jeito e não entra na conta.
+ */
+export async function unreadTickets(tx: Tx, v: Viewer, except?: number): Promise<{ count: number; latest: number | null }> {
   const [r] = await tx.execute<{ count: number; latest: string | number | null }>(sql`
     select count(distinct support_tickets.id)::int as count,
            (array_agg(support_tickets.number order by m.created_at desc))[1] as latest
     from support_tickets join support_ticket_messages m on m.ticket_id = support_tickets.id
-    where ${visibleTo(v)} and ${NEWS}`);
+    where ${visibleTo(v)} and ${NEWS} ${except === undefined ? sql`` : sql`and support_tickets.number <> ${except}`}`);
   return { count: r?.count ?? 0, latest: r?.latest == null ? null : Number(r.latest) };
+}
+
+/**
+ * Chamado em que a equipe espera esta pessoa (alerta do Painel: ler não tira). Só de quem abriu; sem autor
+ * conhecido, da dona.
+ */
+export async function waitingTicket(tx: Tx, v: Viewer): Promise<{ number: number; title: string } | null> {
+  const orphan = v.role === "owner" ? sql`or opened_by is null` : sql``;
+  const [t] = await tx.execute<{ number: string | number; title: string }>(sql`
+    select number, title from support_tickets
+    where status = 'waiting' and (opened_by = ${v.userId} ${orphan})
+    order by status_changed_at desc limit 1`);
+  return t ? { number: Number(t.number), title: t.title } : null;
 }
 
 /** Serializa as escritas do salão: os limites não estouram com toques em paralelo. */
@@ -104,14 +136,19 @@ const lockSalon = (tx: Tx) =>
   tx.execute(sql`select pg_advisory_xact_lock(hashtext('support:' || current_setting('app.tenant_id')))`);
 
 /**
- * Telefone do login, nunca o comercial (pode ser o da recepção). `memberships` só o dono do banco lê, então chame
- * ANTES do `withTenant`: pedir outra conexão com a transação do salão aberta pode travar o pool.
+ * Telefone do login: o do vínculo, senão o do cadastro de profissional. Só a dona cai no comercial (nos outros
+ * pode ser o da recepção). `memberships` só o dono do banco lê, então chame ANTES do `withTenant`: pedir outra
+ * conexão com a transação do salão aberta pode travar o pool.
  */
 export async function loginPhone(userId: string, tenantId: string): Promise<string | null> {
-  const [member] = await getDb().execute<{ phone_e164: string | null }>(
-    sql`select phone_e164 from memberships where user_id = ${userId} and tenant_id = ${tenantId}`,
-  );
-  return member?.phone_e164 || null;
+  const [member] = await getDb().execute<{ phone: string | null }>(sql`
+    select coalesce(nullif(m.phone_e164, ''), nullif(p.phone_e164, ''),
+                    case when m.role = 'owner' then nullif(t.business_phone, '') end) as phone
+    from memberships m
+    join tenants t on t.id = m.tenant_id
+    left join professionals p on p.id = m.professional_id and p.tenant_id = m.tenant_id
+    where m.user_id = ${userId} and m.tenant_id = ${tenantId}`);
+  return member?.phone || null;
 }
 
 export async function openTicket(
@@ -128,8 +165,8 @@ export async function openTicket(
 
   const title = titleFrom(body);
   const [ticket] = await tx.execute<{ id: string; number: string | number }>(sql`
-    insert into support_tickets (tenant_id, phone, phone_key, opened_by, source, title, status, waiting_since)
-    values (${tenantId}, ${phone}, ${phone ? phoneKey(phone) : null}, ${v.userId}, 'app', ${title}, 'open', now())
+    insert into support_tickets (tenant_id, phone, phone_key, opened_by, source, title, status, waiting_since, in_app)
+    values (${tenantId}, ${phone}, ${phone ? phoneKey(phone) : null}, ${v.userId}, 'app', ${title}, 'open', now(), true)
     returning id, number`);
   const number = Number(ticket!.number);
   await tx.execute(sql`
@@ -137,7 +174,7 @@ export async function openTicket(
     values (${ticket!.id}, ${tenantId}, 'customer', ${v.userId}, ${body})`);
   await tx.execute(sql`
     insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status)
-    values (${ticket!.id}, ${tenantId}, 'system', ${receivedText(number, title)}, 'received',
+    values (${ticket!.id}, ${tenantId}, 'system', ${receivedBody(number)}, 'received',
       ${phone ? "pending" : "none"})`);
   return { status: "opened", number };
 }
