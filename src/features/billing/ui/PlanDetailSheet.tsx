@@ -5,6 +5,8 @@ import { Icon, IconTile } from "@/components/ui/Icon";
 import { BotaoLink } from "@/components/ui/Botao";
 import { formatBRL } from "@/lib/dates";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
+import { payHref } from "../site-choice";
+import { primary } from "./pay-shared";
 import { PlanSheetShell } from "./PlanSheetShell";
 import { Aba, Abas } from "@/components/ui/Abas";
 
@@ -31,17 +33,32 @@ export function Includes({ items }: { items: string[] }) {
   );
 }
 
-/** Detalhe de um plano de Meu plano, numa folha. Só informa: assinar e mudar de plano são em /assinar. */
+export type PlanAction = "subscribe" | "change" | null;
+
+/** Caminho da folha para o pagamento: quem não assina vai com o plano e o período escolhidos; quem já assina, à tela do plano. */
+function PayLink({ action, planId, interval }: { action: PlanAction; planId: PlanId; interval: BillingInterval }) {
+  if (!action) return null;
+  return (
+    <BotaoLink acao href={action === "change" ? payHref() : payHref({ planId, interval, autoAgenda: false })} className={primary}>
+      {action === "change" ? "Mudar plano ou período" : "Assinar este plano"}
+    </BotaoLink>
+  );
+}
+
+/** Detalhe de um plano de Meu plano, numa folha. Não troca nada aqui: assinar e mudar de plano são em /assinar. */
 export function PlanDetailSheet({
   which,
   onOpenChange,
   interval,
   accountPlan,
+  action = null,
 }: {
   which: PlanKey | null;
   onOpenChange: (open: boolean) => void;
   interval: BillingInterval;
   accountPlan: "individual" | "empresa";
+  /** null = sem caminho para pagar (cadastro fechado, cortesia, cobrança atrasada). */
+  action?: PlanAction;
 }) {
   const [size, setSize] = useState<PlanId>(TEAM[0]!.id);
   const per = interval === "year" ? "ano" : "mês";
@@ -70,7 +87,10 @@ export function PlanDetailSheet({
         {head("user", "lavender", "Individual", price("individual"))}
         <Includes items={INCLUDES.individual} />
         {accountPlan === "individual" ? (
-          <p className="rounded-2xl bg-soft px-4 py-3 text-center text-sm font-bold">É o seu plano</p>
+          <>
+            <p className="rounded-2xl bg-soft px-4 py-3 text-center text-sm font-bold">É o seu plano</p>
+            <PayLink action={action} planId="individual" interval={interval} />
+          </>
         ) : (
           <p className="text-sm font-semibold text-muted">O Individual é para uma profissional só.</p>
         )}
@@ -107,9 +127,12 @@ export function PlanDetailSheet({
         </div>
         <Includes items={INCLUDES.empresa} />
         {accountPlan === "empresa" ? (
-          <BotaoLink href="/equipe" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
-            Ver minha equipe
-          </BotaoLink>
+          <>
+            <PayLink action={action} planId={size} interval={interval} />
+            <BotaoLink href="/equipe" className="btn-glass flex min-h-12 items-center justify-center rounded-2xl px-5 font-bold">
+              Ver minha equipe
+            </BotaoLink>
+          </>
         ) : null}
       </>
     );

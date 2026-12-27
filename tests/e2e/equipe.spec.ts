@@ -5,6 +5,7 @@ import { lastCodeSentTo } from "./fake-whatsapp";
 import { expect, test, PAGE_TOUR_IDS } from "./fixtures";
 import { abrirMenu, adicionarProfissional, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
 import { semPilula } from "./sem-pilula";
+import { motorSemDesenho } from "./sem-webgl2";
 
 test("dona adiciona profissional, gera o convite e desativa", async ({ page }) => {
   // Equipe saiu de Ajustes (segmento 2A): chega-se pelo menu, no grupo Gestão
@@ -23,6 +24,9 @@ test("dona adiciona profissional, gera o convite e desativa", async ({ page }) =
   await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
   await sheet.getByRole("button", { name: /Reenviar convite|Convidar/ }).first().click();
   await expect(sheet.getByRole("button", { name: "Enviar convite" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Cancelar" }).click();
+  await sheet.getByRole("button", { name: "Mais" }).click();
+  await page.getByRole("menuitem", { name: /^Desativar/ }).click();
   await sheet.getByRole("button", { name: "Desativar profissional" }).click();
   await expect(page.getByText(`Profissional desativado: ${nome}`)).toBeVisible();
 });
@@ -362,4 +366,72 @@ test("celular: Esc no Mais fecha só o menu, e o nome longo não alarga a ficha"
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const scroll = page.getByTestId("team-sheet-scroll");
   expect(await scroll.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("celular com vidro: cada assunto da ficha abre sem deslocamento lateral", async ({ page, context }) => {
+  test.slow();
+  // Sem pintar: no CI (sem placa de vídeo) o vidro animando nunca deixa o botão "parado" para o clique
+  await motorSemDesenho(context);
+  const CONTA = "e2e-vidro-equipe";
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const { nome, tid } = await salaoComBia(page, sql, "18");
+  // A dona do salão passa a ser a conta que vê o Liquid Glass (ADMIN_USER_IDS em playwright.config.ts)
+  const sessao = randomUUID().replace(/-/g, "");
+  await sql`delete from memberships where user_id = ${CONTA}`;
+  await sql`insert into "user" (id, name, email, "emailVerified")
+    values (${CONTA}, 'Dona', ${`${CONTA}@e2e.test`}, true) on conflict (id) do nothing`;
+  await sql`update memberships set user_id = ${CONTA} where tenant_id = ${tid}`;
+  await sql`insert into tenant_features (tenant_id, commission_enabled) values (${tid}, true)
+    on conflict (tenant_id) do update set commission_enabled = true`;
+  await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${sessao}, ${CONTA})`;
+  await sql.end();
+  const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(sessao).digest("base64");
+  await context.clearCookies();
+  await context.addCookies([
+    { name: "better-auth.session_token", value: encodeURIComponent(`${sessao}.${sig}`), domain: "localhost", path: "/" },
+  ]);
+
+  const sheet = page.getByRole("dialog");
+  const scroll = page.getByTestId("team-sheet-scroll");
+  // Mede a folha e tudo dentro dela: um elemento largo ou já rolado para o lado aparece aqui
+  const semDeslocamento = async (onde: string) => {
+    const ruins = await scroll.evaluate((root) => {
+      const caixa = root.getBoundingClientRect();
+      return [root, ...root.querySelectorAll<HTMLElement>("*")]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          const rola = ["auto", "scroll", "hidden"].includes(getComputedStyle(el).overflowX);
+          if (el === root || rola) if (el.scrollLeft !== 0) return true;
+          if (el === root && el.scrollWidth > el.clientWidth) return true;
+          // Enfeite de fundo (vazio e solto) vaza de propósito e é cortado pelo cartão
+          if (getComputedStyle(el).position === "absolute" && !el.textContent?.trim() && !el.matches("button, input"))
+            return false;
+          return r.width > 1 && (r.left < caixa.left - 1 || r.right > caixa.right + 1);
+        })
+        .map((el) => `${el.tagName}.${el.getAttribute("class")} ${Math.round(el.getBoundingClientRect().left)}`)
+        .slice(0, 8);
+    });
+    expect(ruins, onde).toEqual([]);
+  };
+
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto("/equipe");
+    await page.getByRole("button", { name: new RegExp(nome) }).click();
+    await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
+    await semDeslocamento(`perfil ${width}`);
+    // "Papel" só existe para quem já entrou no app; a Bia deste teste ainda não
+    for (const assunto of ["Nome e cor", "Horários", "Vínculo", "Como recebe"]) {
+      await sheet.getByRole("button", { name: `Editar ${assunto}` }).click();
+      await expect(sheet.getByRole("list", { name: "Cadastro" })).toHaveCount(0);
+      if (assunto === "Como recebe") {
+        await sheet.getByRole("radio", { name: "Pix", exact: true }).click();
+        await sheet.getByLabel(/Chave/).first().fill("x".repeat(65) + "@exemplo.com");
+      }
+      await semDeslocamento(`${assunto} ${width}`);
+      await page.screenshot({ path: `test-results/ficha/${assunto.replaceAll(" ", "-")}-${width}.png` });
+      await page.goto("/equipe");
+      await page.getByRole("button", { name: new RegExp(nome) }).click();
+    }
+  }
 });
