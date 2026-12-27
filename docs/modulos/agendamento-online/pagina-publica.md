@@ -14,7 +14,7 @@ Parte da ficha [Agendamento online](../agendamento-online.md).
 - Testes: `tests/unit/public-pay-rules.test.ts` (`canPayFor`, `payChoices`), `tests/e2e/agendamento-online.spec.ts` (celular e desktop: lembrar, Olá, Repetir, Ver todas, Não é você?, convite, fila, pagar com Mercado Pago de mentira no banco).
 
 ## Liquid Glass (24/12)
-- Ligado em todo link (`glassForVisitors`; `LIQUID_GLASS=off` desliga). `page.tsx` calcula no servidor e passa por `LinkGlassProvider`.
+- Ligado em todo link: `features/public-booking/glass.ts` (`linkGlass`; `LIQUID_GLASS=off` desliga, `admin` liga só no link cujo dono é a conta WebCode). `page.tsx` calcula no servidor e passa por `LinkGlassProvider`; nenhum id de usuário vai ao navegador.
 - `features/public-booking/LinkGlass.tsx` (usado também em Ajustes e no Aprovar) tem as peças com os dois visuais (`LinkButton`, `LinkField`, `Choice`, `MultiChoice`, `Steps`, `CodeField`, `sweepTo`) e `LinkSubmit.tsx` o botão de enviar. Regra e fluxo ficam uma vez só no `BookingFlow`; botão, campo ou escolha nova na página usa essas peças. Sem a chave: botões `aria-pressed` de sempre e o motor não é baixado.
 - Só no vidro: etapas no topo, escolhas viram grupo de rádio com setas do teclado, código confere no 6º número (errado, limpa o campo) e onda verde só em horário confirmado (não em "aguardando ok" nem indo pagar). Sem WebGL2 ou com movimento reduzido, fica o fundo em CSS (`.link-*` no `globals.css`) e a tela troca direto.
 - Kit em `src/components/liquid-glass/`: cópia do `webcode-design`, não editar. Desenho: `docs/superpowers/specs/2026-12-24-link-agendamento-liquid-glass-design.md`.

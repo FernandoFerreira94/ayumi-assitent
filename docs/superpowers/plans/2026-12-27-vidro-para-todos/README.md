@@ -12,8 +12,9 @@
 
 ## Decisões
 
-- `flag.ts`: `glassForVisitors(env)` (= não é `off`), `glassEnabled(userId, env)` (logado e não `off`), `glassPreview(userId, env)` (`glassEnabled` e admin). O valor `all` deixa de existir.
-- Link e tela de entrar usam `glassForVisitors`; saem `aparelho.ts` (cookie) e `public-booking/glass.ts` (consulta do dono).
+- `flag.ts`: `glassForVisitors(env)` (= não é `off`), `glassEnabled(userId, env)` (logado e não `off`), `glassPreview(userId, env)` (`glassEnabled` e admin). O valor `all` deixa de existir; `admin` volta à liberação só da WebCode.
+- Link (`linkGlass`) e tela de entrar (`glassOnDevice`) valem para todos; cookie e consulta do dono só no modo `admin`.
+- O e2e sobe com `LIQUID_GLASS=admin`: 199 specs foram escritos para o visual antigo e várias threads mexem neles; migrar é uma tarefa à parte.
 - Novidades não vistas: `useGlassPreview()` no cliente e `html[data-vidro-previa]` no CSS.
 - Sem placa de vídeo: `features/glass/placa.ts` faz `getContext("webgl"|"webgl2")` devolver `null` quando `failIfMajorPerformanceCaveat` falha; o kit cai no fundo do CSS sozinho, sem editar `components/liquid-glass`. No site, `vidro-liga.js` não baixa o motor.
 - Site: `PARA_TODOS = true` (`?vidro=0` ainda desliga).

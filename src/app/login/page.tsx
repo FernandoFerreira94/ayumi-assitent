@@ -15,7 +15,7 @@ import { appleConfig } from "@/features/auth/apple";
 import { INVITE_COOKIE } from "@/features/team/invite";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { GlassSync } from "@/features/glass/GlassSync";
-import { glassForVisitors } from "@/features/glass/flag";
+import { GLASS_COOKIE, glassOnDevice } from "@/features/glass/aparelho";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = {
@@ -56,7 +56,8 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
     <StoreGate store={store} mascot={mascot}>
       <main data-mascot={mascot}>
         <MascotSync value={mascot} persist={false} />
-        <GlassSync on={glassForVisitors()} />
+        {/* Aparelho em que a conta com a chave já entrou vê o vidro aqui também */}
+        <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
         <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null}>
           <LaunchNotice className="mt-6" iosStore={isIosStoreApp(userAgent)} />

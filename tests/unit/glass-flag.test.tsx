@@ -18,6 +18,12 @@ describe("chave do vidro", () => {
     expect(glassForVisitors(off)).toBe(false);
     expect(glassPreview("dona", off)).toBe(false);
   });
+  it("admin volta à liberação só da conta WebCode", () => {
+    const so = { ...env, LIQUID_GLASS: "admin" };
+    expect(glassEnabled("dona", so)).toBe(true);
+    expect(glassEnabled("cliente", so)).toBe(false);
+    expect(glassForVisitors(so)).toBe(false);
+  });
   it("o que ainda não foi aprovado fica só na conta WebCode", () => {
     expect(glassPreview("dona", env)).toBe(true);
     expect(glassPreview("cliente", env)).toBe(false);
