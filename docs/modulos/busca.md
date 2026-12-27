@@ -16,6 +16,7 @@ Atualizado em 26/12/2026.
 ## Em vidro (só com a chave, prancha 13)
 - `features/search/BuscaVidro.tsx` usa o `glass-search` do kit: campo que cresce, fontes Clientes, Serviços e Telas, e "Mais usados" enquanto está vazio. `SearchHost` escolhe entre ela e a lista de sempre; se o arquivo do vidro não baixar, fica a de sempre.
 - Dados: `data-core.ts` (consulta por estabelecimento, respeita o que o profissional pode ver) e `actions.ts` (`searchDataAction`, só leitura). O texto digitado nunca vai para log. "Telas" espera até 3 s pelos dados para o destaque não pular de linha.
+- **No celular** (com ou sem a chave) não usa a `BuscaVidro`: a `ScreenSearch` do `SearchHost` põe o campo embaixo, junto do teclado, e a lista cresce para cima com o melhor resultado mais perto do campo. Com a chave, acha também clientes e serviços (filtros acima do campo). A lista leva `data-vaul-no-drag` (rolar não puxa a folha). Teste: `vidro-padrao.spec.ts` com o teclado falso de `tests/e2e/teclado-falso.ts`.
 - Cliente abre a ficha; serviço abre `/servicos?q=<nome>` já filtrado (`ServicesCatalog startQuery`).
 
 ## Como acrescentar um destino

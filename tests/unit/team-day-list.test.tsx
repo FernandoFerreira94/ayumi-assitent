@@ -41,6 +41,26 @@ describe("lista do dia em Todas (celular)", () => {
     expect(rows[0]).toHaveTextContent("● Bia");
   });
 
+  it("só o concluído ganha borda verde e ✓", () => {
+    render(
+      <TeamDayList
+        date="2030-01-07"
+        columns={columns}
+        appointments={[{ ...appt("a", 540, "p1"), status: "done" as const }, appt("b", 600, "p1")]}
+        blocks={[{ id: "f", start: 720, end: 780, reason: "Feriado", professionalId: null }]}
+        onOpen={vi.fn()}
+      />,
+    );
+    const [done, ...others] = screen.getAllByRole("button");
+    expect(done).toHaveClass("border-ok!");
+    expect(done!.querySelector("svg.text-ok")).not.toBeNull();
+    expect(done).toHaveAccessibleName("09:00, Cliente a, Unha, com Ana, concluído");
+    for (const row of others) {
+      expect(row).not.toHaveClass("border-ok!");
+      expect(row.querySelector("svg")).toBeNull();
+    }
+  });
+
   it("tocar abre o agendamento", () => {
     const onOpen = vi.fn();
     list(onOpen);

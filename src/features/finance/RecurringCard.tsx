@@ -8,6 +8,7 @@ import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
+import { confirmIdentity } from "@/features/native/lock";
 import { notify } from "@/components/feedback/toast";
 import { formatBRL, formatMonthYear } from "@/lib/dates";
 import { messageFor, type ActionResult } from "@/lib/errors";
@@ -224,8 +225,10 @@ function EditRecurringSheet({
   }, null);
   const err = state && !state.ok ? state : null;
 
-  function status(next: RecurringStatus) {
+  async function status(next: RecurringStatus) {
     if (!shown) return;
+    // Só encerrar não tem volta; o "Tentar de novo" passa por aqui outra vez
+    if (next === "ended" && !(await confirmIdentity("Encerrar a despesa fixa"))) return;
     setBusyKind(next);
     startBusy(async () => {
       const res = await orOffline(setRecurringStatus(shown.id, next));

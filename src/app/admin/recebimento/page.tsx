@@ -5,6 +5,7 @@ import { AdminShell } from "@/features/admin/ui/AdminShell";
 import { ReceiverPanel } from "@/features/admin/ui/ReceiverPanel";
 import { billingOAuthEnabled, loadReceiverView } from "@/features/billing/receiver";
 import { isReceiverFlash } from "@/features/billing/receiver-urls";
+import { requireSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Recebimento" };
 
@@ -41,6 +42,7 @@ export default async function AdminReceiverPage({ searchParams }: { searchParams
           cards: v.cards,
           pix: v.pix,
           canConnect: billingOAuthEnabled(),
+          hasAuthenticator: !!(await requireSession()).user.twoFactorEnabled,
         }}
       />
     </AdminShell>

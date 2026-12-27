@@ -5,24 +5,47 @@ import { lazy, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { Mascot } from "@/components/brand/Mascot";
 import { BotaoLink } from "@/components/ui/Botao";
+import { CampoBusca } from "@/components/ui/CampoBusca";
 import { FecharVidro, SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useIsWide } from "@/lib/use-media";
 import { CATALOG, POPULAR_IDS, type SearchItem } from "./catalog";
+import type { Found, FoundData } from "./data-core";
 import { nearMiss, normalize, searchCatalog, type Hit } from "./match";
 import { OPEN_SEARCH_EVENT } from "./open";
 import { pushRecent, readRecent } from "./recent";
 import { runSearchAction } from "./run-action";
+import { useData } from "./use-search-data";
 import { Reserva } from "@/components/ui/Reserva";
 
 const BuscaVidro = lazy(() => import("./BuscaVidro").then((m) => ({ default: m.BuscaVidro })));
 
 const MAX_QUERY = 200;
 const BY_ID = new Map(CATALOG.map((i) => [i.id, i]));
+const FILTROS = [
+  { id: "clientes", label: "Clientes" },
+  { id: "servicos", label: "Serviços" },
+  { id: "telas", label: "Telas" },
+] as const;
 
 type Row = { item: SearchItem; hit?: Hit };
+type Filtro = (typeof FILTROS)[number]["id"];
+
+/** Cliente ou serviço com o formato de uma linha do catálogo, para a mesma lista mostrar os três. */
+const foundRow = (f: Found, icon: "user" | "scissors", path: string): Row => ({
+  item: {
+    id: f.id,
+    title: f.title,
+    subtitle: f.subtitle,
+    path,
+    icon,
+    tint: "lavender",
+    keywords: [],
+    target: { href: f.href },
+  },
+});
 
 function Highlight({ text, ranges }: { text: string; ranges: [number, number][] }) {
   if (ranges.length === 0) return text;
@@ -85,7 +108,8 @@ function ResultRow({
 function usePick(onClose: () => void) {
   const router = useRouter();
   return (item: SearchItem) => {
-    pushRecent(item.id);
+    // Cliente e serviço não entram em "Últimos": o id deles não está no catálogo
+    if (BY_ID.has(item.id)) pushRecent(item.id);
     onClose();
     if ("action" in item.target) runSearchAction(item.target.action);
     else router.push(item.target.href);
@@ -122,6 +146,9 @@ type PanelProps = { onClose: () => void; closeButton: React.ReactNode };
 /** Na conta com vidro, a lupa da prancha 13 (acha também clientes e serviços); nas outras, a de sempre. */
 function SearchPanel(props: PanelProps) {
   const glass = useSurfaceGlass();
+  const wide = useIsWide();
+  // No celular o campo fica embaixo, junto do teclado; o campo de vidro da biblioteca só abre para baixo
+  if (!wide) return <ScreenSearch {...props} baixo comDados={glass} />;
   if (!glass) return <ScreenSearch {...props} />;
   return (
     <Reserva fallback={<div className="flex justify-end">{props.closeButton}</div>} failed={<ScreenSearch {...props} />}>
@@ -132,23 +159,67 @@ function SearchPanel(props: PanelProps) {
   );
 }
 
-/** Miolo da busca (campo, lista, vazio, sem resultado). Igual na folha do celular e no diálogo do desktop. */
-function ScreenSearch({ onClose, closeButton }: PanelProps) {
+/**
+ * Miolo da busca (campo, lista, vazio, sem resultado).
+ * `baixo` (celular): o campo vai para o fim e a lista cresce para cima, com o melhor resultado mais perto dele.
+ * `comDados` (conta com vidro no celular): acha também clientes e serviços, com os filtros acima do campo.
+ */
+function ScreenSearch({
+  onClose,
+  closeButton,
+  baixo = false,
+  comDados = false,
+}: PanelProps & { baixo?: boolean; comDados?: boolean }) {
   const pick = usePick(onClose);
   const listId = useId();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
+  const [filtro, setFiltro] = useState<Filtro | null>(null);
+  const [data, setData] = useState<{ term: string; found: FoundData } | null>(null);
+  const { ask, failed } = useData();
   const { recent, popular } = useSuggestions();
 
-  const searching = normalize(q).length >= 3;
-  const hits = searching ? searchCatalog(q) : [];
-  const rows: Row[] = searching
-    ? hits.map((h) => ({ item: h.item, hit: h }))
-    : [...recent, ...popular].map((item) => ({ item }));
-  const empty = searching && hits.length === 0;
-  const near = empty ? nearMiss(q) : null;
+  const term = q.trim().slice(0, MAX_QUERY);
+  const searching = comDados ? term !== "" : normalize(q).length >= 3;
+  const listing = searching || filtro !== null;
+  const wantsData = comDados && listing;
+  const found = wantsData ? data?.found : undefined;
+  const pending = wantsData && data?.term !== term && !failed;
+
+  useEffect(() => {
+    if (!wantsData) return;
+    const stop = new AbortController();
+    ask(term, stop.signal)
+      .then((result) => !stop.signal.aborted && setData({ term, found: result }))
+      // A falha vira o aviso de `failed`
+      .catch(() => {});
+    return () => stop.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ask` só usa refs; o que muda a pergunta é o texto
+  }, [term, wantsData]);
+
+  const screens: Row[] = searching
+    ? searchCatalog(q).map((h) => ({ item: h.item, hit: h }))
+    : CATALOG.map((item) => ({ item }));
+  const groups: { label: string; rows: Row[] }[] = !listing
+    ? [
+        { label: "Últimos que você abriu", rows: recent.map((item) => ({ item })) },
+        { label: "Mais usados", rows: popular.map((item) => ({ item })) },
+      ]
+    : comDados
+      ? [
+          { id: "clientes", label: "Clientes", rows: (found?.clients ?? []).map((f) => foundRow(f, "user", "Clientes")) },
+          { id: "servicos", label: "Serviços", rows: (found?.services ?? []).map((f) => foundRow(f, "scissors", "Serviços")) },
+          { id: "telas", label: "Telas", rows: screens },
+        ].filter((g) => !filtro || g.id === filtro)
+      : [{ label: `${screens.length === 1 ? "1 resultado" : `${screens.length} resultados`}`, rows: screens }];
+  const rows = groups.flatMap((g) => g.rows);
+  const empty = listing && !pending && rows.length === 0;
+  const near = empty && term ? nearMiss(q) : null;
   const optionId = (i: number) => `${listId}-${i}`;
   const current = Math.min(active, Math.max(rows.length - 1, 0));
+  // Embaixo a lista é invertida: o "próximo" resultado está acima
+  const nextKey = baixo ? "ArrowUp" : "ArrowDown";
+  const stack = baixo ? "flex flex-col-reverse" : "grid content-start";
 
   useEffect(() => {
     document.getElementById(`${listId}-${current}`)?.scrollIntoView?.({ block: "nearest" });
@@ -158,7 +229,7 @@ function ScreenSearch({ onClose, closeButton }: PanelProps) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (rows.length === 0) return;
-      setActive((current + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length);
+      setActive((current + (e.key === nextKey ? 1 : rows.length - 1)) % rows.length);
     } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       const row = rows[current];
       if (row) {
@@ -168,90 +239,158 @@ function ScreenSearch({ onClose, closeButton }: PanelProps) {
     }
   };
 
-  const section = (label: string, from: number, count: number) =>
-    count > 0 ? (
-      <div key={label} role="group" aria-label={label} className="grid gap-2">
-        <h3 aria-hidden="true" className="px-1 text-xs font-bold uppercase tracking-wide text-muted">{label}</h3>
-        {rows.slice(from, from + count).map((row, i) => (
+  let from = 0;
+  const sections = groups.map((g) => {
+    if (g.rows.length === 0) return null;
+    const start = from;
+    from += g.rows.length;
+    const title = (
+      <h3 aria-hidden="true" className="px-1 text-xs font-bold uppercase tracking-wide text-muted">
+        {g.label}
+      </h3>
+    );
+    return (
+      <div key={g.label} role="group" aria-label={g.label} className={`${stack} gap-2`}>
+        {baixo ? null : title}
+        {g.rows.map((row, i) => (
           <ResultRow
             key={row.item.id}
             row={row}
-            id={optionId(from + i)}
-            active={from + i === current}
+            id={optionId(start + i)}
+            active={start + i === current}
             onPick={() => pick(row.item)}
-            onHover={() => setActive(from + i)}
+            onHover={() => setActive(start + i)}
           />
         ))}
+        {/* Na coluna invertida, o último é o de cima */}
+        {baixo ? title : null}
       </div>
+    );
+  });
+
+  const inputProps = {
+    role: "combobox",
+    "aria-label": comDados ? "Buscar no Bubbly" : "O que você procura?",
+    "aria-expanded": true,
+    "aria-controls": listId,
+    "aria-activedescendant": rows.length > 0 ? optionId(current) : undefined,
+    "aria-autocomplete": "list",
+    autoFocus: true,
+    enterKeyHint: "go",
+    autoComplete: "off",
+    autoCorrect: "off",
+    spellCheck: false,
+    maxLength: MAX_QUERY,
+    placeholder: comDados ? "Buscar" : "O que você procura?",
+    value: q,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      setQ(e.target.value);
+      setActive(0);
+    },
+    onKeyDown,
+  } as const;
+
+  const campo = comDados ? (
+    <CampoBusca {...inputProps} />
+  ) : (
+    <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line bg-surface px-3">
+      <Icon name="search" size={20} className="text-muted" />
+      <input {...inputProps} type="search" className="min-h-12 min-w-0 flex-1 bg-transparent text-base font-semibold outline-none" />
+    </label>
+  );
+
+  const list = (
+    <>
+      <div id={listId} role="listbox" aria-label="Resultados" className={`${stack} gap-3`}>
+        {sections}
+      </div>
+
+      {empty ? (
+        <div className="grid shrink-0 justify-items-center gap-3 px-2 py-4 text-center">
+          {/* Com o teclado aberto a arte sai, para o texto e o botão caberem */}
+          <span className={baixo ? "[html[data-kb]_&]:hidden" : undefined}>
+            <Mascot mood="thinking" size={72} season={null} />
+          </span>
+          <p className="text-lg font-bold">
+            {term ? <>Ainda não tem &ldquo;{term}&rdquo;</> : "Nada por aqui ainda"}
+          </p>
+          {term ? (
+            <>
+              <p className="text-sm font-semibold text-muted">
+                Conte pra gente o que você precisa. A equipe recebe o pedido.
+              </p>
+              <BotaoLink
+                href={`/ajustes/suporte?texto=${encodeURIComponent(term)}`}
+                onClick={onClose}
+                className="btn-tint inline-flex min-h-12 items-center justify-center rounded-full px-6 text-base font-bold"
+              >
+                Pedir ao suporte
+              </BotaoLink>
+            </>
+          ) : null}
+          {near ? (
+            <div className="grid w-full gap-2 pt-2 text-left">
+              <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">Talvez seja isto</h3>
+              <ResultRow row={{ item: near.item }} onPick={() => pick(near.item)} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+
+  const warning =
+    comDados && failed ? (
+      <p role="status" className="px-1 text-sm font-semibold text-muted">
+        Não deu para procurar clientes e serviços. Confira a internet e escreva de novo.
+      </p>
     ) : null;
 
+  if (!baixo)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="flex items-center gap-2">
+          {campo}
+          {closeButton}
+        </div>
+        <div className={`${SHEET_SCROLL} grid content-start gap-3 !px-0`}>{list}</div>
+      </div>
+    );
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line bg-surface px-3">
-          <Icon name="search" size={20} className="text-muted" />
-          <input
-            type="search"
-            role="combobox"
-            aria-label="O que você procura?"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-activedescendant={rows.length > 0 ? optionId(current) : undefined}
-            aria-autocomplete="list"
-            autoFocus
-            enterKeyHint="go"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            maxLength={MAX_QUERY}
-            placeholder="O que você procura?"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setActive(0);
-            }}
-            onKeyDown={onKeyDown}
-            className="min-h-12 min-w-0 flex-1 bg-transparent text-base font-semibold outline-none"
-          />
-        </label>
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-bold">Buscar no Bubbly</h2>
         {closeButton}
       </div>
-
-      <div className={`${SHEET_SCROLL} grid content-start gap-3 !px-0`}>
-        <div id={listId} role="listbox" aria-label="Resultados" className="grid gap-3">
-          {searching ? (
-            section(`${hits.length === 1 ? "1 resultado" : `${hits.length} resultados`}`, 0, hits.length)
-          ) : (
-            <>
-              {section("Últimos que você abriu", 0, recent.length)}
-              {section("Mais usados", recent.length, popular.length)}
-            </>
-          )}
-        </div>
-
-        {empty ? (
-          <div className="grid justify-items-center gap-3 px-2 py-4 text-center">
-            <Mascot mood="thinking" size={72} season={null} />
-            <p className="text-lg font-bold">Ainda não tem &ldquo;{q.trim()}&rdquo;</p>
-            <p className="text-sm font-semibold text-muted">
-              Conte pra gente o que você precisa. A equipe recebe o pedido.
-            </p>
-            <BotaoLink
-              href={`/ajustes/suporte?texto=${encodeURIComponent(q.trim().slice(0, MAX_QUERY))}`}
-              onClick={onClose}
-              className="btn-tint inline-flex min-h-12 items-center justify-center rounded-full px-6 text-base font-bold"
-            >
-              Pedir ao suporte
-            </BotaoLink>
-            {near ? (
-              <div className="grid w-full gap-2 pt-2 text-left">
-                <h3 className="px-1 text-xs font-bold uppercase tracking-wide text-muted">Talvez seja isto</h3>
-                <ResultRow row={{ item: near.item }} onPick={() => pick(near.item)} />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+      {warning}
+      {/* Invertida, a lista nasce encostada no campo. Sem arrastar a folha: puxar para baixo aqui é rolar */}
+      <div data-vaul-no-drag="" className="flex min-h-0 flex-1 flex-col-reverse gap-3 overflow-y-auto overscroll-contain">
+        {list}
       </div>
+      {comDados ? (
+        <div role="group" aria-label="Filtros" className="flex gap-2">
+          {FILTROS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filtro === f.id}
+              // Sem tirar o foco do campo: o teclado fica aberto
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setFiltro(filtro === f.id ? null : f.id);
+                setActive(0);
+              }}
+              className={`min-h-11 rounded-full border px-4 text-sm font-bold ${
+                filtro === f.id ? "border-primary/40 bg-primary/10 text-primary-text" : "border-line bg-surface"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="flex pb-[max(env(safe-area-inset-bottom),12px)] [&>*]:flex-1 [html[data-kb]_&]:pb-2">{campo}</div>
     </div>
   );
 }

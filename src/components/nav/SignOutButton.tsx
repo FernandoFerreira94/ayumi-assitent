@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Pergunta } from "@/components/ui/Pergunta";
 import { useGlass } from "@/features/glass/useGlass";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { resetLock } from "@/features/native/lock";
 import { setLeaving } from "@/features/native/widget-core";
 import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
@@ -23,6 +24,8 @@ export async function signOutAndReload(): Promise<boolean> {
     notify.error("NETWORK");
     return false;
   }
+  // Só depois de sair de verdade: se a saída falha, a conta segue aberta e protegida
+  await resetLock();
   window.location.replace("/login");
   return true;
 }

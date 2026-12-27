@@ -13,6 +13,7 @@ import type { StatusTone } from "@/features/appointments/status-label";
 import { warnSync } from "@/features/appointments/sync-warning";
 import { useGlass } from "@/features/glass/useGlass";
 import { openConversation } from "@/features/messaging/ConversationHost";
+import { confirmIdentity } from "@/features/native/lock";
 import { rescheduleNoticeToast, type RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { walletNote } from "@/features/wallet/rules";
 import { formatBRL, todayStr, toInstant } from "@/lib/dates";
@@ -156,8 +157,10 @@ export function RecentRow({
       });
     });
 
-  const cancel = (id: string, notifyClient: boolean) =>
-    run("cancel", async () => {
+  // Como no cartão: cancelar confirma quem está com o celular; o Desfazer não pede
+  async function cancel(id: string, notifyClient: boolean) {
+    if (!(await confirmIdentity("Cancelar o horário"))) return;
+    await run("cancel", async () => {
       refocus.current = { target: cancelRef, until: list };
       const res = await orOffline(updateStatus(id, "cancelled", notifyClient));
       if (!res.ok) notify.error(res.code);
@@ -168,6 +171,7 @@ export function RecentRow({
       }
       onChanged();
     });
+  }
 
   const closeAsk = () => {
     refocus.current = { target: asking === "cancel" ? cancelRef : undoRef };

@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { undoRecent as UndoRecent } from "@/features/recent-actions/actions";
 import type { RecentAction } from "@/features/recent-actions/rules";
 
+const confirmIdentity = vi.hoisted(() => vi.fn());
+vi.mock("@/features/native/lock", () => ({ confirmIdentity }));
 vi.mock("@/features/recent-actions/actions", () => ({ loadRecent: vi.fn(), undoRecent: vi.fn() }));
 vi.mock("@/features/appointments/actions", () => ({ updateStatus: vi.fn() }));
 vi.mock("@/features/messaging/ConversationHost", () => ({ OPEN_CONVERSATION: "abrir", openConversation: vi.fn() }));
@@ -96,6 +98,7 @@ const linha = (title: string) => screen.getByRole("button", { name: new RegExp(t
 describe("folha Últimas ações", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    confirmIdentity.mockResolvedValue(true);
     vi.mocked(undoRecent).mockResolvedValue(done());
     vi.mocked(updateStatus).mockResolvedValue({ ok: true, data: { sync: "synced", wallet: null, told: false } });
   });
@@ -411,5 +414,42 @@ describe("folha Últimas ações", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     await click(botao("Cancelar horário"));
     expect(updateStatus).toHaveBeenCalledWith("ap1", "cancelled", false);
+  });
+});
+
+describe("bloqueio por biometria nas Últimas ações", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    confirmIdentity.mockResolvedValue(true);
+    vi.mocked(undoRecent).mockResolvedValue(done());
+    vi.mocked(updateStatus).mockResolvedValue({ ok: true, data: { sync: "synced", wallet: null, told: false } });
+    lista([item("e:1")]);
+  });
+
+  const cancela = async () => {
+    await abre();
+    await click(botao("Cancelar"));
+    await click(botao("Cancelar horário"));
+  };
+
+  it("cancelar sem confirmar: nada muda e a pergunta continua aberta", async () => {
+    confirmIdentity.mockResolvedValue(false);
+    await cancela();
+    expect(confirmIdentity).toHaveBeenCalledWith("Cancelar o horário");
+    expect(updateStatus).not.toHaveBeenCalled();
+    expect(botao("Cancelar horário")).toBeInTheDocument();
+  });
+
+  it("cancelar confirmado: cancela uma vez", async () => {
+    await cancela();
+    expect(updateStatus).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(updateStatus).mock.calls[0]!.slice(0, 2)).toEqual(["ap1", "cancelled"]);
+  });
+
+  it("Desfazer não pede confirmação", async () => {
+    await abre();
+    await click(botao("Desfazer"));
+    expect(undoRecent).toHaveBeenCalledTimes(1);
+    expect(confirmIdentity).not.toHaveBeenCalled();
   });
 });

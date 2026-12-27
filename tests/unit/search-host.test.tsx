@@ -12,6 +12,11 @@ vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: () => 
 vi.mock("@/features/recent-actions/RecentActionsHost", () => ({ openRecentActions: () => openRecentActions() }));
 vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => <span data-testid="bolha" /> }));
 
+const glass = vi.hoisted(() => ({ on: false }));
+vi.mock("@/components/ui/GlassFill", () => ({ useSurfaceGlass: () => glass.on, GlassFill: () => null }));
+const search = vi.hoisted(() => vi.fn());
+vi.mock("@/features/search/actions", () => ({ searchDataAction: search }));
+
 import { SearchHost } from "@/features/search/SearchHost";
 import { openSearch } from "@/features/search/open";
 
@@ -27,6 +32,8 @@ beforeEach(() => {
   openRecentActions.mockClear();
   localStorage.clear();
   media.wide = true;
+  glass.on = false;
+  search.mockReset();
   // jsdom não implementa <dialog>.showModal/close
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute("open", "");
@@ -126,5 +133,35 @@ describe("SearchHost", () => {
     expect(sheet).not.toBeNull();
     expect(sheet!.className).toMatch(/\bbottom-0\b/);
     expect(sheet!.className).not.toMatch(/(^|\s)top-/);
+  });
+
+  it("no celular o campo fica depois da lista e a seta para cima sobe para o segundo", () => {
+    media.wide = false;
+    const box = openBox();
+    fireEvent.change(box, { target: { value: "agenda" } });
+    const lista = screen.getByRole("listbox");
+    expect(lista.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("no celular com vidro acha clientes, filtra e abre a ficha", async () => {
+    media.wide = false;
+    glass.on = true;
+    search.mockResolvedValue({
+      ok: true,
+      data: { clients: [{ id: "c1", title: "Maria Souza", subtitle: "(11) 90000-0083", href: "/clientes?c=c1" }], services: [] },
+    });
+    render(<SearchHost />);
+    act(() => openSearch());
+    const box = screen.getByRole("combobox", { name: "Buscar no Bubbly" });
+    fireEvent.change(box, { target: { value: "mari" } });
+    await act(() => new Promise((r) => setTimeout(r, 350)));
+    expect(screen.getByRole("option", { name: /Maria Souza/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Telas" }));
+    expect(screen.queryByRole("option", { name: /Maria Souza/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clientes" }));
+    fireEvent.click(screen.getByRole("option", { name: /Maria Souza/ }));
+    expect(push).toHaveBeenCalledWith("/clientes?c=c1");
   });
 });

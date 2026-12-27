@@ -6,6 +6,7 @@ import { BotaoLink } from "@/components/ui/Botao";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
 import type { PlanView } from "../view";
+import { OFFER_DAYS } from "../offer";
 import { CancelFlow } from "./CancelFlow";
 import { Includes, INCLUDES } from "./PlanDetailSheet";
 import { fmtPlanDate, storePlanBadge } from "./status-line";
@@ -20,7 +21,7 @@ const storeItems = (items: string[]) => items.map((t) => t.replace(" pelo seu Me
  */
 export function StorePlan({ view, android = false }: { view: PlanView; android?: boolean }) {
   const [cancel, setCancel] = useState(false);
-  // Cada abertura recomeça o cancelar na etapa 1
+  // Cada abertura recomeça o cancelar do começo
   const [cancelRun, setCancelRun] = useState(0);
   const emp = view.accountPlan === "empresa";
   const badge = storePlanBadge(view);
@@ -90,9 +91,10 @@ export function StorePlan({ view, android = false }: { view: PlanView; android?:
         onOpenChange={setCancel}
         currentPeriodEnd={view.currentPeriodEnd}
         nextPaymentAt={view.nextPaymentAt}
-        offerUsed={view.retentionOfferUsed}
+        offer={view.offer}
+        store={android ? "android" : "ios"}
         // O fluxo já atualiza a tela; o cartão "Que bom que você ficou" mostra preço e fica de fora
-        onStayed={() => notify.success("Seus 14 dias grátis já começaram")}
+        onStayed={() => notify.success(`Seus ${OFFER_DAYS} dias grátis já começaram`)}
       />
     </div>
   );
