@@ -12,15 +12,24 @@ function abre(busca: string) {
   return { on: document.documentElement.classList.contains("vidro"), pedidos: [...document.head.children].map((e) => e.getAttribute("src") ?? e.getAttribute("href")) };
 }
 
-describe("prévia do vidro no site", () => {
+describe("vidro no site", () => {
   beforeEach(() => localStorage.clear());
 
-  it("quem visita sem o link da prévia vê o site de hoje e não baixa nada", () => {
-    expect(abre("")).toEqual({ on: false, pedidos: [] });
-    expect(abre("?vidro=")).toEqual({ on: false, pedidos: [] });
+  const placa = (tem: boolean) => {
+    HTMLCanvasElement.prototype.getContext = (() => (tem ? {} : null)) as never;
+  };
+  beforeEach(() => placa(true));
+
+  it("quem visita vê o vidro sem precisar de link", () => {
+    expect(abre("")).toEqual({ on: true, pedidos: ["/css/vidro.css?v=2", "/js/vidro.js?v=2"] });
   });
 
-  it("?vidro=1 liga e fica ligado nas outras páginas; ?vidro=0 desliga", () => {
+  it("sem placa de vídeo fica no fundo do CSS e não baixa o motor", () => {
+    placa(false);
+    expect(abre("")).toEqual({ on: true, pedidos: ["/css/vidro.css?v=2"] });
+  });
+
+  it("?vidro=0 desliga e fica desligado; ?vidro=1 religa", () => {
     expect(abre("?vidro=1").on).toBe(true);
     expect(abre("").pedidos).toEqual(["/css/vidro.css?v=2", "/js/vidro.js?v=2"]);
     expect(abre("?vidro=0")).toEqual({ on: false, pedidos: [] });

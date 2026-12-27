@@ -5,7 +5,7 @@ import { linkGlass } from "@/features/public-booking/glass";
 
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
-const env = { ADMIN_USER_IDS: "link-dona" };
+const env = { ADMIN_USER_IDS: "link-dona", LIQUID_GLASS: "admin" };
 
 d("Liquid Glass no link público (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
@@ -38,8 +38,8 @@ d("Liquid Glass no link público (Postgres real)", () => {
     expect(await linkGlass(ours, env)).toBe(false);
   });
 
-  it("off desliga para todos e all abre para todos", async () => {
+  it("off desliga para todos; sem a variável vale para todos", async () => {
     expect(await linkGlass(ours, { ...env, LIQUID_GLASS: "off" })).toBe(false);
-    expect(await linkGlass(other, { ...env, LIQUID_GLASS: "all" })).toBe(true);
+    expect(await linkGlass(other, {})).toBe(true);
   });
 });

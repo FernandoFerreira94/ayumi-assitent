@@ -12,7 +12,7 @@ import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
 import { GlassSync } from "@/features/glass/GlassSync";
-import { glassEnabled } from "@/features/glass/flag";
+import { glassEnabled, glassPreview } from "@/features/glass/flag";
 import { OfflineBanner } from "@/components/feedback/OfflineBanner";
 import { NavHistory } from "@/components/nav/BackButton";
 import { Shortcuts } from "@/components/nav/Shortcuts";
@@ -121,7 +121,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {showTrial && rows[0] ? <TrialBanner trialEndsAt={new Date(rows[0].trial_ends_at)} lastDay={trial!.lastDay} iosStore={iosStore} /> : null}
       {usage ? <UsageBanner view={usage} paysPlan={paysPlan} /> : null}
       {rows[0] ? <PushResync /> : null}
-      <GlassSync on={glassEnabled(session.user.id)} />
+      <GlassSync on={glassEnabled(session.user.id)} preview={glassPreview(session.user.id)} />
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <BondSync initial={{ days: rows[0].bond_days, formal: rows[0].mascot_formal }} /> : null}
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}

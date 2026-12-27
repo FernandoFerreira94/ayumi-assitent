@@ -31,10 +31,10 @@ describe("vidro na tela de entrar", () => {
   });
 
   it("LIQUID_GLASS manda mais que o aparelho", () => {
-    expect(glassOnDevice("1", {})).toBe(true);
-    expect(glassOnDevice(undefined, {})).toBe(false);
+    expect(glassOnDevice(undefined, {})).toBe(true);
     expect(glassOnDevice("1", { LIQUID_GLASS: "off" })).toBe(false);
-    expect(glassOnDevice(undefined, { LIQUID_GLASS: "all" })).toBe(true);
+    expect(glassOnDevice("1", { LIQUID_GLASS: "admin" })).toBe(true);
+    expect(glassOnDevice(undefined, { LIQUID_GLASS: "admin" })).toBe(false);
   });
 
   it("ligar o vidro com a página aberta não troca o campo: texto e foco ficam", () => {
