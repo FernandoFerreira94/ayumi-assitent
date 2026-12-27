@@ -19,17 +19,19 @@ export async function PlatformNotices({ tenantId, userId, role }: { tenantId: st
   let waiting: { number: number; title: string } | null = null;
   let askFeedback = false;
   try {
-    ({ notices, news, waiting, askFeedback } = await withTenant(tenantId, async (tx) => ({
-      notices: await liveNoticesFor(tx, userId),
-      news: (await unreadTickets(tx, { userId, role })).latest,
-      waiting: await waitingTicket(tx, { userId, role }),
-      askFeedback: glassEnabled(userId) && (await needsFeedback(tx, tenantId, userId)),
-    })));
+    ({ notices, news, waiting, askFeedback } = await withTenant(tenantId, async (tx) => {
+      const alert = await waitingTicket(tx, { userId, role });
+      return {
+        notices: await liveNoticesFor(tx, userId),
+        // O alerta já leva ao chamado dele: a novidade a mostrar é a de outro
+        news: (await unreadTickets(tx, { userId, role }, alert?.number)).latest,
+        waiting: alert,
+        askFeedback: glassEnabled(userId) && (await needsFeedback(tx, tenantId, userId)),
+      };
+    }));
   } catch (e) {
     log("warn", "platform_notices_failed", errCode(e));
   }
-  // O alerta já leva ao chamado: a novidade dele não vira um segundo cartão
-  if (news === waiting?.number) news = null;
   const cards = notices.length || news || waiting;
   if (!cards && !askFeedback) return null;
   return (

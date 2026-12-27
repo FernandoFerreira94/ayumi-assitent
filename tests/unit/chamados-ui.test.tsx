@@ -194,7 +194,7 @@ describe("cartão do Painel", () => {
       "href",
       "/ajustes/suporte?chamado=1042",
     );
-    expect(unread).toHaveBeenCalledWith({}, { userId: "u", role: "reception" });
+    expect(unread).toHaveBeenCalledWith({}, { userId: "u", role: "reception" }, undefined);
   });
 
   it("sem novidade não aparece", async () => {
@@ -210,7 +210,10 @@ describe.each([
   const important = { id: "a1", title: "Manutenção hoje", body: "Das 23h às 23h30.", tone: "important", liked: false };
   const panel = async (latest: number | null, list: unknown[] = []) => {
     setGlass(glass);
-    unread.mockResolvedValueOnce({ count: latest ? 1 : 0, latest });
+    // Como a consulta: o chamado excluído não entra
+    unread.mockImplementationOnce(async (_tx, _viewer, except) =>
+      latest && latest !== except ? { count: 1, latest } : { count: 0, latest: null },
+    );
     waiting.mockResolvedValueOnce({ number: 1042, title: "Lembrete não está saindo" });
     notices.mockResolvedValueOnce(list);
     render(<>{await PlatformNotices({ tenantId: "t", userId: "u", role: "professional" })}</>);
@@ -237,6 +240,8 @@ describe.each([
 
   it("novidade de outro chamado vira um cartão à parte", async () => {
     await panel(1038);
+    // O chamado do alerta sai da conta: senão a novidade dele esconderia a dos outros
+    expect(unread).toHaveBeenCalledWith({}, { userId: "u", role: "professional" }, 1042);
     if (glass) await userEvent.click(screen.getByRole("button", { name: "Ver todos" }));
     expect(screen.getByRole("link", { name: /Novidade no chamado #1038/ })).toBeInTheDocument();
   });

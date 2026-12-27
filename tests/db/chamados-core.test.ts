@@ -130,6 +130,18 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
     expect(await s.run((tx) => core.getTicket(tx, s.manager, theirs))).toBeNull();
   });
 
+  it("novidade ignorando o chamado do alerta: sobra a do outro, mesmo mais antiga", async () => {
+    const s = await salon();
+    const older = await s.open(s.owner, "Agenda");
+    const newer = await s.open(s.owner, "Cobrança");
+    for (const [n, ago] of [[older, "1 hour"], [newer, "0 hour"]] as const) {
+      await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, created_at)
+        select id, tenant_id, 'team', 'resposta', now() - ${ago}::interval from support_tickets where number = ${n}`;
+    }
+    expect((await s.run((tx) => core.unreadTickets(tx, s.owner))).latest).toBe(newer);
+    expect(await s.run((tx) => core.unreadTickets(tx, s.owner, newer))).toEqual({ count: 1, latest: older });
+  });
+
   it("o 6º chamado do dia no salão é recusado", async () => {
     const s = await salon();
     for (let i = 0; i < 5; i++) await s.open(i % 2 ? s.owner : s.pro);

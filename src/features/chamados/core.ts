@@ -105,13 +105,16 @@ export async function getTicket(tx: Tx, v: Viewer, number: number): Promise<Tick
   };
 }
 
-/** Quantos chamados têm novidade e qual foi o último (selo do menu e cartão do Painel). */
-export async function unreadTickets(tx: Tx, v: Viewer): Promise<{ count: number; latest: number | null }> {
+/**
+ * Quantos chamados têm novidade e qual foi o último (selo do menu e cartão do Painel). `except`: chamado que a tela
+ * já mostra de outro jeito e não entra na conta.
+ */
+export async function unreadTickets(tx: Tx, v: Viewer, except?: number): Promise<{ count: number; latest: number | null }> {
   const [r] = await tx.execute<{ count: number; latest: string | number | null }>(sql`
     select count(distinct support_tickets.id)::int as count,
            (array_agg(support_tickets.number order by m.created_at desc))[1] as latest
     from support_tickets join support_ticket_messages m on m.ticket_id = support_tickets.id
-    where ${visibleTo(v)} and ${NEWS}`);
+    where ${visibleTo(v)} and ${NEWS} ${except === undefined ? sql`` : sql`and support_tickets.number <> ${except}`}`);
   return { count: r?.count ?? 0, latest: r?.latest == null ? null : Number(r.latest) };
 }
 
