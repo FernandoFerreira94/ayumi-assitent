@@ -40,10 +40,14 @@ test("dona paga a quinzena pela aba Equipe, com comprovante; a profissional vê 
   await sheet.getByRole("button", { name: "Editar Vínculo" }).click();
   await sheet.getByRole("radio", { name: /Parceira/ }).check();
   await sheet.getByLabel("Parte do estabelecimento").fill("30");
+  await sheet.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Vínculo salvo")).toBeVisible();
+  await sheet.getByRole("button", { name: "Editar Como recebe" }).click();
   await sheet.getByRole("radio", { name: "Pix", exact: true }).click();
   await sheet.getByLabel("Chave Pix").fill("bia@e2e.test");
   await sheet.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Vínculo salvo")).toBeVisible();
+  // Voltou ao perfil: o Pix já está gravado
+  await expect(sheet.getByRole("list", { name: "Cadastro" })).toBeVisible();
   const [pro] = await sql`select payout_method, payout_details from professionals where id = ${bia}`;
   expect(pro).toMatchObject({ payout_method: "pix", payout_details: "bia@e2e.test" });
 

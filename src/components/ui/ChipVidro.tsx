@@ -12,18 +12,23 @@ export function ChipVidro({
   onClick,
   children,
   motor = true,
+  radio = false,
   className = "",
 }: {
   on: boolean;
   onClick: () => void;
   children: React.ReactNode;
   motor?: boolean;
+  /** Uma escolha entre várias: o botão vira `role="radio"`. */
+  radio?: boolean;
   className?: string;
 }) {
   return (
     <button
       type="button"
-      aria-pressed={on}
+      role={radio ? "radio" : undefined}
+      aria-checked={radio ? on : undefined}
+      aria-pressed={radio ? undefined : on}
       onClick={onClick}
       data-glass-host={motor ? "" : undefined}
       className={`vidro ${on ? "vidro-roxo" : "vidro-claro"} chip-vidro ${className}`}
