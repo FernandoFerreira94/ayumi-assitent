@@ -1,7 +1,8 @@
 import type { IconName, Tint } from "@/components/ui/Icon";
 
 /** Para onde o resultado leva: uma rota (página, seção, aba, âncora) ou uma ação que abre folha por cima da tela. */
-export type SearchTarget = { href: string } | { action: "novo-agendamento" };
+export type SearchAction = "novo-agendamento" | "ultimas-acoes";
+export type SearchTarget = { href: string } | { action: SearchAction };
 
 export type SearchItem = {
   id: string;
@@ -48,6 +49,16 @@ export const CATALOG: readonly SearchItem[] = [
     tint: "red",
     keywords: ["gasto", "conta", "pagar", "saida", "custo", "compra"],
     target: { href: "/financeiro?abrir=despesa" },
+  },
+  {
+    id: "ultimas-acoes",
+    title: "Últimas ações",
+    subtitle: "Ver e desfazer o que você fez",
+    path: "Sino › O que eu fiz",
+    icon: "undo",
+    tint: "lavender",
+    keywords: ["desfazer", "voltar", "errei", "engano", "historico", "ultimo", "refazer"],
+    target: { action: "ultimas-acoes" },
   },
 
   // Telas do menu

@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.fn();
 const openNewAppointment = vi.fn();
+const openRecentActions = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
 const media = vi.hoisted(() => ({ wide: true }));
 vi.mock("@/lib/use-media", () => ({ useIsWide: () => media.wide }));
 vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: () => openNewAppointment() }));
+vi.mock("@/features/recent-actions/RecentActionsHost", () => ({ openRecentActions: () => openRecentActions() }));
 vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => <span data-testid="bolha" /> }));
 
 import { SearchHost } from "@/features/search/SearchHost";
@@ -22,6 +24,7 @@ function openBox() {
 beforeEach(() => {
   push.mockClear();
   openNewAppointment.mockClear();
+  openRecentActions.mockClear();
   localStorage.clear();
   media.wide = true;
   // jsdom não implementa <dialog>.showModal/close
@@ -88,6 +91,16 @@ describe("SearchHost", () => {
     fireEvent.change(box, { target: { value: "novo agendamento" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(openNewAppointment).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("desfazer acha Últimas ações e abre a folha, sem abrir o agendar", () => {
+    const box = openBox();
+    fireEvent.change(box, { target: { value: "desfazer" } });
+    expect(screen.getByRole("option", { name: /Últimas ações/ })).toHaveTextContent("Ver e desfazer o que você fez");
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(openRecentActions).toHaveBeenCalledTimes(1);
+    expect(openNewAppointment).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
   });
 

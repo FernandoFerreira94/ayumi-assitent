@@ -8,13 +8,13 @@ import { BotaoLink } from "@/components/ui/Botao";
 import { FecharVidro, SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon, IconTile } from "@/components/ui/Icon";
-import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useIsWide } from "@/lib/use-media";
 import { CATALOG, POPULAR_IDS, type SearchItem } from "./catalog";
 import { nearMiss, normalize, searchCatalog, type Hit } from "./match";
 import { OPEN_SEARCH_EVENT } from "./open";
 import { pushRecent, readRecent } from "./recent";
+import { runSearchAction } from "./run-action";
 import { Reserva } from "@/components/ui/Reserva";
 
 const BuscaVidro = lazy(() => import("./BuscaVidro").then((m) => ({ default: m.BuscaVidro })));
@@ -87,7 +87,7 @@ function usePick(onClose: () => void) {
   return (item: SearchItem) => {
     pushRecent(item.id);
     onClose();
-    if ("action" in item.target) openNewAppointment();
+    if ("action" in item.target) runSearchAction(item.target.action);
     else router.push(item.target.href);
   };
 }
