@@ -80,12 +80,14 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
     expect(Math.max(botao.y - (folhinha.y + folhinha.height), folhinha.y - (botao.y + botao.height))).toBeGreaterThanOrEqual(0);
   }).toPass({ timeout: 5000 });
   await semCobrir();
-  // No celular, com a ficha um pouco mais alta, ela não cabe inteira de nenhum lado: encolhe, sem cobrir e com tudo à mão
+  // No celular, quando ela não cabe inteira de nenhum lado: encolhe, sem cobrir e com tudo à mão.
+  // O aperto vem de conteúdo a mais, não de rolar a ficha: a altura da ficha muda com a hora em que o teste roda
   if (info.project.name === "iphone-15") {
-    await acoes.evaluate((el) => {
-      let rola = el.parentElement!;
-      while (rola.scrollHeight <= rola.clientHeight || !/auto|scroll/.test(getComputedStyle(rola).overflowY)) rola = rola.parentElement!;
-      rola.scrollTop += 24;
+    await page.locator(".folhinha-corpo").evaluate((el) => {
+      const sobra = document.createElement("div");
+      sobra.style.height = `${window.innerHeight}px`;
+      el.append(sobra);
+      window.dispatchEvent(new Event("resize"));
     });
     await expect(page.locator(".folhinha[data-justa]")).toBeVisible();
     await semCobrir();
