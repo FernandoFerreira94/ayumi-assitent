@@ -75,6 +75,19 @@ describe("pílula", () => {
     expect(pill()).not.toBeInTheDocument();
   });
 
+  it("de volta do segundo plano, com o timer parado, some se já venceu", async () => {
+    await mount(<RecentPill action={action()} readOnly={false} />);
+    vi.setSystemTime(new Date(NOW.getTime() + 6 * 60_000)); // o relógio anda, o timer não
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(pill()).not.toBeInTheDocument();
+  });
+
+  it("desligada na sessão (e2e das outras telas) não entra na página", async () => {
+    sessionStorage.setItem("bubbly:ultimas-acoes:pilula", "off");
+    await mount(<RecentPill action={action()} readOnly={false} />);
+    expect(pill()).not.toBeInTheDocument();
+  });
+
   it("ação nova aparece depois de a anterior ser tocada", async () => {
     const view = await mount(<RecentPill action={action()} readOnly={false} />);
     await act(async () => void fireEvent.click(pill()!));

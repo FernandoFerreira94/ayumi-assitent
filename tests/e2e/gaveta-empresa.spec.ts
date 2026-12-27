@@ -3,6 +3,7 @@ import type { Browser, Page } from "@playwright/test";
 import postgres, { type Sql } from "postgres";
 import { todayStr } from "../../src/lib/dates";
 import { expect, test } from "./fixtures";
+import { semPilula } from "./sem-pilula";
 
 /**
  * Gaveta dos Próximos no Empresa (iPhone 15): dona com 2 profissionais, uma cliente para cada no mesmo horário.
@@ -120,6 +121,7 @@ async function entrarComoGerente(browser: Browser, sql: Sql, tid: string) {
   const { devices } = await import("@playwright/test");
   const { defaultBrowserType: _ignored, ...iphone } = devices["iPhone 15"];
   const ctx = await browser.newContext(iphone);
+  await semPilula(ctx);
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(sessao).digest("base64");
   await ctx.addCookies([
     { name: "better-auth.session_token", value: encodeURIComponent(`${sessao}.${sig}`), domain: "localhost", path: "/" },

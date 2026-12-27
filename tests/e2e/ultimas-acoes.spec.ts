@@ -3,6 +3,8 @@ import { expect, test } from "./fixtures";
 import { preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 
+test.use({ pilula: true });
+
 /** Cria o serviço e o cliente e marca Ana Lima às 09:00, sem recarregar depois de agendar. */
 async function marcaHorario(page: Page) {
   await page.goto("/servicos");

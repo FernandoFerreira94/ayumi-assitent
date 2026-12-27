@@ -3330,7 +3330,7 @@ main:has(> .cal-layer[data-view="month"]) {
   max-width: min(320px, calc(100% - 32px));
   border-radius: 999px;
   box-shadow:
-    0 10px 28px -8px rgba(40, 24, 110, 0.3),
+    var(--glass-drop),
     0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
   animation: pilula-entra 0.28s var(--ease) both;
 }
@@ -3349,6 +3349,7 @@ main:has(> .cal-layer[data-view="month"]) {
   }
 }
 html[data-kb] .pilula-recente,
+html[data-select] .pilula-recente,
 html:has(dialog[open], [data-vaul-drawer]) .pilula-recente {
   visibility: hidden;
 }
@@ -3356,6 +3357,22 @@ html:has(dialog[open], [data-vaul-drawer]) .pilula-recente {
 @media (max-width: 47.999rem) {
   html:has(.cal-fab) .pilula-recente {
     bottom: calc(var(--tab-bottom) + var(--tab-h) + 64px);
+  }
+}
+/* Fim da página: a pílula é fixa, então o último item precisa poder rolar para cima dela. O mês do Calendário não
+   rola a página (quem rola é a .cal-scroll, que já tem folga e só precisa de mais quando há o "Hoje") */
+@media (max-width: 47.999rem) {
+  main:has(> .pilula-recente):not(:has(> .cal-layer[data-view="month"])) {
+    padding-bottom: calc(var(--tab-bottom) + var(--tab-h) + 72px);
+  }
+  html:has(.cal-fab) main:has(> .pilula-recente):not(:has(> .cal-layer[data-view="month"])),
+  html:has(.cal-fab) main:has(> .pilula-recente) .cal-scroll {
+    padding-bottom: calc(var(--tab-bottom) + var(--tab-h) + 124px);
+  }
+}
+@media (min-width: 48rem) {
+  main:has(> .pilula-recente):not(:has(> .cal-layer[data-view="month"])) {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
   }
 }
 /* 88 px = menu recolhido (76 + 12 de margem); 260 px = aberto, a partir de 1280 px */

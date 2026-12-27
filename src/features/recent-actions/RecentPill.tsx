@@ -7,7 +7,7 @@ import { firstName } from "@/lib/names";
 import { openRecentActions } from "./RecentActionsHost";
 import { PILL_MS } from "./rules";
 
-/** A última pílula tocada: ela remonta a cada tela e não pode voltar. */
+/** A última pílula tocada: ela remonta a cada tela e não pode voltar. "off" desliga (e2e: tests/e2e/sem-pilula.ts). */
 const TAPPED_KEY = "bubbly:ultimas-acoes:pilula";
 
 // Sem sessionStorage (bloqueado pelo navegador) a pílula só volta na próxima tela
@@ -42,11 +42,21 @@ export function RecentPill({
 
   useEffect(() => {
     if (!id || !at) return;
-    const left = new Date(at).getTime() + PILL_MS - Date.now();
-    if (left <= 0 || readTapped() === id) return;
+    const expires = new Date(at).getTime() + PILL_MS;
+    const left = expires - Date.now();
+    const tapped = readTapped();
+    if (left <= 0 || tapped === id || tapped === "off") return;
     void Promise.resolve().then(() => setShown(id));
     const timer = setTimeout(() => setShown(null), left);
-    return () => clearTimeout(timer);
+    // O iPhone para o timer com o app em segundo plano: na volta, o relógio decide
+    const onVisible = () => {
+      if (Date.now() >= expires) setShown(null);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [id, at]);
 
   if (!action || !id || shown !== id) return null;

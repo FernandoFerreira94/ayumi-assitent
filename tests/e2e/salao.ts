@@ -2,6 +2,7 @@ import { createHmac, randomInt, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import { todayStr } from "../../src/lib/dates";
 import { expect, PAGE_TOUR_IDS } from "./fixtures";
+import { semPilula } from "./sem-pilula";
 
 /* Ajudantes dos e2e de equipe e gestão: salão com a Bia, login por papel e o menu do avatar. */
 
@@ -80,6 +81,7 @@ export async function entrarComo(
   // Já passou do primeiro acesso; sem isto o app leva a /boas-vindas
   if (professionalId) await sql`update professionals set setup_done_at = now() where id = ${professionalId}`;
   const ctx = await browser.newContext();
+  await semPilula(ctx);
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(sessao).digest("base64");
   await ctx.addCookies([
     {

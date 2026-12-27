@@ -4,6 +4,7 @@ import { todayStr } from "../../src/lib/dates";
 import { lastCodeSentTo } from "./fake-whatsapp";
 import { expect, test, PAGE_TOUR_IDS } from "./fixtures";
 import { abrirMenu, adicionarProfissional, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
+import { semPilula } from "./sem-pilula";
 
 test("dona adiciona profissional, gera o convite e desativa", async ({ page }) => {
   // Equipe saiu de Ajustes (segmento 2A): chega-se pelo menu, no grupo Gestão
@@ -99,6 +100,7 @@ test("dona convida, a profissional entra e vê só a própria agenda", async ({ 
   await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, ${nome}, ${email}, true)`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${sessao}, ${uid})`;
   const ctx = await browser.newContext();
+  await semPilula(ctx);
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(sessao).digest("base64");
   await ctx.addCookies([
     {
@@ -173,6 +175,7 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'Luana', ${uid + "@e2e.test"}, true)`;
   await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${sessao}, ${uid})`;
   const ctx = await browser.newContext();
+  await semPilula(ctx);
   const sig = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(sessao).digest("base64");
   await ctx.addCookies([
     {
