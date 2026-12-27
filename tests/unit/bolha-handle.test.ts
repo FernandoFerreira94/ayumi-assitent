@@ -1133,6 +1133,35 @@ describe("handleBolha com chamados", () => {
       expect(s.notifyTicket).not.toHaveBeenCalled();
     });
 
+    /** Dois esperando: o lembrete mais recente é do #1041, mas a ordem dos chamados devolve o #1042. */
+    async function remindedOfOlder(opts: { ai?: boolean }, older: { number: number; inApp: boolean } | null) {
+      const s = await noticed(undefined, opts);
+      s.tickets.answerWaiting.mockImplementation(async (_phone, _m, _now, only) => {
+        if (only === undefined) return { number: 1042, confirmed: false, inApp: true };
+        return older && { ...older, confirmed: false };
+      });
+      await s.deps.store.saveOutgoing({ phone: PHONE, text: noticeText("nudge", 1041), kind: "notice" }, NOW);
+      return s;
+    }
+
+    it.each([
+      ["IA desligada", false, {}],
+      ["foto", true, { media: true }],
+      ["limite do dia", true, {}],
+    ] as const)("%s, respondendo ao lembrete do mais antigo: sai o link dele", async (name, ai, extra) => {
+      const s = await remindedOfOlder({ ai }, { number: 1041, inApp: true });
+      if (name === "limite do dia") s.deps.limits = { perPhone: 0, global: 2000 };
+      await handleBolha(inbound("foi com a Ana", extra), s.deps);
+      expect(s.sent()).toEqual([onlyInSystemText(1041)]);
+      expect(s.notifyTicket).not.toHaveBeenCalled();
+    });
+
+    it("o do lembrete não espera mais: segue a resposta de sempre, sem link", async () => {
+      const s = await remindedOfOlder({ ai: false }, null);
+      await handleBolha(inbound("foi com a Ana"), s.deps);
+      expect(s.sent().join()).not.toContain("chamado=");
+    });
+
     it("o agente já mandou o link: sai uma vez só", async () => {
       const text = `Responda lá: ${ticketLink(1042)}`;
       const s = await noticed({ kind: "reply", text });

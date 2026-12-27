@@ -253,12 +253,20 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     if (!ticketing || (WAITS_TEAM.has(reason) && !kept)) await waitForTeam();
   };
 
+  // Última coisa que a pessoa recebeu: um aviso que pede resposta aponta de qual chamado
+  const lastOut = rows.findLast((h) => h.role === "out");
+  const question = lastOut?.kind === "notice" ? askedTicket(lastOut.text) : null;
+
   /** Resposta a um "Esperando você" entra no chamado (ou o encerra) pelo código, sem depender do modelo. */
   const answerWaiting = async (only?: number) => {
     if (!deps.tickets) return null;
     let answered: Awaited<ReturnType<TicketPort["answerWaiting"]>>;
     try {
       answered = await deps.tickets.answerWaiting(phone, incoming, now, only);
+      // Com dois esperando, a fila pode apontar um do sistema que não é o do lembrete: vale o do lembrete
+      if (only === undefined && question !== null && answered?.inApp && answered.number !== question) {
+        answered = (await deps.tickets.answerWaiting(phone, incoming, now, question)) ?? answered;
+      }
     } catch (e) {
       logTicketError(e);
       return null;
@@ -267,10 +275,6 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     if (answered && !answered.confirmed && !answered.inApp) await alertTicket(answered.number, "resposta", null);
     return answered;
   };
-
-  // Última coisa que a pessoa recebeu: um aviso que pede resposta aponta de qual chamado
-  const lastOut = rows.findLast((h) => h.role === "out");
-  const question = lastOut?.kind === "notice" ? askedTicket(lastOut.text) : null;
 
   /** O mesmo, fora do silêncio: a pessoa recebe a confirmação no lugar da resposta automática. */
   const acknowledgeWaiting = async (kind: OutKind = "fixed", only?: number) => {
