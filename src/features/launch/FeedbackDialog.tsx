@@ -19,7 +19,7 @@ const SCORES = Array.from({ length: 11 }, (_, i) => i);
 export const ASK_EVERY_MS = 1500;
 
 /**
- * Alerta de opinião em Liquid Glass no Painel (só na conta com a chave, depois de 7 dias de
+ * Alerta de opinião em Liquid Glass no Painel (depois de 7 dias de
  * estúdio): pergunta primeiro e só abre as três perguntas se a pessoa aceitar. "Agora não" fecha na hora e
  * grava; se falhar, mostra o erro com "tentar de novo".
  */

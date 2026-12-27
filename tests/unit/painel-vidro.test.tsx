@@ -16,7 +16,7 @@ vi.mock("@/components/ui/vidro-motor", () => ({ GlassLayer: () => <canvas />, fo
 vi.mock("@/components/liquid-glass/glass-counter", () => ({ GlassCounter: ({ value }: { value: number }) => <i data-testid="contador">{value}</i> }));
 
 const { DayHero } = await import("@/features/appointments/DayHero");
-const briefing = { mood: "neutral" as const, lines: ["Dia tranquilo."] };
+const briefing = { mood: "neutral" as const, lines: ["Dia tranquilo."], active: 0, allDone: false, morning: false };
 const hero = <DayHero briefing={briefing} isToday receivedCents={5000} forecastCents={12000} />;
 
 beforeEach(() => {
