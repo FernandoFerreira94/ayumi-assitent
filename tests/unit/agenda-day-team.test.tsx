@@ -124,7 +124,7 @@ describe("linha do dia em colunas por profissional", () => {
     screenWidth(false);
     render(day());
     expect(screen.queryByRole("columnheader")).toBeNull();
-    expect(screen.getByRole("button", { name: "10:00, Cliente a, Unha, com Bia" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "10:00, Cliente a, Unha, com Bia, confirmado" })).toBeInTheDocument();
   });
 
   it("filtrada em uma profissional (sem colunas), o card segue a cor dela", () => {

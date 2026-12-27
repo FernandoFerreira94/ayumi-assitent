@@ -95,6 +95,48 @@ d("loadPlanView: teste grátis e só consulta pós-teste (Postgres real)", () =>
     });
   });
 
+  describe("proposta ao cancelar", () => {
+    const next = () => new Date(Date.now() + 20 * DAY);
+    const offer = { fullCents: 3990 };
+    const discounted = () => admin`update billing_subscriptions set amount_cents = 3391, pending_change = ${admin.json({
+      planId: "individual",
+      interval: "month",
+      autoAgenda: false,
+      amountCents: 3990,
+      requestedAt: new Date().toISOString(),
+      offer,
+    })} where tenant_id = ${T}`;
+
+    it("mensal em dia sem uso: traz os dois valores", async () => {
+      await sub("active", next(), "pre-offer");
+      expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({
+        offer: { fullCents: 3990, discountedCents: 3391 },
+        discountFullCents: null,
+      });
+    });
+
+    it("usada em outra assinatura da mesma conta: sem proposta", async () => {
+      await sub("canceled", new Date(Date.now() - DAY), "pre-old");
+      await admin`insert into billing_courtesy_grants (tenant_id, subscription_id, days, source, starts_at, ends_at)
+        select ${T}, id, 14, 'cancel_offer', now() - interval '60 days', now() - interval '46 days'
+        from billing_subscriptions where tenant_id = ${T}`;
+      await sub("active", next(), "pre-new");
+      expect((await view.loadPlanView(T, "x@y.local", ON)).offer).toBeNull();
+    });
+
+    it("com desconto: cobrado e cheio", async () => {
+      await sub("active", next(), "pre-offer");
+      await discounted();
+      expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ amountCents: 3391, discountFullCents: 3990 });
+    });
+
+    it("cancelada com desconto: mostra o valor cheio", async () => {
+      await sub("canceled", next(), "pre-offer");
+      await discounted();
+      expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ amountCents: 3990, discountFullCents: null });
+    });
+  });
+
   it("assinar sai do só consulta: com assinatura active e colunas zeradas volta ao normal", async () => {
     await sub("active", new Date(Date.now() + 25 * DAY), "pre-new");
     const pv = await view.loadPlanView(T, "x@y.local", ON);
