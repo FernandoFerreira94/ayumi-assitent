@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Motor simulado: só interessa onde o vidro entra
-vi.mock("@/components/liquid-glass/glass-layer", () => ({ GlassLayer: () => <canvas data-testid="vidro" /> }));
+vi.mock("@/components/liquid-glass/glass-layer", () => ({ GlassLayer: () => <canvas data-testid="vidro" />, GlassSwap: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
 import { Conferencia, type Efeito } from "@/components/ui/Conferencia";
 import { setGlass } from "@/features/glass/useGlass";
