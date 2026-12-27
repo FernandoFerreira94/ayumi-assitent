@@ -33,6 +33,17 @@ export function notifyConfirmFailed() {
   notify.problem("Não deu para confirmar", "Tente de novo.");
 }
 
+/** Rótulo do botão que liga o bloqueio, pelo que o aparelho tem. */
+export function lockButtonLabel(kind: LockStatus["kind"]): string {
+  if (kind === "face") return "Ativar Face ID";
+  if (kind === "touch") return "Ativar Touch ID";
+  return Capacitor.getPlatform?.() === "android" ? "Ativar digital" : "Ativar bloqueio";
+}
+
+/** Quem muda as opções do bloqueio avisa o menu e o Ajustes, para a pendência sumir na hora. */
+export const LOCK_CHANGED = "bubbly:lock-changed";
+export const emitLockChanged = () => window.dispatchEvent(new Event(LOCK_CHANGED));
+
 let asking = false;
 
 /**

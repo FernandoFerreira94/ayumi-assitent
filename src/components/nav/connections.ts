@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { IconName, Tint } from "@/components/ui/Icon";
+import { useLockStatus } from "@/features/native/use-lock-status";
 import { usePushState } from "@/features/push/use-push-state";
 import type { PushState } from "@/features/settings/connection-status";
 import { LOCATION_CHANGED } from "@/features/settings/live-events";
@@ -9,7 +10,7 @@ import { SECTIONS } from "@/features/settings/sections";
 import type { WhatsAppState } from "@/features/shell/status";
 
 /** As 4 verificações de Ajustes (WhatsApp, calendário, notificação, localização) que o menu mostra com ✓ ou ✕. */
-export type ConnectionKey = "whatsapp" | "calendario" | "notificacao" | "localizacao";
+export type ConnectionKey = "whatsapp" | "calendario" | "notificacao" | "localizacao" | "bloqueio";
 
 export type ConnectionItem = {
   key: ConnectionKey;
@@ -29,11 +30,14 @@ export type ConnectionInput = {
   location: boolean;
   /** Endereço do estabelecimento cadastrado; sem ele o ícone de localização pede atenção e leva ao cadastro. */
   hasAddress: boolean;
+  /** Bloqueio do app; vazio/null = não há o que ativar neste aparelho (o item não existe). */
+  lock?: boolean | null;
 };
 
 /** Função pura (testável): estado das 4 conexões. WhatsApp só conta como ligado quando está aberto. */
-export function connectionItems({ whatsapp, calendar, push, location, hasAddress }: ConnectionInput): ConnectionItem[] {
-  return [
+export function connectionItems({ whatsapp, calendar, push, location, hasAddress, lock }: ConnectionInput): ConnectionItem[] {
+  const items: ConnectionItem[] = [
+
     { key: "whatsapp", label: "WhatsApp", icon: "chat", tint: "green", ok: whatsapp === "open", href: SECTIONS.whatsapp.href },
     { key: "calendario", label: "Calendário", icon: "calendar", tint: "blue", ok: calendar, href: SECTIONS.calendarios.href },
     {
@@ -53,6 +57,8 @@ export function connectionItems({ whatsapp, calendar, push, location, hasAddress
       href: hasAddress ? `${SECTIONS.notificacoes.href}#localizacao` : "/perfil#endereco",
     },
   ];
+  if (lock != null) items.push({ key: "bloqueio", label: "Bloqueio", icon: "lock", tint: "lavender", ok: lock, href: "/ajustes" });
+  return items;
 }
 
 /** Quantas estão desligadas (as que ainda estão verificando não contam). */
@@ -77,6 +83,7 @@ export function useConnections(initial: {
   hasAddress: boolean;
 }) {
   const push = usePushState();
+  const lock = useLockStatus();
   const [location, setLocation] = useState<boolean | null>(null);
   useEffect(() => {
     const on = (e: Event) => setLocation((e as CustomEvent<boolean>).detail);
@@ -89,6 +96,7 @@ export function useConnections(initial: {
     push,
     location: location ?? initial.locationOn,
     hasAddress: initial.hasAddress,
+    lock: lock?.available ? lock.open || lock.actions : null,
   });
   return { items, down: connectionsDown(items) };
 }
