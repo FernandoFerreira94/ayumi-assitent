@@ -836,7 +836,7 @@ export function BookingSteps(p: BookingStepsProps) {
                 type="button"
                 onClick={() => go((step === SERVICE && !pros ? CLIENT : step - 1) as StepIx)}
                 aria-label="Voltar"
-                className="grid size-11 place-items-center rounded-full bg-soft text-primary-text"
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-soft text-primary-text"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -1115,7 +1115,7 @@ export function BookingSteps(p: BookingStepsProps) {
       </div>
 
       {side === "right" ? (
-        <aside aria-label="Resumo" className="hidden border-l border-line pl-5 md:grid md:content-start md:gap-2">
+        <aside aria-label="Resumo" className="hidden border-l border-line pl-5 md:grid md:grid-cols-1 md:content-start md:gap-2">
           <p className="text-xs font-bold uppercase tracking-wide text-muted">Resumo</p>
           <p className="font-bold">{client?.label ?? "—"}</p>
           {picked.map((s) => (
@@ -1870,7 +1870,7 @@ function ReviewStep(props: {
         title="Tudo certo?"
         hint={props.client ? `${props.client.label} · ${shortDay(props.date)} às ${props.time}` : undefined}
       />
-      <div className="glass grid gap-1 rounded-2xl px-4 py-3">
+      <div className="glass grid grid-cols-1 gap-1 rounded-2xl px-4 py-3">
         <EditLine label="Cliente" value={props.client?.label ?? "—"} onEdit={() => props.onEdit(CLIENT)} />
         <EditLine
           label="Quando"

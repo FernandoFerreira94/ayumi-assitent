@@ -124,6 +124,8 @@ function Corpo({
   // Caixa que sumiu depois de marcada não pode mandar mensagem
   const avisar = !!caixa && marcada;
   const lista = typeof efeitos === "function" ? efeitos(avisar) : efeitos;
+  // Perigo é botão comum, como na Pergunta: no vidro o Botao cobre o vermelho com vidro claro
+  const Confirmar = danger ? "button" : Botao;
 
   return (
     <>
@@ -214,7 +216,7 @@ function Corpo({
         <div className="grid gap-2">
           {estado !== "error" ? (
             // Chaves distintas: o foco de "Tentar de novo" não pode cair no botão que confirma
-            <Botao
+            <Confirmar
               key="confirmar"
               type="button"
               disabled={!pronta || ocupado}
@@ -223,7 +225,7 @@ function Corpo({
               className={`${BTN} ${danger ? "bg-fail text-white" : "btn-tint"}`}
             >
               {ocupado ? (ocupadoLabel ?? confirmar) : confirmar}
-            </Botao>
+            </Confirmar>
           ) : onRetry ? (
             <Botao key="tentar" type="button" onClick={onRetry} className={`${BTN} btn-tint`}>
               Tentar de novo

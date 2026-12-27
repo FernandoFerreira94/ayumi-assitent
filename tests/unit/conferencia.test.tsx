@@ -230,4 +230,12 @@ describe("Conferencia", () => {
     fireEvent.click(dialog.querySelector(".folha-solta-x")!);
     expect(onBack).toHaveBeenCalledOnce();
   });
+
+  // O Botao punha vidro claro por cima do vermelho: texto branco em fundo branco
+  it("com o vidro, o botão de perigo continua vermelho, sem corpo de vidro", () => {
+    act(() => setGlass(true));
+    show({ danger: true });
+    expect(final()).toHaveClass("bg-fail", "text-white");
+    expect(final()).not.toHaveAttribute("data-glass-host");
+  });
 });

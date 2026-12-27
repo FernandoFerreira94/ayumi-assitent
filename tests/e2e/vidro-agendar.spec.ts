@@ -148,3 +148,18 @@ test("com o motor ligado: a onda passa e revela o resultado", async ({ page, con
   await expect(page.getByRole("heading", { name: /^Agendado/ })).toBeVisible({ timeout: 40_000 });
   await expect(botao(page)).toHaveAccessibleName(/Ver na agenda/);
 });
+
+test("nome longo não alarga o resumo nem encolhe o Voltar", async ({ page, context }) => {
+  await semWebGL2(context);
+  await estudio(context);
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`update clients set name = 'Maria Souza Fernanda de Albuquerque Cavalcanti'
+    where name = 'Maria Souza' and tenant_id in (select tenant_id from memberships where user_id = ${CONTA})`;
+  await sql.end();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const folha = await agendar(page, { ateQuando: true });
+  await folha.getByRole("button", { name: /^14:00/ }).first().click();
+  await expect(folha.getByRole("button", { name: /^Quando:/ })).toBeInViewport({ ratio: 1 });
+  await expect(folha.getByRole("button", { name: /^Cliente:/ })).toBeInViewport({ ratio: 1 });
+  expect((await folha.getByRole("button", { name: "Voltar" }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
+});
