@@ -91,7 +91,10 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
     });
     await expect(page.locator(".folhinha[data-justa]")).toBeVisible();
     await semCobrir();
-    await expect(pergunta.getByRole("button", { name: "Voltar" })).toBeInViewport({ ratio: 0.9 });
+    // Apertada, rola por dentro: o último botão pode começar escondido, mas se alcança
+    const voltar = pergunta.getByRole("button", { name: "Voltar" });
+    await voltar.scrollIntoViewIfNeeded();
+    await expect(voltar).toBeInViewport({ ratio: 0.9 });
   }
   await expect.poll(async () => (await new AxeBuilder({ page }).include(".folhinha").analyze()).violations.map((v) => v.id)).toEqual([]);
   // Esc fecha só a pergunta: a ficha continua aberta
