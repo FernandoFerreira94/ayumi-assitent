@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { lazy, useEffect, useId, useRef, useState } from "react";
 import { Botao } from "@/components/ui/Botao";
+import { CampoVidro } from "@/components/ui/CampoVidro";
+import { ChipVidro } from "@/components/ui/ChipVidro";
 import { notify } from "@/components/feedback/toast";
 import { Girar } from "@/components/ui/Girar";
 import { Icon } from "@/components/ui/Icon";
@@ -230,10 +232,11 @@ export function Radio({
   sub?: string;
   disabled?: boolean;
 }) {
+  const glass = useGlass();
   return (
     <label
       className={`flex min-h-14 cursor-pointer items-start gap-3 rounded-2xl border-[1.5px] px-4 py-3 transition-colors ${
-        checked ? "border-primary bg-soft/60" : "border-line bg-surface"
+        checked ? "border-primary bg-soft/60" : glass ? "glass border-line" : "border-line bg-surface"
       } ${disabled ? "cursor-not-allowed opacity-55" : ""}`}
     >
       <input
@@ -387,9 +390,9 @@ export function ProfessionalSheet({
   const hasSave = focus === "name" || focus === "terms" || focus === "payout" || (focus === "role" && showRole);
   const footer = hasSave ? (
     <div className="grid grid-cols-2 gap-2">
-      <button type="button" onClick={onDone} className={quiet}>
+      <Botao type="button" onClick={onDone} className={`btn-glass ${quiet}`}>
         Cancelar
-      </button>
+      </Botao>
       <Botao acao type="button" disabled={busy} onClick={save} className={primary}>
         {busy ? "Salvando…" : "Salvar"}
       </Botao>
@@ -402,17 +405,19 @@ export function ProfessionalSheet({
         <section id="sec-name" className="grid gap-3" aria-label="Nome e cor">
           <label className={`grid gap-1.5 ${sectionLabel}`}>
             Nome
-            <input
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setError(null);
-              }}
-              maxLength={60}
-              autoComplete="off"
-              aria-invalid={error?.field === "name" ? true : undefined}
-              className={`${field} normal-case tracking-normal`}
-            />
+            <CampoVidro>
+              <input
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError(null);
+                }}
+                maxLength={60}
+                autoComplete="off"
+                aria-invalid={error?.field === "name" ? true : undefined}
+                className={`${field} normal-case tracking-normal`}
+              />
+            </CampoVidro>
           </label>
           <div className="grid gap-1.5">
             <span id={`cor-${pro.id}`} className={sectionLabel}>
@@ -567,20 +572,26 @@ export function ProfessionalSheet({
                 Pagar a cada
               </p>
               <div role="radiogroup" aria-labelledby={`periodo-${pro.id}`} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {PAYROLL_PERIODS.map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={period === k}
-                    onClick={() => setPeriod(k)}
-                    className={`min-h-12 rounded-2xl border-[1.5px] px-3 font-bold transition-colors ${
-                      period === k ? "border-primary bg-soft/60 text-primary-text" : "border-line bg-surface"
-                    }`}
-                  >
-                    {PERIOD_CHIP[k]}
-                  </button>
-                ))}
+                {PAYROLL_PERIODS.map((k) =>
+                  glass ? (
+                    <ChipVidro key={k} radio motor={false} on={period === k} onClick={() => setPeriod(k)} className="min-h-12 justify-center">
+                      {PERIOD_CHIP[k]}
+                    </ChipVidro>
+                  ) : (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={period === k}
+                      onClick={() => setPeriod(k)}
+                      className={`min-h-12 rounded-2xl border-[1.5px] px-3 font-bold transition-colors ${
+                        period === k ? "border-primary bg-soft/60 text-primary-text" : "border-line bg-surface"
+                      }`}
+                    >
+                      {PERIOD_CHIP[k]}
+                    </button>
+                  ),
+                )}
               </div>
               <p className="text-sm font-semibold text-muted">Padrão do salão: {PERIOD_NAME[pro.payroll.salon]}</p>
             </section>
@@ -595,38 +606,49 @@ export function ProfessionalSheet({
               aria-labelledby={`recebe-${pro.id}`}
               className="grid grid-cols-2 gap-2 sm:grid-cols-4"
             >
-              {PAYOUT_METHODS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={payMethod === m}
-                  onClick={() => {
+              {PAYOUT_METHODS.map((m) =>
+                glass ? (
+                  <ChipVidro key={m} radio motor={false} on={payMethod === m} onClick={() => {
                     setPayMethod(m);
                     setError(null);
-                  }}
-                  className={`min-h-12 rounded-2xl border-[1.5px] px-3 font-bold transition-colors ${
-                    payMethod === m ? "border-primary bg-soft/60 text-primary-text" : "border-line bg-surface"
-                  }`}
-                >
-                  {m === "transfer" ? "Transf." : PAYOUT_LABEL[m]}
-                </button>
-              ))}
+                  }} className="min-h-12 justify-center">
+                    {m === "transfer" ? "Transf." : PAYOUT_LABEL[m]}
+                  </ChipVidro>
+                ) : (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={payMethod === m}
+                    onClick={() => {
+                      setPayMethod(m);
+                      setError(null);
+                    }}
+                    className={`min-h-12 rounded-2xl border-[1.5px] px-3 font-bold transition-colors ${
+                      payMethod === m ? "border-primary bg-soft/60 text-primary-text" : "border-line bg-surface"
+                    }`}
+                  >
+                    {m === "transfer" ? "Transf." : PAYOUT_LABEL[m]}
+                  </button>
+                ),
+              )}
             </div>
             {payMethod !== "cash" ? (
               <label className={`grid gap-1.5 ${sectionLabel}`}>
                 {payMethod === "pix" ? "Chave Pix" : payMethod === "transfer" ? "Dados da conta" : "Como combinaram"}
-                <input
-                  value={payDetails}
-                  onChange={(e) => {
-                    setPayDetails(e.target.value);
-                    setError(null);
-                  }}
-                  maxLength={payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX}
-                  autoComplete="off"
-                  aria-invalid={error?.field === "details" ? true : undefined}
-                  className={`${field} normal-case tracking-normal`}
-                />
+                <CampoVidro>
+                  <input
+                    value={payDetails}
+                    onChange={(e) => {
+                      setPayDetails(e.target.value);
+                      setError(null);
+                    }}
+                    maxLength={payMethod === "pix" ? PIX_KEY_MAX : PAYOUT_DETAILS_MAX}
+                    autoComplete="off"
+                    aria-invalid={error?.field === "details" ? true : undefined}
+                    className={`${field} normal-case tracking-normal`}
+                  />
+                </CampoVidro>
               </label>
             ) : null}
             {error?.field === "details" ? (
@@ -696,16 +718,18 @@ function BondFields({
           {label}
         </label>
         <span className="relative block">
-          <input
-            id={`${uid}-${k}`}
-            value={draft[k]}
-            onChange={(e) => set(k, e.target.value.replace(/[^\d,.]/g, "").slice(0, 6))}
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0"
-            aria-invalid={invalid ? true : undefined}
-            className={`${field} pr-10`}
-          />
+          <CampoVidro>
+            <input
+              id={`${uid}-${k}`}
+              value={draft[k]}
+              onChange={(e) => set(k, e.target.value.replace(/[^\d,.]/g, "").slice(0, 6))}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="0"
+              aria-invalid={invalid ? true : undefined}
+              className={`${field} pr-10`}
+            />
+          </CampoVidro>
           <span
             aria-hidden="true"
             className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-bold text-muted"
@@ -728,16 +752,18 @@ function BondFields({
         >
           R$
         </span>
-        <input
-          id={`${uid}-${k}`}
-          value={draft[k]}
-          onChange={(e) => set(k, maskMoney(e.target.value))}
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="0,00"
-          aria-invalid={invalid ? true : undefined}
-          className={`${field} pl-11`}
-        />
+        <CampoVidro>
+          <input
+            id={`${uid}-${k}`}
+            value={draft[k]}
+            onChange={(e) => set(k, maskMoney(e.target.value))}
+            inputMode="numeric"
+            autoComplete="off"
+            placeholder="0,00"
+            aria-invalid={invalid ? true : undefined}
+            className={`${field} pl-11`}
+          />
+        </CampoVidro>
       </span>
     </div>
   );

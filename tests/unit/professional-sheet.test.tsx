@@ -287,6 +287,15 @@ describe("ProfessionalSheet", () => {
     expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull();
   });
 
+  it("com o vidro, as escolhas continuam sendo radios", () => {
+    setGlass(true);
+    sheet({ focus: "payout" });
+    const pix = screen.getByRole("radio", { name: "Pix" });
+    expect(pix).toBeChecked();
+    expect(pix.className).toContain("chip-vidro");
+    act(() => setGlass(false));
+  });
+
   it("Cancelar não grava", () => {
     const onDone = vi.fn();
     sheet({ focus: "name", onDone });
