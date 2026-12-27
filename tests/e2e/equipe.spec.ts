@@ -4,6 +4,7 @@ import { todayStr } from "../../src/lib/dates";
 import { lastCodeSentTo } from "./fake-whatsapp";
 import { expect, test, PAGE_TOUR_IDS } from "./fixtures";
 import { abrirMenu, adicionarProfissional, entrarComo, nomeUnico, profissionalDoSalao, salaoComBia } from "./salao";
+import { motorSemDesenho } from "./sem-webgl2";
 
 test("dona adiciona profissional, gera o convite e desativa", async ({ page }) => {
   // Equipe saiu de Ajustes (segmento 2A): chega-se pelo menu, no grupo Gestão
@@ -366,6 +367,8 @@ test("celular: Esc no Mais fecha só o menu, e o nome longo não alarga a ficha"
 
 test("celular com vidro: cada assunto da ficha abre sem deslocamento lateral", async ({ page, context }) => {
   test.slow();
+  // Sem pintar: no CI (sem placa de vídeo) o vidro animando nunca deixa o botão "parado" para o clique
+  await motorSemDesenho(context);
   const CONTA = "e2e-vidro-equipe";
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const { nome, tid } = await salaoComBia(page, sql, "18");
