@@ -12,7 +12,7 @@ import { phoneKey } from "@/features/suporte-ia/identify";
 import { errCode, log } from "@/lib/log";
 import { inAppSql } from "./access";
 import { askSeenAt, AUTO_CLOSE_DAYS, type Ask } from "./rules";
-import { autoClosedText, noticeText, receivedText, teamText } from "./texts";
+import { autoClosedBody, autoClosedText, noticeText, receivedText, teamText } from "./texts";
 
 export type OutboxDeps = {
   state(): Promise<WaState>;
@@ -23,7 +23,7 @@ export type OutboxDeps = {
   pause(): Promise<void>;
 };
 
-type WaKind = "received" | "reply" | "ask" | "resolve" | "auto_close" | "check";
+type WaKind = "received" | "reply" | "ask" | "resolve" | "auto_close" | "check" | "nudge";
 export type Claimed = {
   id: string;
   kind: WaKind;
@@ -36,6 +36,8 @@ export type Claimed = {
   phone: string;
   /** Respondido no sistema: sai só o aviso com o link. */
   inApp: boolean;
+  /** O chamado ainda espera a resposta a que esta mensagem se refere (só o lembrete depende disso). */
+  waiting: boolean;
 };
 type Settled = { status: "pending" | "sent" | "failed" | "skipped"; attempts: number; claimedAt: Date | null };
 
@@ -63,7 +65,8 @@ const at = (d: Date) => sql`${d.toISOString()}::timestamptz`;
 
 const textFor = (m: Claimed): string => {
   if (m.kind === "received") return receivedText(m.number);
-  if (m.inApp) return noticeText(m.kind, m.number);
+  // O lembrete só existe para quem responde no sistema
+  if (m.inApp || m.kind === "nudge") return noticeText(m.kind, m.number);
   if (m.kind === "auto_close") return autoClosedText(m.number);
   return teamText(m.kind, m.number, m.body);
 };
@@ -91,6 +94,13 @@ export async function runTicketOutbox(
     const release = () => store.settle(m.id, { status: "pending", attempts: m.attempts, claimedAt: m.retriedAt });
     const settle = (status: Settled["status"], attempts = m.attempts) =>
       store.settle(m.id, { status, attempts, claimedAt: deps.now() });
+
+    // Lembrete que perdeu o sentido na fila: a pessoa já respondeu, ou o salão encerrou e o link não abre
+    if (m.kind === "nudge" && !(m.waiting && m.inApp)) {
+      await settle("skipped");
+      run.skipped++;
+      continue;
+    }
 
     let optedOut: boolean;
     try {
@@ -133,7 +143,7 @@ export async function runTicketOutbox(
     // Saiu: marca antes de qualquer outra coisa. Se a marcação falhar, a linha fica em `sending` e não é reenviada
     await settle("sent");
     run.sent++;
-    const fromAdmin = m.kind !== "received" && m.kind !== "auto_close";
+    const fromAdmin = m.kind !== "received" && m.kind !== "auto_close" && m.kind !== "nudge";
     await store.record(m.phone, text, fromAdmin ? m.id : null, deps.now()).catch((e) => {
       log("warn", "ticket_outbox_record_failed", { number: m.number, ...errCode(e) });
     });
@@ -187,9 +197,11 @@ export function dbOutboxStore(): OutboxStore {
           title: string;
           phone: string;
           in_app: boolean;
+          waiting: boolean;
         }>(sql`
           with next as (
-            select m.id, m.wa_claimed_at as retried_at, t.number, t.title, t.phone, ${inAppSql("t")} as in_app
+            select m.id, m.wa_claimed_at as retried_at, t.number, t.title, t.phone, ${inAppSql("t")} as in_app,
+              (t.status = 'waiting' and m.created_at >= t.status_changed_at) as waiting
             from support_ticket_messages m join support_tickets t on t.id = m.ticket_id
             where m.wa_status = 'pending' and m.wa_kind is not null and t.phone is not null ${skip}
               and not exists (select 1 from support_ticket_messages busy where busy.wa_status = 'sending')
@@ -203,7 +215,7 @@ export function dbOutboxStore(): OutboxStore {
           update support_ticket_messages u set wa_status = 'sending', wa_claimed_at = ${at(now)}
           from next where u.id = next.id
           returning u.id, u.wa_kind as kind, u.body, u.wa_attempts as attempts,
-            next.retried_at, next.number, next.title, next.phone, next.in_app`);
+            next.retried_at, next.number, next.title, next.phone, next.in_app, next.waiting`);
         if (!r) return null;
         return {
           id: r.id,
@@ -215,6 +227,7 @@ export function dbOutboxStore(): OutboxStore {
           title: r.title,
           phone: r.phone,
           inApp: r.in_app,
+          waiting: r.waiting,
         };
       }),
 
@@ -248,8 +261,8 @@ export function dbOutboxStore(): OutboxStore {
 }
 
 /**
- * "Esperando você" há 7 dias sem a pessoa escrever nada (em qualquer assunto): encerra, com aviso. Os 7 dias contam
- * do que vier por último: o "Pedir informação" ou o "Deu certo por aí?" (`status_changed_at`) ou a chegada dele à
+ * "Esperando você" há 7 dias sem resposta: encerra, com aviso. Para quem não responde no sistema, qualquer mensagem
+ * dela no WhatsApp (em qualquer assunto) segura o chamado. Os 7 dias contam do que vier por último: o "Pedir informação" ou o "Deu certo por aí?" (`status_changed_at`) ou a chegada dele à
  * pessoa. Devolve quantos encerrou.
  */
 export async function autoCloseTickets(now: Date): Promise<number> {
@@ -266,8 +279,10 @@ export async function autoCloseTickets(now: Date): Promise<number> {
         tenant_id: string | null;
         phone: string | null;
         status_changed_at: string | Date;
+        in_app: boolean;
       }>(sql`
-        select number, tenant_id, phone, status_changed_at from support_tickets
+        select number, tenant_id, phone, status_changed_at, ${inAppSql("support_tickets")} as in_app
+        from support_tickets
         where id = ${id} and status = 'waiting' and status_changed_at < ${at(before)} for update`);
       if (!t) return 0;
       const [ask] = await tx.execute<Ask>(sql`
@@ -277,7 +292,8 @@ export async function autoCloseTickets(now: Date): Promise<number> {
         const seen = askSeenAt(ask);
         if (!seen || seen >= before) return 0;
       }
-      if (t.phone) {
+      // No sistema, o que chega pelo WhatsApp não é resposta ao chamado
+      if (t.phone && !t.in_app) {
         const key = phoneKey(t.phone);
         const spoke = await tx.execute<{ phone: string }>(sql`
           select distinct phone from bolha_messages
@@ -286,7 +302,7 @@ export async function autoCloseTickets(now: Date): Promise<number> {
       }
       await tx.execute(sql`
         insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status, created_at)
-        values (${id}, ${t.tenant_id}, 'system', ${autoClosedText(Number(t.number))}, 'auto_close',
+        values (${id}, ${t.tenant_id}, 'system', ${(t.in_app ? autoClosedBody : autoClosedText)(Number(t.number))}, 'auto_close',
           ${t.phone ? "pending" : "none"}, ${at(now)})`);
       await tx.execute(sql`
         update support_tickets set status = 'resolved', waiting_since = null, resolved_at = ${at(now)},

@@ -13,13 +13,14 @@ const NOW = new Date("2026-12-23T12:00:00Z");
 type Row = {
   id: string;
   ticket: number;
-  kind: "received" | "reply" | "ask" | "resolve" | "auto_close" | "check";
+  kind: "received" | "reply" | "ask" | "resolve" | "auto_close" | "check" | "nudge";
   body: string;
   status: "pending" | "sending" | "sent" | "failed" | "skipped";
   attempts: number;
   claimedAt: Date | null;
   createdAt: Date;
   inApp: boolean;
+  waiting: boolean;
 };
 
 const row = (o: Partial<Row> = {}): Row => ({
@@ -32,6 +33,7 @@ const row = (o: Partial<Row> = {}): Row => ({
   claimedAt: null,
   createdAt: new Date(NOW.getTime() - 60_000),
   inApp: false,
+  waiting: true,
   ...o,
 });
 
@@ -58,8 +60,9 @@ function memory(rows: Row[]) {
       const retriedAt = next.claimedAt;
       next.status = "sending";
       next.claimedAt = now;
-      const { id, kind, body, attempts, ticket, inApp } = next;
-      return { id, kind, body, attempts, retriedAt, number: ticket, title: "Lembrete não sai", phone: PHONE, inApp };
+      const { id, kind, body, attempts, ticket, inApp, waiting } = next;
+      const title = "Lembrete não sai";
+      return { id, kind, body, attempts, retriedAt, number: ticket, title, phone: PHONE, inApp, waiting };
     },
     async settle(id, { status, attempts, claimedAt }) {
       Object.assign(rows.find((r) => r.id === id)!, { status, attempts, claimedAt });
@@ -134,6 +137,24 @@ describe("fila de avisos do chamado", () => {
       expect(JSON.stringify(sendText.mock.calls)).not.toContain("Já voltou");
     },
   );
+
+  it("lembrete: sai o aviso com link e não mexe no silêncio da conversa", async () => {
+    const { store, records } = memory([row({ kind: "nudge", inApp: true })]);
+    await runTicketOutbox(deps(), store);
+    const text = noticeText("nudge", 1042);
+    expect(sendText).toHaveBeenCalledWith(PHONE, text);
+    expect(records).toEqual([{ phone: PHONE, text, answers: null }]);
+  });
+
+  it.each([
+    ["o chamado já não espera resposta", { inApp: true, waiting: false }],
+    ["o salão encerrou e o link não abre", { inApp: false, waiting: true }],
+  ])("lembrete na fila quando %s: pulado, sem envio", async (_, over) => {
+    const rows = [row({ kind: "nudge", ...over })];
+    expect(await runTicketOutbox(deps(), memory(rows).store)).toEqual({ sent: 0, failed: 0, skipped: 1 });
+    expect(sendText).not.toHaveBeenCalled();
+    expect(rows[0]!.status).toBe("skipped");
+  });
 
   it("falha ao gravar no histórico não volta para a fila", async () => {
     const rows = [row()];

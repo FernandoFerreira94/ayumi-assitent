@@ -45,6 +45,13 @@ export function noticeText(kind: NoticeKind, n: number): string {
   return `${NOTICES[kind](n)}\n${ticketLink(n)}`;
 }
 
+export const NUDGE_BODY = "Lembrete: a equipe ainda espera a sua resposta neste chamado.";
+
+/** O encerramento gravado no chamado de quem responde no sistema. */
+export function autoClosedBody(n: number): string {
+  return `Encerrei o chamado #${n} porque ficou sem resposta. Se ainda precisar, é só escrever aqui em até 7 dias.`;
+}
+
 export function onlyInSystemText(n: number): string {
   return `Por aqui é só consulta 💜 Para a equipe receber, responda no chamado:\n${ticketLink(n)}`;
 }

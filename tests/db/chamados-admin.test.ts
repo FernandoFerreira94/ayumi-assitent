@@ -174,6 +174,20 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     expect(await write.teamRetry(m!.id, new Date())).toEqual({ tenantId: tid });
   });
 
+  it("lembrete: pulado não ganha selo; o que falhou só reenvia com o chamado esperando", async () => {
+    const n = await ticket();
+    await send(n, "ask", "Qual tela?");
+    const [m] = await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind, wa_status)
+      select id, tenant_id, 'system', 'Lembrete', 'nudge', 'skipped' from support_tickets where number = ${n}
+      returning id`;
+    const nudge = async () => (await read.getAdminTicket(n))!.messages.find((x) => x.id === m!.id);
+    expect(await nudge()).toMatchObject({ waStatus: "none" });
+    await db`update support_ticket_messages set wa_status = 'failed' where id = ${m!.id}`;
+    await send(n, "reply");
+    expect(await write.teamRetry(m!.id, new Date())).toBe("not_waiting");
+    expect(await nudge()).toMatchObject({ waStatus: "failed", noRetry: true });
+  });
+
   it("o link antigo do salão leva ao chamado mais recente", async () => {
     const n = await ticket();
     expect(await read.latestTicketOfSalon(tid)).toBe(n);

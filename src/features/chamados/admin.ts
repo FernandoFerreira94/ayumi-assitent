@@ -21,7 +21,7 @@ export type AdminTicket = {
   unsent: boolean;
 };
 export type WaStatus = "none" | "pending" | "sending" | "sent" | "failed" | "skipped";
-/** `noRetry`: pergunta de um chamado que já não espera resposta. */
+/** `noRetry`: pergunta (ou lembrete) de um chamado que já não espera resposta. */
 export type AdminTicketMessage = TicketMessage & { waStatus: WaStatus; noRetry?: boolean };
 /** `tenantId` é nulo para quem escreveu pelo WhatsApp sem conta. */
 export type AdminTicketDetail = AdminTicket & {
@@ -101,8 +101,9 @@ export async function getAdminTicket(number: number): Promise<AdminTicketDetail 
       author: m.author,
       body: m.body,
       createdAt: new Date(m.created_at),
-      waStatus: m.wa_status,
-      noRetry: (m.wa_kind === "ask" || m.wa_kind === "check") && t.status !== "waiting",
+      // Lembrete pulado é porque perdeu o sentido: o selo de "pulado" diria que a pessoa pediu para parar
+      waStatus: m.wa_kind === "nudge" && m.wa_status === "skipped" ? "none" : m.wa_status,
+      noRetry: ["ask", "check", "nudge"].includes(m.wa_kind ?? "") && t.status !== "waiting",
     })),
   };
 }

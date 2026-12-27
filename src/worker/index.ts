@@ -19,7 +19,9 @@ import { digestAlert, gupshupAlert, supportWaAlert, type GupshupAlert } from "@/
 import { notifyOwner } from "@/features/admin/notify-owner";
 import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 import { createSupportWatch } from "@/features/suporte-ia/watch";
+import { nudgeTickets } from "@/features/chamados/nudge";
 import { autoCloseTickets, isOptedOut, runTicketOutbox } from "@/features/chamados/outbox";
+import { pushTicketNews } from "@/features/chamados/push";
 import { diagnose } from "@/features/chamados/agente/diagnose";
 import { collectFindings, dbFindingsDeps } from "@/features/chamados/agente/findings";
 import { runTicketAgent } from "@/features/chamados/agente/runs";
@@ -75,6 +77,7 @@ const AGENDA_CHANGES_QUEUE = "agenda-changes";
 const TICKET_OUTBOX_QUEUE = "support-ticket-outbox";
 const TICKET_CLOSE_QUEUE = "support-ticket-close";
 const TICKET_AGENT_QUEUE = "support-ticket-agent";
+const TICKET_NUDGE_QUEUE = "support-ticket-nudge";
 const log = ({
   level,
   msg,
@@ -320,6 +323,17 @@ async function main() {
       now: () => new Date(),
     });
     if (r.done || r.failed) log({ level: r.failed ? "warn" : "info", msg: "ticket_agent_run", ...r });
+  });
+  // "Esperando você" há 24 h no sistema: um lembrete por pergunta, só em horário de gente acordada
+  await boss.createQueue(TICKET_NUDGE_QUEUE);
+  await boss.schedule(TICKET_NUDGE_QUEUE, "0 12-23 * * *"); // 09:00 às 20:00 BRT
+  await boss.work(TICKET_NUDGE_QUEUE, async () => {
+    const nudged = await nudgeTickets(new Date());
+    for (const t of nudged)
+      await pushTicketNews(t, true).catch((e) =>
+        log({ level: "warn", msg: "ticket_nudge_push_failed", number: t.number, ...errCode(e) }),
+      );
+    if (nudged.length) log({ level: "info", msg: "ticket_nudge_run", nudged: nudged.length });
   });
   // "Esperando você" há 7 dias sem resposta encerra sozinho, com aviso
   await boss.createQueue(TICKET_CLOSE_QUEUE);
