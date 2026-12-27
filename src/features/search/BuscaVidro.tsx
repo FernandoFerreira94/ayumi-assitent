@@ -9,11 +9,11 @@ import { Mascot } from "@/components/brand/Mascot";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { CLEAR } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
-import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { CATALOG, type SearchItem } from "./catalog";
 import type { Found } from "./data-core";
 import { nearMiss, searchCatalog } from "./match";
 import { pushRecent } from "./recent";
+import { runSearchAction } from "./run-action";
 import { useData, wait } from "./use-search-data";
 
 const MAX_QUERY = 200;
@@ -89,7 +89,7 @@ export function BuscaVidro({
     onClose();
     pushRecent(id);
     const target = CATALOG.find((i) => i.id === id)!.target;
-    if ("action" in target) openNewAppointment();
+    if ("action" in target) runSearchAction(target.action);
     else router.push(target.href);
   };
   const open = (item: GlassSearchItem, from: GlassSearchLayer) => {

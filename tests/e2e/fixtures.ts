@@ -4,6 +4,7 @@ import { test as base, expect } from "@playwright/test";
 import postgres from "postgres";
 import { PAGE_TOURS } from "../../src/features/tour/pages";
 import { perfilCompleto } from "./perfil-salao";
+import { semPilula } from "./sem-pilula";
 
 /** Para os logins criados direto no banco que abrem uma página com tour. */
 export const PAGE_TOUR_IDS = Object.keys(PAGE_TOURS);
@@ -14,6 +15,7 @@ export const test = base.extend<{
   pageToursDone: boolean;
   entradaFeita: boolean;
   perfilSalao: boolean;
+  pilula: boolean;
   studioAddress: string;
   plano: "individual" | "empresa";
 }>({
@@ -24,11 +26,14 @@ export const test = base.extend<{
   // Entrada (Horários/avisos) concluída e dados do salão preenchidos; primeiro-acesso.spec.ts desliga para testar a entrada
   entradaFeita: [true, { option: true }],
   perfilSalao: [true, { option: true }],
+  // Pílula "Últimas ações" desligada (ver sem-pilula.ts); o spec dela liga com test.use({ pilula: true })
+  pilula: [false, { option: true }],
   // Endereço do estúdio (Ajustes > Mensagens): a prévia troca {mapa} por um link longo do Google Maps
   studioAddress: ["", { option: true }],
   // A vaga segue o plano da conta (Individual = 1 pessoa): os testes de equipe partem do Empresa; equipe.spec testa o Individual
   plano: ["empresa", { option: true }],
-  context: async ({ context, tourDone, pageToursDone, entradaFeita, perfilSalao, studioAddress, plano }, use) => {
+  context: async ({ context, tourDone, pageToursDone, entradaFeita, perfilSalao, pilula, studioAddress, plano }, use) => {
+    if (!pilula) await semPilula(context);
     const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
     const uid = randomUUID();
     const token = randomUUID().replace(/-/g, "");

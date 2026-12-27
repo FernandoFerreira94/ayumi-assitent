@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Aba, Abas } from "@/components/ui/Abas";
 import { Dica } from "@/components/ui/Dica";
 import { Botao } from "@/components/ui/Botao";
 import { BotaoTopo } from "@/components/ui/GrupoTopo";
 import { notify } from "@/components/feedback/toast";
 import { initials } from "@/components/nav/AppMenu";
 import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
+import { RecentTab } from "@/features/recent-actions/RecentTab";
 import { markAllAvisosRead, markClientAvisoRead } from "./actions";
 import { avatarColor, type Aviso, type AvisoTone } from "./core";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
@@ -25,6 +27,13 @@ const SWIPE_DONE = 90;
 
 /** Quadradinho do aviso, como nos Ajustes: vermelho parou, laranja pede ação, verde deu certo, azul é rotina. */
 const TONE_TINT: Record<AvisoTone, Tint> = { danger: "red", warning: "orange", success: "green", info: "blue" };
+
+const TAB_CLASS =
+  "flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full px-3 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
+const TABS = [
+  { id: "avisos", label: "Avisos" },
+  { id: "feito", label: "O que eu fiz" },
+] as const;
 
 /** Chave de um aviso. O título entra porque traz a contagem: se mudar, o aviso volta como novo. */
 const keyOf = (a: Aviso) => `${a.id}|${a.title}`;
@@ -61,6 +70,9 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   // Folha do Aprovar (escolhe sinal, total ou nada): fica fora do diálogo do sino, que a fecha ao abrir
   const [approving, setApproving] = useState<Aviso | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
+  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("avisos");
+  // "O que eu fiz" entra no primeiro toque e fica montada: o "Refazer" não se perde ao olhar os avisos
+  const [recentOpened, setRecentOpened] = useState(false);
   // O painel só entra na página na primeira abertura: fechado, o diálogo não deixa texto escondido no DOM
   const [opened, setOpened] = useState(false);
   // "Oferecer a vaga": a folha abre depois de fechar o diálogo (o diálogo modal ficaria por cima dela)
@@ -181,16 +193,23 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
           if (e.target === e.currentTarget) close();
         }}
         className="notif-dialog"
+        // Na próxima abertura o sino começa nos avisos e a lista é buscada de novo
+        onClose={() => {
+          setTab("avisos");
+          setRecentOpened(false);
+        }}
       >
         <div className="status-fill" aria-hidden="true" />
         {opened ? (
-          <div className="notif-panel grid max-h-[min(78dvh,640px)] w-[min(92vw,400px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 rounded-[28px] p-5">
+          <div className="notif-panel grid max-h-[min(78dvh,640px)] w-[min(92vw,400px)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 rounded-[28px] p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">Notificações</h2>
-                <p className="text-sm font-semibold text-muted">
-                  {count > 0 ? "Deslize para o lado para marcar como vista." : "Tudo em dia por aqui."}
-                </p>
+                {tab === "avisos" ? (
+                  <p className="text-sm font-semibold text-muted">
+                    {count > 0 ? "Deslize para o lado para marcar como vista." : "Tudo em dia por aqui."}
+                  </p>
+                ) : null}
               </div>
               <Botao
                 type="button"
@@ -211,7 +230,31 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                 </svg>
               </Botao>
             </div>
+            <Abas papel="tablist" label="O que ver" value={tab} antes="flex gap-1 rounded-full bg-soft p-1">
+              {TABS.map((t) => (
+                <Aba
+                  key={t.id}
+                  on={tab === t.id}
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  onClick={() => {
+                    setTab(t.id);
+                    if (t.id === "feito") setRecentOpened(true);
+                  }}
+                  antes={TAB_CLASS}
+                  className="flex-1 whitespace-nowrap px-3 text-base"
+                >
+                  {t.label}
+                </Aba>
+              ))}
+            </Abas>
             <div className="-mx-1 overflow-y-auto px-1">
+              {recentOpened ? (
+                <div hidden={tab !== "feito"}>
+                  <RecentTab onOpenRow={close} />
+                </div>
+              ) : null}
+              <div hidden={tab !== "avisos"}>
               {count === 0 ? (
                 <p className="rounded-2xl bg-white/60 px-4 py-3 text-sm font-semibold text-muted">
                   Nenhum atendimento pendente, WhatsApp e Google Agenda conectados.
@@ -238,8 +281,9 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                   ))}
                 </ul>
               )}
+              </div>
             </div>
-            {count > 0 ? (
+            {tab === "avisos" && count > 0 ? (
               <Botao
                 type="button"
                 onClick={markAll}

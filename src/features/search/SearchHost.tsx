@@ -9,7 +9,6 @@ import { CampoBusca } from "@/components/ui/CampoBusca";
 import { FecharVidro, SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon, IconTile } from "@/components/ui/Icon";
-import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useIsWide } from "@/lib/use-media";
 import { CATALOG, POPULAR_IDS, type SearchItem } from "./catalog";
@@ -17,6 +16,7 @@ import type { Found, FoundData } from "./data-core";
 import { nearMiss, normalize, searchCatalog, type Hit } from "./match";
 import { OPEN_SEARCH_EVENT } from "./open";
 import { pushRecent, readRecent } from "./recent";
+import { runSearchAction } from "./run-action";
 import { useData } from "./use-search-data";
 import { Reserva } from "@/components/ui/Reserva";
 
@@ -111,7 +111,7 @@ function usePick(onClose: () => void) {
     // Cliente e serviço não entram em "Últimos": o id deles não está no catálogo
     if (BY_ID.has(item.id)) pushRecent(item.id);
     onClose();
-    if ("action" in item.target) openNewAppointment();
+    if ("action" in item.target) runSearchAction(item.target.action);
     else router.push(item.target.href);
   };
 }
