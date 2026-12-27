@@ -2,7 +2,15 @@ import { SEASON_GREETING, seasonOn } from "@/components/brand/season";
 import { formatTime, todayStr } from "@/lib/dates";
 import type { Status } from "./schema";
 
-export type Briefing = { mood: "neutral" | "happy"; lines: string[] };
+export type Briefing = {
+  mood: "neutral" | "happy";
+  lines: string[];
+  /** Atendimentos do dia sem as faltas. */
+  active: number;
+  allDone: boolean;
+  /** Antes das 12h no estúdio. */
+  morning: boolean;
+};
 
 type Row = { startsAt: Date; clientName: string; status: Status };
 
@@ -50,5 +58,11 @@ export function dayBriefing(rows: Row[], now: Date, isToday: boolean): Briefing 
   if (isToday && last && last !== next && last.startsAt >= now) {
     lines.push(`Seu último atendimento hoje é às ${formatTime(last.startsAt)}.`);
   }
-  return { mood, lines };
+  return {
+    mood,
+    lines,
+    active: active.length,
+    allDone: active.length > 0 && done === active.length,
+    morning: Number(formatTime(now).slice(0, 2)) < 12,
+  };
 }

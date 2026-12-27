@@ -47,7 +47,7 @@ HTML/CSS estático em `public/`, servido pelo Caddy (`Caddyfile`, `Dockerfile`).
 - Superfície flutuante dos cartões (sombra só embaixo, luz em cima) é uma regra só em `css/paginas.css`: cartão novo entra na lista `.pg :is(...)`. `js/lugar3d.js` pede `m3.js?v=N`: suba junto com `VERSAO_JS`.
 
 ## Liquid Glass, em prévia (25/12/2026)
-- Abra qualquer página com `?vidro=1`: o navegador lembra, e `?vidro=0` desliga. Quem visita sem isso vê o site de sempre e só baixa `js/vidro-liga.js`. Para abrir a todos, `PARA_TODOS = true` nesse arquivo.
+- Ligado para todos (`PARA_TODOS` em `js/vidro-liga.js`). `?vidro=0` desliga neste navegador e `?vidro=1` religa. Sem placa de vídeo o motor não é baixado.
 - `css/vidro.css` (tudo dentro de `.vidro`) e `js/vidro.js`, gerado por `pnpm site:vidro` de `site/src/vidro/entrada.tsx` com a biblioteca do app (`src/components/liquid-glass`) e React. Mudou a biblioteca ou o React, rode de novo: o teste `tests/unit/site-vidro-arquivo.test.ts` avisa. Ao mudar o conteúdo, suba os `?v=` em `vidro-liga.js`.
 - Topo no celular (26/12): `site/src/vidro/navbar.tsx` lê o topo e a tela cheia da página e entra no lugar deles; "Para quem" e "O que faz" abrem a tela cheia de sempre, com as mascotes. No computador nada muda.
 - O HTML não muda: o script põe o vidro por baixo dos botões da abertura e das perguntas, e o selo no plano Individual ("Grátis até 31/12"; desde 01/01/2027, ou com `launchFree: false`, "7 dias grátis"). O motor não aceita botão com degradê no fundo.
