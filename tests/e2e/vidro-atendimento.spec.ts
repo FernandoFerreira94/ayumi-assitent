@@ -80,12 +80,14 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
     expect(Math.max(botao.y - (folhinha.y + folhinha.height), folhinha.y - (botao.y + botao.height))).toBeGreaterThanOrEqual(0);
   }).toPass({ timeout: 5000 });
   await semCobrir();
-  // No celular, com a ficha um pouco mais alta, ela não cabe inteira de nenhum lado: encolhe, sem cobrir e com tudo à mão
+  // No celular, em tela baixa e com o botão no meio dela, não cabe inteira de nenhum lado: encolhe, sem cobrir e
+  // com tudo à mão. A tela é forçada porque a altura da ficha muda com o texto da data
   if (info.project.name === "iphone-15") {
-    await acoes.evaluate((el) => {
+    await page.setViewportSize({ width: 393, height: 500 });
+    await acoes.getByRole("button", { name: "Cancelar" }).evaluate((el) => {
       let rola = el.parentElement!;
       while (rola.scrollHeight <= rola.clientHeight || !/auto|scroll/.test(getComputedStyle(rola).overflowY)) rola = rola.parentElement!;
-      rola.scrollTop += 24;
+      rola.scrollTop += el.getBoundingClientRect().top - 230;
     });
     await expect(page.locator(".folhinha[data-justa]")).toBeVisible();
     await semCobrir();
@@ -98,7 +100,9 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
   await expect(acoes.getByRole("button", { name: "Cancelar" })).toBeFocused();
 
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  await pergunta.getByRole("button", { name: "Cancelar horário" }).click();
+  // No vidro é de segurar; dois toques também confirmam
+  await pergunta.getByRole("button", { name: /Segure para cancelar horário/ }).click();
+  await pergunta.getByRole("button", { name: /Toque de novo para cancelar/ }).click();
   await expect(page.getByText(/cancelado/i).first()).toBeVisible();
 });
 
@@ -166,5 +170,5 @@ test("com o motor ligado, as ações viram vidro e respondem ao toque", async ({
   const acoes = await abrir(page);
   await expect(page.locator(".grupo-vidro[data-glass-ready]")).toBeVisible({ timeout: 30_000 });
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  await expect(page.getByRole("button", { name: "Cancelar horário" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Segure para cancelar horário/ })).toBeVisible();
 });
