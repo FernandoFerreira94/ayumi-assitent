@@ -1,28 +1,26 @@
 import "server-only";
-import { and, eq, inArray, sql, type AnyColumn } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { CLIENT_LINK } from "@/db/author";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { appointments } from "@/db/schema";
-import { editAppointment, moveAppointment } from "@/features/appointments/core";
-import { isReserved } from "@/features/appointments/reservation";
+import { editAppointment } from "@/features/appointments/core";
 import { lockTenant } from "@/features/blocks/core";
 import { syncAppointmentSafe } from "@/features/google/server";
-import { loadBusy, loadFreeSlots } from "@/features/hours/free";
+import { loadBusy } from "@/features/hours/free";
 import { fitsAt, weekdayOf } from "@/features/hours/slots";
 import type { MessagingPort } from "@/features/messaging/port";
 import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
 import { sendConfirmedRescheduleNotice, sendRescheduleNotice } from "@/features/messaging/reschedule-send";
 import { publicBookingUrl } from "@/features/notifications/core";
 import { slotLabel } from "@/features/reminders/text";
-import { replaceOpenOffers } from "@/features/reschedule-offers/state";
 import { sendToAll } from "@/features/push/core";
 import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { pushFromEnv } from "@/features/push/webpush";
-import { paidCentsSql } from "@/features/wallet/core";
-import { addDays, formatTime, isDateStr, toInstant, todayStr } from "@/lib/dates";
+import { addDays, formatTime, isDateStr, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { firstName } from "@/lib/names";
+import { moveInCore, requestInCore, slotsFor, stillSeen, forClient } from "./change-core";
 import { clientActions, MAX_CHANGES_PER_HOUR, type ClientActions } from "./change-rules";
 import { e2eFakePort, e2eFakeWhatsappFile } from "./e2e-fake";
 import { findNext, swapCandidates, type NextRow } from "./home";
@@ -38,7 +36,7 @@ export type ChangeDeps = {
   portFor: (tenantId: string) => Promise<MessagingPort | null>;
   push: ReturnType<typeof pushFromEnv>;
 };
-const realDeps = (): ChangeDeps => ({
+export const realChangeDeps = (): ChangeDeps => ({
   // O WhatsApp falso do e2e (e2e-fake.ts) só existe em Postgres local _test
   portFor: async (tenantId) => {
     const fake = e2eFakeWhatsappFile();
@@ -69,14 +67,6 @@ async function seenNext(tx: Tx, tenantId: string, phone: string, seen: Seen, now
   return { row, actions: clientActions(row.facts, now), clientName: client.name };
 }
 
-/** O horário não mudou desde que foi lido: mesma linha, mesmo início, ainda em aberto. */
-const stillSeen = (row: NextRow) =>
-  and(
-    eq(appointments.id, row.id),
-    eq(appointments.startsAt, row.startsAt),
-    inArray(appointments.status, ["pending_confirmation", "confirmed", "reschedule_requested"]),
-  );
-
 /** Leitura das folhas: identifica pelo aparelho e não grava nada no horário. */
 async function reading<T>(
   slug: string,
@@ -100,7 +90,7 @@ async function reading<T>(
 }
 
 /** O que avisar depois do commit. */
-type Change = {
+export type Change = {
   id: string;
   professionalId: string | null;
   kind: "moved" | "swapped" | "ask_reschedule" | "ask_cancel";
@@ -157,7 +147,7 @@ const PUSH_TITLE: Record<Change["kind"], (who: string) => string> = {
  * WhatsApp à cliente (só quando o horário mudou), Google Agenda e push a quem atende e à dona/gerente. Cada um falha
  * sozinho.
  */
-async function announce(tenantId: string, c: Change, now: Date, deps: ChangeDeps): Promise<void> {
+export async function announce(tenantId: string, c: Change, now: Date, deps: ChangeDeps): Promise<void> {
   if (c.kind === "moved") {
     try {
       const port = await deps.portFor(tenantId).catch((e) => {
@@ -191,12 +181,6 @@ async function announce(tenantId: string, c: Change, now: Date, deps: ChangeDeps
   } catch (e) {
     log("warn", "public_change_push_failed", errCode(e));
   }
-}
-
-/** Dias com horário para este atendimento: mesma duração e profissional, sem contar o lugar que ele já ocupa. */
-function slotsFor(tx: Tx, row: NextRow, from: string, days: number, now: Date) {
-  const durationMin = (row.endsAt.getTime() - row.startsAt.getTime()) / 60_000 + row.bufferMin;
-  return loadFreeSlots(tx, { from, days, durationMin, now, professionalId: row.professionalId, ignoreId: row.id });
 }
 
 export function loadChangeSlots(
@@ -245,48 +229,11 @@ export function loadSwapOptions(
   });
 }
 
-/** Erros da agenda da dona nos termos de quem está no link. */
-function forClient(res: Extract<ActionResult, { ok: false }>): ActionResult<never> {
-  if (res.code === "NOT_ALLOWED") return fail("APPOINTMENT_CLOSED");
-  // A cliente não pode saber de reserva alheia, só que o horário não está livre
-  if (res.code === "SLOT_RESERVED") return fail("SLOT_TAKEN", "time");
-  return fail(res.code, res.field);
-}
-
-/** Grava o pedido por inteiro: o novo substitui o anterior, então cancelar não deixa dia preferido e vice-versa. */
-async function saveRequest(tx: Tx, row: NextRow, pref: { date: string; time: string } | null, now: Date) {
-  // Com aviso de remarcação na fila, os avisos gravados são do horário antigo (o zeramento ficava para o envio)
-  const unlessQueued = (column: AnyColumn) => sql`case when ${appointments.rescheduleNoticeAt} is null then ${column} end`;
-  const rows = await tx
-    .update(appointments)
-    .set({
-      status: "reschedule_requested",
-      replyAt: now,
-      cancelAskedAt: pref ? null : now,
-      linkRequestAt: now,
-      reschedulePrefDate: pref?.date ?? null,
-      reschedulePrefTime: pref?.time ?? null,
-      reschedulePrefPeriod: null,
-      reschedulePrefAt: pref ? now : null,
-      // Aviso de remarcação do salão ainda na fila: ao sair, zeraria o pedido. A cliente acabou de ver este horário
-      rescheduleNoticeAt: null,
-      notifiedStartsAt: row.startsAt,
-      reminderSentAt: unlessQueued(appointments.reminderSentAt),
-      nudgeSentAt: unlessQueued(appointments.nudgeSentAt),
-      noReplyAt: unlessQueued(appointments.noReplyAt),
-    })
-    .where(stillSeen(row))
-    .returning({ id: appointments.id });
-  // Responder "1" a uma oferta antiga moveria um horário que agora tem um pedido
-  if (rows.length) await replaceOpenOffers(tx, row.id);
-  return rows.length > 0;
-}
-
 export async function reschedulePublic(
   slug: string,
   input: Who & { date: string; time: string },
   now: Date,
-  deps: ChangeDeps = realDeps(),
+  deps: ChangeDeps = realChangeDeps(),
 ): Promise<ActionResult<{ outcome: "moved" | "requested" }>> {
   const { date, time } = input;
   if (!isDateStr(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return fail("VALIDATION", "time");
@@ -296,37 +243,17 @@ export async function reschedulePublic(
     if (date === input.seen.date && time === input.seen.time) return fail("VALIDATION", "time");
     const today = todayStr(now);
     if (date < today || date > addDays(today, t.windowDays - 1)) return fail("SLOT_TAKEN", "time");
-    const free = await slotsFor(tx, row, date, 1, now);
-    if (!free.some((d) => d.times.includes(time))) return fail("SLOT_TAKEN", "time");
-
     if (actions.reschedule === "request") {
-      if (!(await saveRequest(tx, row, { date, time }, now))) return fail("APPOINTMENT_CLOSED");
+      const free = await slotsFor(tx, row, date, 1, now);
+      if (!free.some((d) => d.times.includes(time))) return fail("SLOT_TAKEN", "time");
+      if (!(await requestInCore(tx, row, { date, time }, "public", now))) return fail("APPOINTMENT_CLOSED");
       const change: Change = { id: row.id, professionalId: row.professionalId, kind: "ask_reschedule", startsAt: row.startsAt, clientName };
       return ok({ value: { outcome: "requested" }, change });
     }
 
-    // Lido antes de mover, que zera o status
-    const [before] = await tx
-      .select({
-        status: appointments.status,
-        startsAt: appointments.startsAt,
-        depositRequestedCents: appointments.depositRequestedCents,
-        paidCents: paidCentsSql,
-      })
-      .from(appointments)
-      .where(eq(appointments.id, row.id));
-    // Reserva com sinal em aberto continua reserva, senão o link do sinal não sai (APPOINTMENT_CLOSED)
-    const confirmed = !isReserved(before, now);
-    const startsAt = toInstant(date, time);
-    const endsAt = new Date(startsAt.getTime() + (row.endsAt.getTime() - row.startsAt.getTime()));
-    const moved = await moveAppointment(tx, t.id, row.id, startsAt, endsAt, "now");
-    if (!moved.ok) return forClient(moved);
-    // Foi a cliente que escolheu o horário: já está confirmado por ela. O aviso sai da fila já na gravação
-    if (confirmed)
-      await tx
-        .update(appointments)
-        .set({ status: "confirmed", rescheduleNoticeAt: null })
-        .where(eq(appointments.id, row.id));
+    const moved = await moveInCore(tx, t.id, row, { date, time }, now);
+    if (!moved.ok) return moved;
+    const { startsAt, confirmed } = moved.data;
     const change: Change = { id: row.id, professionalId: row.professionalId, kind: "moved", startsAt, clientName, confirmed };
     return ok({ value: { outcome: "moved" }, change });
   });
@@ -336,7 +263,7 @@ export async function swapServicePublic(
   slug: string,
   input: Who & { serviceId: string },
   now: Date,
-  deps: ChangeDeps = realDeps(),
+  deps: ChangeDeps = realChangeDeps(),
 ): Promise<ActionResult> {
   return changing<void>(slug, input, now, deps, async (tx, { row, actions, clientName }, t) => {
     const service = (await swapCandidates(tx, row)).find((s) => s.id === input.serviceId);
@@ -356,10 +283,10 @@ export async function requestCancelPublic(
   slug: string,
   input: Who,
   now: Date,
-  deps: ChangeDeps = realDeps(),
+  deps: ChangeDeps = realChangeDeps(),
 ): Promise<ActionResult> {
   return changing<void>(slug, input, now, deps, async (tx, { row, actions, clientName }) => {
-    if (!actions.cancel || !(await saveRequest(tx, row, null, now))) return fail("APPOINTMENT_CLOSED");
+    if (!actions.cancel || !(await requestInCore(tx, row, null, "public", now))) return fail("APPOINTMENT_CLOSED");
     const { id, professionalId, startsAt } = row;
     return ok({ value: undefined, change: { id, professionalId, kind: "ask_cancel", startsAt, clientName } });
   });

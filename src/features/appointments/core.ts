@@ -733,6 +733,7 @@ export const SCHEDULE_RESET = {
   noReplyAt: null,
   cancelAskedAt: null,
   linkRequestAt: null,
+  aiRequestAt: null,
   aiHandoffAt: null,
   pendingReply: null,
   autoDoneAt: null,

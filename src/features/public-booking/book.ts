@@ -2,32 +2,26 @@ import "server-only";
 import { and, count, eq, gt, inArray, isNull } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
 import { CLIENT_LINK } from "@/db/author";
-import { appointments, clients, publicBookingCodes, services, tenants } from "@/db/schema";
-import { insertAppointment } from "@/features/appointments/core";
+import { appointments, clients, publicBookingCodes, tenants } from "@/db/schema";
 import { lockTenant } from "@/features/blocks/core";
-import { loadFreeSlots } from "@/features/hours/free";
 import { syncAppointmentSafe } from "@/features/google/server";
-import { openCharge } from "@/features/payments/charges";
-import { appointmentPaidCents } from "@/features/wallet/core";
-import { payLinkUrl } from "@/features/payments/urls";
 import { sendBookingNow } from "@/features/messaging/booking-send";
 import { publicBookingText, publicBookingUrl } from "@/features/notifications/core";
 import { sendToAll } from "@/features/push/core";
 import { appointmentRecipientsOf } from "@/features/push/recipients-server";
 import { pushFromEnv } from "@/features/push/webpush";
-import { addToWaitlist, markBookedForService } from "@/features/waitlist/core";
+import { addToWaitlist } from "@/features/waitlist/core";
 import type { Shift } from "@/features/waitlist/rules";
-import { addDays, isDateStr, todayStr } from "@/lib/dates";
-import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
+import { isDateStr } from "@/lib/dates";
+import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { hasPgCode } from "@/lib/pg-error";
-import { matchClients, realDeps, type OtpDeps } from "./otp";
+import { Abort, abort, bookInCore, clientFor, linkService, type Birthday } from "./book-core";
+import { realDeps, type OtpDeps } from "./otp";
 import { deviceIdentity } from "./identity";
 import { hashTicket } from "./otp-rules";
-import { asksDeposit, HOLD_MINUTES, payAmount, payOptions, pixHoldUntil, type PixCharge, type PublicPay } from "./pay-rules";
+import { type PixCharge, type PublicPay } from "./pay-rules";
 import { tenantBySlug } from "./public";
-import { loadAnySlots, loadPublicTeam, prosFor } from "./offers";
-import { appointmentPayWay, pixChargeFor, salonPayWay, servicePayWay } from "./pay-way";
 
 export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
   /** Depois do commit: confirmação à cliente e aviso à dona. Troca de teste; em produção é `notifyBooked`. */
@@ -36,18 +30,6 @@ export type BookDeps = Pick<OtpDeps, "whatsappOpen"> & {
   afterSlotCheck?: () => Promise<void>;
 };
 const realBookDeps: BookDeps = { whatsappOpen: realDeps.whatsappOpen, afterBooked: notifyBooked };
-
-type Birthday = { day: number; month: number };
-
-/** Lançada de dentro da transação para desfazer tudo (ticket gasto, cliente criada) e devolver o motivo. */
-class Abort extends Error {
-  constructor(readonly result: ActionResult<never>) {
-    super("public_booking_abort");
-  }
-}
-const abort = (code: ErrorCode, field?: string): never => {
-  throw new Abort(fail(code, field));
-};
 
 /**
  * Gasta o ticket de forma atômica: o UPDATE só acerta se ele é deste estabelecimento, não venceu e não foi usado.
@@ -111,81 +93,6 @@ const validBirthday = (b: Birthday) =>
   // 2024 é bissexto: 29/02 vale
   new Date(Date.UTC(2024, b.month - 1, b.day)).getUTCDate() === b.day;
 
-/**
- * A cliente do telefone verificado (com e sem o nono dígito). Só cria uma nova se não existe; aí o nome é obrigatório.
- * O aniversário só entra em cliente nova ou que ainda não tem (nunca sobrescreve).
- */
-async function clientFor(
-  tx: Tx,
-  tenantId: string,
-  phone: string,
-  name: string | undefined,
-  birthday: Birthday | undefined,
-): Promise<{ id: string; name: string }> {
-  const { client } = await matchClients(tx, phone);
-  if (client) {
-    if (birthday && client.birthDay == null && client.birthMonth == null)
-      await tx.update(clients).set({ birthDay: birthday.day, birthMonth: birthday.month }).where(eq(clients.id, client.id));
-    // Agendar pelo link é o consentimento para os avisos; a data já gravada vale
-    await tx.update(clients).set({ waOptinAt: new Date() }).where(and(eq(clients.id, client.id), isNull(clients.waOptinAt)));
-    return { id: client.id, name: client.name };
-  }
-  const clean = name?.trim().replace(/\s+/g, " ").slice(0, 80);
-  if (!clean) return abort("VALIDATION", "name");
-  const [row] = await tx
-    .insert(clients)
-    .values({ tenantId, name: clean, phoneE164: phone, birthDay: birthday?.day ?? null, birthMonth: birthday?.month ?? null, waOptinAt: new Date() })
-    .returning({ id: clients.id });
-  return { id: row.id, name: clean };
-}
-
-/** Serviço que o link pode oferecer (a regra do sinal fica em quem chama: agendar usa `payOptions`, a lista de espera não aceita). */
-async function linkService(tx: Tx, serviceId: string) {
-  const [svc] = await tx
-    .select({
-      id: services.id,
-      priceCents: services.priceCents,
-      durationMin: services.durationMin,
-      bufferMin: services.bufferMin,
-      deposit: services.depositRequired,
-      assignAll: services.assignAll,
-      ownerProfessionalId: services.ownerProfessionalId,
-    })
-    .from(services)
-    .where(
-      and(eq(services.id, serviceId), eq(services.active, true), eq(services.bookable, true), eq(services.publicVisible, true)),
-    );
-  if (!svc) return abort("NOT_FOUND", "serviceId");
-  return svc;
-}
-
-/**
- * Quem atende este pedido do link, com o horário conferido na agenda dele. O escolhido que saiu ou deixou de fazer o
- * serviço é recusado: nunca cai na agenda de outro. Sem escolha numa equipe, vale a regra do "sem preferência".
- * `undefined` = estabelecimento de uma pessoa só.
- */
-async function proFor(
-  tx: Tx,
-  svc: Awaited<ReturnType<typeof linkService>>,
-  want: { professionalId?: string; date: string; time: string },
-  team: Awaited<ReturnType<typeof loadPublicTeam>>,
-  now: Date,
-): Promise<string | undefined> {
-  const { professionalId, date, time } = want;
-  const pros = team ? prosFor(svc, team) : [];
-  const pro = pros.find((p) => p.id === professionalId);
-  if (team && !pros.length) return abort("NOT_FOUND", "serviceId");
-  if (professionalId && !pro) return abort("NOT_FOUND", "serviceId");
-  if (team && !pro) {
-    const [day] = await loadAnySlots(tx, { from: date, days: 1, bufferMin: svc.bufferMin, now, pros });
-    return day?.who[time] ?? abort("SLOT_TAKEN", "time");
-  }
-  const durationMin = (pro ?? svc).durationMin + svc.bufferMin;
-  const free = await loadFreeSlots(tx, { from: date, days: 1, durationMin, now, professionalId: pro?.id });
-  if (!free.some((d) => d.date === date && d.times.includes(time))) return abort("SLOT_TAKEN", "time");
-  return pro?.id;
-}
-
 /** Link ligado e WhatsApp aberto (sem ele o código não chega e a confirmação não sai). */
 async function openTenant(slug: string, deps: Pick<OtpDeps, "whatsappOpen">) {
   const t = await tenantBySlug(slug);
@@ -240,80 +147,28 @@ export async function bookPublic(
       // Um agendamento por vez por estabelecimento: a conferência do horário e o INSERT enxergam o mesmo estado
       await lockTenant(tx, t.id);
       const phone = await phoneFor(tx, t.id, input, now);
-      const svc = await linkService(tx, input.serviceId);
-      const [cfg] = await tx
-        .select({ needsOk: tenants.publicNeedsOk, pct: tenants.depositPct, deposit: tenants.publicDeposit })
-        .from(tenants)
-        .where(eq(tenants.id, t.id));
-      // Como pagar: fora das opções do serviço, sem nenhuma opção = sinal sem pagamento online (WhatsApp); senão pedido inválido
-      const pay = input.pay ?? "local";
-      const team = await loadPublicTeam(tx);
-      const salonWay = await salonPayWay(tx, t.id);
-      const way = team ? await servicePayWay(tx, svc, salonWay) : salonWay;
-      const depositRequired = asksDeposit(
-        { depositRequired: svc.deposit, priceCents: svc.priceCents },
-        { deposit: !!cfg?.deposit, pct: cfg?.pct ?? 30, way },
+      const [cfg] = await tx.select({ needsOk: tenants.publicNeedsOk }).from(tenants).where(eq(tenants.id, t.id));
+      return bookInCore(
+        tx,
+        t.id,
+        {
+          client: async (paying) => {
+            const client = await clientFor(tx, t.id, phone, input.name, input.birthday);
+            await enforceClientLimit(tx, client.id, paying, now);
+            return client.id;
+          },
+          serviceIds: [input.serviceId],
+          professionalId: input.professionalId,
+          date: input.date,
+          time: input.time,
+          // Fora das opções do serviço, sem nenhuma opção = sinal sem pagamento online (WhatsApp); senão pedido inválido
+          pay: input.pay ?? "local",
+          via: "public",
+          needsOk: !!cfg?.needsOk,
+          afterSlotCheck: deps.afterSlotCheck,
+        },
+        now,
       );
-      const options = payOptions({ depositRequired }, { needsOk: !!cfg?.needsOk, payFull: t.payFull, way });
-      if (!options.length) return abort("NEEDS_WHATSAPP");
-      if (!options.includes(pay)) return abort("VALIDATION", "pay");
-      const today = todayStr(now);
-      if (input.date < today || input.date > addDays(today, t.windowDays - 1)) return abort("SLOT_TAKEN", "time");
-      const professionalId = await proFor(tx, svc, input, team, now);
-      await deps.afterSlotCheck?.();
-      const client = await clientFor(tx, t.id, phone, input.name, input.birthday);
-      await enforceClientLimit(tx, client.id, pay !== "local", now);
-      const ins = await insertAppointment(tx, t.id, {
-        clientId: client.id,
-        serviceId: input.serviceId,
-        professionalId,
-        teamPricing: true,
-        date: input.date,
-        time: input.time,
-        createdBy: null,
-      });
-      if (!ins.ok) throw new Abort(ins);
-      const needsOk = !!cfg?.needsOk;
-      const paying = pay !== "local";
-      const status: "confirmed" | "pending_confirmation" = needsOk || paying ? "pending_confirmation" : "confirmed";
-      // `booked_via` põe o agendamento no sino da dona. Com "Espera meu ok" ele nasce `awaiting_owner`: nenhuma mensagem
-      // automática sai para a cliente até a dona tocar em Aprovar (ou Recusar) no sino
-      await tx
-        .update(appointments)
-        .set({ bookedVia: "public", status, awaitingOwner: needsOk })
-        .where(eq(appointments.id, ins.data.id));
-      // Quem marcou sozinha sai da lista de espera desse serviço (como quando a dona agenda pela lista)
-      await markBookedForService(tx, client.id, input.serviceId, ins.data.id);
-      if (!paying) return { id: ins.data.id, status, payUrl: null, pix: null };
-      const [appt] = await tx
-        .select({ price: appointments.priceCents, startsAt: appointments.startsAt, professionalId: appointments.professionalId })
-        .from(appointments)
-        .where(eq(appointments.id, ins.data.id));
-      // O meio é o de agora, de quem atende: a tela pode ter sido aberta antes de a pessoa trocar
-      const real = await appointmentPayWay(tx, t.id, appt.professionalId);
-      // Pagamento adiantado: o horário fica reservado (Mercado Pago 30 min; Pix próprio até 2 h, esperando o comprovante)
-      const holdUntil =
-        real.way === "pix" ? pixHoldUntil(appt.startsAt, now) : new Date(now.getTime() + HOLD_MINUTES * 60_000);
-      if (!holdUntil) return abort("VALIDATION", "pay");
-      const requested = payAmount(pay, appt.price, cfg?.pct ?? 30);
-      await tx
-        .update(appointments)
-        .set({ depositRequestedCents: requested, publicHoldUntil: holdUntil })
-        .where(eq(appointments.id, ins.data.id));
-      if (real.way === "pix") {
-        const left = requested - (await appointmentPaidCents(tx, ins.data.id));
-        // O crédito do cliente (usado ao marcar) já cobre o pedido: não há o que pagar nem o que esperar
-        if (requested > 0 && left <= 0) {
-          await tx.update(appointments).set({ status: "confirmed", publicHoldUntil: null }).where(eq(appointments.id, ins.data.id));
-          return { id: ins.data.id, status: "confirmed" as const, payUrl: null, pix: null };
-        }
-        const pix = pixChargeFor(real.receiver, left, holdUntil);
-        if (!pix) return abort("PAY_LINK_OFF");
-        return { id: ins.data.id, status, payUrl: null, pix };
-      }
-      const charge = await openCharge(tx, ins.data.id, now, { maxExpiry: holdUntil });
-      if (!charge) return abort("PAY_LINK_OFF");
-      return { id: ins.data.id, status, payUrl: payLinkUrl(charge.linkToken), pix: null };
     }, CLIENT_LINK);
     try {
       await deps.afterBooked(t.id, done.id, now);

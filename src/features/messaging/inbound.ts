@@ -604,6 +604,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           replyAt: now,
           cancelAskedAt: asked === "cancel" ? now : null,
           linkRequestAt: null,
+          aiRequestAt: null,
         })
         .where(
           and(
@@ -780,6 +781,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           replyAt: now,
           cancelAskedAt: applied === "cancel" ? now : null,
           linkRequestAt: null,
+          aiRequestAt: null,
           // Já disse o dia que quer: a dona combina (marca o aviso, como na passagem para ela)
           ...(preferenceToOwner
             ? { aiHandoffAt: sql`coalesce(${appointments.aiHandoffAt}, ${now.toISOString()}::timestamptz)` }
