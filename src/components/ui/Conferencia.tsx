@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide, type SheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
@@ -61,6 +61,7 @@ export function Conferencia(props: Props) {
   const glass = useSurfaceGlass() && side !== "right";
   const armado = useArmado(open && estado === "ready" && !ocupado, `${props.versao}|${props.aviso}`);
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
+  const voltar = useRef<HTMLButtonElement>(null);
   return (
     <Root
       direction={side}
@@ -73,6 +74,8 @@ export function Conferencia(props: Props) {
         <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
         <Drawer.Content
           role="alertdialog"
+          // Aberta sobre outra folha, o autoFocus do botão é desfeito pela folha de baixo, que ainda prende o foco
+          onOpenAutoFocus={() => voltar.current?.focus()}
           data-glass-host={glass ? "" : undefined}
           className={sheetClass(
             side,
@@ -89,7 +92,7 @@ export function Conferencia(props: Props) {
             <SidePanelClose />
           )}
           {/* Monta só aberta: a caixa nasce desmarcada em cada abertura */}
-          {open ? <Corpo key={props.versao} {...props} side={side} armado={armado} /> : null}
+          {open ? <Corpo key={props.versao} {...props} side={side} armado={armado} voltar={voltar} /> : null}
         </Drawer.Content>
       </Drawer.Portal>
     </Root>
@@ -99,6 +102,7 @@ export function Conferencia(props: Props) {
 function Corpo({
   side,
   armado,
+  voltar,
   titulo,
   estado = "ready",
   erro = "Não deu para carregar. Tente de novo.",
@@ -114,7 +118,7 @@ function Corpo({
   onConfirm,
   onBack,
   onRetry,
-}: Props & { side: SheetSide; armado: () => boolean }) {
+}: Props & { side: SheetSide; armado: () => boolean; voltar: Ref<HTMLButtonElement> }) {
   const [marcada, setMarcada] = useState(false);
   const pronta = estado === "ready";
   // Caixa que sumiu depois de marcada não pode mandar mensagem
@@ -227,6 +231,7 @@ function Corpo({
           ) : null}
           <button
             type="button"
+            ref={voltar}
             // Foco no "Voltar": Enter ou toque sem querer não muda nada
             autoFocus
             disabled={ocupado}
