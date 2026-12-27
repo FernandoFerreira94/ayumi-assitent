@@ -14,6 +14,7 @@ import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
 import { Conferencia } from "@/components/ui/Conferencia";
+import { messageFor } from "@/lib/errors";
 import { avisosDoExpediente, conferenciaDaMudanca } from "@/features/conferencia/texto";
 import { notify } from "@/components/feedback/toast";
 import type { PickerOption } from "@/components/ui/LetterPicker";
@@ -84,6 +85,8 @@ export type AgendaAppointment = Span & {
   clientName: string;
   /** Já formatado para exibir. */
   clientPhone: string;
+  /** Respondeu SAIR: nada a avisar */
+  clientOptedOut?: boolean;
   serviceId: string;
   serviceName: string;
   price: string;
@@ -184,7 +187,7 @@ type Swap = { to: string; back: string };
 /** Mudança pedida no arraste. `a` é o retrato do atendimento: o Desfazer não depende de dados que já podem ter mudado. */
 type Move = { a: AgendaAppointment; span: Span; from: Span; mode: DragMode; swap?: Swap; undo: boolean };
 /** Mudança esperando o último botão da conferência; `key` distingue uma abertura da outra. */
-type Ask = Move & { key: number; resumo: ReturnType<typeof conferenciaDaMudanca>; busy: boolean };
+type Ask = Move & { key: number; resumo: ReturnType<typeof conferenciaDaMudanca>; busy: boolean; aviso?: string };
 const range = (s: Span) => `${hhmm(s.start)}–${hhmm(s.end)}`;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -440,6 +443,7 @@ export function AgendaDay({
       ...avisosDoExpediente(para, span.end - span.start, proWeek),
       podeAvisar: newStart && !!a.clientPhone && isFuture(date, para.time),
       semTelefone: !a.clientPhone,
+      optedOut: a.clientOptedOut,
       // A alça de cima muda começo e duração juntos
       duracao: { de: from.end - from.start, para: span.end - span.start },
     });
@@ -468,8 +472,12 @@ export function AgendaDay({
   async function answer(notifyClient: boolean) {
     const q = ask;
     if (!q || q.busy) return;
-    setAsk({ ...q, busy: true });
-    await save(q, notifyClient);
+    setAsk({ ...q, busy: true, aviso: undefined });
+    // Sem internet o resumo fica aberto, com o aviso, para tentar de novo
+    if (await save(q, notifyClient, undefined, true)) {
+      setAsk((cur) => (cur?.key === q.key ? { ...q, busy: false, aviso: messageFor("NETWORK") } : cur));
+      return;
+    }
     foco.devolver();
     // Outro resumo pode ter aberto enquanto este salvava: aquele fica
     setAsk((cur) => (cur?.key === q.key ? null : cur));
@@ -480,7 +488,13 @@ export function AgendaDay({
     setAsk(null);
   }
 
-  async function save(move: Move, notifyClient: boolean, replace?: { reservedId: string; notifyClient: boolean }) {
+  /** `true` = sem internet com o resumo aberto: quem chamou mostra o aviso e nada de toast. */
+  async function save(
+    move: Move,
+    notifyClient: boolean,
+    replace?: { reservedId: string; notifyClient: boolean },
+    conferindo = false,
+  ) {
     const { a, span, from, mode, swap, undo } = move;
     const id = a.id;
     setMoved((m) => ({ ...m, [id]: patch(span, swap?.to) }));
@@ -511,6 +525,7 @@ export function AgendaDay({
         });
         router.refresh();
       } else setMoved((m) => ({ ...m, [id]: from }));
+      if (!res && conferindo) return true;
       notify.error(res ? res.code : "NETWORK");
       return;
     }
@@ -1101,6 +1116,7 @@ export function AgendaDay({
         open={!!ask}
         versao={String(ask?.key ?? "")}
         titulo={ask?.resumo.titulo ?? ""}
+        aviso={ask?.aviso}
         linhas={ask?.resumo.linhas}
         efeitos={ask?.resumo.efeitos ?? []}
         caixa={ask?.resumo.caixa}
@@ -1180,6 +1196,7 @@ export function AgendaDay({
                   clientId={detailAppt.clientId}
                   clientName={detailAppt.clientName}
                   clientPhone={detailAppt.clientPhone}
+                  optedOut={detailAppt.clientOptedOut}
                   serviceId={detailAppt.serviceId}
                   serviceName={detailAppt.serviceName}
                   price={detailAppt.price}

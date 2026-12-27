@@ -50,6 +50,7 @@ export function RescheduleOptions({
   servico,
   preco,
   noPhone = false,
+  optedOut = false,
   onSettled,
   cancelAsked = false,
   current,
@@ -63,6 +64,7 @@ export function RescheduleOptions({
   servico: string;
   preco?: string;
   noPhone?: boolean;
+  optedOut?: boolean;
   onSettled?: () => void;
   /** O pedido é de cancelar: o texto muda e os horários ficam como segunda opção */
   cancelAsked?: boolean;
@@ -298,6 +300,7 @@ export function RescheduleOptions({
           ...avisosDoExpediente(picked, data?.durationMin ?? 0, data?.week),
           podeAvisar: !noPhone && isFuture(picked),
           semTelefone: noPhone,
+          optedOut,
         })
       : null;
   const conferencia = (

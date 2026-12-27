@@ -16,6 +16,8 @@ function quando(iso: string): string {
   return `${dayShort(todayStr(d)).toLowerCase()}, ${formatTime(d)}`;
 }
 
+export const semMensagens = (nome: string) => `${firstName(nome)} pediu para não receber mensagens. Nada é enviado.`;
+
 /** `para` só muda o Confirmar, que acrescenta o que ainda falta receber. */
 export function linhasDoHorario(h: Horario, para?: Para): Linha[] {
   const falta = h.priceCents - h.paidCents;
@@ -41,7 +43,7 @@ export function efeitosDoStatus(para: Para, h: Horario, w: Outcome | null): Efei
   const baixa = h.baixaCents > 0 ? `O recebimento de ${formatBRL(h.baixaCents)} lançado ao concluir é desfeito.` : "";
   const frases =
     para === "cancelled"
-      ? ["O horário fica livre.", ...dinheiro, baixa]
+      ? ["O horário fica livre.", ...dinheiro, baixa, h.optedOut && h.hasPhone ? semMensagens(h.clientName) : ""]
       : [
           ...dinheiro,
           h.temPacote && !w?.sessionBack ? "A sessão do pacote conta como usada." : "",
@@ -51,8 +53,8 @@ export function efeitosDoStatus(para: Para, h: Horario, w: Outcome | null): Efei
   return [{ tom: para === "cancelled" ? "fail" : "wait", texto: frases.filter(Boolean).join(" ") }];
 }
 
-/** Aviso no WhatsApp só faz sentido com telefone e antes do horário. */
-export const podeAvisar = (h: Horario, now: Date): boolean => h.hasPhone && new Date(h.startsAt) > now;
+/** Aviso no WhatsApp só faz sentido com telefone, sem SAIR e antes do horário. */
+export const podeAvisar = (h: Horario, now: Date): boolean => h.hasPhone && !h.optedOut && new Date(h.startsAt) > now;
 
 type Momento = { date: string; time: string; professional?: string };
 
@@ -72,6 +74,10 @@ export type Mudanca = {
   podeAvisar: boolean;
   /** Separado de `podeAvisar`: horário no passado também não avisa, mas não é falta de WhatsApp. */
   semTelefone?: boolean;
+  /** Respondeu SAIR */
+  optedOut?: boolean;
+  /** O servidor manda o aviso mesmo sem a caixa (horário novo já na janela do 1º lembrete) */
+  saiSozinho?: boolean;
 };
 
 /**
@@ -109,7 +115,13 @@ export function conferenciaDaMudanca(m: Mudanca): { titulo: string; linhas: Linh
       : []),
     ...(m.preco ? [{ label: "Valor", value: m.preco }] : []),
   ];
-  const aviso = m.podeAvisar
+  const optedOut = !!m.optedOut && !m.semTelefone;
+  const oferece = m.podeAvisar && !optedOut && !m.saiSozinho;
+  const aviso = optedOut
+    ? semMensagens(m.cliente)
+    : m.saiSozinho
+      ? `${nome} recebe o aviso no WhatsApp: o novo horário já está dentro do prazo do lembrete.`
+      : m.podeAvisar
     ? `${nome} ainda não sabe da mudança. Marque abaixo se quiser avisar agora.`
     : m.semTelefone
       ? `${nome} não tem WhatsApp. Avise por onde vocês conversam.`
@@ -126,6 +138,6 @@ export function conferenciaDaMudanca(m: Mudanca): { titulo: string; linhas: Linh
     titulo: "Remarcar para este horário?",
     linhas,
     efeitos,
-    caixa: m.podeAvisar ? `Avisar ${nome} no WhatsApp` : undefined,
+    caixa: oferece ? `Avisar ${nome} no WhatsApp` : undefined,
   };
 }

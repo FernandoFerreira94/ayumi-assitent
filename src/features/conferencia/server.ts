@@ -45,6 +45,8 @@ export type Horario = {
   baixaCents: number;
   awaitingOwner: boolean;
   hasPhone: boolean;
+  /** Respondeu SAIR: nada é enviado */
+  optedOut: boolean;
   cancelNoticeOn: boolean;
 };
 
@@ -62,6 +64,7 @@ export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
       clientId: appointments.clientId,
       clientName: clients.name,
       phone: clients.phoneE164,
+      optedOutAt: clients.optedOutAt,
       service: serviceLabel,
       professionalId: appointments.professionalId,
       professional: professionals.displayName,
@@ -79,7 +82,7 @@ export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
     .where(eq(appointments.id, id));
   if (!a) return null;
   const [team] = await tx.select({ n: count() }).from(professionals).where(eq(professionals.active, true));
-  const { phone, professional, startsAt, endsAt, ...rest } = a;
+  const { phone, optedOutAt, professional, startsAt, endsAt, ...rest } = a;
   return {
     ...rest,
     id,
@@ -87,6 +90,7 @@ export async function lerHorario(tx: Tx, id: string): Promise<Horario | null> {
     startsAt: startsAt.toISOString(),
     endsAt: endsAt.toISOString(),
     hasPhone: !!phone,
+    optedOut: !!optedOutAt,
     temPacote: await temSessaoReservada(tx, id),
     baixaCents: a.status === "done" ? await autoDonePaidCents(tx, id) : 0,
     cancelNoticeOn: t.cancelNotice,

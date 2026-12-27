@@ -21,6 +21,7 @@ const horario: Horario = {
   baixaCents: 0,
   awaitingOwner: false,
   hasPhone: true,
+  optedOut: false,
   cancelNoticeOn: true,
 };
 const w = (extra: Partial<Outcome> = {}): Outcome => ({ toCredit: 0, retained: 0, sessionBack: false, late: false, ...extra });
@@ -122,5 +123,18 @@ describe("pode avisar", () => {
     expect(podeAvisar(horario, antes)).toBe(true);
     expect(podeAvisar({ ...horario, hasPhone: false }, antes)).toBe(false);
     expect(podeAvisar(horario, new Date(horario.startsAt))).toBe(false);
+  });
+});
+
+describe("quem pediu SAIR", () => {
+  const fora = { ...horario, optedOut: true };
+  const antes = new Date("2026-12-28T12:00:00.000Z");
+
+  it("não dá para avisar, e o cancelar diz que nada é enviado", () => {
+    expect(podeAvisar(fora, antes)).toBe(false);
+    expect(efeitosDoStatus("cancelled", fora, null)[0]!.texto).toContain(
+      "Ana pediu para não receber mensagens. Nada é enviado.",
+    );
+    expect(efeitosDoStatus("cancelled", horario, null)[0]!.texto).not.toContain("pediu para não receber");
   });
 });

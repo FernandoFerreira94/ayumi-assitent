@@ -19,6 +19,7 @@ const horario: Horario = {
   baixaCents: 0,
   awaitingOwner: false,
   hasPhone: true,
+  optedOut: false,
   cancelNoticeOn: true,
 };
 const wallet: Outcome = { toCredit: 3000, retained: 0, sessionBack: false, late: false };

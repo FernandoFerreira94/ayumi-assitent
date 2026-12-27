@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const edit = vi.fn();
 const options = vi.fn();
+const conferirEdicao = vi.fn();
 const refresh = vi.fn();
 const error = vi.fn();
 const success = vi.fn();
@@ -15,6 +16,7 @@ vi.mock("@/features/appointments/actions", () => ({
   editAppointmentAction: (...a: unknown[]) => edit(...a),
   loadBookingOptions: (...a: unknown[]) => options(...a),
 }));
+vi.mock("@/features/conferencia/actions", () => ({ conferirEdicao: (...a: unknown[]) => conferirEdicao(...a) }));
 vi.mock("@/features/appointments/sync-warning", () => ({ warnSync: vi.fn() }));
 vi.mock("@/features/appointments/reschedule-notice", () => ({ showRescheduleNotice: vi.fn() }));
 vi.mock("@/features/appointments/ReservedAsk", () => ({
@@ -111,6 +113,7 @@ describe("remarcar pela ficha", () => {
         professionals: [],
       },
     });
+    conferirEdicao.mockResolvedValue({ ok: true, data: { saiSozinho: false, optedOut: false } });
     edit.mockResolvedValue({ ok: true, data: { sync: { status: "off" }, notice: null, linkCleared: false } });
   });
   afterEach(() => {
@@ -141,11 +144,16 @@ describe("remarcar pela ficha", () => {
   }
   const horario = (time: string) => fireEvent.change(screen.getByLabelText("Horário"), { target: { value: time } });
   const servico = (id: string) => fireEvent.change(screen.getByLabelText("Serviço"), { target: { value: id } });
-  const salvar = () => fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+  /** Com a caixa em jogo o resumo passa por uma leitura no servidor: espera ele aparecer. */
+  async function salvar() {
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await act(async () => {});
+  }
   /** No jsdom a animação de saída do vaul nunca termina: a folha fechada fica na árvore, com data-state="closed". */
   const aberta = (role = "alertdialog") => document.querySelector(`[role="${role}"][data-state="open"]`);
   const conferencia = () => screen.queryByRole("alertdialog", { name: "Remarcar para este horário?" });
-  function confirmar() {
+  async function confirmar() {
+    await within(conferencia()!).findByText("Cliente");
     act(() => void vi.advanceTimersByTime(500));
     fireEvent.click(within(conferencia()!).getByRole("button", { name: "Remarcar" }));
   }
@@ -156,15 +164,16 @@ describe("remarcar pela ficha", () => {
   ])("mudou o horário, %s: mostra antes e depois e nada é salvo antes do botão", async (_n, noPhone, texto) => {
     await abrir({ noPhone });
     horario("16:00");
-    salvar();
+    await salvar();
     const tela = within(conferencia()!);
+    expect(await tela.findByText(texto)).toBeInTheDocument();
     expect(tela.getByText("ter 08/01, 14:00").tagName).toBe("DEL");
     expect(tela.getByText("ter 08/01, 16:00")).toBeInTheDocument();
     expect(tela.getByText("R$ 90,00")).toBeInTheDocument();
     expect(tela.getByText(texto)).toBeInTheDocument();
     expect(!!tela.queryByRole("checkbox", { name: "Avisar Ana no WhatsApp" })).toBe(!noPhone);
     expect(edit).not.toHaveBeenCalled();
-    confirmar();
+    await confirmar();
     await waitFor(() => expect(success).toHaveBeenCalledWith("Agendamento atualizado"));
     expect(edit).toHaveBeenCalledWith(expect.objectContaining({ time: "16:00", notify: false, seenStart: SEEN }));
   });
@@ -172,11 +181,11 @@ describe("remarcar pela ficha", () => {
   it("caixa marcada manda avisar; o botão ignora o toque antes de 500 ms", async () => {
     await abrir();
     horario("16:00");
-    salvar();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Avisar Ana no WhatsApp" }));
+    await salvar();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Avisar Ana no WhatsApp" }));
     fireEvent.click(within(conferencia()!).getByRole("button", { name: "Remarcar" }));
     expect(edit).not.toHaveBeenCalled();
-    confirmar();
+    await confirmar();
     await waitFor(() => expect(edit).toHaveBeenCalledWith(expect.objectContaining({ notify: true })));
   });
 
@@ -185,7 +194,7 @@ describe("remarcar pela ficha", () => {
     horario("16:00");
     const botao = screen.getByRole("button", { name: "Salvar" });
     botao.focus();
-    salvar();
+    await salvar();
     fireEvent.click(within(conferencia()!).getByRole("button", { name: "Voltar" }));
     await waitFor(() => expect(aberta()).toBeNull());
     await waitFor(() => expect(botao).toHaveFocus());
@@ -195,7 +204,7 @@ describe("remarcar pela ficha", () => {
   it("só o serviço mudou: salva direto", async () => {
     await abrir();
     servico("s2");
-    salvar();
+    await salvar();
     expect(conferencia()).toBeNull();
     await waitFor(() => expect(edit).toHaveBeenCalledWith(expect.objectContaining({ serviceId: "s2", seenStart: SEEN })));
   });
@@ -207,7 +216,7 @@ describe("remarcar pela ficha", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
     await screen.findByRole("option", { name: "Corte" });
     servico("s2");
-    salvar();
+    await salvar();
     expect(screen.getByRole("alertdialog", { name: "Vai pegar sua pausa" })).toBeInTheDocument();
     expect(conferencia()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Salvar mesmo assim" }));
@@ -218,7 +227,7 @@ describe("remarcar pela ficha", () => {
     await abrir();
     servico("s2");
     horario("16:00");
-    salvar();
+    await salvar();
     const tela = within(conferencia()!);
     expect(tela.getByText("Escova").tagName).toBe("DEL");
     expect(tela.getByText("Corte")).toBeInTheDocument();
@@ -228,7 +237,7 @@ describe("remarcar pela ficha", () => {
   it("horário na pausa vira linha, sem a pergunta", async () => {
     await abrir();
     horario("12:00");
-    salvar();
+    await salvar();
     expect(within(conferencia()!).getByText("Pega sua pausa, das 12:00 às 13:00.")).toBeInTheDocument();
     expect(screen.queryByText("Vai pegar sua pausa")).toBeNull();
   });
@@ -236,7 +245,7 @@ describe("remarcar pela ficha", () => {
   it("fora do expediente vira linha", async () => {
     await abrir();
     horario("19:00");
-    salvar();
+    await salvar();
     expect(within(conferencia()!).getByText("Fica fora do expediente.")).toBeInTheDocument();
   });
 
@@ -260,7 +269,7 @@ describe("remarcar pela ficha", () => {
     equipe();
     await abrir({ professionalId: "p2" });
     horario(time);
-    salvar();
+    await salvar();
     const tela = within(conferencia()!);
     expect(tela.getByText("Profissional")).toBeInTheDocument();
     expect(tela.getByText("Bia").parentElement!.querySelector("del")).toBeNull();
@@ -274,7 +283,7 @@ describe("remarcar pela ficha", () => {
     equipe();
     await abrir({ professionalId });
     horario("12:00");
-    salvar();
+    await salvar();
     const tela = within(conferencia()!);
     expect(tela.queryByText("Profissional")).toBeNull();
     expect(tela.queryByText(/Pega sua pausa|Fica fora do expediente/)).toBeNull();
@@ -283,7 +292,7 @@ describe("remarcar pela ficha", () => {
   it("1 profissional: sem linha, com o expediente do estabelecimento", async () => {
     await abrir({ professionalId: "p1" });
     horario("12:00");
-    salvar();
+    await salvar();
     const tela = within(conferencia()!);
     expect(tela.queryByText("Profissional")).toBeNull();
     expect(tela.getByText("Pega sua pausa, das 12:00 às 13:00.")).toBeInTheDocument();
@@ -293,9 +302,9 @@ describe("remarcar pela ficha", () => {
     const view = await abrir();
     view.rerender(folha({ start: "15:00" }));
     horario("16:00");
-    salvar();
+    await salvar();
     expect(within(conferencia()!).getByText("ter 08/01, 14:00")).toBeInTheDocument();
-    confirmar();
+    await confirmar();
     await waitFor(() => expect(edit).toHaveBeenCalledWith(expect.objectContaining({ seenStart: SEEN })));
   });
 
@@ -303,9 +312,9 @@ describe("remarcar pela ficha", () => {
     edit.mockResolvedValueOnce({ ok: false, code: "SLOT_RESERVED", reservedId: "r1" });
     await abrir();
     horario("16:00");
-    salvar();
+    await salvar();
     expect(screen.queryByRole("button", { name: "trocar reserva" })).toBeNull();
-    confirmar();
+    await confirmar();
     fireEvent.click(await screen.findByRole("button", { name: "trocar reserva", hidden: true }));
     expect(aberta()).toBeNull();
     await waitFor(() => expect(edit).toHaveBeenCalledTimes(2));
@@ -318,19 +327,54 @@ describe("remarcar pela ficha", () => {
     edit.mockResolvedValue({ ok: false, code: "CHANGED" });
     await abrir();
     horario("16:00");
-    salvar();
-    confirmar();
+    await salvar();
+    await confirmar();
     await waitFor(() => expect(error).toHaveBeenCalledWith("CHANGED"));
     expect(refresh).toHaveBeenCalled();
     await waitFor(() => expect(aberta("dialog")).toBeNull());
+  });
+
+  it("aviso que sai de qualquer jeito: o resumo diz e não oferece a caixa", async () => {
+    conferirEdicao.mockResolvedValue({ ok: true, data: { saiSozinho: true, optedOut: false } });
+    await abrir();
+    horario("16:00");
+    await salvar();
+    const tela = within(conferencia()!);
+    expect(
+      await tela.findByText("Ana recebe o aviso no WhatsApp: o novo horário já está dentro do prazo do lembrete."),
+    ).toBeInTheDocument();
+    expect(tela.queryByRole("checkbox")).toBeNull();
+    expect(tela.queryByText(AVISO)).toBeNull();
+    expect(conferirEdicao).toHaveBeenCalledWith("a1", DE, "16:00");
+  });
+
+  it("quem pediu SAIR: sem caixa e nada é enviado", async () => {
+    await abrir({ optedOut: true });
+    horario("16:00");
+    await salvar();
+    const tela = within(conferencia()!);
+    expect(tela.getByText("Ana pediu para não receber mensagens. Nada é enviado.")).toBeInTheDocument();
+    expect(tela.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("erro ao salvar: o foco volta ao Salvar", async () => {
+    edit.mockResolvedValue({ ok: false, code: "SLOT_TAKEN" });
+    await abrir();
+    horario("16:00");
+    const botao = screen.getByRole("button", { name: "Salvar" });
+    botao.focus();
+    await salvar();
+    await confirmar();
+    await waitFor(() => expect(aberta()).toBeNull());
+    await waitFor(() => expect(botao).toHaveFocus());
   });
 
   it("sem internet: fecha a conferência e mostra o erro, sem botão girando", async () => {
     edit.mockRejectedValue(new TypeError("fetch failed"));
     await abrir();
     horario("16:00");
-    salvar();
-    confirmar();
+    await salvar();
+    await confirmar();
     expect(await screen.findByText(/internet|conexão/i)).toBeInTheDocument();
     await waitFor(() => expect(aberta()).toBeNull());
     expect(await screen.findByRole("button", { name: "Salvar", hidden: true })).toBeEnabled();

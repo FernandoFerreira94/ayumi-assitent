@@ -38,6 +38,7 @@ export type AgendaItem = DepositItem & {
   minutes: number;
   clientId: string;
   clientPhone: string;
+  clientOptedOut?: boolean;
   serviceId: string;
   priceCents: number;
   status: Status;
@@ -465,6 +466,7 @@ export function DepositAgenda({
                   clientId={detail.clientId}
                   clientName={detail.clientName}
                   clientPhone={detail.clientPhone}
+                  optedOut={detail.clientOptedOut}
                   serviceId={detail.serviceId}
                   serviceName={detail.serviceName}
                   price={formatBRL(detail.priceCents)}

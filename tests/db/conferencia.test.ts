@@ -368,4 +368,40 @@ d("conferir antes de confirmar (Postgres real)", () => {
       await admin`delete from professionals where id = ${p2}`;
     }
   });
+  it("status que não permite mais a mudança: CHANGED, sem oferecer de novo", async () => {
+    const id = await agendar({ pago: 3000 });
+    await admin`update appointments set status = 'confirmed' where id = ${id}`;
+    expect(await conferir(id, "confirmed")).toMatchObject({ ok: false, code: "CHANGED" });
+    for (const status of ["cancelled", "no_show"]) {
+      await admin`update appointments set status = ${status} where id = ${id}`;
+      for (const para of ["confirmed", "cancelled", "no_show"] as const)
+        expect(await conferir(id, para)).toMatchObject({ ok: false, code: "CHANGED" });
+    }
+    await admin`update appointments set status = 'done' where id = ${id}`;
+    expect(await conferir(id, "confirmed")).toMatchObject({ ok: false, code: "CHANGED" });
+    expect(await conferir(id, "cancelled")).toMatchObject({ ok: true });
+  });
+
+  it("quem pediu SAIR: o resumo sabe e o cancelar não diz que avisou", async () => {
+    const id = await agendar();
+    await admin`update clients set opted_out_at = now() where id = (select client_id from appointments where id = ${id})`;
+    expect((await resumo(id)).horario.optedOut).toBe(true);
+    expect(await actions.updateStatus(id, "cancelled", true)).toMatchObject({ ok: true, data: { told: false } });
+  });
+
+  it("edição dentro da janela do 1º aviso: o aviso sai mesmo sem marcar", async () => {
+    const { conferirEdicao } = await import("@/features/conferencia/actions");
+    await admin`update tenants set first_reminder = true, reminder_hours = 24, reschedule_notice = true where id = ${T}`;
+    const id = await agendar();
+    const perto = new Date(Date.now() + 3 * 3600_000);
+    const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(perto);
+    expect(await conferirEdicao(id, todayStr(perto), hora)).toMatchObject({ ok: true, data: { saiSozinho: true, optedOut: false } });
+    expect(await conferirEdicao(id, FUTURO, "10:00")).toMatchObject({ ok: true, data: { saiSozinho: false } });
+    // Aviso de remarcação desligado: nada sai
+    await admin`update tenants set reschedule_notice = false where id = ${T}`;
+    expect(await conferirEdicao(id, todayStr(perto), hora)).toMatchObject({ ok: true, data: { saiSozinho: false } });
+    await admin`update tenants set reschedule_notice = true where id = ${T}`;
+    await admin`update clients set opted_out_at = now() where id = (select client_id from appointments where id = ${id})`;
+    expect(await conferirEdicao(id, todayStr(perto), hora)).toMatchObject({ ok: true, data: { saiSozinho: false, optedOut: true } });
+  });
 });

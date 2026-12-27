@@ -130,6 +130,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
           minutes={Math.round((next.endsAt.getTime() - next.startsAt.getTime()) / 60_000)}
           nested={false}
           noPhone={!next.phone}
+          optedOut={next.optedOut}
           triggerClassName={tile}
         />
         <Link href={`/clientes?q=${encodeURIComponent(next.clientName)}`} className={tile}>

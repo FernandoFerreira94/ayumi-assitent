@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { within, act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const refresh = vi.fn();
@@ -350,14 +350,26 @@ describe("arrastar confere antes de salvar", () => {
     expect(aberta()).toBeNull();
   });
 
-  it("sem internet: o bloco volta com erro e a tela não fica girando", async () => {
-    vi.mocked(rescheduleAppointment).mockRejectedValue(new Error("offline"));
+  it("sem internet: a tela fica aberta com o aviso e dá para tentar de novo", async () => {
     setup();
+    vi.mocked(rescheduleAppointment).mockRejectedValueOnce(new Error("offline"));
     await drag();
     await press("Remarcar");
-    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
-    expect(toast.error).toHaveBeenCalledWith("NETWORK");
+    // Com o resumo aberto o bloco continua mostrando o horário escolhido
+    expect(card()).toHaveAccessibleName(/11:00 a 12:00/);
+    expect(aberta()).not.toBeNull();
+    expect(within(resumo()).getByRole("alert")).toHaveTextContent(/internet|conexão/i);
+    expect(toast.error).not.toHaveBeenCalled();
+    await press("Remarcar");
+    expect(rescheduleAppointment).toHaveBeenCalledTimes(2);
     expect(aberta()).toBeNull();
+  });
+
+  it("quem pediu SAIR: sem caixa e o resumo diz que nada é enviado", async () => {
+    setup({ appointments: [{ ...appt("a", "p2", "rosa", 600), clientPhone: PHONE, clientOptedOut: true }] });
+    await drag();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(resumo()).toHaveTextContent("Cliente pediu para não receber mensagens. Nada é enviado.");
   });
 
   /** Seta para baixo (15 min) e a espera do teclado antes de abrir o resumo. */

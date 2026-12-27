@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CampoDia } from "@/components/ui/CampoDia";
 import { CampoHora } from "@/components/ui/CampoHora";
@@ -14,7 +14,9 @@ import { Icon } from "@/components/ui/Icon";
 import { SelectBusca } from "@/components/ui/SelectBusca";
 import { useGlass } from "@/features/glass/useGlass";
 import type { PickerOption } from "@/components/ui/LetterPicker";
-import { avisosDoExpediente, conferenciaDaMudanca } from "@/features/conferencia/texto";
+import { conferirEdicao } from "@/features/conferencia/actions";
+import { avisosDoExpediente, conferenciaDaMudanca, semMensagens, type Mudanca } from "@/features/conferencia/texto";
+import { useConferencia } from "@/features/conferencia/useConferencia";
 import type { Day } from "@/features/hours/slots";
 import type { ProfessionalOption } from "@/features/team/agenda-scope";
 import { messageFor, type ErrorCode } from "@/lib/errors";
@@ -52,6 +54,7 @@ export function EditAppointmentSheet({
   nested,
   triggerClassName,
   noPhone = false,
+  optedOut = false,
 }: {
   id: string;
   clientName: string;
@@ -70,6 +73,8 @@ export function EditAppointmentSheet({
   triggerClassName: string;
   /** Cliente sem telefone: não há aviso no WhatsApp para ligar */
   noPhone?: boolean;
+  /** Respondeu SAIR: nada a avisar */
+  optedOut?: boolean;
 }) {
   const side = useSheetSide();
   const glass = useGlass();
@@ -86,15 +91,26 @@ export function EditAppointmentSheet({
   /** O horário que a folha mostrou ao abrir: o resumo e o servidor conferem contra ele, não contra props novas */
   const [seen, setSeen] = useState({ date, time: start });
   /** Mudou o dia/horário: antes de salvar, o resumo com o antes e o depois */
-  const [conferindo, setConferindo] = useState<{ form: FormData; resumo: ReturnType<typeof conferenciaDaMudanca> } | null>(
-    null,
-  );
+  const [conferindo, setConferindo] = useState<{
+    form: FormData;
+    mudanca: Mudanca;
+    /** Perguntar ao servidor se o aviso sai sozinho: só quando a caixa apareceria */
+    ler: { date: string; time: string } | null;
+  } | null>(null);
   /** Vazia com menos de 2 ativos e para quem só vê a própria agenda */
   const [pros, setPros] = useState<ProfessionalOption[]>([]);
   const router = useRouter();
-  const foco = useDevolverFoco(!!conferindo);
   /** Reserva que prende o horário escolhido, com o pedido para repetir se a dona cancelar. */
   const [reserved, setReserved] = useState<{ id: string; form: FormData; notifyClient: boolean } | null>(null);
+  // Só volta com a conferência e a pergunta da reserva fechadas e o "Salvar" de novo habilitado
+  const foco = useDevolverFoco(!!conferindo || !!reserved || pending);
+  const alvo = conferindo?.ler;
+  const ler = useCallback(() => conferirEdicao(id, alvo!.date, alvo!.time), [id, alvo]);
+  const conferencia = useConferencia(alvo ? ler : null);
+  const resumo = conferindo
+    ? conferenciaDaMudanca({ ...conferindo.mudanca, ...(conferencia.dados ?? {}), optedOut: optedOut || conferencia.dados?.optedOut })
+    : null;
+  const estado = alvo ? conferencia.estado : "ready";
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   /** Mais de um serviço: a primeira opção mantém todos; escolher outra deixa só aquele. */
   const multi = serviceName.includes(" + ");
@@ -115,9 +131,12 @@ export function EditAppointmentSheet({
   function conferir(form: FormData) {
     const service = keep ? undefined : services?.find((s) => s.id === pick.serviceId)?.label;
     foco.guardar();
+    // Só há o que avisar se o horário novo ainda vai acontecer, há WhatsApp e sem SAIR
+    const podeAvisar = !noPhone && !optedOut && isFuture(pick.date, pick.time);
     setConferindo({
       form,
-      resumo: conferenciaDaMudanca({
+      ler: podeAvisar ? { date: pick.date, time: pick.time } : null,
+      mudanca: {
         cliente: clientName,
         servico: service ?? serviceName,
         servicoAntes: service ? serviceName : undefined,
@@ -126,10 +145,9 @@ export function EditAppointmentSheet({
         de: { ...seen, professional: pro?.label },
         para: { ...pick, professional: pro?.label },
         ...avisosDoExpediente(pick, length, proWeek),
-        // Só há o que avisar se o horário novo ainda vai acontecer e há WhatsApp
-        podeAvisar: !noPhone && isFuture(pick.date, pick.time),
+        podeAvisar,
         semTelefone: noPhone,
-      }),
+      },
     });
   }
 
@@ -168,6 +186,7 @@ export function EditAppointmentSheet({
         replace,
       }).catch(() => null);
       // Fica aberta (ocupada) até a resposta; erro e reserva aparecem na folha de baixo
+      if (conferindo && !res?.ok && res?.code !== "CHANGED") foco.devolver();
       setConferindo(null);
       if (!res?.ok) {
         // O horário saiu do lugar com a folha aberta: o que está na tela já não vale
@@ -216,10 +235,13 @@ export function EditAppointmentSheet({
           <Conferencia
             nested
             open={!!conferindo}
-            titulo={conferindo?.resumo.titulo ?? ""}
-            linhas={conferindo?.resumo.linhas}
-            efeitos={conferindo?.resumo.efeitos ?? []}
-            caixa={conferindo?.resumo.caixa}
+            titulo={resumo?.titulo ?? ""}
+            estado={estado}
+            erro={conferencia.erro}
+            onRetry={conferencia.recarregar}
+            linhas={resumo?.linhas}
+            efeitos={resumo?.efeitos ?? []}
+            caixa={resumo?.caixa}
             confirmar="Remarcar"
             ocupado={pending}
             ocupadoLabel="Remarcando…"
@@ -234,6 +256,8 @@ export function EditAppointmentSheet({
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {noPhone
                 ? "Ele não tem WhatsApp: avise do novo horário por onde vocês conversam."
+                : optedOut
+                  ? semMensagens(clientName)
                 : "Mudou o horário? Ao salvar, você escolhe se avisa o cliente no WhatsApp."}
             </Drawer.Description>
             <form

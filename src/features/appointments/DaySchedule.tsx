@@ -114,6 +114,7 @@ export async function DaySchedule({
     clientId: r.clientId,
     clientName: r.clientName,
     clientPhone: phoneLabel(r.clientPhone),
+    clientOptedOut: r.clientOptedOut,
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     price: formatBRL(r.priceCents),

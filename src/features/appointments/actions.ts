@@ -50,7 +50,8 @@ import {
 } from "./core";
 import { PAYMENT_METHODS, parsePayment } from "./payment";
 import { dayVersion } from "./version";
-import { acceptsAsked, isPastMove } from "./reschedule-rules";
+import { isAskedSlot } from "./asked-slot";
+import { isPastMove } from "./reschedule-rules";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { bookingOptions, serviceOptionsByPro, type BookingOptions } from "./options";
 import { bookableFor, teamServices } from "@/features/services/team-core";
@@ -958,23 +959,6 @@ async function movedSinceSeen(tx: Tx, id: string, seenStart?: string): Promise<A
   return Date.parse(h.startsAt) === Date.parse(seenStart) ? null : fail("CHANGED");
 }
 
-/** O horário novo é o que a cliente pediu? Ler antes de mover, que zera o pedido. */
-async function isAskedSlot(tx: Tx, id: string, startsAt: Date): Promise<boolean> {
-  const [a] = await tx
-    .select({
-      status: appointments.status,
-      startsAt: appointments.startsAt,
-      prefDate: appointments.reschedulePrefDate,
-      prefTime: appointments.reschedulePrefTime,
-      cancelAskedAt: appointments.cancelAskedAt,
-      depositRequestedCents: appointments.depositRequestedCents,
-      paidCents: paidCentsSql,
-    })
-    .from(appointments)
-    .where(eq(appointments.id, id));
-  return !!a && acceptsAsked(a, startsAt);
-}
-
 /** Aceitou o horário que a cliente pediu: fica confirmado, e o aviso sai da fila (o worker reabriria a confirmação). */
 const confirmAsked = (tx: Tx, id: string) =>
   tx.update(appointments).set({ status: "confirmed", rescheduleNoticeAt: null }).where(eq(appointments.id, id));
@@ -1100,7 +1084,13 @@ export async function updateStatus(
       // Aviso de cancelamento desligado em Ajustes > Mensagens: o "Avisar a cliente" desta vez não manda nada
       if (p.data.notifyClient) {
         const [t] = await tx.select({ on: tenants.cancelNotice }).from(tenants).where(eq(tenants.id, tenantId));
-        told = t?.on !== false;
+        // Quem pediu SAIR (ou não tem WhatsApp) não recebe: o toast não pode dizer que recebe
+        const [c] = await tx
+          .select({ phone: clients.phoneE164, optedOutAt: clients.optedOutAt })
+          .from(appointments)
+          .innerJoin(clients, eq(clients.id, appointments.clientId))
+          .where(eq(appointments.id, p.data.id));
+        told = t?.on !== false && !!c?.phone && !c.optedOutAt;
       }
       // Lido (e travado) antes de gravar: o selo compara com o que o resumo mostrou
       const antes = p.data.selo === undefined ? undefined : await lerHorario(tx, p.data.id);

@@ -31,13 +31,14 @@ export async function loadNext(
   const r = picked.row;
   const [summary, [extra]] = await Promise.all([
     clientSummary(tx, r.clientId, now, professionalId),
-    tx.select({ notes: clients.notes }).from(clients).where(eq(clients.id, r.clientId)),
+    tx.select({ notes: clients.notes, optedOutAt: clients.optedOutAt }).from(clients).where(eq(clients.id, r.clientId)),
   ]);
   return {
     appointmentId: r.id,
     clientId: r.clientId,
     clientName: r.clientName,
     phone: phoneLabel(r.clientPhone),
+    optedOut: !!extra?.optedOutAt,
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     serviceColor: r.serviceColor,

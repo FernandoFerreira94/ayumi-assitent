@@ -81,6 +81,8 @@ type Props = {
   clientId: string;
   clientName: string;
   clientPhone: string;
+  /** Respondeu SAIR: nada a avisar */
+  optedOut?: boolean;
   serviceId: string;
   serviceName: string;
   price: string;
@@ -166,6 +168,7 @@ export function AppointmentCard({
   clientId,
   clientName,
   clientPhone,
+  optedOut = false,
   serviceId,
   serviceName,
   price,
@@ -274,6 +277,8 @@ export function AppointmentCard({
   function voltar() {
     devolver.current = true;
     setConferindo(null);
+    // Recusado já na leitura: o cartão está velho
+    if (conferencia.erro === messageFor("CHANGED")) cartaoVelho.current = true;
     // Só ao voltar: recarregar antes pode tirar o cartão da lista e levar junto a conferência e o aviso
     if (cartaoVelho.current) {
       cartaoVelho.current = false;
@@ -519,6 +524,7 @@ export function AppointmentCard({
           servico={serviceName}
           preco={price}
           noPhone={!clientPhone}
+          optedOut={optedOut}
           onSettled={onSettled}
           cancelAsked={!!cancelAskedAt}
           current={{ date, time: startHHMM }}
@@ -611,6 +617,7 @@ export function AppointmentCard({
                 minutes={minutes}
                 nested={inSheet}
                 noPhone={!clientPhone}
+                optedOut={optedOut}
                 triggerClassName={status === "reschedule_requested" ? "is-highlight" : ""}
               />
             )}
@@ -674,6 +681,7 @@ export function AppointmentCard({
             minutes={minutes}
             nested={inSheet}
             noPhone={!clientPhone}
+            optedOut={optedOut}
             triggerClassName={`${tile}${status === "reschedule_requested" ? " is-highlight" : ""}`}
           />
         ) : null}

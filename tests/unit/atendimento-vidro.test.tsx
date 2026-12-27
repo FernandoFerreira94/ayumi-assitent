@@ -41,7 +41,8 @@ const cancelar = () => within(grupo()).getByRole("button", { name: "Cancelar", h
 const horario: Horario = {
   id: "a1", clientId: "c1", clientName: "Ana Souza", service: "Escova", professionalId: null, professional: null,
   startsAt: "2090-01-10T17:00:00.000Z", endsAt: "2090-01-10T18:00:00.000Z", status: "confirmed", priceCents: 9000,
-  paidCents: 0, temPacote: false, baixaCents: 0, awaitingOwner: false, hasPhone: true, cancelNoticeOn: true,
+  paidCents: 0, temPacote: false, baixaCents: 0, awaitingOwner: false, hasPhone: true,
+  optedOut: false, cancelNoticeOn: true,
 };
 const resumo = (extra: Partial<Horario> = {}) => ({ ok: true, data: { horario: { ...horario, ...extra }, wallet: null, selo: "selo-1" } });
 const gravado = { ok: true, data: { sync: { status: "off" }, wallet: null, told: false } };

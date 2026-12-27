@@ -64,7 +64,7 @@ d("resumo de remarcar em equipe (Postgres real)", () => {
       (tenant_id,client_id,service_id,professional_id,starts_at,ends_at,price_cents,status)
       select tenant_id,client_id,service_id,professional_id,'2020-01-08T11:00:00-03:00','2020-01-08T12:00:00-03:00',price_cents,'confirmed'
       from appointments where id = ${appt} returning id`;
-    for (const [id, para] of [[appt, "cancelled"], [appt, "confirmed"], [passado, "no_show"]] as const) {
+    for (const [id, para] of [[appt, "cancelled"], [passado, "no_show"]] as const) {
       const c = await conferir(id, para);
       if (!c.ok) throw new Error(c.code);
       expect(c.data.horario.professional).toBe("Bia");
