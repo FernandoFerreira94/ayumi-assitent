@@ -313,16 +313,18 @@ export function ProfessionalSheet({
   const [period, setPeriod] = useState(savedPeriod);
 
   const terms = termsOf(draft);
-  const termsDirty = showTerms && !sameTerms(terms, termsOf(draftOf(initialTerms)));
-  const roleDirty = showRole && role !== pro.role;
+  // Só o assunto aberto grava: o vínculo recém-salvo pode chegar depois de outra folha abrir, e o campo dela ainda é o antigo
+  const termsDirty = focus === "terms" && showTerms && !sameTerms(terms, termsOf(draftOf(initialTerms)));
+  const roleDirty = focus === "role" && showRole && role !== pro.role;
   const payoutDirty =
+    focus === "payout" &&
     showTerms &&
     (payMethod !== (pro.payout?.method ?? "pix") ||
       (payMethod !== "cash" && payDetails.trim() !== (pro.payout?.details ?? "")));
-  const periodDirty = showTerms && period !== savedPeriod;
+  const periodDirty = focus === "payout" && showTerms && period !== savedPeriod;
   // Quem recebe o sinal e o link (R2), com o que está escolhido na folha
   const ownKey = ownPixKey(draft.bond, { method: payMethod, details: payDetails });
-  const nameDirty = name.trim() !== pro.name || color !== (isServiceColor(pro.color) ? pro.color : null);
+  const nameDirty = focus === "name" && (name.trim() !== pro.name || color !== (isServiceColor(pro.color) ? pro.color : null));
   const set = <K extends keyof TermsDraft>(k: K, v: TermsDraft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
     setError(null);
