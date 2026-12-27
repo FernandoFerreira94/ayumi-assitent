@@ -5,7 +5,7 @@ import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/compon
 import { Drawer } from "@/components/ui/Gaveta";
 import { Switch } from "@/components/ui/Switch";
 import { RowContent } from "@/features/settings/SettingsList";
-import { lockPlugin, notifyConfirmFailed, type LockStatus } from "./lock";
+import { emitLockChanged, LOCK_CHANGED, lockPlugin, notifyConfirmFailed, type LockStatus } from "./lock";
 
 const KIND_NAME: Record<LockStatus["kind"], string> = {
   face: "Face ID",
@@ -46,9 +46,12 @@ export function LockCard() {
     };
     void read();
     document.addEventListener("visibilitychange", read);
+    // O convite (LockInvite) pode ligar com esta tela aberta
+    window.addEventListener(LOCK_CHANGED, read);
     return () => {
       alive = false;
       document.removeEventListener("visibilitychange", read);
+      window.removeEventListener(LOCK_CHANGED, read);
     };
   }, []);
 
@@ -63,7 +66,11 @@ export function LockCard() {
     setPending(key);
     try {
       const { ok } = await plugin.setOptions(wanted);
-      if (ok) setStatus((s) => s && { ...s, ...wanted });
+      if (ok) {
+        setStatus((s) => s && { ...s, ...wanted });
+        // Ainda em `writing`: o próprio cartão ignora o aviso; o menu relê
+        emitLockChanged();
+      }
     } catch {
       notifyConfirmFailed();
     } finally {
@@ -81,6 +88,7 @@ export function LockCard() {
             tint="lavender"
             title="Bloqueio do app"
             status={status.open || status.actions ? "Ligado" : "Desligado"}
+            todo={status.open || status.actions ? undefined : "Ativar"}
           />
         </Drawer.Trigger>
       ) : (
