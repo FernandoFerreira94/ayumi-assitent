@@ -8,7 +8,7 @@ import { chargeDay } from "../pay-state";
 import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, getPlan, LAUNCH_FREE, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
 import type { PlanView } from "../view";
 import { PlanCard } from "./PlanCard";
-import { PlanDetailSheet, type PlanKey } from "./PlanDetailSheet";
+import { PlanDetailSheet, type PlanAction, type PlanKey } from "./PlanDetailSheet";
 import { StorePlan } from "./StorePlan";
 import { useServerNow } from "./useServerNow";
 import { Aba, Abas } from "@/components/ui/Abas";
@@ -98,9 +98,16 @@ export function MyPlan({ view, iosStore, native, checkoutOpen = false, paidUntil
   return <PlanList view={view} checkoutOpen={checkoutOpen} chargeOn={chargeDay(view.trialEndsAt, paidUntil, now)} />;
 }
 
+/** O que a folha do plano oferece: assinar, mudar (só a assinatura em dia, sem cancelamento agendado) ou nada. */
+function planAction(view: PlanView, checkoutOpen: boolean): PlanAction {
+  if (!checkoutOpen) return null;
+  if (view.state === "active") return view.cancelAtPeriodEnd ? null : "change";
+  return ["trial", "none", "pending", "canceled", "read_only"].includes(view.state) ? "subscribe" : null;
+}
+
 /**
  * Meu plano (prancha meu plano e pacotes, variação A): o plano de agora no topo e uma lista curta dos planos, com o
- * detalhe numa folha. Só informa: nenhuma troca é feita aqui. Sem cobrança o topo diz o plano da conta; com ela, é o
+ * detalhe numa folha, que leva ao pagamento. Nenhuma troca é feita aqui. Sem cobrança o topo diz o plano da conta; com ela, é o
  * `PlanCard`.
  */
 function PlanList({ view, checkoutOpen, chargeOn }: { view: PlanView; checkoutOpen: boolean; chargeOn: string | null }) {
@@ -189,6 +196,7 @@ function PlanList({ view, checkoutOpen, chargeOn }: { view: PlanView; checkoutOp
         onOpenChange={(v) => !v && setOpen(null)}
         interval={interval}
         accountPlan={view.accountPlan}
+        action={planAction(view, checkoutOpen)}
       />
     </div>
   );
