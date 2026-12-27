@@ -301,7 +301,8 @@ describe("PlanCard: cancelar segurando, convite e proposta", () => {
     vi.mocked(actions.cancelSubscriptionAction).mockReturnValue(new Promise(() => {}));
     await toInvite();
     const button = screen.getByRole("button", { name: "Continuar com o cancelamento" });
-    act(() => {
+    // Assíncrono: a confirmação de identidade vem antes da chamada
+    await act(async () => {
       button.click();
       button.click();
     });
