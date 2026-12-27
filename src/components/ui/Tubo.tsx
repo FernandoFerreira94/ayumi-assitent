@@ -14,6 +14,7 @@ export function Tubo({
   color,
   roxo,
   className,
+  fino = false,
 }: {
   label: string;
   now: number;
@@ -24,6 +25,8 @@ export function Tubo({
   /** O vidro tingido é sempre roxo: nas outras cores o líquido fica só no CSS. */
   roxo: boolean;
   className: string;
+  /** Barra de linha de lista: tubo baixo. */
+  fino?: boolean;
 }) {
   const glass = useGlass();
   const surface = useSurfaceGlass();
@@ -38,14 +41,14 @@ export function Tubo({
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={now}
-      className={glass ? "meta-tubo" : className}
+      className={glass ? (fino ? "meta-tubo fino" : "meta-tubo") : className}
     >
       {glass ? (
         <div
           ref={liquid}
           data-glass-host=""
           className="meta-liquido"
-          style={{ width: `max(18px, ${pct}%)`, opacity: pct ? 1 : 0, background: color }}
+          style={{ width: `max(${fino ? 8 : 18}px, ${pct}%)`, opacity: pct ? 1 : 0, background: color }}
         >
           {roxo ? <GlassFill kind="action" parado /> : null}
         </div>

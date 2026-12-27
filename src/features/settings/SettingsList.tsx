@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
+import { BlocoMiolo, GrupoAjustes, LinhaAjuste } from "./BlocosAjustes";
 import { SECTIONS, type SectionKey } from "./sections";
 
 /** Grupo da lista de Ajustes: título pequeno em cima e as linhas num cartão de vidro, como no iPhone. */
@@ -7,7 +7,7 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
   return (
     <section aria-label={title} className="mt-7 grid gap-2 first:mt-0">
       <h2 className="px-3 text-xs font-bold uppercase tracking-wide text-muted">{title}</h2>
-      <ul aria-label={title} className="glass divide-y divide-line overflow-hidden rounded-[1.4rem]">{children}</ul>
+      <GrupoAjustes label={title}>{children}</GrupoAjustes>
     </section>
   );
 }
@@ -19,15 +19,21 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
 export function SettingsRow({ section, status, todo }: { section: SectionKey; status: string; todo?: string }) {
   const s = SECTIONS[section];
   return (
-    <li>
-      <Link
-        id={`ajuste-${section}`}
-        href={s.href}
-        className="flex min-h-16 items-center gap-3 px-4 py-3 active:bg-soft"
-      >
-        <RowContent icon={s.icon} tint={s.tint} title={s.title} status={status} todo={todo} />
-      </Link>
-    </li>
+    <LinhaAjuste
+      id={`ajuste-${section}`}
+      href={s.href}
+      bloco={
+        <BlocoMiolo
+          icon={s.icon}
+          tint={s.tint}
+          title={s.title}
+          status={status}
+          selo={todo ? <span className="mt-1 rounded-full bg-wait-bg px-2 py-0.5 text-xs font-bold text-wait">{todo}</span> : null}
+        />
+      }
+    >
+      <RowContent icon={s.icon} tint={s.tint} title={s.title} status={status} todo={todo} />
+    </LinhaAjuste>
   );
 }
 

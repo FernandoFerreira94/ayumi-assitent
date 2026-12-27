@@ -12,7 +12,7 @@ export function StatusBadge({ badge, compact = false }: { badge: Badge; compact?
   return (
     <span
       data-tone={badge.tone}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full font-bold ${t.pill} ${compact ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"}`}
+      className={`inline-flex shrink-0 items-center whitespace-nowrap gap-1.5 rounded-full font-bold ${t.pill} ${compact ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"}`}
     >
       <span aria-hidden="true" className={`size-1.5 rounded-full ${t.dot}`} />
       {badge.label}

@@ -10,6 +10,9 @@ import { Icon, TileTitle } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import type { ActionResult } from "@/lib/errors";
 import type { WalletSettings } from "@/features/wallet/core";
+import { LinkGlassProvider } from "@/features/public-booking/LinkGlass";
+import { maskPixKey } from "../payout";
+import { MeioLinha } from "./MeioLinha";
 import type { MpFlash } from "../urls";
 import { MpGuideSheet } from "./MpGuideSheet";
 import { WalletSheet } from "./WalletSheet";
@@ -49,6 +52,7 @@ export function DepositModeCard({
   const active = account?.status === "active";
   const [pixSheet, setPixSheet] = useState(false);
   const noPixKey = !settings.pixKey?.trim();
+  const down = !!account && !active;
   const warnNoPixKey = () => notify.problem("Falta a chave Pix", "Sem ela o cliente não consegue pagar o sinal.");
 
   // Volta do Mercado Pago (?mp=ok|erro|cancelado): avisa uma vez e limpa a URL
@@ -81,6 +85,12 @@ export function DepositModeCard({
       notify.success("Mercado Pago desconectado");
     });
 
+  // Rota de API que redireciona para o Mercado Pago: navegação completa, não do router
+  const connect = () => {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.href = CONNECT;
+  };
+
   const choose = (next: Mode) => {
     if (busy) return;
     if (next === mode) {
@@ -88,9 +98,7 @@ export function DepositModeCard({
       return;
     }
     if (next === "mercadopago" && !active) {
-      // Rota de API que redireciona para o Mercado Pago: navegação completa, não do router
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-      window.location.href = CONNECT;
+      connect();
       return;
     }
     void run(
@@ -110,36 +118,40 @@ export function DepositModeCard({
         Como receber o sinal
       </TileTitle>
 
-      <div role="radiogroup" aria-label="Como receber o sinal" className="grid gap-2">
-        <Option
-          checked={mode === "pix_key"}
-          disabled={busy !== null}
-          onSelect={() => choose("pix_key")}
-          title="Pix próprio (chave)"
-          hint="O cliente paga na sua chave e manda o comprovante; o Bubbly confere."
-        />
-        <Option
-          checked={mode === "mercadopago"}
-          disabled={busy !== null}
-          onSelect={() => choose("mercadopago")}
-          title="Mercado Pago"
-          hint="O cliente recebe um link para pagar por Pix ou cartão e o horário confirma sozinho. O dinheiro cai direto na sua conta."
-        />
-      </div>
+      <LinkGlassProvider value>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+          <MeioLinha
+            icon="card"
+            tint="blue"
+            nome="Mercado Pago"
+            emUso={mode === "mercadopago" && active}
+            caiu={down}
+            linha={
+              down ? "A conexão caiu. O link não consegue cobrar." : active && !card ? "Só Pix, confirma sozinho" : "Pix e cartão, confirma sozinho"
+            }
+            acao={down ? "Reconectar" : !active ? "Conectar" : mode !== "mercadopago" ? "Usar" : null}
+            ocupado={busy !== null}
+            onAcao={() => (active ? choose("mercadopago") : connect())}
+            onAbrir={() => (active ? choose("mercadopago") : connect())}
+          />
+          <MeioLinha
+            icon="pix"
+            tint="teal"
+            nome="Meu Pix"
+            emUso={mode === "pix_key" && !noPixKey}
+            linha={noPixKey ? "Cliente paga na sua chave e manda o comprovante" : `Chave ${maskPixKey(settings.pixKey!)}`}
+            acao={noPixKey ? "Cadastrar" : mode !== "pix_key" ? "Usar" : null}
+            ocupado={busy !== null}
+            onAcao={() => (noPixKey ? setPixSheet(true) : choose("pix_key"))}
+            onAbrir={() => setPixSheet(true)}
+          />
+        </div>
+      </LinkGlassProvider>
 
       {mode === "pix_key" && noPixKey ? (
-        <div role="alert" className="grid gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-wait">
-          <p className="text-sm font-semibold">
-            Você ainda não cadastrou uma chave Pix. Sem ela o cliente não consegue pagar o sinal.
-          </p>
-          <Botao
-            type="button"
-            onClick={() => setPixSheet(true)}
-            className="btn-glass min-h-11 rounded-full px-4 text-base font-bold"
-          >
-            Cadastrar chave Pix
-          </Botao>
-        </div>
+        <p role="alert" className="rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait">
+          Você ainda não cadastrou uma chave Pix. Sem ela o cliente não consegue pagar o sinal.
+        </p>
       ) : null}
       <WalletSheet
         settings={settings}
@@ -234,66 +246,7 @@ export function DepositModeCard({
             </Botao>
           )}
         </div>
-      ) : (
-        <div className="grid gap-2 border-t border-line pt-3">
-          {account?.status === "revoked" ? (
-            <p role="alert" className="text-sm font-semibold text-fail">
-              O acesso ao Mercado Pago caiu. Conecte de novo para voltar a cobrar por link.
-            </p>
-          ) : null}
-          <Botao
-            como="a"
-            href={CONNECT}
-            className="btn-tint flex min-h-12 items-center justify-center gap-2 rounded-full px-4 font-bold"
-          >
-            <Icon name="link" size={18} />
-            {account ? "Conectar de novo" : "Conectar Mercado Pago"}
-          </Botao>
-          <p className="text-sm font-semibold text-muted">
-            Você entra na sua conta do Mercado Pago e autoriza o Bubbly a gerar as cobranças.
-          </p>
-        </div>
-      )}
+      ) : null}
     </div>
-  );
-}
-
-function Option({
-  checked,
-  disabled,
-  onSelect,
-  title,
-  hint,
-}: {
-  checked: boolean;
-  disabled: boolean;
-  onSelect: () => void;
-  title: string;
-  hint: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={onSelect}
-      className={`flex min-h-14 items-start gap-3 rounded-2xl border-2 px-4 py-3 text-left transition-colors disabled:opacity-60 ${
-        checked ? "border-primary bg-soft" : "border-line bg-white"
-      }`}
-    >
-      <span
-        aria-hidden
-        className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 ${
-          checked ? "border-primary bg-primary" : "border-line"
-        }`}
-      >
-        {checked ? <span className="size-2 rounded-full bg-white" /> : null}
-      </span>
-      <span className="grid gap-0.5">
-        <span className="font-bold">{title}</span>
-        <span className="text-sm font-semibold text-muted">{hint}</span>
-      </span>
-    </button>
   );
 }
