@@ -4,7 +4,7 @@ import { withTenant, type Tx } from "@/db/client";
 import { appointmentRatings, appointments, services } from "@/db/schema";
 import { todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { linkGlass } from "./glass";
+import { glassForVisitors } from "@/features/glass/flag";
 import { deviceIdentity } from "./identity";
 import { matchClients } from "./otp";
 import { tenantBySlug } from "./public";
@@ -56,7 +56,7 @@ export async function rateVisit(
   now: Date,
 ): Promise<ActionResult> {
   const t = await tenantBySlug(slug);
-  if (!t || !(await linkGlass(t.id))) return fail("NOT_FOUND");
+  if (!t || !glassForVisitors()) return fail("NOT_FOUND");
   return withTenant(t.id, async (tx) => {
     const visit = await lastVisit(tx, t.id, token, now);
     if (!visit || todayStr(visit.startsAt) !== date) return fail("NOT_FOUND");

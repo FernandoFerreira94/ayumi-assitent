@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache, Suspense } from "react";
-import { linkGlass } from "@/features/public-booking/glass";
+import { glassForVisitors } from "@/features/glass/flag";
 import { loadClientHome } from "@/features/public-booking/home";
 import { pendingRating } from "@/features/public-booking/rating";
 import { deviceCookieName } from "@/features/public-booking/identity";
@@ -44,7 +44,8 @@ async function Body({
   if (!page) notFound();
   // O token do aparelho lembrado fica só no servidor: o cliente recebe apenas o resumo (`home`)
   const token = (await cookies()).get(deviceCookieName(slug))?.value;
-  const [home, glass] = await Promise.all([token ? loadClientHome(slug, token, new Date()) : null, linkGlass(page.tenantId)]);
+  const glass = glassForVisitors();
+  const home = token ? await loadClientHome(slug, token, new Date()) : null;
   const rating = glass && token && home ? await pendingRating(slug, token, new Date()) : null;
   const preselect = parsePreselect(await searchParams);
   // O id do estabelecimento fica no servidor: o cliente só recebe o que a tela precisa

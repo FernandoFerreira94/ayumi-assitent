@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GlassSync } from "@/features/glass/GlassSync";
-import { glassOnDevice } from "@/features/glass/aparelho";
 import { setGlass } from "@/features/glass/useGlass";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -23,20 +22,6 @@ window.matchMedia ??= ((q: string) =>
 beforeEach(() => act(() => setGlass(false)));
 
 describe("vidro na tela de entrar", () => {
-  it("o aparelho lembra a conta com a chave e esquece quando entra outra sem ela", () => {
-    const { rerender } = render(<GlassSync on />);
-    expect(document.cookie).toContain("bubbly-vidro=1");
-    rerender(<GlassSync on={false} />);
-    expect(document.cookie).not.toContain("bubbly-vidro=1");
-  });
-
-  it("LIQUID_GLASS manda mais que o aparelho", () => {
-    expect(glassOnDevice("1", {})).toBe(true);
-    expect(glassOnDevice(undefined, {})).toBe(false);
-    expect(glassOnDevice("1", { LIQUID_GLASS: "off" })).toBe(false);
-    expect(glassOnDevice(undefined, { LIQUID_GLASS: "all" })).toBe(true);
-  });
-
   it("ligar o vidro com a página aberta não troca o campo: texto e foco ficam", () => {
     render(
       <CampoVidro>
