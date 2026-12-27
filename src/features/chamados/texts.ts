@@ -2,18 +2,62 @@
 // mensagem: passam pelos servidores da Apple/Google e o tópico do ntfy é público.
 import { HUMAN_ALERT_REASON } from "@/features/admin/alerts-text";
 import type { PushPayload } from "@/features/push/port";
+import { APP_URL } from "@/features/suporte-ia/guia/tipos";
 import type { RunResult } from "./agente/rules";
 import type { TicketReason } from "./rules";
 
 const NEWS_BY_WHATSAPP = "Te aviso por aqui quando tiver novidade 🫧";
 
-export function openedText(n: number, title: string): string {
-  return `Abri o chamado #${n}: ${title}. ${NEWS_BY_WHATSAPP}`;
+export function ticketLink(n: number): string {
+  return `${APP_URL}/ajustes/suporte?chamado=${n}`;
 }
 
-/** Chamado aberto pelo app: a confirmação que chega no WhatsApp. */
-export function receivedText(n: number, title: string): string {
-  return `Recebemos o chamado #${n}: ${title}. ${NEWS_BY_WHATSAPP}`;
+/** `inApp`: quem tem acesso ao sistema é respondido lá, e o WhatsApp só avisa. */
+export function openedText(n: number, title: string, inApp: boolean): string {
+  if (!inApp) return `Abri o chamado #${n}: ${title}. ${NEWS_BY_WHATSAPP}`;
+  return `Abri o chamado #${n}: ${title}.\nA resposta vai chegar dentro do sistema, e eu te aviso aqui quando chegar 🫧\n${ticketLink(n)}`;
+}
+
+/** Chamado aberto pelo app: a confirmação gravada no chamado. */
+export function receivedBody(n: number): string {
+  return `Recebemos o chamado #${n}. A resposta vai chegar dentro do sistema, e eu te aviso quando chegar 🫧`;
+}
+
+/** A mesma confirmação no WhatsApp, com o link. */
+export function receivedText(n: number): string {
+  return `${receivedBody(n)}\n${ticketLink(n)}`;
+}
+
+export type NoticeKind = "reply" | "ask" | "check" | "resolve" | "nudge" | "auto_close";
+
+const NOTICES: Record<NoticeKind, (n: number) => string> = {
+  reply: (n) => `A equipe respondeu o seu chamado #${n}. Veja no sistema:`,
+  ask: (n) => `A equipe precisa de uma resposta sua no chamado #${n}. Abra o sistema para ver e responder:`,
+  check: (n) => `A equipe respondeu o chamado #${n} e quer saber se deu certo. Abra o sistema para ver e responder:`,
+  nudge: (n) => `A equipe ainda espera a sua resposta no chamado #${n}. Abra o sistema para ver e responder:`,
+  resolve: (n) => `Seu chamado #${n} foi concluído ✅ Veja a nota no sistema:`,
+  auto_close: (n) =>
+    `Encerrei o chamado #${n} porque ficou sem resposta. Se ainda precisar, responda no sistema em até 7 dias:`,
+};
+
+/** Aviso no WhatsApp de chamado respondido no sistema: nunca leva o texto da equipe nem o título. */
+export function noticeText(kind: NoticeKind, n: number): string {
+  return `${NOTICES[kind](n)}\n${ticketLink(n)}`;
+}
+
+export const NUDGE_BODY = "Lembrete: a equipe ainda espera a sua resposta neste chamado.";
+
+/** O encerramento gravado no chamado de quem responde no sistema. */
+export function autoClosedBody(n: number): string {
+  return `Encerrei o chamado #${n} porque ficou sem resposta. Se ainda precisar, é só escrever aqui em até 7 dias.`;
+}
+
+export function onlyInSystemText(n: number): string {
+  return `Por aqui é só consulta 💜 Para a equipe receber, responda no chamado:\n${ticketLink(n)}`;
+}
+
+export function alreadyOpenText(n: number): string {
+  return `Você já tem o chamado #${n}. Para a equipe receber, escreva nele:\n${ticketLink(n)}`;
 }
 
 export function joinedText(n: number): string {
@@ -42,9 +86,15 @@ export function checkedTicket(text: string): number | null {
   return ticketEndingWith(text, CHECK_FOOTER);
 }
 
-/** O número do chamado se o texto enviado espera resposta ("Pedir informação" ou "Deu certo por aí?"). */
+/** O número do chamado se o texto é um dos avisos que pedem resposta no sistema; senão `null`. */
+function noticeAsking(text: string): number | null {
+  const n = Number(/#(\d+)/.exec(text)?.[1]);
+  return (["ask", "check", "nudge"] as const).some((kind) => text === noticeText(kind, n)) ? n : null;
+}
+
+/** O número do chamado se o texto enviado espera resposta ("Pedir informação", "Deu certo por aí?" ou o lembrete). */
 export function askedTicket(text: string): number | null {
-  return ticketEndingWith(text, ASK_FOOTER) ?? checkedTicket(text);
+  return ticketEndingWith(text, ASK_FOOTER) ?? checkedTicket(text) ?? noticeAsking(text);
 }
 
 export function autoClosedText(n: number): string {
@@ -57,10 +107,11 @@ export function customerUpdateText(n: number, what: "respondeu" | "reabriu" | "c
   return `${done} chamado #${n} e já avisei a equipe 💜`;
 }
 
-export function ticketPush(n: number): PushPayload {
+/** `awaits`: a equipe perguntou algo e espera a pessoa. */
+export function ticketPush(n: number, awaits: boolean): PushPayload {
   return {
     title: "bubbly",
-    body: `Novidade no chamado #${n}.`,
+    body: awaits ? `A equipe espera sua resposta no chamado #${n}.` : `Novidade no chamado #${n}.`,
     url: `/ajustes/suporte?chamado=${n}`,
     tag: `chamado-${n}`,
   };

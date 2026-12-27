@@ -3,6 +3,7 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { staffAuthor } from "@/db/author";
 import { withTenant } from "@/db/client";
 import { appointments } from "@/db/schema";
 import type { SyncResult } from "@/features/google/sync";
@@ -66,8 +67,10 @@ export async function concludeWithProductsAction(
   if (!id.success || !lines.success) return fail("VALIDATION", lines.success ? undefined : "qty");
   try {
     if (!(await mayActOnAppointment(writable, id.data))) return fail("FORBIDDEN");
-    const res = await withTenant(tenantId, (tx) =>
-      concludeWithProducts(tx, { tenantId, appointmentId: id.data, lines: lines.data, userId }),
+    const res = await withTenant(
+      tenantId,
+      (tx) => concludeWithProducts(tx, { tenantId, appointmentId: id.data, lines: lines.data, userId }),
+      staffAuthor(writable),
     );
     if (!res.ok) return res;
     for (const path of ["/agenda", "/agendamentos", "/calendario", "/pendencias", "/clientes", "/produtos"])

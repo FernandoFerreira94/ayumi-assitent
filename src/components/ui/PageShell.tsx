@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import { BackButton } from "@/components/nav/BackButton";
 import { HeaderMenu } from "@/components/nav/HeaderMenu";
 import { NotificationBell } from "@/components/nav/NotificationBell";
 import { SearchButton } from "@/components/nav/SearchButton";
 import { InstallHeaderButton } from "@/features/install/InstallGuide";
+import { RecentPillSlot } from "@/features/recent-actions/RecentPillSlot";
 import { GrupoTopo } from "./GrupoTopo";
 import { pageMainClass } from "./page-main";
 
@@ -53,6 +55,9 @@ export function PageShell({
         </GrupoTopo>
       </header>
       {children}
+      <Suspense fallback={null}>
+        <RecentPillSlot />
+      </Suspense>
     </main>
   );
 }

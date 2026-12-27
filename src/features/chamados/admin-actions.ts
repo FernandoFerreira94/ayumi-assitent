@@ -2,31 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { withTenant } from "@/db/client";
 import { logAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
-import { sendToAll } from "@/features/push/core";
-import { pushFromEnv } from "@/features/push/webpush";
 import { dbToolDeps } from "@/features/suporte-ia/store";
 import { setTicketAgent } from "@/features/support/contact";
 import { supportBody } from "@/features/support/rules";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
 import { isUuid } from "@/lib/uuid";
-import { pushTargets, teamRetry, teamWrite, type ManualKind } from "./admin-write";
+import { teamRetry, teamWrite, type ManualKind } from "./admin-write";
 import { approveSuggestion, rejectSuggestion, type DecideError } from "./agente/decide";
 import { dbFindingsDeps } from "./agente/findings";
-import { ticketPush } from "./texts";
+import { pushTicketNews } from "./push";
 
 const answerInput = z.object({ number: z.number().int().positive(), kind: z.enum(["reply", "ask", "resolve"]) });
-
-/** Avisa a dona e quem abriu, nos aparelhos do salão. */
-async function pushTicketNews(number: number, tenantId: string, openedBy: string | null) {
-  const push = pushFromEnv();
-  if (!push) return;
-  const only = await pushTargets(tenantId, openedBy);
-  await withTenant(tenantId, (tx) => sendToAll(tx, push, ticketPush(number), only));
-}
 
 /** Responder, pedir informação ou resolver. O push sai depois de gravado e não segura a tela. */
 export async function answerTicket(input: { number: number; kind: ManualKind; body: string }): Promise<ActionResult> {
@@ -47,7 +36,9 @@ export async function answerTicket(input: { number: number; kind: ManualKind; bo
   const { tenantId, openedBy } = done;
   await logAdminAccess({ userId, action: `ticket_${kind}`, target: tenantId ?? undefined });
   if (tenantId) {
-    void pushTicketNews(number, tenantId, openedBy).catch((e) => log("warn", "ticket_push_failed", errCode(e)));
+    void pushTicketNews({ number, tenantId, openedBy }, kind === "ask").catch((e) =>
+      log("warn", "ticket_push_failed", errCode(e)),
+    );
   }
   revalidatePath("/admin", "layout");
   return ok();
@@ -98,11 +89,13 @@ export async function approveSuggestionAction(input: { runId: string; body: stri
     return fail("UNKNOWN");
   }
   if (!done.ok) return fail(DECIDE_CODE[done.error]);
-  const { tenantId, openedBy, number, edited } = done;
+  const { tenantId, openedBy, number, edited, kind } = done;
   const action = edited ? "ticket_agent_edit" : "ticket_agent_approve";
   await logAdminAccess({ userId, action, target: tenantId ?? undefined });
   if (tenantId) {
-    void pushTicketNews(number, tenantId, openedBy).catch((e) => log("warn", "ticket_push_failed", errCode(e)));
+    void pushTicketNews({ number, tenantId, openedBy }, kind === "ask" || kind === "check").catch((e) =>
+      log("warn", "ticket_push_failed", errCode(e)),
+    );
   }
   revalidatePath("/admin", "layout");
   return ok();

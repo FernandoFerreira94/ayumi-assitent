@@ -4,6 +4,7 @@ import {
   cancelOutcome,
   cardFeeCents,
   cardFeePctText,
+  creditAlreadySpent,
   maskPercentInput,
   cashIn,
   owedCents,
@@ -338,5 +339,24 @@ describe("maskPercentInput (campo Taxa do cartão)", () => {
   });
   it("vírgula sozinha vira 0,", () => {
     expect(maskPercentInput(",")).toBe("0,");
+  });
+});
+
+describe("crédito do cancelamento já usado", () => {
+  const cancel = [m("payment", 5000), m("credit_in", 5000)];
+
+  it("saldo cobre o crédito: dá para desfazer", () => {
+    expect(creditAlreadySpent(cancel, A)).toBe(false);
+    expect(creditAlreadySpent([...cancel, m("credit_use", 1000, "outro"), m("credit_in", 1000, "terceiro")], A)).toBe(false);
+  });
+
+  it("usou em outro horário ou recebeu de volta: já foi", () => {
+    expect(creditAlreadySpent([...cancel, m("credit_use", 1, "outro")], A)).toBe(true);
+    expect(creditAlreadySpent([...cancel, m("refund", 5000, null)], A)).toBe(true);
+  });
+
+  it("horário sem crédito (ou já anulado) nunca trava", () => {
+    expect(creditAlreadySpent([m("credit_use", 100, "outro")], A)).toBe(false);
+    expect(creditAlreadySpent([...cancel, m("credit_in", -5000), m("credit_use", 100, "outro")], A)).toBe(false);
   });
 });

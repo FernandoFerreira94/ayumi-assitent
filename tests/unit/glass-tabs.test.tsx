@@ -1,7 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FinanceTabs } from "@/features/finance/FinanceTabs";
 import { setGlass } from "@/features/glass/useGlass";
 import { PlansTabs } from "@/features/wallet/PlansTabs";
 
@@ -25,10 +24,5 @@ describe("abas com vidro", () => {
     expect(aba.querySelector("[data-glass-highlight]")).not.toBeNull();
     expect(document.querySelectorAll("[data-glass-highlight]")).toHaveLength(1);
     expect(await screen.findByTestId("lente")).toBeInTheDocument();
-  });
-  it("Financeiro continua sendo links", () => {
-    setGlass(true);
-    render(<FinanceTabs active="equipe" month="2026-12" />);
-    expect(screen.getByRole("link", { name: "Equipe" })).toHaveAttribute("aria-current", "page");
   });
 });

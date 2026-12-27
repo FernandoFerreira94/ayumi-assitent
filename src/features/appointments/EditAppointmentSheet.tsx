@@ -46,6 +46,7 @@ export function EditAppointmentSheet({
   nested,
   triggerClassName,
   noPhone = false,
+  onSaved,
 }: {
   id: string;
   clientName: string;
@@ -60,6 +61,8 @@ export function EditAppointmentSheet({
   triggerClassName: string;
   /** Cliente sem telefone: não há aviso no WhatsApp para ligar */
   noPhone?: boolean;
+  /** Chamado quando salva */
+  onSaved?: () => void;
 }) {
   const side = useSheetSide();
   const glass = useGlass();
@@ -135,6 +138,7 @@ export function EditAppointmentSheet({
       if (res.data.linkCleared) notifyLinkCleared();
       showRescheduleNotice(res.data.notice, clientName);
       setOpen(false);
+      onSaved?.();
     });
   }
 

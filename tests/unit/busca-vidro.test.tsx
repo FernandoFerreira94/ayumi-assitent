@@ -5,9 +5,12 @@ const push = vi.fn();
 const search = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: vi.fn() }));
+vi.mock("@/features/recent-actions/RecentActionsHost", () => ({ openRecentActions: vi.fn() }));
 vi.mock("@/features/search/actions", () => ({ searchDataAction: search }));
 vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => <span /> }));
 
+import { openNewAppointment } from "@/features/appointments/QuickBook";
+import { openRecentActions } from "@/features/recent-actions/RecentActionsHost";
 import { BuscaVidro } from "@/features/search/BuscaVidro";
 
 globalThis.ResizeObserver ??= class {
@@ -59,6 +62,18 @@ describe("lupa em vidro", () => {
     await type("zap");
     fireEvent.click(screen.getAllByRole("option", { name: /WhatsApp/ })[0]);
     expect(push).toHaveBeenCalledWith("/ajustes/whatsapp");
+  });
+
+  it.each([
+    ["desfazer", /Últimas ações/, openRecentActions, openNewAppointment],
+    ["novo agendamento", /Novo agendamento/, openNewAppointment, openRecentActions],
+  ])("ação da busca %s abre a folha dela", async (text, name, opened, other) => {
+    search.mockResolvedValue({ ok: true, data: { clients: [], services: [] } });
+    await type(text);
+    fireEvent.click(screen.getAllByRole("option", { name })[0]!);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(other).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("sem resultado oferece pedir ao suporte", async () => {

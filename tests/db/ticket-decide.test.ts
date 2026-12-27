@@ -157,6 +157,7 @@ d("decisão sobre a sugestão de um chamado (Postgres real)", () => {
       openedBy: OWNER,
       number: s.number,
       edited: false,
+      kind,
     });
     expect(await teamMessages(s.ticket)).toMatchObject([{ wa_kind: kind, wa_status: "pending" }]);
     expect((await admin`select status from support_tickets where id = ${s.ticket}`)[0]!.status).toBe(status);

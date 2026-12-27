@@ -68,6 +68,15 @@ function title(e: EventRow, names: ReadonlyMap<string, string>): string {
       return "Pedido aprovado";
     case "refused":
       return "Pedido recusado";
+    case "done":
+      return "Concluído";
+    case "no_show":
+      return "Marcado como falta";
+    case "resumed":
+      // O mesmo tipo marca o confirmado que voltou a aguardar (0171)
+      return e.fromStatus === "confirmed" && e.toStatus === "pending_confirmation"
+        ? "Voltou para Aguardando confirmação"
+        : "Reaberto";
   }
 }
 

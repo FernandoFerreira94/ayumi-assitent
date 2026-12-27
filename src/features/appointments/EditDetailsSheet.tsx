@@ -50,6 +50,7 @@ export function EditDetailsSheet({
   start,
   nested,
   triggerClassName,
+  onSaved,
 }: {
   id: string;
   clientName: string;
@@ -58,6 +59,8 @@ export function EditDetailsSheet({
   start: string;
   nested: boolean;
   triggerClassName: string;
+  /** Chamado quando salva */
+  onSaved?: () => void;
 }) {
   const side = useSheetSide();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
@@ -274,6 +277,7 @@ export function EditDetailsSheet({
           plus(`Mensagem não enviada: ${who} não pode receber agora (sem WhatsApp, SAIR ou horário que já passou).`),
         );
       setOpen(false);
+      onSaved?.();
     });
   }
 

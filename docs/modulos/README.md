@@ -23,6 +23,7 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 | Módulo | Ficha | Pastas | Finalidade | Mexeu aqui? Confira | Status |
 | --- | --- | --- | --- | --- | --- |
 | Agenda | [agenda.md](agenda.md) | `features/appointments`, `features/appointment-history` (histórico e avisos), `features/calendar`, `features/blocks`, `features/consumption` (produtos ao concluir), `features/dashboard` (Painel no desktop), telas `agenda`, `calendario`, `pendencias` | Agendar, editar, remarcar, status, bloqueios/pausas, dia/mês/ano | Google (sync), WhatsApp (msg de agendamento), lembretes, financeiro (valores), vagas (horário ocupado), sino/push | Na main |
+| Últimas ações | [ultimas-acoes.md](ultimas-acoes.md) | `features/recent-actions` | Desfazer o que fez | Histórico, carteira, sino, busca | Na main |
 | Clientes | [clientes.md](clientes.md) | `features/clients`, `features/contacts`, `features/fichas` (ficha técnica), tela `clientes` | Cadastro, busca, cartão da cliente, importar contatos | Agenda (cliente do agendamento), WhatsApp (telefone/conversa), Google Contatos | Na main |
 | Serviços | [servicos.md](servicos.md) | `features/services`, tela `servicos` | Catálogo: valor, duração, cor, ordem, pausar | Agenda (preço/duração), vagas (duração), financeiro (pizza), cores `--svc-*` | Na main |
 | Vagas e expediente | [vagas.md](vagas.md) | `features/hours`, tela `vagas`, Ajustes > Expediente | Expediente/pausa por dia, horários livres, texto para divulgar | Agenda e bloqueios (ocupado), Google importado, avisos do dia (folga/fim do expediente) | Na main |
@@ -49,7 +50,7 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 | Widget Android | [widget.md](widget.md) | `features/widget`, `features/native/widget*`, `mobile/android/.../widget`, rota `api/v1/widget/agenda` | Widget "Próximo horário" na tela inicial do Android: próximo cliente, horário e quantos faltam; só leitura | Atalhos (`api_tokens`, `loadRows`), equipe (`membershipOf`), apps da loja (plugin local), layout `(app)` | Na main |
 | Assinatura do Bubbly | [assinatura.md](assinatura.md) | `features/billing`, `api/billing/mercadopago`, worker `billing-sync`, `scripts/site-planos.mjs`, tela `ajustes/plano` | Planos e cobrança do assinante pelo Mercado Pago da WEB CODE (desligada por `BILLING_ENABLED`), direitos por plano sem bloqueio, regra do pós-cancelamento, preços no site | Carteira (não confundir com o sinal), Painel do dono (Assinantes e Pagamentos), worker, site (`plans.json`), Ajustes (seção Plano) | Na main |
 | Plataforma | [plataforma.md](plataforma.md) | `db`, `lib`, `worker`, `proxy.ts`, `api/*`, `scripts`, `features/auth` (esqueci a senha), `features/retention`, `lib/legal.ts` | Auth, estúdio/RLS, migrations, worker, retenção LGPD, privacidade/termos, deploy, backup | Tudo | Na main |
-| Agenda automática (IA no WhatsApp) | [agenda-automatica.md](agenda-automatica.md) | `features/agenda-ia` | Ajustes, liberação e limites da IA de agendar | Admin, assinatura, WhatsApp, Ajustes | Base no código |
+| Agenda automática | [agenda-automatica.md](agenda-automatica.md) | `features/agenda-ia` | IA que vai agendar | Admin, WhatsApp | Base |
 | Bolha (mascote, IA do WhatsApp do salão, bot da Bubbly) | [bolha.md](bolha.md) | `features/messaging` (IA das respostas), `features/bolha`, `api/whatsapp/bolha`, `components/brand` | Três coisas com o nome Bolha: a IA que lê respostas das clientes, o bot de vendas/suporte da Bubbly e o mascote | WhatsApp, lembretes, avisos e push (aviso à equipe), admin, marca e UI | Na main; o bot ainda sem número ligado; Tela de regras da IA só plano |
 | Plano Empresa | [plano-empresa.md](plano-empresa.md) | `features/team`, `features/payroll`, `features/management` (equipe, convites, papéis, comissão, Gestão, fechamento) | Estabelecimento com equipe: papéis, 3 vínculos (CLT, parceria, aluguel), agenda por profissional, fechamento e pagamento da equipe | Agenda, financeiro, carteira (Mercado Pago), clientes, serviços, WhatsApp, Google/iPhone | Na main |
 | Gestão e Meus números | [gestao.md](gestao.md) | `features/management`, telas `gestao`, `meus-numeros`, `(print)/gestao/imprimir`, rota `api/gestao/planilha` | Acompanhar a equipe: produção, a pagar, ocupação, sobra de horário, exportar (PDF/CSV); números da profissional | Equipe (comissão, papéis), Expediente (`getHours`), menu (`navFor`), regra do dinheiro (`seeMoney`) | Na main |
@@ -58,11 +59,11 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 
 ## Por plano
 
-- **Individual** (quem trabalha sozinha): as fichas do núcleo, todas na main: [agenda.md](agenda.md), [clientes.md](clientes.md), [servicos.md](servicos.md), [vagas.md](vagas.md), [financeiro.md](financeiro.md), [produtos.md](produtos.md), [carteira.md](carteira.md), [google.md](google.md), [calendario-iphone.md](calendario-iphone.md), [avisos-push.md](avisos-push.md), [perfil-ajustes.md](perfil-ajustes.md) e [marca-ui.md](marca-ui.md).
+- **Individual** (quem trabalha sozinha): [agenda.md](agenda.md), [clientes.md](clientes.md), [servicos.md](servicos.md), [vagas.md](vagas.md), [financeiro.md](financeiro.md), [produtos.md](produtos.md), [carteira.md](carteira.md), [google.md](google.md), [calendario-iphone.md](calendario-iphone.md), [avisos-push.md](avisos-push.md), [perfil-ajustes.md](perfil-ajustes.md) e [marca-ui.md](marca-ui.md).
 - **Empresa** (equipe, papéis, comissão, fechamento): [plano-empresa.md](plano-empresa.md).
 - **Bolha e IA do WhatsApp:** [bolha.md](bolha.md) (IA que lê respostas, bot da Bubbly e mascote), [whatsapp.md](whatsapp.md) e [lembretes.md](lembretes.md).
 
-**Mexeu em tela?** Confira a ficha em `src/features/suporte-ia/guia/` (é o que a IA de suporte ensina ao cliente).
+**Mexeu em tela?** Confira a ficha em `src/features/suporte-ia/guia/` (base do suporte).
 
 **Ação nova de cancelar ou excluir** chama `confirmIdentity` ([apps-loja.md](apps-loja.md), Bloqueio do app).
 

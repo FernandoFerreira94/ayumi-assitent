@@ -75,8 +75,18 @@ describe("histórico do horário: frases", () => {
     ["reopened", "Voltou para a agenda"],
     ["approved", "Pedido aprovado"],
     ["refused", "Pedido recusado"],
+    ["done", "Concluído"],
+    ["no_show", "Marcado como falta"],
+    ["resumed", "Reaberto"],
   ] as const)("%s", (kind, text) => {
     expect(title({ kind })).toBe(text);
+  });
+
+  it("confirmado que voltou a aguardar não é reabertura", () => {
+    expect(title({ kind: "resumed", fromStatus: "confirmed", toStatus: "pending_confirmation" })).toBe(
+      "Voltou para Aguardando confirmação",
+    );
+    expect(title({ kind: "resumed", fromStatus: "done", toStatus: "pending_confirmation" })).toBe("Reaberto");
   });
 
   it("quem fez", () => {

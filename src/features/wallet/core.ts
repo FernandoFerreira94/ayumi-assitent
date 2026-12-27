@@ -128,6 +128,9 @@ async function liveMoves(tx: Tx, appointmentId: string, kinds: LedgerKind[], onl
 
 export const livePayments = (tx: Tx, appointmentId: string, only?: SQL) => liveMoves(tx, appointmentId, ["payment"], only);
 
+/** Motivo da anulação feita pelo "Desfazer" das últimas ações: só essas podem ser refeitas. */
+export const UNDO_PAYMENT_REASON = "Pagamento desfeito";
+
 /** Anula movimentos: cada um ganha uma linha negativa apontando para ele; nada é apagado. */
 async function reverseMoves(
   tx: Tx,
@@ -153,6 +156,18 @@ async function reverseMoves(
       createdBy: createdBy ?? null,
     })),
   );
+}
+
+/** Anula um único pagamento. false se ele já não valia. */
+export async function reversePayment(tx: Tx, ledgerId: string, createdBy: string | null): Promise<boolean> {
+  const [row] = await tx
+    .select({ appointmentId: clientLedger.appointmentId })
+    .from(clientLedger)
+    .where(eq(clientLedger.id, ledgerId));
+  if (!row?.appointmentId) return false;
+  const live = await livePayments(tx, row.appointmentId, eq(clientLedger.id, ledgerId));
+  await reverseMoves(tx, live, UNDO_PAYMENT_REASON, createdBy);
+  return live.length > 0;
 }
 
 /** Soma dos pagamentos valendo do atendimento. */

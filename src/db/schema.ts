@@ -911,7 +911,12 @@ export const clientLedger = pgTable(
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("client_ledger_client").on(t.tenantId, t.clientId, t.occurredAt)],
+  (t) => [
+    index("client_ledger_client").on(t.tenantId, t.clientId, t.occurredAt),
+    index("client_ledger_author")
+      .on(t.tenantId, t.createdBy, t.createdAt.desc())
+      .where(sql`${t.kind} = 'payment'`),
+  ],
 );
 
 /** Produto do salão (0092): revenda, uso no salão ou os dois. Estoque = soma de `stockMoves.qty`. */
@@ -1821,7 +1826,17 @@ export const appointmentEvents = pgTable(
       .references(() => appointments.id, { onDelete: "cascade" }),
     kind: text("kind")
       .$type<
-        "created" | "moved" | "professional_changed" | "confirmed" | "cancelled" | "reopened" | "approved" | "refused"
+        | "created"
+        | "moved"
+        | "professional_changed"
+        | "confirmed"
+        | "cancelled"
+        | "reopened"
+        | "approved"
+        | "refused"
+        | "done"
+        | "no_show"
+        | "resumed"
       >()
       .notNull(),
     authorKind: text("author_kind").$type<ChangeAuthor["kind"]>().notNull(),
@@ -1845,6 +1860,9 @@ export const appointmentEvents = pgTable(
     index("appointment_events_to_notify")
       .on(t.createdAt)
       .where(sql`${t.notifiedAt} is null and ${t.authorKind} = 'staff'`),
+    index("appointment_events_author")
+      .on(t.tenantId, t.authorUserId, t.createdAt.desc())
+      .where(sql`${t.authorKind} = 'staff'`),
   ],
 );
 

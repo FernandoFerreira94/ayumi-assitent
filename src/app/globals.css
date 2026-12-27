@@ -1058,10 +1058,14 @@ select[aria-invalid="true"] {
   transform: scale(0.92);
 }
 
-/* Barra de vidro flutuante (iOS 26): pílula translúcida + lente lavanda que desliza + botão de ação à parte */
-.tabbar {
+/* Medidas da barra de baixo; no :root porque o que flutua acima dela (.pilula-recente) parte delas */
+:root {
   --tab-h: 62px;
   --tab-bottom: max(12px, calc(env(safe-area-inset-bottom) - 10px));
+}
+
+/* Barra de vidro flutuante (iOS 26): pílula translúcida + lente lavanda que desliza + botão de ação à parte */
+.tabbar {
   position: fixed;
   left: max(12px, calc(50% - 248px));
   right: max(12px, calc(50% - 248px));
@@ -3315,6 +3319,75 @@ main:has(> .cal-layer[data-view="month"]) {
   }
 }
 
+/* ───────────── Pílula "Últimas ações" (features/recent-actions) ─────────────
+   Flutua à esquerda, 12 px acima da barra de baixo e por baixo dela no empilhamento (30). Some enquanto houver folha,
+   diálogo ou teclado aberto. No tablet e no desktop não há barra: fica no canto do conteúdo, depois do menu lateral. */
+.pilula-recente {
+  position: fixed;
+  left: max(16px, calc(50% - 244px));
+  bottom: calc(var(--tab-bottom) + var(--tab-h) + 12px);
+  z-index: 29;
+  max-width: min(320px, calc(100% - 32px));
+  border-radius: 999px;
+  box-shadow:
+    var(--glass-drop),
+    0 0 0 3px color-mix(in srgb, var(--primary) 25%, transparent);
+  animation: pilula-entra 0.28s var(--ease) both;
+}
+.pilula-recente > * {
+  width: 100%;
+}
+@keyframes pilula-entra {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pilula-recente {
+    animation: none;
+  }
+}
+html[data-kb] .pilula-recente,
+html[data-select] .pilula-recente,
+html:has(dialog[open], [data-vaul-drawer]) .pilula-recente {
+  visibility: hidden;
+}
+/* No celular o "Hoje" do Calendário mora no mesmo canto: a pílula sobe um degrau (44 px dele + 8 de folga) */
+@media (max-width: 47.999rem) {
+  html:has(.cal-fab) .pilula-recente {
+    bottom: calc(var(--tab-bottom) + var(--tab-h) + 64px);
+  }
+}
+/* Fim da página: a pílula é fixa, então o último item precisa poder rolar para cima dela. O mês do Calendário não
+   rola a página (quem rola é a .cal-scroll, que já tem folga e só precisa de mais quando há o "Hoje") */
+@media (max-width: 47.999rem) {
+  main:has(> .pilula-recente):not(:has(> .cal-layer[data-view="month"])) {
+    padding-bottom: calc(var(--tab-bottom) + var(--tab-h) + 72px);
+  }
+  html:has(.cal-fab) main:has(> .pilula-recente):not(:has(> .cal-layer[data-view="month"])),
+  html:has(.cal-fab) main:has(> .pilula-recente) .cal-scroll {
+    padding-bottom: calc(var(--tab-bottom) + var(--tab-h) + 124px);
+  }
+}
+@media (min-width: 48rem) {
+  main:has(> .pilula-recente):not(:has(> .cal-layer[data-view="month"])) {
+    padding-bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
+  }
+}
+/* 88 px = menu recolhido (76 + 12 de margem); 260 px = aberto, a partir de 1280 px */
+@media (min-width: 48rem) {
+  .pilula-recente {
+    left: calc(env(safe-area-inset-left) + 104px);
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 80rem) {
+  html:not(:has(.sidenav[data-collapsed="true"])) .pilula-recente {
+    left: calc(env(safe-area-inset-left) + 276px);
+  }
+}
+
 /* ───────────── Teclado do iPhone (app todo) ─────────────
    O KeyboardWatcher publica --kb (parte coberta), --vvh (altura visível) e --vv-top no <html>,
    com data-kb (aberto) e data-kb-anim (aberto ou fechando). Sheets e diálogos sobem e descem
@@ -5238,6 +5311,10 @@ html[data-select] .tabbar {
   padding: 12px 4px 12px 14px;
   border-radius: 24px;
 }
+/* Chamado esperando resposta: mantém a cor de espera também no vidro */
+.aviso-vidro.aviso-espera {
+  background: var(--wait-bg);
+}
 
 /* Meta do mês: tubo com líquido */
 .meta-tubo {
@@ -5250,6 +5327,15 @@ html[data-select] .tabbar {
   height: 18px;
   border-radius: 999px;
   transition: width 0.5s var(--ease);
+}
+.meta-tubo.fino {
+  padding: 2px;
+}
+.meta-tubo.fino .meta-liquido {
+  height: 8px;
+  box-shadow:
+    inset 0 2px 2px rgb(255 255 255 / 0.55),
+    inset 0 -1px 2px rgb(23 20 43 / 0.2);
 }
 @media (prefers-reduced-motion: reduce) {
   .topo-ganhos,
@@ -6494,6 +6580,53 @@ html[data-passa] body {
 .profile-menu-avatar > .avatar-vidro {
   width: 48px;
   height: 48px;
+}
+
+/* Liquid Glass: blocos lado a lado (Ajustes e Mensagens). Ímpar no fim ocupa a linha */
+.blocos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.blocos > :last-child:nth-child(odd),
+.blocos > :last-child:nth-child(odd) > .bloco-chave,
+.blocos > .is-larga {
+  grid-column: 1 / -1;
+}
+.blocos > li:not(.contents) {
+  min-width: 0;
+}
+.blocos .bloco-nome {
+  overflow-wrap: anywhere;
+}
+/* Celular: meio bloco é estreito; bolinha menor e sem seta para a palavra longa caber */
+@media (max-width: 440px) {
+  .bloco-chave {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .bloco-bolha {
+    width: 36px;
+    height: 36px;
+  }
+  .bloco-texto > svg {
+    display: none;
+  }
+}
+/* Dentro da folha o cartão perde a moldura e o título, que a folha já mostra */
+.folha-bloco section.glass {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.folha-bloco section.glass > header {
+  display: none;
+}
+.folha-bloco section.glass > div {
+  padding-inline: 0;
+  border-top: 0;
 }
 
 /* A laranja da Capivara sai da cabeça quando entra um chapéu */

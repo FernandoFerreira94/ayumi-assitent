@@ -42,7 +42,7 @@ describe("chamados: situações", () => {
       open: "Aberto",
       in_progress: "Em andamento",
       waiting: "Esperando você",
-      resolved: "Resolvido",
+      resolved: "Concluído",
     });
   });
 
