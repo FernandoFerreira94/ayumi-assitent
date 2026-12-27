@@ -7,7 +7,7 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
   return (
     <section aria-label={title} className="mt-7 grid gap-2 first:mt-0">
       <h2 className="px-3 text-xs font-bold uppercase tracking-wide text-muted">{title}</h2>
-      <GrupoAjustes>{children}</GrupoAjustes>
+      <GrupoAjustes label={title}>{children}</GrupoAjustes>
     </section>
   );
 }

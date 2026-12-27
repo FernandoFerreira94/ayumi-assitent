@@ -7,9 +7,9 @@ import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 
 /** A lista de um grupo de Ajustes: no vidro, blocos lado a lado; sem ele, o cartão de linhas de sempre. */
-export function GrupoAjustes({ children }: { children: ReactNode }) {
+export function GrupoAjustes({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul className={useGlass() ? "blocos" : "glass divide-y divide-line overflow-hidden rounded-[1.4rem]"}>{children}</ul>
+    <ul aria-label={label} className={useGlass() ? "blocos" : "glass divide-y divide-line overflow-hidden rounded-[1.4rem]"}>{children}</ul>
   );
 }
 
