@@ -13,7 +13,7 @@ import { effectiveEditNotice } from "@/features/messaging/reschedule-send";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { canAs, type Actor } from "@/features/team/permissions";
 import { appointmentMoves, appointmentPaidCents, reversePayment, UNDO_PAYMENT_REASON } from "@/features/wallet/core";
-import { appointmentPaid, sessionCover } from "@/features/wallet/rules";
+import { appointmentPaid, sessionCover, walletNote } from "@/features/wallet/rules";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import {
   asksNotice,
@@ -116,8 +116,9 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
     }
     case "cancel": {
       const told = notify && (await cancelNoticeOn(tx, me.tenantId));
-      must(await setStatus(tx, state.id, "cancelled", now, me.userId, told));
-      return { ...done, redoId: await newEventId(tx, state), send: notify && !told ? "off" : null };
+      const { wallet } = must(await setStatus(tx, state.id, "cancelled", now, me.userId, told));
+      const message = done.message + walletNote(wallet);
+      return { ...done, message, redoId: await newEventId(tx, state), send: notify && !told ? "off" : null };
     }
     case "move": {
       const moved = await moveBack(tx, me, action, state, target!, notify, now);
@@ -125,9 +126,10 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
     }
     case "status": {
       if (state.status === "cancelled" && state.professionalId) await requireActive(tx, state.professionalId);
-      must(await setStatus(tx, state.id, statusBefore!, now, me.userId));
+      const { wallet } = must(await setStatus(tx, state.id, statusBefore!, now, me.userId));
+      const message = done.message + walletNote(wallet);
       // Só o cancelamento pergunta pelo aviso entre as mudanças de situação
-      return { ...done, redoId: await newEventId(tx, state), send: notify ? "booking" : null };
+      return { ...done, message, redoId: await newEventId(tx, state), send: notify ? "booking" : null };
     }
   }
 }

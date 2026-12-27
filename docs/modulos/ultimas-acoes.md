@@ -28,12 +28,12 @@
 ## O que o Desfazer faz
 | Ação | Desfazer |
 | --- | --- |
-| Marcou | Cancela (dinheiro pago segue a política de cancelamento) |
+| Marcou | Cancela (dinheiro pago segue a política de cancelamento, e a resposta diz para onde foi) |
 | Mudou dia/hora ou passou de profissional | Volta ao horário e à agenda de antes, com a duração de hoje. Se o cliente não soube da mudança, a confirmação volta junto |
 | Cancelou, confirmou, concluiu, marcou falta, reabriu | Volta a situação de antes |
 | Recebeu pagamento | Anula só aquele lançamento; se ele tinha confirmado o horário, volta a aguardar |
 
-- **Bloqueio do app:** o botão Cancelar da linha chama `confirmIdentity`; Desfazer e Refazer não pedem, mesmo quando cancelam ou anulam pagamento ([apps-loja.md](apps-loja.md)).
+- **Bloqueio do app:** quem cancela um horário pede `confirmIdentity`: o botão Cancelar da linha, o Desfazer de um agendamento (`cancels`) e o Refazer que cancela. Os outros Desfazer e Refazer não pedem, mesmo quando anulam pagamento ([apps-loja.md](apps-loja.md)).
 - **Refazer:** o resultado traz o id da ação nova, e tocar de novo desfaz o que o Desfazer gravou. Pagamento (`r:`) só se foi anulado por aqui, nada entrou no horário depois e o valor cabe no preço. Se o Desfazer não entrou no histórico, não há Refazer.
 - **Aviso ao cliente:** só pergunta quando marcou, mudou ou cancelou, o horário é futuro, há telefone e o cliente recebeu mensagem desde a ação. Sem a caixa marcada, nada sai (quem já tinha recebido lembrete não recebe outro pelo horário devolvido). Pagamento nunca avisa.
 

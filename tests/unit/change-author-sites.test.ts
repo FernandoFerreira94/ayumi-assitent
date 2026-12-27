@@ -8,6 +8,7 @@ const SRC = resolve(__dirname, "../../src");
 /** Funções que mudam o horário, por módulo: quem as chama numa transação precisa dizer quem fez. */
 const WRITES: Record<string, string[]> = {
   "features/appointments/core": ["insertAppointment", "setStatus", "moveAppointment", "editAppointment", "editDetails", "autoConcludePast"],
+  "features/consumption/conclude": ["concludeWithProducts"],
   "features/team/core": ["deactivateProfessional"],
   "features/deposit-proofs/core": ["acceptProof"],
   "features/public-booking/approval": ["approvePublicBooking", "refusePublicBooking"],

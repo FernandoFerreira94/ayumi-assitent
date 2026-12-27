@@ -27,6 +27,9 @@ export type Outcome = {
   /** A ação que o toque criou: é ela que o próximo toque desfaz. null = não há como voltar */
   nextId: string | null;
   redone: boolean;
+  /** Este toque cancelou o horário, e o próximo cancela: os dois se alternam a cada Desfazer/Refazer */
+  cancelled: boolean;
+  redoCancels: boolean;
   /** A mensagem marcada não chegou ao cliente */
   warning: string | null;
 };
@@ -123,6 +126,8 @@ export function RecentRow({
   const action = next ?? (outcome ? { ...source, asks: false, blocked: null } : source);
   const undoId = outcome ? outcome.nextId : source.id;
   const label = outcome && !outcome.redone ? "Refazer" : "Desfazer";
+  // Enquanto a ação nova não chega, vale o que o último toque deixou anotado
+  const cancels = next ? next.cancels : outcome ? outcome.redoCancels : source.cancels;
   const title = outcome?.message ?? source.title;
   const second = outcome ? (outcome.redone ? "refeito agora" : "desfeito agora") : source.detail || source.appointment?.serviceName;
   const third = outcome ? null : [source.slot, ago(new Date(source.at))].filter(Boolean).join(" · ");
@@ -140,8 +145,12 @@ export function RecentRow({
     }
   }
 
-  const undo = (id: string, notifyClient: boolean) =>
-    run("undo", async () => {
+  // Cancelar um horário confirma quem está com o celular, seja no Cancelar, no Desfazer ou no Refazer
+  const confirmCancel = () => confirmIdentity("Cancelar o horário");
+
+  async function undo(id: string, notifyClient: boolean) {
+    if (cancels && !(await confirmCancel())) return;
+    await run("undo", async () => {
       refocus.current = { target: undoRef, until: list };
       const res = await orOffline(undoRecent(id, notifyClient));
       if (!res.ok) {
@@ -153,13 +162,15 @@ export function RecentRow({
         message: res.data.message,
         nextId: res.data.redoId,
         redone: !!outcome && !outcome.redone,
+        cancelled: cancels,
+        redoCancels: outcome ? outcome.cancelled : source.appointment?.status === "cancelled",
         warning: notSent(res.data, source.appointment?.clientName ?? ""),
       });
     });
+  }
 
-  // Como no cartão: cancelar confirma quem está com o celular; o Desfazer não pede
   async function cancel(id: string, notifyClient: boolean) {
-    if (!(await confirmIdentity("Cancelar o horário"))) return;
+    if (!(await confirmCancel())) return;
     await run("cancel", async () => {
       refocus.current = { target: cancelRef, until: list };
       const res = await orOffline(updateStatus(id, "cancelled", notifyClient));

@@ -446,10 +446,55 @@ describe("bloqueio por biometria nas Últimas ações", () => {
     expect(vi.mocked(updateStatus).mock.calls[0]!.slice(0, 2)).toEqual(["ap1", "cancelled"]);
   });
 
-  it("Desfazer não pede confirmação", async () => {
+  it("Desfazer que não cancela não pede confirmação", async () => {
+    lista([item("e:1", { cancels: false })]);
     await abre();
     await click(botao("Desfazer"));
     expect(undoRecent).toHaveBeenCalledTimes(1);
     expect(confirmIdentity).not.toHaveBeenCalled();
+  });
+
+  it("Desfazer que cancela pede; sem confirmar nada muda", async () => {
+    confirmIdentity.mockResolvedValue(false);
+    await abre();
+    await click(botao("Desfazer"));
+    expect(confirmIdentity).toHaveBeenCalledWith("Cancelar o horário");
+    expect(undoRecent).not.toHaveBeenCalled();
+    confirmIdentity.mockResolvedValue(true);
+    await click(botao("Desfazer"));
+    expect(undoRecent).toHaveBeenCalledExactlyOnceWith("e:1", false);
+  });
+
+  it("Desfazer que cancela e pergunta pelo aviso: pede depois da pergunta, que continua aberta se recusado", async () => {
+    confirmIdentity.mockResolvedValue(false);
+    lista([item("e:1", { asks: true })]);
+    await abre();
+    await click(botao("Desfazer"));
+    expect(confirmIdentity).not.toHaveBeenCalled();
+    await click(botao("Desfazer"));
+    expect(undoRecent).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  });
+
+  it("Refazer de um Desfazer que cancelou não pede", async () => {
+    await abre();
+    lista([item("e:9", { title: "Cancelou Ana Lima", cancels: false }), desfeita("e:1")]);
+    await click(botao("Desfazer"));
+    await click(botao("Refazer"));
+    expect(undoRecent).toHaveBeenCalledTimes(2);
+    expect(confirmIdentity).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["com a lista recarregada", "antes de a lista chegar"])("Refazer que cancela pede, %s", async (quando) => {
+    const cancelado = { ...appointment, status: "cancelled" as const };
+    lista([item("e:1", { title: "Cancelou Ana Lima", cancels: false, appointment: cancelado })]);
+    await abre();
+    if (quando === "antes de a lista chegar") vi.mocked(loadRecent).mockReturnValue(new Promise(() => {}));
+    else lista([item("e:9", { title: "Reabriu Ana Lima", cancels: true }), desfeita("e:1", "pending_confirmation")]);
+    await click(botao("Desfazer"));
+    expect(confirmIdentity).not.toHaveBeenCalled();
+    await click(botao("Refazer"));
+    expect(confirmIdentity).toHaveBeenCalledWith("Cancelar o horário");
+    expect(undoRecent).toHaveBeenCalledTimes(2);
   });
 });
