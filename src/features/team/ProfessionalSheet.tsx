@@ -57,7 +57,7 @@ const GlassColors = lazy(() => import("./ProfileGlass").then((m) => ({ default: 
 
 export type TeamRole = Role;
 
-/** Onde a folha abre quando vem do "Editar" (ou "Desativar") do perfil. */
+/** O assunto que a folha mostra: um por "Editar" (ou "Desativar") do perfil. */
 export type EditSection = "name" | "hours" | "role" | "terms" | "payout" | "active";
 
 export type { MonthSummary };
@@ -262,9 +262,9 @@ export function hoursSummary(week: Day[]): string {
 }
 
 /**
- * Folha da profissional (prancha telas 2, 3 e 4). A dona vê Papel, Vínculo, Onde cai o dinheiro e "Este mês"; a
- * gerente, só nome, cor e horários (o servidor nem manda vínculo e valores para ela). Um Salvar grava o que mudou:
- * nome e cor, papel (`setMemberRole`) e vínculo (`saveTerms`, que recalcula o mês todo).
+ * Folha da profissional: desenha só o assunto de `focus`. A dona vê Papel, Vínculo, Como recebe e "Este mês"; a
+ * gerente, só nome, cor e horários (o servidor nem manda vínculo e valores para ela). O Salvar grava o que mudou:
+ * nome e cor, papel (`setMemberRole`) e vínculo (`saveTerms`, que recalcula o mês todo). Cancelar descarta.
  */
 export function ProfessionalSheet({
   pro,
@@ -283,8 +283,7 @@ export function ProfessionalSheet({
   /** "novembro": nome do mês corrente */
   monthLabel: string;
   others: TeamMember[];
-  /** Seção que já vem à vista, com o foco no primeiro campo */
-  focus?: EditSection;
+  focus: EditSection;
   /** Cobrança valendo para a conta: reativar sem vaga leva ao pagamento da faixa maior. */
   billingOn?: boolean;
   onDone: () => void;
@@ -303,19 +302,8 @@ export function ProfessionalSheet({
   const [draft, setDraft] = useState<TermsDraft>(() => draftOf(initialTerms));
   const [error, setError] = useState<{ field: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [editHours, setEditHours] = useState(focus === "hours");
-  const root = useRef<HTMLDivElement>(null);
   const glass = useGlass();
 
-  useEffect(() => {
-    const section = focus && root.current?.querySelector(`#sec-${focus}`);
-    if (!section) return;
-    section.scrollIntoView?.({ block: "start" });
-    // Num grupo de opções, o foco vai para a marcada
-    const pick = (selector: string) => section.querySelector<HTMLElement>(selector);
-    const target = pick("input:checked") ?? pick("input, select, button");
-    target?.focus({ preventScroll: true });
-  }, [focus]);
   const [payMethod, setPayMethod] = useState<PayoutMethod>(pro.payout?.method ?? "pix");
   const [payDetails, setPayDetails] = useState(pro.payout?.details ?? "");
   const savedPeriod = pro.payroll ? (pro.payroll.own ?? pro.payroll.salon) : null;
@@ -395,108 +383,119 @@ export function ProfessionalSheet({
     return v != null && !Number.isNaN(v) && v >= 0 && v <= 100 ? pctText(Math.round((100 - v) * 100) / 100) : null;
   })();
 
+  // Horários salva no próprio formulário; Desativar e o acesso agem na hora
+  const hasSave = focus === "name" || focus === "terms" || focus === "payout" || (focus === "role" && showRole);
+  const footer = hasSave ? (
+    <div className="grid grid-cols-2 gap-2">
+      <button type="button" onClick={onDone} className={quiet}>
+        Cancelar
+      </button>
+      <Botao acao type="button" disabled={busy} onClick={save} className={primary}>
+        {busy ? "Salvando…" : "Salvar"}
+      </Botao>
+    </div>
+  ) : null;
+
   return (
-    <div ref={root} className="grid gap-5 pb-2">
-      <section id="sec-name" className="grid gap-3" aria-label="Nome e cor">
-        <label className={`grid gap-1.5 ${sectionLabel}`}>
-          Nome
-          <input
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setError(null);
-            }}
-            maxLength={60}
-            autoComplete="off"
-            aria-invalid={error?.field === "name" ? true : undefined}
-            className={`${field} normal-case tracking-normal`}
-          />
-        </label>
-        <div className="grid gap-1.5">
-          <span id={`cor-${pro.id}`} className={sectionLabel}>
-            Cor
-          </span>
-          {glass ? (
-            <Reserva fallback={null}>
-              <GlassColors value={color} onChange={setColor} />
-            </Reserva>
-          ) : (
-            <div role="group" aria-labelledby={`cor-${pro.id}`} className="flex flex-wrap gap-2">
-              {(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={color === k}
-                  aria-label={label}
-                  onClick={() => setColor(k)}
-                  style={{
-                    background: `var(--svc-${k})`,
-                    boxShadow: color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
-                  }}
-                  className="size-11 rounded-full border-[3px] border-surface"
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <section id="sec-hours" className="grid gap-2" aria-label="Horários">
-        <p className={sectionLabel}>Horários</p>
-        {editHours ? (
-          <HoursForm
-            week={pro.hours}
-            professionalId={pro.id}
-            onSaved={() => {
-              setEditHours(false);
-              onChanged();
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setEditHours(true)}
-            className="flex min-h-12 items-center gap-3 rounded-2xl border-[1.5px] border-line bg-surface px-4 text-left"
-          >
-            <Icon name="clock" size={18} className="text-primary-text" />
-            <span className="flex-1 font-semibold">{hoursSummary(pro.hours)}</span>
-            <span className="text-sm font-bold text-primary-text">Editar</span>
-          </button>
-        )}
-      </section>
-
-      {showRole ? (
-        <section id="sec-role" className="grid gap-2">
-          <p className={sectionLabel} id={`papel-${pro.id}`}>
-            Papel
-          </p>
-          <div role="radiogroup" aria-label="Papel" className="grid gap-2">
-            <Radio
-              name={`papel-${pro.id}`}
-              checked={role === "professional"}
-              onChange={() => setRole("professional")}
-              title="Profissional"
-              sub="Só a própria agenda"
+    <div className="grid gap-5 pb-2">
+      {focus === "name" ? (
+        <section id="sec-name" className="grid gap-3" aria-label="Nome e cor">
+          <label className={`grid gap-1.5 ${sectionLabel}`}>
+            Nome
+            <input
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
+              maxLength={60}
+              autoComplete="off"
+              aria-invalid={error?.field === "name" ? true : undefined}
+              className={`${field} normal-case tracking-normal`}
             />
-            <Radio
-              name={`papel-${pro.id}`}
-              checked={role === "reception"}
-              onChange={() => setRole("reception")}
-              title="Recepção"
-              sub="Agenda para todas e recebe no balcão"
-            />
-            <Radio
-              name={`papel-${pro.id}`}
-              checked={role === "admin"}
-              onChange={() => setRole("admin")}
-              title="Gerente"
-              sub="Agenda de todos"
-            />
+          </label>
+          <div className="grid gap-1.5">
+            <span id={`cor-${pro.id}`} className={sectionLabel}>
+              Cor
+            </span>
+            {glass ? (
+              <Reserva fallback={null}>
+                <GlassColors value={color} onChange={setColor} />
+              </Reserva>
+            ) : (
+              <div role="group" aria-labelledby={`cor-${pro.id}`} className="flex flex-wrap gap-2">
+                {(Object.entries(SERVICE_COLORS) as [ServiceColor, string][]).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={color === k}
+                    aria-label={label}
+                    onClick={() => setColor(k)}
+                    style={{
+                      background: `var(--svc-${k})`,
+                      boxShadow: color === k ? `0 0 0 2.5px var(--svc-${k})` : "0 0 0 1px var(--line)",
+                    }}
+                    className="size-11 rounded-full border-[3px] border-surface"
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </section>
       ) : null}
 
-      {showTerms ? (
+      {focus === "hours" ? (
+        <section id="sec-hours" className="grid gap-2" aria-label="Horários">
+          <p className={sectionLabel}>Horários</p>
+          <HoursForm
+            week={pro.hours}
+            professionalId={pro.id}
+            onSaved={() => {
+              onChanged();
+              onDone();
+            }}
+          />
+        </section>
+      ) : null}
+
+      {focus === "role" ? (
+        <>
+          {showRole ? (
+            <section id="sec-role" className="grid gap-2">
+              <p className={sectionLabel} id={`papel-${pro.id}`}>
+                Papel
+              </p>
+              <div role="radiogroup" aria-label="Papel" className="grid gap-2">
+                <Radio
+                  name={`papel-${pro.id}`}
+                  checked={role === "professional"}
+                  onChange={() => setRole("professional")}
+                  title="Profissional"
+                  sub="Só a própria agenda"
+                />
+                <Radio
+                  name={`papel-${pro.id}`}
+                  checked={role === "reception"}
+                  onChange={() => setRole("reception")}
+                  title="Recepção"
+                  sub="Agenda para todas e recebe no balcão"
+                />
+                <Radio
+                  name={`papel-${pro.id}`}
+                  checked={role === "admin"}
+                  onChange={() => setRole("admin")}
+                  title="Gerente"
+                  sub="Agenda de todos"
+                />
+              </div>
+            </section>
+          ) : null}
+          {footer}
+          <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
+        </>
+      ) : null}
+
+      {focus === "terms" && showTerms ? (
         <>
           <section id="sec-terms" className="grid gap-2">
             <p className={sectionLabel}>Como trabalha</p>
@@ -533,6 +532,35 @@ export function ProfessionalSheet({
             </div>
           </section>
 
+          {draft.bond === "rent" ? (
+            <p className="flex items-start gap-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
+              <Icon name="lock" size={16} className="mt-0.5 shrink-0" />
+              <span>O que {first} recebe dos clientes é só dela. Você vê a agenda e o aluguel.</span>
+            </p>
+          ) : null}
+
+          <MonthCard
+            name={first ?? pro.name}
+            label={monthLabel}
+            enabled={commissionEnabled}
+            month={pro.month}
+            terms={initialTerms}
+          />
+
+          {termsDirty ? (
+            <p
+              role="note"
+              className="flex items-start gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait"
+            >
+              <Icon name="alert" size={18} className="mt-0.5 shrink-0" />
+              Trocar o vínculo recalcula o mês inteiro com o novo vínculo.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {focus === "payout" && showTerms ? (
+        <>
           {pro.payroll ? (
             <section className="grid gap-2">
               <p className={sectionLabel} id={`periodo-${pro.id}`}>
@@ -556,23 +584,6 @@ export function ProfessionalSheet({
               </div>
               <p className="text-sm font-semibold text-muted">Padrão do salão: {PERIOD_NAME[pro.payroll.salon]}</p>
             </section>
-          ) : null}
-
-          <section role="region" aria-label="Cliente paga em" className="glass grid gap-0.5 rounded-2xl px-4 py-3">
-            <b>Cliente paga em</b>
-            <p className="text-sm font-semibold text-muted">
-              {ownKey
-                ? `Pix da ${first}`
-                : draft.bond === "rent"
-                  ? `Conta do salão, até ${first} cadastrar o Pix`
-                  : "Conta do salão"}
-            </p>
-          </section>
-          {draft.bond === "rent" ? (
-            <p className="flex items-start gap-2 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-              <Icon name="lock" size={16} className="mt-0.5 shrink-0" />
-              <span>O que {first} recebe dos clientes é só dela. Você vê a agenda e o aluguel.</span>
-            </p>
           ) : null}
 
           <section id="sec-payout" className="grid gap-2" aria-label="Como recebe">
@@ -626,23 +637,16 @@ export function ProfessionalSheet({
             <p className="text-sm font-semibold text-muted">Só você e {first} veem esse dado.</p>
           </section>
 
-          <MonthCard
-            name={first ?? pro.name}
-            label={monthLabel}
-            enabled={commissionEnabled}
-            month={pro.month}
-            terms={initialTerms}
-          />
-
-          {termsDirty ? (
-            <p
-              role="note"
-              className="flex items-start gap-2 rounded-2xl bg-wait-bg px-4 py-3 text-sm font-semibold text-wait"
-            >
-              <Icon name="alert" size={18} className="mt-0.5 shrink-0" />
-              Trocar o vínculo recalcula o mês inteiro com o novo vínculo.
+          <section role="region" aria-label="Cliente paga em" className="glass grid gap-0.5 rounded-2xl px-4 py-3">
+            <b>Cliente paga em</b>
+            <p className="text-sm font-semibold text-muted">
+              {ownKey
+                ? `Pix da ${first}`
+                : draft.bond === "rent"
+                  ? `Conta do salão, até ${first} cadastrar o Pix`
+                  : "Conta do salão"}
             </p>
-          ) : null}
+          </section>
         </>
       ) : null}
 
@@ -652,19 +656,13 @@ export function ProfessionalSheet({
         </p>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={onDone} className={quiet}>
-          Cancelar
-        </button>
-        <Botao acao type="button" disabled={busy} onClick={save} className={primary}>
-          {busy ? "Salvando…" : "Salvar"}
-        </Botao>
-      </div>
+      {focus === "role" ? null : footer}
 
-      <AccessSection pro={pro} onDone={onDone} onChanged={onChanged} />
-      <div id="sec-active" className="grid">
-        <ActiveSection pro={pro} others={others} seats={{ billingOn, canManage: viewer === "owner" }} onDone={onDone} />
-      </div>
+      {focus === "active" ? (
+        <div id="sec-active" className="grid">
+          <ActiveSection pro={pro} others={others} seats={{ billingOn, canManage: viewer === "owner" }} onDone={onDone} />
+        </div>
+      ) : null}
     </div>
   );
 }

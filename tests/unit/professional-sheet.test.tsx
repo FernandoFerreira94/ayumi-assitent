@@ -66,6 +66,7 @@ function sheet(over: Partial<Parameters<typeof ProfessionalSheet>[0]> = {}) {
       others={[]}
       onDone={() => {}}
       onChanged={() => {}}
+      focus="terms"
       {...over}
     />,
   );
@@ -86,11 +87,15 @@ describe("ProfessionalSheet", () => {
       }) as unknown as MediaQueryList;
   });
 
-  it("dona: Papel, Como trabalha, Cliente paga em e Este mês, com o valor grande", () => {
-    sheet();
+  it("dona: cada assunto traz o seu: Papel, Vínculo com o mês grande e Cliente paga em", () => {
+    const papel = sheet({ focus: "role" });
     expect(screen.getByRole("radiogroup", { name: "Papel" })).toBeInTheDocument();
-    expect(screen.getByRole("radiogroup", { name: "Como trabalha" })).toBeInTheDocument();
+    papel.unmount();
+    const paga = sheet({ focus: "payout" });
     expect(screen.getByRole("region", { name: "Cliente paga em" })).toHaveTextContent("Conta do salão");
+    paga.unmount();
+    sheet();
+    expect(screen.getByRole("radiogroup", { name: "Como trabalha" })).toBeInTheDocument();
     const mes = screen.getByRole("region", { name: "Este mês (novembro)" });
     expect(within(mes).getByText("A pagar a Bia")).toBeInTheDocument();
     expect(within(mes).getByText(/4\.984,00/)).toBeInTheDocument();
@@ -99,10 +104,9 @@ describe("ProfessionalSheet", () => {
   });
 
   it("gerente: só nome, cor e horários, sem Papel, Vínculo nem valores", () => {
-    const { container } = sheet({ viewer: "admin", pro: { ...bia, terms: null, month: null, userId: null } });
+    const { container } = sheet({ focus: "name", viewer: "admin", pro: { ...bia, terms: null, month: null, userId: null } });
     expect(screen.getByLabelText("Nome")).toHaveValue("Bia");
     expect(screen.getByRole("group", { name: "Cor" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Horários" })).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Papel" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Como trabalha" })).toBeNull();
     expect(screen.queryByText(/Este mês/)).toBeNull();
@@ -133,7 +137,7 @@ describe("ProfessionalSheet", () => {
   });
 
   it("funcionária: o cliente paga na conta do salão", () => {
-    sheet({ pro: { ...bia, terms: { ...bia.terms!, bond: "employee", salonPct: null }, payout: { method: "pix", details: "bia@pix.com" } } });
+    sheet({ focus: "payout", pro: { ...bia, terms: { ...bia.terms!, bond: "employee", salonPct: null }, payout: { method: "pix", details: "bia@pix.com" } } });
     const paga = screen.getByRole("region", { name: "Cliente paga em" });
     expect(paga).toHaveTextContent("Conta do salão");
     expect(paga).not.toHaveTextContent("Pix da Bia");
@@ -143,10 +147,13 @@ describe("ProfessionalSheet", () => {
   const rent = { ...bia.terms!, bond: "rent" as const, salonPct: null, rentCents: 15000, rentPeriod: "week" as const };
 
   it("aluguel com chave: Pix da Bia, aviso de privacidade e sem o recebido no mês", () => {
-    sheet({
-      pro: { ...bia, terms: rent, payout: { method: "pix", details: "bia@pix.com" }, month: { ...bia.month!, rentCents: 60000, balanceCents: -60000, direction: "receive_from_professional" } },
-    });
+    const over = {
+      pro: { ...bia, terms: rent, payout: { method: "pix" as const, details: "bia@pix.com" }, month: { ...bia.month!, rentCents: 60000, balanceCents: -60000, direction: "receive_from_professional" as const } },
+    };
+    const paga = sheet({ ...over, focus: "payout" });
     expect(screen.getByRole("region", { name: "Cliente paga em" })).toHaveTextContent("Pix da Bia");
+    paga.unmount();
+    sheet(over);
     expect(screen.getByRole("radio", { name: /Aluguel do espaço/ })).toHaveAccessibleName(/R\$\s150 por semana/);
     expect(screen.getByText("O que Bia recebe dos clientes é só dela. Você vê a agenda e o aluguel.")).toBeInTheDocument();
     const mes = screen.getByRole("region", { name: "Este mês (novembro)" });
@@ -155,12 +162,12 @@ describe("ProfessionalSheet", () => {
   });
 
   it("aluguel sem chave: cai no salão até ela cadastrar", () => {
-    sheet({ pro: { ...bia, terms: rent, payout: null } });
+    sheet({ focus: "payout", pro: { ...bia, terms: rent, payout: null } });
     expect(screen.getByRole("region", { name: "Cliente paga em" })).toHaveTextContent("Conta do salão, até Bia cadastrar o Pix");
   });
 
   it("Pagar a cada: mostra o padrão do salão e grava o escolhido; voltar ao padrão grava null", async () => {
-    const { unmount } = sheet();
+    const { unmount } = sheet({ focus: "payout" });
     const grupo = screen.getByRole("radiogroup", { name: "Pagar a cada" });
     expect(within(grupo).getByRole("radio", { name: "Mês" })).toBeChecked();
     expect(screen.getByText("Padrão do salão: mensal")).toBeInTheDocument();
@@ -170,14 +177,14 @@ describe("ProfessionalSheet", () => {
     expect(actions.saveTerms).not.toHaveBeenCalled();
     unmount();
 
-    sheet({ pro: { ...bia, payroll: { own: "weekly", salon: "monthly" } } });
+    sheet({ focus: "payout", pro: { ...bia, payroll: { own: "weekly", salon: "monthly" } } });
     fireEvent.click(screen.getByRole("radio", { name: "Mês" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(actions.setProfessionalPeriod).toHaveBeenLastCalledWith(bia.id, null));
   });
 
   it("sem fechamento da equipe (payroll null): sem Pagar a cada", () => {
-    sheet({ pro: { ...bia, payroll: null } });
+    sheet({ focus: "payout", pro: { ...bia, payroll: null } });
     expect(screen.queryByRole("radiogroup", { name: "Pagar a cada" })).toBeNull();
   });
 
@@ -217,7 +224,7 @@ describe("ProfessionalSheet", () => {
   });
 
   it("trocar o papel para gerente chama setMemberRole com o login dela", async () => {
-    sheet();
+    sheet({ focus: "role" });
     fireEvent.click(screen.getByRole("radio", { name: /Gerente/ }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
     await waitFor(() => expect(actions.setMemberRole).toHaveBeenCalledWith("u-bia", "admin", bia.id));
@@ -239,22 +246,65 @@ describe("ProfessionalSheet", () => {
   });
 
   it("a folha da própria dona não tem Papel nem Vínculo", () => {
-    sheet({ pro: { ...bia, role: "owner", access: "owner", terms: null, month: null } });
+    sheet({ focus: "role", pro: { ...bia, role: "owner", access: "owner", terms: null, month: null } });
     expect(screen.queryByRole("radiogroup", { name: "Papel" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Como trabalha" })).toBeNull();
   });
 
-  it("aberta pelo Editar do perfil: a seção pedida recebe o foco", () => {
-    sheet({ focus: "terms" });
-    const vinculo = screen.getByRole("radiogroup", { name: "Como trabalha" });
-    expect(vinculo).toContainElement(document.activeElement as HTMLElement);
-    expect(screen.getByRole("radio", { name: /Parceira/ })).toHaveFocus();
+  it.each([
+    ["name", ["Nome"], ["Como trabalha", "Como recebe", "Papel"]],
+    ["terms", ["Como trabalha"], ["Papel", "Como recebe"]],
+    ["payout", ["Como recebe"], ["Papel", "Como trabalha"]],
+  ] as const)("focus %s mostra só o próprio assunto", (focus, sim, nao) => {
+    sheet({ focus });
+    for (const n of sim)
+      expect(screen.queryByRole("radiogroup", { name: n }) ?? screen.queryByLabelText(n)).not.toBeNull();
+    for (const n of nao) expect(screen.queryByRole("radiogroup", { name: n })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Desativar/ })).toBeNull();
   });
 
-  it("aberta em Horários, o expediente já vem em edição", () => {
+  it("em Horários, o expediente já vem em edição, sem o Salvar da folha", () => {
     sheet({ focus: "hours" });
     const hours = screen.getByRole("region", { name: "Horários" });
     expect(within(hours).queryByRole("button", { name: /Editar/ })).toBeNull();
-    expect(hours).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.queryByLabelText("Nome")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
   });
+
+  it("active: só Desativar, sem Salvar", () => {
+    sheet({ focus: "active" });
+    expect(screen.getByRole("button", { name: "Desativar profissional" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull();
+    expect(screen.queryByLabelText("Nome")).toBeNull();
+  });
+
+  it("sem login: o acesso abre com o convite e sem Salvar", () => {
+    sheet({
+      focus: "role",
+      pro: { ...bia, access: null, userId: null, role: null, invitedUntil: "2026-12-28T12:00:00Z", inviteId: "i1" },
+    });
+    expect(screen.getByRole("region", { name: "Acesso ao app" })).toHaveTextContent("Convite pendente");
+    expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull();
+  });
+
+  it("Cancelar não grava", () => {
+    const onDone = vi.fn();
+    sheet({ focus: "name", onDone });
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Outra" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onDone).toHaveBeenCalled();
+    expect(actions.renameProfessional).not.toHaveBeenCalled();
+  });
+
+  it("erro do servidor mantém o assunto e o digitado", async () => {
+    actions.renameProfessional.mockResolvedValueOnce({ ok: false, code: "NAME_TAKEN" } as never);
+    const onDone = vi.fn();
+    sheet({ focus: "name", onDone });
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Ana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome")).toHaveValue("Ana");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
 });
