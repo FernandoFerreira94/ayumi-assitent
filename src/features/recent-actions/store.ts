@@ -7,6 +7,7 @@ import { serviceLabel } from "@/features/appointments/core";
 import { paymentView } from "@/features/appointments/payment";
 import { statusLabel } from "@/features/appointments/status-label";
 import { canAs, type Actor } from "@/features/team/permissions";
+import { creditAlreadySpent } from "@/features/wallet/rules";
 import { AUTO_DONE_REASON, owedCentsSql, paidCentsSql } from "@/features/wallet/core";
 import type { IconName } from "@/components/ui/Icon";
 import { formatTime, todayStr } from "@/lib/dates";
@@ -137,18 +138,37 @@ async function loadStates(tx: Tx, ids: string[]) {
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .where(inArray(appointments.id, ids));
+  const spent = await spentCredits(tx, rows);
   return new Map(
     rows.map(({ phone, bookedVia, cancelAskedAt, paidAt, paymentMethod, owedCents, ...r }) => {
       const { depositRequestedCents, paidCents } = r;
       return [
         r.id,
         {
-          state: { ...r, hasPhone: !!phone, viaLink: bookedVia === "public" } satisfies ApptState,
+          state: { ...r, hasPhone: !!phone, viaLink: bookedVia === "public", creditSpent: spent.has(r.id) } satisfies ApptState,
           extra: { depositRequestedCents, cancelAskedAt, paidAt, paymentMethod, paidCents, owedCents },
         },
       ];
     }),
   );
+}
+
+/** Os cancelados e faltas cujo crédito o cliente já gastou: uma consulta só, com o extrato desses clientes. */
+async function spentCredits(tx: Tx, rows: { id: string; clientId: string; status: ApptState["status"] }[]) {
+  const lost = rows.filter((r) => r.status === "cancelled" || r.status === "no_show");
+  if (!lost.length) return new Set<string>();
+  const moves = await tx
+    .select({
+      clientId: clientLedger.clientId,
+      kind: clientLedger.kind,
+      amountCents: clientLedger.amountCents,
+      appointmentId: clientLedger.appointmentId,
+      clientPackageId: clientLedger.clientPackageId,
+    })
+    .from(clientLedger)
+    .where(inArray(clientLedger.clientId, [...new Set(lost.map((r) => r.clientId))]));
+  const spent = lost.filter((r) => creditAlreadySpent(moves.filter((m) => m.clientId === r.clientId), r.id));
+  return new Set(spent.map((r) => r.id));
 }
 
 type Loaded = Awaited<ReturnType<typeof loadStates>> extends Map<string, infer V> ? V : never;

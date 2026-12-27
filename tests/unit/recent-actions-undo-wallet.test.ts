@@ -38,6 +38,7 @@ const state = (status: ApptState["status"]): ApptState => ({
   depositRequestedCents: null,
   paidCents: 0,
   viaLink: false,
+  creditSpent: false,
 });
 const event = (o: Partial<ActionEvent>): ActionEvent => ({
   id: 1,
@@ -83,6 +84,16 @@ describe("Desfazer que cancela diz para onde foi o dinheiro, como o botão Cance
   it("desfazer a reabertura volta para cancelado", async () => {
     const r = await undo("pending_confirmation", { kind: "reopened", fromStatus: "cancelled" });
     expect(r.ok && r.data.message).toContain("virou crédito do cliente");
+  });
+
+  it("crédito já usado: recusa com o motivo e não mexe no horário", async () => {
+    vi.mocked(findRawAction).mockResolvedValue({
+      action: groupActions([event({ kind: "cancelled", fromStatus: "confirmed", toStatus: "cancelled" })], [])[0]!,
+      state: { ...state("cancelled"), creditSpent: true },
+    });
+    const r = await undoAction(tx, me, "e:1", false, new Date(at.getTime() + 60_000));
+    expect(r).toMatchObject({ ok: false, code: "CREDIT_SPENT" });
+    expect(setStatus).not.toHaveBeenCalled();
   });
 
   it("sem dinheiro a mensagem não muda", async () => {

@@ -69,6 +69,7 @@ const state: ApptState = {
   depositRequestedCents: null,
   paidCents: 0,
   viaLink: false,
+  creditSpent: false,
 };
 const one = (events: ActionEvent[], payments: PaymentRow[] = []): RawAction => groupActions(events, payments)[0]!;
 
@@ -201,6 +202,20 @@ describe("blockReason", () => {
     expect(blockReason(created, state, [], new Date(T0.getTime() + UNDO_WINDOW_MS + 1))).toBe("expired");
   });
 
+  it.each(["cancelled", "no_show"] as const)("crédito de %s já usado pelo cliente: não volta para a agenda", (status) => {
+    const kind = status === "cancelled" ? "cancelled" : "no_show";
+    const a = one([ev({ kind, fromStatus: "confirmed", toStatus: status })]);
+    const now2 = { ...state, status, creditSpent: true };
+    expect(blockReason(a, now2, [], now)).toBe("spent");
+    expect(blockReason(a, { ...now2, creditSpent: false }, [], now)).toBeNull();
+    expect(REASON_TEXT.spent).toBe("Crédito já usado");
+  });
+
+  it("entre cancelado e falta o crédito não sai do lugar: não trava", () => {
+    const a = one([ev({ kind: "no_show", fromStatus: "cancelled", toStatus: "no_show" })]);
+    expect(blockReason(a, { ...state, status: "no_show", creditSpent: true }, [], now)).toBeNull();
+  });
+
   it("alguém mexeu depois", () => expect(blockReason(moved, { ...stMoved, lastEventId: 99 }, [], now)).toBe("changed"));
 
   it("status mudou sem registro (pediu para remarcar)", () =>
@@ -265,6 +280,7 @@ describe("blockReason", () => {
       answered: "Pedido já respondido",
       batch: "Vários de uma vez",
       corrected: "Pagamento corrigido",
+      spent: "Crédito já usado",
     }));
 });
 

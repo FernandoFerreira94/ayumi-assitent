@@ -96,6 +96,7 @@ export const ERROR_MESSAGES = {
   UNDO_EXPIRED: "Só dá para desfazer no mesmo dia em que o pagamento foi registrado.",
   UNDO_STALE: "Esse horário mudou depois. Confira antes de desfazer.",
   RECENT_UNDO_EXPIRED: "Só dá para desfazer em até 24 horas.",
+  CREDIT_SPENT: "O cliente já usou o crédito que este horário deu. Não dá para desfazer.",
   RECEIPT_INVALID: "Não deu para usar esse arquivo. Envie uma foto ou print de até 2 MB.",
   NETWORK: "Sem conexão. Verifique a internet e tente de novo.",
   BILLING_UNAVAILABLE: "A assinatura não está disponível agora. Tente de novo em instantes.",

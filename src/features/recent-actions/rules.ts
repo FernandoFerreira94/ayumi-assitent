@@ -11,7 +11,7 @@ export const LIST_DAYS = 7;
 export const LIST_MAX = 30;
 export const PILL_MS = 5 * 60_000;
 
-export type BlockReason = "busy" | "changed" | "expired" | "answered" | "batch" | "corrected";
+export type BlockReason = "busy" | "changed" | "expired" | "answered" | "batch" | "corrected" | "spent";
 export const REASON_TEXT: Record<BlockReason, string> = {
   busy: "Horário já ocupado",
   changed: "Mudou de novo depois",
@@ -19,6 +19,7 @@ export const REASON_TEXT: Record<BlockReason, string> = {
   answered: "Pedido já respondido",
   batch: "Vários de uma vez",
   corrected: "Pagamento corrigido",
+  spent: "Crédito já usado",
 };
 
 export type PaymentRow = {
@@ -57,6 +58,8 @@ export type ApptState = {
   paidCents: number;
   /** Marcado pelo link público: pode ter esperado a aprovação de quem atende */
   viaLink: boolean;
+  /** Cancelado ou falta cujo crédito o cliente já gastou */
+  creditSpent: boolean;
 };
 
 /** Linhas do mesmo horário gravadas na mesma transação; num lote, os eventos de todos os horários. */
@@ -256,6 +259,12 @@ function afterPayment(p: PaymentRow, s: ApptState): BlockReason | null {
 /** A confirmação que o próprio pagamento provocou depois; desfazer volta a aguardar junto. */
 export const confirmedBySignal = (a: RawAction) => !!a.payment?.later.length;
 
+const lostSlot = (status: Status | null) => status === "cancelled" || status === "no_show";
+
+/** Desfazer tira de cancelado ou falta: o crédito que o horário deu sai do cliente. */
+const returnsCredit = (a: RawAction, s: ApptState) =>
+  undoKind(a) === "status" && lostSlot(s.status) && !lostSlot(a.events[0]!.fromStatus as Status | null);
+
 export function blockReason(a: RawAction, s: ApptState, busy: readonly Span[], now: Date): BlockReason | null {
   if (isBatch(a)) return "batch";
   if (a.events.some((e) => e.kind === "approved" || e.kind === "refused")) return "answered";
@@ -267,6 +276,7 @@ export function blockReason(a: RawAction, s: ApptState, busy: readonly Span[], n
   if (a.payment?.corrected || a.events.some((e) => e.undidPayment)) return "corrected";
   if (now.getTime() - a.at.getTime() > UNDO_WINDOW_MS) return "expired";
   if (after || changedSince(a, s)) return "changed";
+  if (s.creditSpent && returnsCredit(a, s)) return "spent";
   const target = returnSpan(a, s);
   return target && busy.some((b) => overlaps(target, b)) ? "busy" : null;
 }

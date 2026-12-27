@@ -45,9 +45,10 @@
 | Pagamento corrigido | `corrected`: pagamento já anulado junto com a volta para "aguardando" |
 | Mais de 24 h | `expired` (`UNDO_WINDOW_MS`) |
 | Mudou de novo depois | `changed`: outra mudança, outro pagamento ou anulação depois |
+| Crédito já usado | `spent`: desfazer tiraria de cancelado ou falta e o cliente já gastou o crédito que aquele horário deu (saldo menor que o crédito). Só trava a lista |
 | Horário já ocupado | `busy`: o horário de antes tem outro atendimento (só cancelado libera) ou bloqueio |
 
-No toque, o servidor confere tudo de novo: `UNDO_STALE` (dois toques ou dois aparelhos: só um vale), `RECENT_UNDO_EXPIRED`, `SLOT_TAKEN`, `FORBIDDEN`. Também recusa voltar para profissional desativada e anular dinheiro que já virou crédito.
+No toque, o servidor confere tudo de novo: `UNDO_STALE` (dois toques ou dois aparelhos: só um vale), `RECENT_UNDO_EXPIRED`, `SLOT_TAKEN`, `CREDIT_SPENT`, `FORBIDDEN`. Também recusa voltar para profissional desativada e anular dinheiro que já virou crédito.
 
 ## Cuidados
 - Tipo novo em `EventKind`: precisa de verbo em `VERB` e ícone em `ICON`, e conferir `undoKind`, `blockReason`, `undoMessage` e se avisa (`SCHEDULE_KINDS`).

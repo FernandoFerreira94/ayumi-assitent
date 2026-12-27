@@ -573,4 +573,58 @@ d("desfazer e refazer (Postgres real)", () => {
     expect(results.filter((x) => x.ok)).toHaveLength(1);
     expect(await paidCents(id)).toBe(3000);
   });
+
+  it("concluir com o autor: entra na lista de quem concluiu", async () => {
+    const id = await book(nextDate(PAST));
+    const { concludeWithProducts } = await import("@/features/consumption/conclude");
+    await run((tx) => concludeWithProducts(tx, { tenantId: T, appointmentId: id, lines: [], userId: CARLA_ID }));
+    const [e] = await admin`select author_kind, author_user_id from appointment_events where appointment_id = ${id}
+      and kind = 'done'`;
+    expect(e).toMatchObject({ author_kind: "staff", author_user_id: CARLA_ID });
+  });
+
+  it("desfazer Marcou de um horário pago diz para onde foi o dinheiro", async () => {
+    const id = await book();
+    await pay(id, 3000);
+    const r = await done(await last());
+    expect(r.message).toContain("virou crédito do cliente");
+  });
+
+  it.each(["cancelled", "no_show"] as const)("de %s direto para concluído: o dinheiro conta uma vez", async (lost) => {
+    const id = await book(nextDate(PAST));
+    await pay(id, 3000);
+    await status(id, lost);
+    await status(id, "done");
+    expect(await paidCents(id)).toBe(10000);
+    const rows = await ledger(id);
+    const money = rows.filter((l) => l.kind === "payment").reduce((s, l) => s + l.amount_cents, 0);
+    expect(money).toBe(10000);
+  });
+
+  it("cancelado com sessão de pacote e concluído: a sessão cobre e não vira pagamento em dinheiro", async () => {
+    const id = await book(nextDate(PAST));
+    await admin`insert into client_ledger (tenant_id, client_id, appointment_id, kind, sessions, amount_cents)
+      values (${T}, ${C}, ${id}, 'session_reserve', 1, 10000)`;
+    await status(id, "cancelled");
+    await status(id, "done");
+    expect(await paidCents(id)).toBe(10000);
+    expect((await ledger(id)).filter((l) => l.kind === "payment")).toEqual([]);
+  });
+
+  it("crédito do cancelamento já usado: a lista trava e o toque recusa; devolvido o uso, volta", async () => {
+    const id = await book();
+    await pay(id, 3000);
+    await status(id, "cancelled");
+    const action = await last();
+    // Agendar usa o crédito sozinho
+    const next = await book();
+    const items = await run((tx) => store.loadRecentActions(tx, owner(), new Date()));
+    expect(items.find((i) => i.id === action)).toMatchObject({ blocked: "Crédito já usado" });
+    expect(await undo(action)).toMatchObject({ ok: false, code: "CREDIT_SPENT" });
+    expect((await appt(id)).status).toBe("cancelled");
+    // Cancelar o segundo devolve o crédito: o primeiro pode voltar
+    await status(next, "cancelled");
+    await done(action);
+    expect(await paidCents(id)).toBe(3000);
+  });
 });

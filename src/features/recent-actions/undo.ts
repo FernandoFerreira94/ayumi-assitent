@@ -61,7 +61,11 @@ function must<T>(r: ActionResult<T>): T {
   return stop(r.code === "NOT_ALLOWED" ? "UNDO_STALE" : r.code);
 }
 
-const BLOCKED: Partial<Record<BlockReason, ErrorCode>> = { busy: "SLOT_TAKEN", expired: "RECENT_UNDO_EXPIRED" };
+const BLOCKED: Partial<Record<BlockReason, ErrorCode>> = {
+  busy: "SLOT_TAKEN",
+  expired: "RECENT_UNDO_EXPIRED",
+  spent: "CREDIT_SPENT",
+};
 
 /** `id`: `e:<evento>` ou `p:<pagamento>` desfaz; `r:<pagamento>` refaz um pagamento desfeito. */
 export async function undoAction(

@@ -80,6 +80,15 @@ export function walletEffect(m: Move): number {
  */
 export const walletBalance = (moves: readonly Move[]) => moves.reduce((t, m) => t + walletEffect(m), 0);
 
+/**
+ * O cliente já gastou o crédito que o cancelamento (ou a falta) deste horário deu? Aí voltar para a agenda deixaria
+ * o saldo negativo. `moves` = todo o extrato do cliente.
+ */
+export function creditAlreadySpent(moves: readonly Move[], appointmentId: string): boolean {
+  const credit = moves.reduce((t, m) => t + (m.appointmentId === appointmentId && m.kind === "credit_in" ? m.amountCents : 0), 0);
+  return credit > 0 && walletBalance(moves) < credit;
+}
+
 const WALLET_LABEL: Partial<Record<LedgerKind, string>> = {
   credit_in: "Virou crédito",
   credit_use: "Usado no agendamento",

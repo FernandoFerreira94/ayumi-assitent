@@ -10,7 +10,7 @@
 - **Lista "Últimas ações":** só o que a própria pessoa fez, da mais nova para a mais antiga, até 30 linhas dos últimos 7 dias, separadas por dia. Também abre pela busca.
 - **Linha:** o que fez, serviço, quando é o horário e há quanto tempo. **Desfazer** à vista. Tocar abre a situação e as ações: Editar, Remarcar, WhatsApp e Cancelar (concluído: Editar e WhatsApp; cancelado ou falta: só WhatsApp).
 - Desfez: a linha mostra o resultado e o botão vira **Refazer** enquanto a lista está aberta. Depois o desfeito aparece como uma ação comum, que também dá para desfazer.
-- Não dá para desfazer: no lugar do botão vai o motivo. "Horário já ocupado", "Mudou de novo depois", "Mais de 24 h", "Pedido já respondido", "Vários de uma vez", "Pagamento corrigido".
+- Não dá para desfazer: no lugar do botão vai o motivo. "Horário já ocupado", "Mudou de novo depois", "Mais de 24 h", "Pedido já respondido", "Vários de uma vez", "Pagamento corrigido", "Crédito já usado" (acrescentado em 27/12).
 
 ## Regras
 | Fez | Desfazer |
