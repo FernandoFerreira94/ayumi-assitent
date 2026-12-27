@@ -12,6 +12,7 @@ export default function SegurarVidro({
   busyLabel = "Excluindo…",
   disabled = false,
   againLabel = "Toque de novo para excluir",
+  suave = false,
   onConfirm,
 }: {
   children?: string;
@@ -19,6 +20,8 @@ export default function SegurarVidro({
   busyLabel?: string;
   disabled?: boolean;
   againLabel?: string;
+  /** Fundo vermelho fraco já parado (cancelar horário); o forte vem ao segurar. */
+  suave?: boolean;
   onConfirm: () => void;
 }) {
   return (
@@ -27,7 +30,7 @@ export default function SegurarVidro({
       disabled={busy || disabled}
       againLabel={againLabel}
       fillClassName="bg-fail text-white"
-      className="segurar-excluir"
+      className={suave ? "segurar-excluir segurar-suave" : "segurar-excluir"}
     >
       {busy ? busyLabel : children}
     </GlassHoldButton>

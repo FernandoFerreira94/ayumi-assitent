@@ -86,14 +86,24 @@ describe("ações do atendimento em vidro", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it("confirmar cancela com o aviso marcado", async () => {
+  it("cancelar pede para segurar: um toque só arma, o segundo cancela com o aviso marcado", async () => {
     show();
     fireEvent.click(cancelar());
     fireEvent.click(screen.getByRole("checkbox", { name: "Avisar o cliente no WhatsApp" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Segure para cancelar horário/ }));
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Toque de novo para cancelar/ }));
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update.mock.calls[0]).toEqual(expect.arrayContaining(["a1", "cancelled"]));
     expect(update.mock.calls[0]).toContain(true);
+  });
+
+  it("sem telefone, cancelar também pede para segurar", async () => {
+    show({ clientPhone: null });
+    fireEvent.click(cancelar());
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(await screen.findByRole("button", { name: /Segure para cancelar horário/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancelar horário" })).toBeNull();
   });
 
   it("sem a chave, como hoje", () => {

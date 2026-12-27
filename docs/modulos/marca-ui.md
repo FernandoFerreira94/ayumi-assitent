@@ -4,18 +4,18 @@ Atualizado em 07/12/2026 (main em #384).
 
 **Em linguagem simples:** é a cara do Bubbly: a Bolha e os outros mascotes que cada pessoa escolhe, as cores, as fantasias de datas especiais e do tempo, os avisos na tela e o menu para navegar. Quem usa só vê um app bonito e consistente do celular ao computador.
 
-**Finalidade:** identidade (Bolha e 24 mascotes em 3 categorias, temas de cor, datas comemorativas, splash), feedback (toasts, erro, vazio, offline) e navegação (barra de baixo em pílula de vidro, menu do avatar, sino). Usado por todas as telas.
+**Finalidade:** identidade (Bolha e 26 mascotes em 3 categorias, temas de cor, datas comemorativas, splash), feedback (toasts, erro, vazio, offline) e navegação (barra de baixo em pílula de vidro, menu do avatar, sino). Usado por todas as telas.
 
-## Mascotes (24, todos SVG em código; não há imagem de mascote em `public/`)
+## Mascotes (26, todos SVG em código; não há imagem de mascote em `public/`)
 
-O corpo de cada um é `MascotBodies.tsx`; as cores do app vêm de `mascot-themes.css`. O rosto é o mesmo em todos, então os 10 humores (`neutral`, `happy`, `shy`, `peek`, `thinking`, `worried`, `wink`, `focused`, `alert`, `sad`), a roupa do clima e os trajes de data valem para todos. A **Bolha** (lavanda `#6D4AFF`, `bolha`) é a padrão, a "personagem" principal do produto: login, ícone da tela de início, splash e site são sempre dela; cada pessoa escolhe o seu em Meu perfil (`memberships.mascot`). O **Topete** (barbearia) também tem ícone/manifesto e login próprios em aparelho de barbearia.
+O corpo de cada um é `MascotBodies.tsx`; as cores do app vêm de `mascot-themes.css`. O rosto é o mesmo em todos, menos nos 6 com rosto próprio em `Rostos.tsx` (Bolha, Gorila, Mia, Topete, Capivara e Papagaio); os 10 humores (`neutral`, `happy`, `shy`, `peek`, `thinking`, `worried`, `wink`, `focused`, `alert`, `sad`), a roupa do clima e os trajes de data valem para todos. A **Bolha** (lavanda `#6D4AFF`, `bolha`) é a padrão, a "personagem" principal do produto: login, ícone da tela de início, splash e site são sempre dela; cada pessoa escolhe o seu em Meu perfil (`memberships.mascot`). O **Topete** (barbearia) também tem ícone/manifesto e login próprios em aparelho de barbearia.
 
 | Grupo | Mascotes (id: o que representa, cor) |
 |---|---|
 | Padrão | Bolha: a bolha lavanda, assistente do Bubbly |
 | Masculino (sem bochecha) | Topete (`topete`): topete e costeleta, azul-marinho, com fio dourado; Barba (`barba`): barba cheia, verde-musgo; Boné (`bone`): boné de aba reta, vermelho; Coque (`coque`): coque no alto, terracota; Fone (`fone`): fone de ouvido, azul-petróleo; Óculos (`oculos`): óculos mostarda, grafite |
 | Feminino | Cachos (`cachos`): cabelo cacheado, coral; Franja (`franja`): chanel com franja, ameixa; Rabo (`rabo`): rabo de cavalo, turquesa; Tranças (`trancas`): tranças com miçanga, cobre; Gatinho (`gatinho`): coque e óculos gatinho, azul-royal; Lenço (`lenco`): lenço com laço, mostarda |
-| Animais | Mia (`mia`): gatinha, menta; Caramelo (`caramelo`): vira-lata caramelo; Lulu (`lulu`): coelhinha rosa; Pingo (`pingo`): pinguim azul; Mel (`mel`): ursinha cor de mel; Bambu (`bambu`): panda grafite; Dino (`dino`): dinossauro de crista, verde; Tubarão (`tubarao`): tubarão sorridente, azul-oceano; Polvo (`polvo`): polvo multitarefa, bordô; Gorila (`gorila`): gorila gente boa, grafite; Abóbora (`abobora`): laranja e preto |
+| Animais | Mia (`mia`): gatinha, menta; Caramelo (`caramelo`): vira-lata caramelo; Lulu (`lulu`): coelhinha rosa; Pingo (`pingo`): pinguim azul; Mel (`mel`): ursinha cor de mel; Bambu (`bambu`): panda grafite; Dino (`dino`): dinossauro de crista, verde; Tubarão (`tubarao`): tubarão sorridente, azul-oceano; Polvo (`polvo`): polvo multitarefa, bordô; Gorila (`gorila`): gorila gente boa, grafite; Capivara (`capivara`): laranja na cabeça, cacau; Papagaio (`papagaio`): tagarela, verde-limão; Abóbora (`abobora`): laranja e preto |
 
 Cada mascote tem um emoji usado no título do push (`MASCOT_EMOJI`, `mascotTitle`). Datas (`season.ts`, 10 acessórios): ano novo, Carnaval, Dia da Mulher, Páscoa, Dia das Mães, Namorados, festa junina, Dia das Crianças, Halloween e Natal. Outro "personagem" que não é mascote do app: a **Bolha do WhatsApp** (`features/bolha`, bot de atendimento da própria Bubbly para quem pergunta sobre o produto; ver [bolha.md](bolha.md)).
 

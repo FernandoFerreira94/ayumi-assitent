@@ -80,18 +80,18 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
     expect(Math.max(botao.y - (folhinha.y + folhinha.height), folhinha.y - (botao.y + botao.height))).toBeGreaterThanOrEqual(0);
   }).toPass({ timeout: 5000 });
   await semCobrir();
-  // No celular, quando ela não cabe inteira de nenhum lado: encolhe, sem cobrir e com tudo à mão.
-  // O aperto vem de conteúdo a mais, não de rolar a ficha: a altura da ficha muda com a hora em que o teste roda
+  // No celular, em tela baixa e com o botão no meio dela, não cabe inteira de nenhum lado: encolhe, sem cobrir e
+  // com tudo ao alcance. A tela é forçada porque a altura da ficha muda com o texto da data
   if (info.project.name === "iphone-15") {
-    await page.locator(".folhinha-corpo").evaluate((el) => {
-      const sobra = document.createElement("div");
-      sobra.style.height = `${window.innerHeight}px`;
-      el.append(sobra);
-      window.dispatchEvent(new Event("resize"));
+    await page.setViewportSize({ width: 393, height: 500 });
+    await acoes.getByRole("button", { name: "Cancelar" }).evaluate((el) => {
+      let rola = el.parentElement!;
+      while (rola.scrollHeight <= rola.clientHeight || !/auto|scroll/.test(getComputedStyle(rola).overflowY)) rola = rola.parentElement!;
+      rola.scrollTop += el.getBoundingClientRect().top - 230;
     });
     await expect(page.locator(".folhinha[data-justa]")).toBeVisible();
     await semCobrir();
-    // Apertada, rola por dentro: o último botão pode começar escondido, mas se alcança
+    // Nessa altura ela pode rolar por dentro (último caso da Folhinha): o "Voltar" precisa ser alcançável, não estar à vista
     const voltar = pergunta.getByRole("button", { name: "Voltar" });
     await voltar.scrollIntoViewIfNeeded();
     await expect(voltar).toBeInViewport({ ratio: 0.9 });
@@ -103,7 +103,9 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
   await expect(acoes.getByRole("button", { name: "Cancelar" })).toBeFocused();
 
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  await pergunta.getByRole("button", { name: "Cancelar horário" }).click();
+  // No vidro é de segurar; dois toques também confirmam
+  await pergunta.getByRole("button", { name: /Segure para cancelar horário/ }).click();
+  await pergunta.getByRole("button", { name: /Toque de novo para cancelar/ }).click();
   await expect(page.getByText(/cancelado/i).first()).toBeVisible();
 });
 
@@ -171,5 +173,5 @@ test("com o motor ligado, as ações viram vidro e respondem ao toque", async ({
   const acoes = await abrir(page);
   await expect(page.locator(".grupo-vidro[data-glass-ready]")).toBeVisible({ timeout: 30_000 });
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  await expect(page.getByRole("button", { name: "Cancelar horário" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Segure para cancelar horário/ })).toBeVisible();
 });
