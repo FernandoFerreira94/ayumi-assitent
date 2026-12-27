@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
+import { BotaoCancelar } from "@/components/ui/BotaoCancelar";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { AppointmentHistorySheet } from "@/features/appointment-history/AppointmentHistorySheet";
@@ -344,14 +345,7 @@ export function AppointmentCard({
                 Cancelar o horário de {clientName} às {time}?
               </p>
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => void cancel(false)}
-                  className={`${btn} bg-fail text-white`}
-                >
-                  Cancelar horário
-                </button>
+                <BotaoCancelar label="Cancelar horário" busy={pending} onConfirm={() => void cancel(false)} className={btn} />
                 <Botao
                   type="button"
                   // Foco no "Voltar": um toque sem querer não cancela

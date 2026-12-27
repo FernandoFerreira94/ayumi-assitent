@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Botao } from "@/components/ui/Botao";
+import { BotaoCancelar } from "@/components/ui/BotaoCancelar";
 
 /**
  * Confirmação de cancelar, remarcar ou salvar com a opção "Avisar o cliente no WhatsApp". A caixa nasce sempre
@@ -26,9 +27,9 @@ export function NotifyAsk({
   onConfirm: (notify: boolean) => void;
   onBack: () => void;
   backLabel?: string;
-  /** `null` = nada a avisar (sem telefone ou horário que passou): sem a caixa, `onConfirm` recebe false. */
+/** `null` = nada a avisar (sem telefone ou horário que passou): sem a caixa, `onConfirm` recebe false. */
   checkboxLabel?: string | null;
-  /** Cancelar: botão em vermelho. */
+  /** Cancelar: botão vermelho; no vidro, de segurar. */
   danger?: boolean;
   busy?: boolean;
 }) {
@@ -67,14 +68,13 @@ export function NotifyAsk({
       </label>
       )}
       <div className="grid gap-2">
-        <Botao
-          type="button"
-          disabled={busy}
-          onClick={() => onConfirm(notify)}
-          className={`${btn} ${danger ? "bg-fail text-white" : "btn-tint"}`}
-        >
-          {confirmLabel}
-        </Botao>
+        {danger ? (
+          <BotaoCancelar label={confirmLabel} busy={busy} onConfirm={() => onConfirm(notify)} className={btn} />
+        ) : (
+          <Botao type="button" disabled={busy} onClick={() => onConfirm(notify)} className={`${btn} btn-tint`}>
+            {confirmLabel}
+          </Botao>
+        )}
         <button
           type="button"
           // Foco no "Voltar": um toque sem querer não cancela nem manda nada

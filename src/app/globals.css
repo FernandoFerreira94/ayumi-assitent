@@ -5707,6 +5707,15 @@ html[data-tema-vidro] .escolha:is(.gap-1, .gap-1\.5)::before {
 .segurar-excluir {
   color: var(--fail);
 }
+/* Por cima do vidro, que apaga o fundo do próprio botão */
+.segurar-suave::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--fail) 16%, transparent);
+  pointer-events: none;
+}
 .segurar-excluir > span[aria-hidden] {
   border-radius: inherit;
 }
