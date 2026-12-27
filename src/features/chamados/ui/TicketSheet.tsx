@@ -49,7 +49,7 @@ function TicketBody({ ticket, onOpenNew }: { ticket: TicketDetail; onOpenNew: ()
   const seen = useCallback(() => markTicketReadAction(number), [number]);
 
   const resolved = ticket.status === "resolved";
-  /** Resolvido que ainda aceita "deu certo" ou "não deu", ou resposta que perguntou se deu certo. */
+  /** Concluído que ainda reabre, ou resposta que perguntou se deu certo (só aí existe o "Deu certo"). */
   const asking = ticket.checking || (resolved && !ticket.confirmedAt && canReopen(ticket, new Date()));
   const writable = asking ? needsHelp : !resolved;
 
@@ -75,6 +75,19 @@ function TicketBody({ ticket, onOpenNew }: { ticket: TicketDetail; onOpenNew: ()
         </Drawer.Description>
         {ticket.status === "waiting" && !ticket.checking ? <p className="pt-1 text-sm font-bold text-wait">{WAITING_HINT}</p> : null}
       </div>
+      {ticket.note ? (
+        // Rola quando a nota é longa (por isso o foco pelo teclado); a conversa continua à vista
+        <section
+          aria-labelledby="nota-conclusao"
+          tabIndex={0}
+          className="mx-3 mb-3 max-h-[30dvh] shrink-0 overflow-y-auto rounded-2xl bg-ok-bg px-4 py-3 md:mx-0"
+        >
+          <h3 id="nota-conclusao" className="font-bold text-ok">
+            Chamado concluído
+          </h3>
+          <p className="whitespace-pre-wrap break-words text-base">{ticket.note}</p>
+        </section>
+      ) : null}
       <SupportThread
         me="customer"
         label={`Mensagem no chamado #${number}`}
@@ -88,10 +101,16 @@ function TicketBody({ ticket, onOpenNew }: { ticket: TicketDetail; onOpenNew: ()
         <div className="grid shrink-0 grid-cols-2 gap-2 px-3 pb-[max(env(safe-area-inset-bottom),12px)] md:px-0">
           {asking ? (
             <>
-              <Botao type="button" onClick={confirm} disabled={confirming} className="btn-tint min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
-                Deu certo
-              </Botao>
-              <Botao type="button" onClick={() => setNeedsHelp(true)} className="btn-glass min-h-12 rounded-2xl px-3 font-bold">
+              {ticket.checking ? (
+                <Botao type="button" onClick={confirm} disabled={confirming} className="btn-tint min-h-12 rounded-2xl px-3 font-bold disabled:opacity-60">
+                  Deu certo
+                </Botao>
+              ) : null}
+              <Botao
+                type="button"
+                onClick={() => setNeedsHelp(true)}
+                className={`btn-glass min-h-12 rounded-2xl px-3 font-bold ${ticket.checking ? "" : "col-span-2"}`}
+              >
                 Ainda preciso de ajuda
               </Botao>
             </>

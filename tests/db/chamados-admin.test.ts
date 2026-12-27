@@ -151,9 +151,15 @@ d("chamados no Admin: fila, envios da equipe e destino do push (Postgres real)",
     }
     const got: string[] = [];
     const port = { send: async (s: { endpoint: string }) => void got.push(s.endpoint) };
-    const only = await write.pushTargets(tid, opener);
+    const only = await write.pushTargets(tid, opener, false);
     await client.withTenant(tid, (tx) => push.sendToAll(tx, port, { title: "t", body: "b", url: "/" }, only));
     expect(got.sort()).toEqual([owner, opener].map((u) => "https://push.test/" + u).sort());
+  });
+
+  it("o push que espera resposta vai só para quem abriu; sem autor, para os donos", async () => {
+    expect(await write.pushTargets(tid, opener, true)).toEqual(new Set([opener]));
+    expect(await write.pushTargets(tid, null, true)).toEqual(new Set([owner]));
+    expect(await write.pushTargets(tid, null, false)).toEqual(new Set([owner]));
   });
 
   it("não reenvia a pergunta de um chamado que já não espera resposta", async () => {

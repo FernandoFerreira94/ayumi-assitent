@@ -5238,6 +5238,10 @@ html[data-select] .tabbar {
   padding: 12px 4px 12px 14px;
   border-radius: 24px;
 }
+/* Chamado esperando resposta: mantém a cor de espera também no vidro */
+.aviso-vidro.aviso-espera {
+  background: var(--wait-bg);
+}
 
 /* Meta do mês: tubo com líquido */
 .meta-tubo {

@@ -100,10 +100,11 @@ export function customerUpdateText(n: number, what: "respondeu" | "reabriu" | "c
   return `${done} chamado #${n} e já avisei a equipe 💜`;
 }
 
-export function ticketPush(n: number): PushPayload {
+/** `awaits`: a equipe perguntou algo e espera a pessoa. */
+export function ticketPush(n: number, awaits: boolean): PushPayload {
   return {
     title: "bubbly",
-    body: `Novidade no chamado #${n}.`,
+    body: awaits ? `A equipe espera sua resposta no chamado #${n}.` : `Novidade no chamado #${n}.`,
     url: `/ajustes/suporte?chamado=${n}`,
     tag: `chamado-${n}`,
   };

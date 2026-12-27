@@ -15,7 +15,7 @@ import { STATUS_LABEL } from "../rules";
 import { ticketContext } from "./AdminTickets";
 import { SuggestionCard, suggestionView } from "./SuggestionCard";
 
-const SENT: Record<ManualKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado resolvido" };
+const SENT: Record<ManualKind, string> = { reply: "Resposta enviada", ask: "Pergunta enviada", resolve: "Chamado concluído" };
 
 /** Chamado no /admin (folha no celular, painel à direita no desktop). Abre pelo ?chamado=. */
 export function AdminTicketSheet({ ticket, closeHref }: { ticket: AdminTicketDetail | null; closeHref: string }) {
@@ -155,7 +155,7 @@ function AnswerForm({
       if (!res?.ok) {
         if (res?.code === "TICKET_CLOSED") {
           // Texto próprio: o do catálogo fala com o salão. A tela atualiza e mostra a situação de agora
-          notify.problem("Esse chamado já foi resolvido", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
+          notify.problem("Esse chamado já foi concluído", hasAccount ? "A pessoa pode reabrir pelo app." : undefined);
           router.refresh();
           return;
         }
@@ -198,7 +198,7 @@ function AnswerForm({
       />
       <p className="px-1 text-xs font-semibold text-muted">
         {resolved
-          ? "Este chamado já está resolvido."
+          ? "Este chamado já está concluído."
           : !hasAccount
             ? "Sem conta no app: vai pelo WhatsApp."
             : hasPhone

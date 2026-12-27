@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/ajustes/suporte" }));
@@ -14,15 +14,20 @@ vi.mock("@/features/chamados/actions", () => actions);
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
 const unread = vi.hoisted(() => vi.fn());
-vi.mock("@/features/chamados/core", () => ({ unreadTickets: unread }));
+const waiting = vi.hoisted(() => vi.fn(async (): Promise<{ number: number; title: string } | null> => null));
+vi.mock("@/features/chamados/core", () => ({ unreadTickets: unread, waitingTicket: waiting }));
 vi.mock("@/db/client", () => ({ withTenant: (_t: string, fn: (tx: object) => unknown) => fn({}) }));
-vi.mock("@/features/support/core", () => ({ liveNoticesFor: async () => [] }));
+const notices = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+vi.mock("@/features/support/core", () => ({ liveNoticesFor: notices }));
 vi.mock("@/features/launch/feedback-core", () => ({ needsFeedback: async () => false }));
 vi.mock("@/features/launch/FeedbackDialog", () => ({ FeedbackDialog: () => null }));
-vi.mock("@/features/support/ui/NoticeCard", () => ({ NoticeCard: () => null }));
+vi.mock("@/features/support/ui/NoticeCard", () => ({ NoticeCard: ({ title }: { title: string }) => <p>{title}</p> }));
+vi.mock("@/features/support/ui/CurtirAviso", () => ({ CurtirAviso: () => null }));
+vi.mock("@/features/support/actions", () => ({ dismissPlatformNotice: vi.fn() }));
 
 import { TicketList } from "@/features/chamados/ui/TicketList";
 import type { TicketDetail } from "@/features/chamados/core";
+import { setGlass } from "@/features/glass/useGlass";
 import { PlatformNotices } from "@/features/support/ui/PlatformNotices";
 
 // As folhas são vaul; jsdom não tem captura de ponteiro, matchMedia nem scrollIntoView
@@ -42,6 +47,7 @@ const ticket = (o: Partial<TicketDetail> = {}): TicketDetail => ({
   resolvedAt: null,
   confirmedAt: null,
   checking: false,
+  note: null,
   messages: [{ id: "m1", author: "customer", body: "O lembrete não saiu", createdAt: daysAgo(10) }],
   ...o,
 });
@@ -57,27 +63,27 @@ describe("lista de chamados", () => {
     show();
     expect(screen.getByRole("button", { name: "Abrir chamado" })).toBeInTheDocument();
     expect(screen.queryByText("Seus chamados")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ver resolvidos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver concluídos" })).not.toBeInTheDocument();
   });
 
-  it("resolvidos ficam atrás de Ver resolvidos", async () => {
+  it("concluídos ficam atrás de Ver concluídos", async () => {
     show({ tickets: [ticket(), resolved(2, { number: 1001, title: "Antigo" })] });
     expect(screen.getByRole("link", { name: /Lembrete não está saindo/ })).toHaveAttribute(
       "href",
       "/ajustes/suporte?chamado=1042",
     );
     expect(screen.queryByText("Antigo")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Ver resolvidos" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ver concluídos" }));
     expect(screen.getByRole("link", { name: /Antigo/ })).toBeInTheDocument();
   });
 
-  it("resolvido com novidade já aparece, sem tocar em Ver resolvidos", async () => {
+  it("resolvido com novidade já aparece, sem tocar em Ver concluídos", async () => {
     show({ tickets: [resolved(1, { unread: 1 }), resolved(5, { number: 1001, title: "Antigo" })] });
     expect(screen.getByRole("link", { name: /Lembrete/ })).toHaveTextContent("Novidade");
     expect(screen.queryByText("Antigo")).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Ver resolvidos" }));
+    await userEvent.click(screen.getByRole("button", { name: "Ver concluídos" }));
     expect(screen.getByRole("link", { name: /Antigo/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ver resolvidos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver concluídos" })).not.toBeInTheDocument();
   });
 
   it("marca o chamado com novidade e diz quando falta resposta", () => {
@@ -116,19 +122,27 @@ describe("folha do chamado", () => {
     expect(screen.queryByRole("button", { name: "Deu certo" })).not.toBeInTheDocument();
   });
 
-  it("resolvido há menos de 7 dias: confirma ou abre o campo para pedir mais ajuda", async () => {
-    actions.confirmTicketAction.mockResolvedValueOnce({ ok: true });
+  it("concluído há menos de 7 dias: só Ainda preciso de ajuda, que abre o campo", async () => {
     show({ open: resolved(6) });
+    expect(screen.queryByRole("button", { name: "Deu certo" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Mensagem no chamado #1042")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Ainda preciso de ajuda" }));
     expect(screen.getByLabelText("Mensagem no chamado #1042")).toBeInTheDocument();
   });
 
-  it("Deu certo confirma o chamado", async () => {
-    actions.confirmTicketAction.mockResolvedValueOnce({ ok: true });
+  it("concluído: situação, título e a nota acima da conversa", () => {
+    show({ open: resolved(1, { note: "Já voltou a sair" }) });
+    expect(screen.getByText("Chamado #1042 · Concluído")).toBeInTheDocument();
+    const title = screen.getByRole("heading", { name: "Chamado concluído" });
+    const note = screen.getByText("Já voltou a sair");
+    const chat = screen.getByText("O lembrete não saiu");
+    expect(title.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(note.compareDocumentPosition(chat)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("concluído sem nota (encerrado sozinho): sem o quadro", () => {
     show({ open: resolved(1) });
-    await userEvent.click(screen.getByRole("button", { name: "Deu certo" }));
-    expect(actions.confirmTicketAction).toHaveBeenCalledWith(1042);
+    expect(screen.queryByRole("heading", { name: "Chamado concluído" })).not.toBeInTheDocument();
   });
 
   it("esperando o 'deu certo': os dois botões, sem a frase de falta resposta", async () => {
@@ -150,7 +164,7 @@ describe("folha do chamado", () => {
   });
 
   it.each([
-    ["há mais de 7 dias", resolved(8)],
+    ["há mais de 7 dias", resolved(8, { note: "Feito" })],
     ["já confirmado", resolved(1, { confirmedAt: daysAgo(0) })],
   ])("resolvido %s: só leitura, com Abrir chamado", async (_name, open) => {
     show({ open });
@@ -186,5 +200,44 @@ describe("cartão do Painel", () => {
   it("sem novidade não aparece", async () => {
     await card(0, null);
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+});
+
+describe.each([
+  ["sem vidro", false],
+  ["com vidro", true],
+])("alerta de resposta no Painel, %s", (_name, glass) => {
+  const important = { id: "a1", title: "Manutenção hoje", body: "Das 23h às 23h30.", tone: "important", liked: false };
+  const panel = async (latest: number | null, list: unknown[] = []) => {
+    setGlass(glass);
+    unread.mockResolvedValueOnce({ count: latest ? 1 : 0, latest });
+    waiting.mockResolvedValueOnce({ number: 1042, title: "Lembrete não está saindo" });
+    notices.mockResolvedValueOnce(list);
+    render(<>{await PlatformNotices({ tenantId: "t", userId: "u", role: "professional" })}</>);
+  };
+  afterEach(() => setGlass(false));
+
+  it("mostra o chamado com Responder, sem fechar, antes dos avisos importantes", async () => {
+    await panel(null, [important]);
+    const title = screen.getByText("A equipe espera sua resposta");
+    expect(screen.getByText("Chamado #1042: Lembrete não está saindo")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Responder" })).toHaveAttribute("href", "/ajustes/suporte?chamado=1042");
+    expect(waiting).toHaveBeenCalledWith({}, { userId: "u", role: "professional" });
+    expect(screen.queryByRole("button", { name: /Fechar aviso: (A equipe|Lembrete)/ })).not.toBeInTheDocument();
+    // Fechada, a pilha em vidro mostra só o primeiro cartão: é o alerta
+    if (!glass) expect(title.compareDocumentPosition(screen.getByText(/Manutenção hoje/))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    else expect(screen.queryByText(/Manutenção hoje/)).not.toBeInTheDocument();
+  });
+
+  it("novidade do mesmo chamado não vira segundo cartão", async () => {
+    await panel(1042);
+    expect(screen.queryByText(/Novidade no chamado/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("novidade de outro chamado vira um cartão à parte", async () => {
+    await panel(1038);
+    if (glass) await userEvent.click(screen.getByRole("button", { name: "Ver todos" }));
+    expect(screen.getByRole("link", { name: /Novidade no chamado #1038/ })).toBeInTheDocument();
   });
 });

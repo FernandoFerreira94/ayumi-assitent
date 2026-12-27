@@ -12,14 +12,38 @@ import { CurtirAviso } from "./CurtirAviso";
 import { NoticeCard } from "./NoticeCard";
 
 type Notice = Pick<PlatformNotice, "id" | "title" | "body" | "tone" | "liked">;
+type Waiting = { number: number; title: string };
+type Cards = { notices: Notice[]; news: number | null; waiting?: Waiting | null };
 const ticketHref = (n: number) => `/ajustes/suporte?chamado=${n}`;
+const WAITING_TITLE = "A equipe espera sua resposta";
+const waitingLine = (t: Waiting) => `Chamado #${t.number}: ${t.title}`;
+
+function Answer({ number }: { number: number }) {
+  return (
+    <Link
+      href={ticketHref(number)}
+      className="btn-tint inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold"
+    >
+      Responder
+    </Link>
+  );
+}
 
 /** Avisos do topo do Painel: um cartão por aviso; com a chave, o vidro (2 ou mais viram pilha). */
-export function NoticeList({ notices, news }: { notices: Notice[]; news: number | null }) {
+export function NoticeList({ notices, news, waiting }: Cards) {
   const glass = useGlass();
-  if (glass) return <Pile notices={notices} news={news} />;
+  if (glass) return <Pile notices={notices} news={news} waiting={waiting} />;
   return (
     <div className="mb-4 grid gap-2">
+      {waiting ? (
+        <div className="flex min-h-14 items-center gap-3 rounded-2xl bg-wait-bg px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="font-bold leading-tight text-wait">{WAITING_TITLE}</p>
+            <p className="line-clamp-2 text-sm font-semibold wrap-anywhere">{waitingLine(waiting)}</p>
+          </div>
+          <Answer number={waiting.number} />
+        </div>
+      ) : null}
       {news ? (
         <Link href={ticketHref(news)} className="glass flex min-h-14 items-center gap-3 rounded-2xl px-4 py-3">
           <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-primary" />
@@ -37,7 +61,7 @@ export function NoticeList({ notices, news }: { notices: Notice[]; news: number 
 }
 
 /** Fechada, mostra só o primeiro (o importante vem na frente) e as bordas dos de trás; "Ver todos" abre a lista. */
-function Pile({ notices, news }: { notices: Notice[]; news: number | null }) {
+function Pile({ notices, news, waiting }: Cards) {
   const [open, setOpen] = useState(false);
   const [gone, setGone] = useState<string[]>([]);
 
@@ -51,6 +75,7 @@ function Pile({ notices, news }: { notices: Notice[]; news: number | null }) {
 
   const left = notices.filter((n) => !gone.includes(n.id));
   const cards = [
+    ...(waiting ? [<WaitingItem key="espera" ticket={waiting} />] : []),
     ...left.filter((n) => n.tone === "important").map((n) => <NoticeItem key={n.id} notice={n} onDismiss={() => dismiss(n.id)} />),
     ...(news ? [<TicketItem key="chamado" ticket={news} />] : []),
     ...left.filter((n) => n.tone !== "important").map((n) => <NoticeItem key={n.id} notice={n} onDismiss={() => dismiss(n.id)} />),
@@ -106,6 +131,22 @@ function NoticeItem({ notice: { id, title, body, tone, liked }, onDismiss }: { n
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
       </button>
+    </li>
+  );
+}
+
+/** Sem x: só some quando a pessoa responde. Sem `GlassFill`, para a cor de espera continuar. */
+function WaitingItem({ ticket }: { ticket: Waiting }) {
+  return (
+    <li className="aviso-vidro aviso-espera glass">
+      <IconTile name="alert" tint="orange" />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-bold leading-snug text-wait">{WAITING_TITLE}</h3>
+        <p className="line-clamp-2 text-sm font-semibold leading-snug wrap-anywhere">{waitingLine(ticket)}</p>
+      </div>
+      <span className="mr-2 flex">
+        <Answer number={ticket.number} />
+      </span>
     </li>
   );
 }

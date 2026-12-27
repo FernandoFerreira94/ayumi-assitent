@@ -102,9 +102,11 @@ export async function teamRetry(messageId: string, now: Date): Promise<{ tenantI
 
 /**
  * Logins que recebem o push de um chamado: os donos do salão e quem abriu (o chamado pode falar de dinheiro).
+ * `awaits` (a equipe espera resposta): só quem abriu ou, sem autor, os donos, como o alerta do Painel.
  * `memberships` só o dono do banco lê: chame ANTES do `withTenant`.
  */
-export async function pushTargets(tenantId: string, openedBy: string | null): Promise<Set<string>> {
+export async function pushTargets(tenantId: string, openedBy: string | null, awaits: boolean): Promise<Set<string>> {
+  if (awaits && openedBy) return new Set([openedBy]);
   const owners = await getDb().execute<{ user_id: string }>(
     sql`select user_id from memberships where tenant_id = ${tenantId} and role = 'owner'`,
   );

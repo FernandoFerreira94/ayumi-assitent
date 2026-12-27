@@ -21,7 +21,8 @@ export type TicketRow = {
   checking: boolean;
 };
 export type TicketMessage = { id: string; author: "customer" | "team" | "system"; body: string; createdAt: Date };
-export type TicketDetail = TicketRow & { messages: TicketMessage[] };
+/** `note`: o que a equipe escreveu ao concluir; sai da conversa para aparecer em destaque. */
+export type TicketDetail = TicketRow & { messages: TicketMessage[]; note: string | null };
 export type WriteResult = "sent" | "reopened" | "not_found" | "closed" | "rate_limited";
 
 /** ÚNICO ponto do recorte por papel: a dona vê todos; os outros, só os que abriram (chamado pode falar de dinheiro). */
@@ -72,20 +73,35 @@ export async function listTickets(tx: Tx, v: Viewer): Promise<TicketRow[]> {
   return rows.map(toRow);
 }
 
+/** Perguntas e encerramentos da equipe ou do sistema (`wa_kind`), para achar a nota que ainda vale. */
+const CYCLE: ReadonlySet<string> = new Set(["ask", "check", "resolve", "auto_close"]);
+
 export async function getTicket(tx: Tx, v: Viewer, number: number): Promise<TicketDetail | null> {
   const [t] = await tx.execute<Row & { id: string }>(sql`
     select support_tickets.id, ${ROW} from support_tickets
     where support_tickets.number = ${number} and ${visibleTo(v)}`);
   if (!t) return null;
   // Abrir grava a mensagem e o "recebemos" na mesma transação (mesmo horário): a da pessoa vem antes
-  const messages = await tx.execute<{ id: string; author: TicketMessage["author"]; body: string; created_at: string | Date }>(sql`
+  const messages = await tx.execute<{
+    id: string;
+    author: TicketMessage["author"];
+    body: string;
+    created_at: string | Date;
+    wa_kind: string | null;
+  }>(sql`
     select * from (
-      select id, author, body, created_at from support_ticket_messages
+      select id, author, body, created_at, wa_kind from support_ticket_messages
       where ticket_id = ${t.id} order by created_at desc limit 200
     ) m order by created_at, (author <> 'customer'), id`);
+  // Encerrar de novo sempre passa por uma destas: se a última não é "concluir", a nota antiga não vale mais
+  const last = messages.findLast((m) => CYCLE.has(m.wa_kind ?? ""));
+  const closing = t.status === "resolved" && last?.wa_kind === "resolve" ? last : null;
   return {
     ...toRow(t),
-    messages: messages.map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: new Date(m.created_at) })),
+    note: closing?.body ?? null,
+    messages: messages
+      .filter((m) => m !== closing)
+      .map((m) => ({ id: m.id, author: m.author, body: m.body, createdAt: new Date(m.created_at) })),
   };
 }
 
@@ -97,6 +113,19 @@ export async function unreadTickets(tx: Tx, v: Viewer): Promise<{ count: number;
     from support_tickets join support_ticket_messages m on m.ticket_id = support_tickets.id
     where ${visibleTo(v)} and ${NEWS}`);
   return { count: r?.count ?? 0, latest: r?.latest == null ? null : Number(r.latest) };
+}
+
+/**
+ * Chamado em que a equipe espera esta pessoa (alerta do Painel: ler não tira). Só de quem abriu; sem autor
+ * conhecido, da dona.
+ */
+export async function waitingTicket(tx: Tx, v: Viewer): Promise<{ number: number; title: string } | null> {
+  const orphan = v.role === "owner" ? sql`or opened_by is null` : sql``;
+  const [t] = await tx.execute<{ number: string | number; title: string }>(sql`
+    select number, title from support_tickets
+    where status = 'waiting' and (opened_by = ${v.userId} ${orphan})
+    order by status_changed_at desc limit 1`);
+  return t ? { number: Number(t.number), title: t.title } : null;
 }
 
 /** Serializa as escritas do salão: os limites não estouram com toques em paralelo. */

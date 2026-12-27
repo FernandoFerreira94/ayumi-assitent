@@ -12,6 +12,7 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
   let db: ReturnType<typeof postgres>;
   let core: typeof import("@/features/chamados/core");
   let client: typeof import("@/db/client");
+  let admin: typeof import("@/features/chamados/admin-write");
   const tenants: string[] = [];
   const users: string[] = [];
 
@@ -20,6 +21,7 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
     db = postgres(url!, { max: 1, onnotice: () => {} });
     core = await import("@/features/chamados/core");
     client = await import("@/db/client");
+    admin = await import("@/features/chamados/admin-write");
   });
   afterAll(async () => {
     await db`delete from tenants where id in ${db(tenants)}`;
@@ -223,5 +225,61 @@ d("chamados no app: recorte por papel, limites e reabertura (Postgres real)", ()
     expect((await ticketRow(n)).status).toBe("open");
     const t = await s.run((tx) => core.getTicket(tx, s.owner, n));
     expect(t!.messages.map((m) => m.body)).toContain("cheguei junto");
+  });
+
+  const team = (s: { owner: Viewer }, n: number, kind: "ask" | "resolve", text: string) =>
+    admin.teamWrite(n, kind, s.owner.userId, text, new Date());
+
+  it("espera resposta: aparece para quem abriu, mesmo lido, e some ao responder", async () => {
+    const s = await salon();
+    const n = await s.open(s.pro, "Agenda travou");
+    const waiting = (v: Viewer) => s.run((tx) => core.waitingTicket(tx, v));
+    expect(await waiting(s.pro)).toBeNull();
+    await team(s, n, "ask", "Qual tela?");
+    expect(await waiting(s.pro)).toEqual({ number: n, title: "Agenda travou" });
+    await s.run((tx) => core.markTicketRead(tx, s.pro, n));
+    expect(await waiting(s.pro)).toEqual({ number: n, title: "Agenda travou" });
+    expect(await waiting(s.owner)).toBeNull();
+    await s.write(s.pro, n, "A da agenda");
+    expect(await waiting(s.pro)).toBeNull();
+  });
+
+  it("espera resposta: com dois, vem o perguntado por último; sem autor, só a dona", async () => {
+    const s = await salon();
+    const [a, b] = [await s.open(s.pro, "Primeiro"), await s.open(s.pro, "Segundo")];
+    const waiting = (v: Viewer) => s.run((tx) => core.waitingTicket(tx, v));
+    await team(s, a, "ask", "E o primeiro?");
+    await team(s, b, "ask", "E o segundo?");
+    expect((await waiting(s.pro))!.number).toBe(b);
+    await team(s, a, "ask", "Ainda o primeiro?");
+    expect((await waiting(s.pro))!.number).toBe(a);
+
+    const [t] = await db`insert into support_tickets (tenant_id, source, title, status)
+      values (${s.tid}, 'whatsapp', 'Sem autor', 'waiting') returning number`;
+    expect((await waiting(s.owner))!.number).toBe(Number(t!.number));
+    expect(await waiting(s.manager)).toBeNull();
+    expect((await waiting(s.pro))!.number).toBe(a);
+  });
+
+  it("concluído: a última nota sai da conversa; reaberto ou encerrado sozinho, não há nota", async () => {
+    const s = await salon();
+    const n = await s.open(s.owner);
+    const read = () => s.run((tx) => core.getTicket(tx, s.owner, n));
+    const bodies = async () => (await read())!.messages.map((m) => m.body);
+
+    await team(s, n, "resolve", "Já voltou");
+    expect((await read())!.note).toBe("Já voltou");
+    expect(await bodies()).not.toContain("Já voltou");
+
+    await s.write(s.owner, n, "Parou de novo");
+    expect((await read())!.note).toBeNull();
+    expect(await bodies()).toContain("Já voltou");
+
+    await team(s, n, "ask", "Desde quando?");
+    await db`insert into support_ticket_messages (ticket_id, tenant_id, author, body, wa_kind)
+      select id, tenant_id, 'system', 'Encerrei o chamado', 'auto_close' from support_tickets where number = ${n}`;
+    await db`update support_tickets set status = 'resolved', waiting_since = null, resolved_at = now() where number = ${n}`;
+    expect((await read())!.note).toBeNull();
+    expect(await bodies()).toContain("Já voltou");
   });
 });

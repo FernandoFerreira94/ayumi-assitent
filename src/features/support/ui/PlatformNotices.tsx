@@ -1,5 +1,5 @@
 import { withTenant } from "@/db/client";
-import { unreadTickets } from "@/features/chamados/core";
+import { unreadTickets, waitingTicket } from "@/features/chamados/core";
 import { glassEnabled } from "@/features/glass/flag";
 import { FeedbackDialog } from "@/features/launch/FeedbackDialog";
 import { needsFeedback } from "@/features/launch/feedback-core";
@@ -10,27 +10,36 @@ import type { PlatformNotice } from "../rules";
 import { NoticeList } from "./AvisosPilha";
 
 /**
- * Topo do Painel: avisos do dono (manutenção, novidade), "novidade no chamado" e o alerta de opinião
+ * Topo do Painel: chamado esperando resposta, avisos do dono (manutenção, novidade), "novidade no chamado" e o alerta de opinião
  * (só com a chave do Liquid Glass). Falha aqui nunca derruba o Painel: sem dados, não mostra nada.
  */
 export async function PlatformNotices({ tenantId, userId, role }: { tenantId: string; userId: string; role: Role }) {
   let notices: PlatformNotice[] = [];
   let news: number | null = null;
+  let waiting: { number: number; title: string } | null = null;
   let askFeedback = false;
   try {
-    ({ notices, news, askFeedback } = await withTenant(tenantId, async (tx) => ({
+    ({ notices, news, waiting, askFeedback } = await withTenant(tenantId, async (tx) => ({
       notices: await liveNoticesFor(tx, userId),
       news: (await unreadTickets(tx, { userId, role })).latest,
+      waiting: await waitingTicket(tx, { userId, role }),
       askFeedback: glassEnabled(userId) && (await needsFeedback(tx, tenantId, userId)),
     })));
   } catch (e) {
     log("warn", "platform_notices_failed", errCode(e));
   }
-  if (!notices.length && !news && !askFeedback) return null;
+  // O alerta já leva ao chamado: a novidade dele não vira um segundo cartão
+  if (news === waiting?.number) news = null;
+  const cards = notices.length || news || waiting;
+  if (!cards && !askFeedback) return null;
   return (
     <>
-      {notices.length || news ? (
-        <NoticeList notices={notices.map(({ id, title, body, tone, liked }) => ({ id, title, body, tone, liked }))} news={news} />
+      {cards ? (
+        <NoticeList
+          notices={notices.map(({ id, title, body, tone, liked }) => ({ id, title, body, tone, liked }))}
+          news={news}
+          waiting={waiting}
+        />
       ) : null}
       {askFeedback ? <FeedbackDialog /> : null}
     </>

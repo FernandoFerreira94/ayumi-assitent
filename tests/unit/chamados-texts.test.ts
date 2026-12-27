@@ -96,8 +96,13 @@ describe("chamados: quem responde no sistema", () => {
 });
 
 describe("chamados: push", () => {
+  it("diz quando a equipe espera resposta", () => {
+    expect(ticketPush(1042, true).body).toBe("A equipe espera sua resposta no chamado #1042.");
+    expect(ticketPush(1042, false).body).toBe("Novidade no chamado #1042.");
+  });
+
   it("cliente vai para o chamado, só com o número", () => {
-    expect(ticketPush(1042)).toEqual({
+    expect(ticketPush(1042, false)).toEqual({
       title: "bubbly",
       body: "Novidade no chamado #1042.",
       url: "/ajustes/suporte?chamado=1042",

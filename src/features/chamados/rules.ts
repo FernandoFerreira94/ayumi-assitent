@@ -38,7 +38,7 @@ export const STATUS_LABEL: Record<TicketStatus, string> = {
   open: "Aberto",
   in_progress: "Em andamento",
   waiting: "Esperando você",
-  resolved: "Resolvido",
+  resolved: "Concluído",
 };
 
 /** O que cada evento faz em cada situação; situação ausente = não permitido. */
