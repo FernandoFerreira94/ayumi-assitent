@@ -2,10 +2,11 @@
 
 import { createContext, lazy, useContext, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { Reserva } from "@/components/ui/Reserva";
+import "@/features/glass/placa";
 
 /**
  * Liquid Glass do link: cada peça aqui tem os dois visuais. Sem a chave sai o HTML de sempre e nada do kit é baixado.
- * O valor vem do servidor (`linkGlass`), então a página já nasce no visual certo, sem trocar na frente do cliente.
+ * O valor vem do servidor (`glassForVisitors`), então a página já nasce no visual certo, sem trocar na frente do cliente.
  */
 const LinkGlassContext = createContext(false);
 export const LinkGlassProvider = LinkGlassContext.Provider;

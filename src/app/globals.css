@@ -6568,3 +6568,25 @@ html[data-passa] body {
   width: 48px;
   height: 48px;
 }
+
+/* A laranja da Capivara sai da cabeça quando entra um chapéu */
+svg[data-chapeu] .g-fruta {
+  display: none;
+}
+
+/* Gestos de marca registrada dos mascotes com rosto próprio (Rostos.tsx) */
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-g-coracao, .mascot-g-vapor { animation: mascot-g-sobe 2.2s ease-in-out infinite alternate; }
+  .mascot-g-punho { animation: mascot-g-soco 0.7s ease-in-out infinite alternate; }
+  .mascot-g-atraso { animation-delay: -0.35s; }
+  .mascot-g-brilho { transform-box: fill-box; transform-origin: center; animation: mascot-g-brilha 1.6s ease-in-out infinite; }
+  .mascot-g-agua { animation: mascot-g-onda 2.6s ease-in-out infinite alternate; }
+  .mascot-g-bico { animation: mascot-g-fala 0.28s ease-in-out infinite alternate; }
+  .mascot-g-som { animation: mascot-g-pisca 0.8s ease-in-out infinite alternate; }
+}
+@keyframes mascot-g-sobe { to { transform: translateY(-12px); } }
+@keyframes mascot-g-soco { to { transform: translate(0, -14px); } }
+@keyframes mascot-g-brilha { 50% { transform: scale(0.4) rotate(40deg); opacity: 0.3; } }
+@keyframes mascot-g-onda { to { transform: translateY(7px); } }
+@keyframes mascot-g-fala { to { transform: translateY(-10px); } }
+@keyframes mascot-g-pisca { to { opacity: 0.25; } }

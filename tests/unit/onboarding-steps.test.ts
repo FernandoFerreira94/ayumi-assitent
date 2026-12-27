@@ -106,7 +106,7 @@ describe("Pular e pontinhos", () => {
 describe("summaryRows", () => {
   it("mostra o que ficou ligado e o que foi pulado", () => {
     const rows = summaryRows(
-      { push: "on", calendar: "google", location: "skipped" },
+      { push: "on", calendar: "google", location: "skipped", lock: "skipped" },
       { ...base, push: "on", googleConnected: true, locationOn: false, profileComplete: true },
     );
     expect(rows.map((r) => [r.label, r.status, r.ok])).toEqual([
@@ -118,7 +118,7 @@ describe("summaryRows", () => {
 
   it("avisos bloqueados e calendário do iPhone", () => {
     const rows = summaryRows(
-      { push: "denied", calendar: "iphone", location: "denied" },
+      { push: "denied", calendar: "iphone", location: "denied", lock: "skipped" },
       { ...base, push: "denied", googleConnected: false, locationOn: false, profileComplete: true },
     );
     expect(rows.map((r) => r.status)).toEqual(["Bloqueados", "Calendário do iPhone", "Bloqueada"]);
@@ -126,7 +126,7 @@ describe("summaryRows", () => {
 
   it("usar só a agenda do Bubbly é escolha feita, não pendência", () => {
     const rows = summaryRows(
-      { push: "skipped", calendar: "bubbly", location: "skipped" },
+      { push: "skipped", calendar: "bubbly", location: "skipped", lock: "skipped" },
       { ...base, push: "ask", googleConnected: false, locationOn: false, profileComplete: true },
     );
     expect(rows[1]).toMatchObject({ label: "Agenda", status: "Só a do Bubbly", ok: true });
@@ -134,7 +134,7 @@ describe("summaryRows", () => {
 
   it("telas puladas por já estarem resolvidas contam como ligadas", () => {
     const rows = summaryRows(
-      { push: "skipped", calendar: "skipped", location: "skipped" },
+      { push: "skipped", calendar: "skipped", location: "skipped", lock: "skipped" },
       { ...base, push: "on", googleConnected: true, locationOn: true, profileComplete: true },
     );
     expect(rows.every((r) => r.ok)).toBe(true);

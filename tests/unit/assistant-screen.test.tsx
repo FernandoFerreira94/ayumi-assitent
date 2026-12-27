@@ -19,7 +19,7 @@ describe("Seu assistente (primeiro acesso)", () => {
   beforeEach(() => {
     delete document.documentElement.dataset.mascot;
     localStorage.clear();
-    vi.mocked(saveMascot).mockReset().mockResolvedValue({ ok: true, data: undefined });
+    vi.mocked(saveMascot).mockReset().mockResolvedValue({ ok: true, data: { days: 1, formal: false } });
   });
 
   it("salva no servidor o mascote que a pessoa escolheu (a prévia não conta como salvo)", async () => {
