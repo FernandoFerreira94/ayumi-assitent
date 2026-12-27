@@ -60,7 +60,14 @@ export function ManageSubscription({
             <>
               {view.courtesyUntil ? <Row label="Grátis até">{fmtPlanDate(view.courtesyUntil)}</Row> : null}
               <Row label={view.trialEndsAt ? "Primeira cobrança" : "Próxima cobrança"}>{fmtPlanDate(view.nextPaymentAt)}</Row>
-              <Row label="Valor">{view.amountCents != null ? `${formatBRL(view.amountCents)}/${per}` : "-"}</Row>
+              {view.discountFullCents != null && view.amountCents != null ? (
+                <>
+                  <Row label="Valor dela">{formatBRL(view.amountCents)}</Row>
+                  <Row label="Depois dela">{`${formatBRL(view.discountFullCents)}/${per}`}</Row>
+                </>
+              ) : (
+                <Row label="Valor">{view.amountCents != null ? `${formatBRL(view.amountCents)}/${per}` : "-"}</Row>
+              )}
             </>
           )}
         </dl>

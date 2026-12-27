@@ -195,6 +195,12 @@ export function createMercadoPagoBilling(
       return readAuthorizedPayment(await call(`/authorized_payments/${id}`, { method: "GET" }));
     },
 
+    async listAuthorizedPayments(preapprovalId) {
+      checkId(preapprovalId);
+      const j = await call(`/authorized_payments/search?preapproval_id=${preapprovalId}&limit=15`, { method: "GET" });
+      return (j.results as unknown[]).map(readAuthorizedPayment);
+    },
+
     async cancelPreapproval(id) {
       checkId(id);
       await call(`/preapproval/${id}`, { method: "PUT", body: { status: "cancelled" } });

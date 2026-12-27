@@ -24,6 +24,8 @@ import { useInstall } from "@/features/install/useInstall";
 import { detectPlatform, isInAppBrowser } from "@/features/install/platform";
 import { isNativeShell } from "@/features/install/platform";
 import { nativePushPlatform } from "@/features/native/push";
+import { lockPlugin, type LockStatus } from "@/features/native/lock";
+import { LockScreen } from "./LockScreen";
 import { locationGranted } from "@/features/owner-notices/device-location";
 import { enableDeviceLocation } from "@/features/owner-notices/enable-location";
 import { enablePush } from "@/features/push/enable";
@@ -49,6 +51,7 @@ import {
   type EntryResults,
   type EntryStep,
   type InstallHow,
+  type LockFact,
   type PushFact,
 } from "./steps";
 
@@ -85,6 +88,22 @@ function usePhoneWord() {
     () => (detectPlatform(navigator.userAgent, navigator.maxTouchPoints) === "ios" ? "iPhone" : "celular"),
     () => "celular",
   );
+}
+
+/** Fato "bloqueio" deste aparelho: só pergunta se dá para ligar e nenhuma opção está ligada. */
+function useLockFact(): { fact: LockFact; kind: LockStatus["kind"] } {
+  const [state, setState] = useState<{ fact: LockFact; kind: LockStatus["kind"] }>({ fact: "checking", kind: "generic" });
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const s = await lockPlugin()?.status().catch(() => null);
+      if (alive) setState({ fact: s?.available && !s.open && !s.actions ? "ask" : "none", kind: s?.kind ?? "generic" });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return state;
 }
 
 type Sub = "main" | "iphone";
@@ -137,6 +156,7 @@ export function EntryFlow({
   const router = useRouter();
   const phone = usePhoneWord();
   const push = usePushFact(publicKey);
+  const lock = useLockFact();
   const [step, setStep] = useState<EntryStep>(startAt);
   const [sub, setSub] = useState<Sub>("main");
   const [week, setWeek] = useState<Day[]>(initialWeek);
@@ -145,13 +165,19 @@ export function EntryFlow({
   const [greetName, setGreetName] = useState(initialFirstName);
   const [salonName, setSalonName] = useState(initialSalon.name);
   const [segments, setSegments] = useState<Segment[]>(initialSalon.segments);
-  const [results, setResults] = useState<EntryResults>({ push: "skipped", calendar: "skipped", location: "skipped" });
+  const [results, setResults] = useState<EntryResults>({
+    push: "skipped",
+    calendar: "skipped",
+    location: "skipped",
+    lock: "skipped",
+  });
   const profileOnly = !continuesToHours(onboardingPending);
   const installHow = useInstallHow();
   const facts: EntryFacts = {
     push,
     googleConnected,
     locationOn: locationNow,
+    lock: lock.fact,
     profileComplete,
     installHow,
     isProfessional,
@@ -169,6 +195,7 @@ export function EntryFlow({
               push,
               googleConnected,
               locationOn: locationNow,
+              lock: lock.fact,
               profileComplete,
               installHow,
               isProfessional,
@@ -178,7 +205,7 @@ export function EntryFlow({
           : s,
       );
     },
-    [push, googleConnected, locationNow, profileComplete, installHow, isProfessional, soloSalon],
+    [push, googleConnected, locationNow, lock.fact, profileComplete, installHow, isProfessional, soloSalon],
   );
 
   // Voltar: vai à tela anterior que aparece neste aparelho
@@ -194,7 +221,7 @@ export function EntryFlow({
   // Voltou do Google já com a agenda aceita (ou o aparelho já tinha tudo): não mostra a tela à toa
   const shown = step === "done" ? step : resolveStep(step, facts);
   // Avisos aparecem só quando o aparelho já respondeu se dá para pedir; "pronto" resolve sozinho
-  const waiting = shown === "push" && push === "checking";
+  const waiting = (shown === "push" && push === "checking") || (shown === "lock" && lock.fact === "checking");
 
   return (
     <>
@@ -286,6 +313,9 @@ export function EntryFlow({
             advance("location", { location: r }, { locationOn: r === "on" });
           }}
         />
+      )}
+      {shown === "lock" && !waiting && (
+        <LockScreen kind={lock.kind} onBack={back("lock")} onDone={(r) => advance("lock", { lock: r })} />
       )}
       {shown === "intro" && <IntroScreen onBack={back("intro")} onDone={() => advance("intro")} />}
       {shown === "install" && installHow && (
@@ -848,6 +878,7 @@ function DoneScreen({
     push: ["bell", "orange"],
     calendar: ["calendar", "blue"],
     location: ["map", "teal"],
+    lock: ["lock", "lavender"],
   } as const satisfies Record<string, [IconName, Tint]>;
   const salonLabel = salonName.trim() || "Salvo";
   return (

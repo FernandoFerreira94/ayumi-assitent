@@ -6,6 +6,7 @@ import { seasonOn, type Season } from "./season";
 import { mascotBody } from "./MascotBodies";
 import { MASCOTS, type MascotKind } from "./mascots";
 import { seasonLayers } from "./SeasonAccessory";
+import { rosto } from "./Rostos";
 import { useMascotKind } from "./useMascotKind";
 
 /*
@@ -145,7 +146,9 @@ export function Mascot({
   const extra = season ? seasonLayers(season, id) : null;
   const chosen = useMascotKind();
   const kind = kindProp ?? chosen;
-  const blush = MASCOTS.find((m) => m.id === kind)?.group !== "masculino";
+  const proprio = rosto(kind, mood, id);
+  // Masculinos não têm bochecha; Capivara e Papagaio desenham a deles
+  const blush = kind !== "capivara" && kind !== "papagaio" && MASCOTS.find((m) => m.id === kind)?.group !== "masculino";
   const body = kind === "bolha" ? null : mascotBody(kind, id);
   const circles = (grow: number) => BODY.map(([cx, cy, r]) => <circle key={cx + cy} cx={cx} cy={cy} r={r + grow} />);
   // Olhos de vidro: degradê vertical e dois reflexos (um grande em cima, um pontinho embaixo)
@@ -289,6 +292,7 @@ export function Mascot({
 
   return (
     <svg
+      data-chapeu={hatNode ? "" : undefined}
       viewBox={`${left} ${top} ${w} ${h}`}
       width={size}
       height={(size * h) / w}
@@ -426,8 +430,8 @@ export function Mascot({
             : undefined
         }
       >
-        {face}
-        {mouth === SMILE && body?.mouth ? body.mouth : mouth ? <path d={mouth} {...stroke} strokeWidth="6" /> : null}
+        {proprio ?? face}
+        {proprio ? null : mouth === SMILE && body?.mouth ? body.mouth : mouth ? <path d={mouth} {...stroke} strokeWidth="6" /> : null}
         {weather === "sun" ? (
           <g fill={`url(#${id}o)`}>
             <rect x="166" y="232" width="66" height="46" rx="16" />
