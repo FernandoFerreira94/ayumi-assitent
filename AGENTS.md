@@ -73,6 +73,9 @@ Skill nova ou atualizada vem da fonte (`~/.agents/skills` ou o repo `webcode-des
 - Deploy Railway: config em `.railway/railway.ts` (IaC, aplicado com `railway config apply`): web migra no start, worker roda `pnpm worker`.
 - Comandos: `pnpm dev`, `pnpm worker`, `pnpm db:migrate`, `pnpm test`, `pnpm test:e2e`.
 - **Testes de banco e e2e só em Postgres local `_test`** (trava em `tests/db-guard.ts`: recusa host remoto ou nome sem `_test`). Subir: `docker run -d --name bubbly-test-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=assist_test -p 127.0.0.1:54331:5432 postgres:16`; depois `$env:DATABASE_URL="postgres://postgres:postgres@localhost:54331/assist_test"; pnpm db:migrate; pnpm test`.
+- **Onde rodar:** híbrido. Código, bug, testes e PR na nuvem; o PC só para teste em aparelho, o que precisa de `.env.local`/produção e vídeos.
+- **Na nuvem** (sem Docker): `bash scripts/test-db-nuvem.sh` sobe o banco `_test`; e2e com `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium` e `--trace off`. O Graphify é instalado ao abrir a sessão. Não há `.env.local` e o app em produção é bloqueado pela rede.
+- **Trava de produção** (`.claude/hooks/guarda-producao.mjs`): merge ou push na main com migration, e migrate fora do banco `_test` local, pedem a confirmação do Fernando. Não contornar.
 - Graphify (índice em `graphify-out/`, fora do git, sem LLM): criar com `graphify extract . --code-only` + `graphify cluster-only . --no-label --no-viz`; atualizar com `graphify update .`.
 
 <!-- BEGIN:nextjs-agent-rules -->
