@@ -318,6 +318,8 @@ describe("10. pacotes no agendar: valor só para a dona (pendente leva o preço 
   });
   const load = async () => {
     h.packageList.mockResolvedValue([pkg("pago", false), pkg("pendente", true)]);
+    // O recorte de clientes tem teste próprio (db/conferencia-agendar); aqui só o valor
+    h.inScope.mockResolvedValue(true);
     const linhas = () => Object.assign(Promise.resolve([]), { orderBy: async () => [] });
     const vazio = () => ({ from: () => ({ where: linhas }) });
     const tx = { selectDistinct: vazio, select: vazio };

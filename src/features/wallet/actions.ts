@@ -744,6 +744,8 @@ export async function loadClientPackages(
   if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
     return await withTenant(tenantId, async (tx) => {
+      // Crédito e SAIR só de cliente do recorte: o id vem da tela
+      if (!(await inClientScope(tx, clientId, await scopeFor(tx, me)))) return fail("FORBIDDEN");
       const rows = await clientPackageList(tx, clientId, todayStr());
       const names = await professionalNames(tx);
       const bought = await tx

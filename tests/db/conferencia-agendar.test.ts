@@ -2,7 +2,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-const me = { userId: "", tenantId: "", role: "owner" as const, professionalId: null };
+const me = { userId: "", tenantId: "", role: "owner" as "owner" | "professional", professionalId: null as string | null };
 vi.mock("@/lib/tenant", () => {
   const t = vi.fn(async () => ({ ...me, userName: "x", userEmail: "x@x.com" }));
   return { requireTenant: t, requireWritableTenant: t };
@@ -39,6 +39,14 @@ d("conferência do agendar (Postgres real)", () => {
     await admin`update clients set opted_out_at = now() where id = ${cli}`;
     expect(await loadClientPackages(cli)).toMatchObject({ ok: true, data: { optedOut: true } });
     await admin`update clients set opted_out_at = null where id = ${cli}`;
+  });
+
+  it("profissional não lê crédito nem SAIR de cliente fora do recorte dela", async () => {
+    const { loadClientPackages } = await import("@/features/wallet/actions");
+    const [{ id: pro }] = await admin`insert into professionals (tenant_id, display_name) values (${T}, 'Bia') returning id`;
+    Object.assign(me, { role: "professional", professionalId: pro });
+    expect(await loadClientPackages(cli)).toMatchObject({ ok: false, code: "FORBIDDEN" });
+    Object.assign(me, { role: "owner", professionalId: null });
   });
 
   it("o pedido que o servidor manda é o que bookingMoney calcula", async () => {
