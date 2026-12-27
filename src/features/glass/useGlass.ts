@@ -1,20 +1,32 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import "./placa";
 
-let on = false;
-const listeners = new Set<() => void>();
-
-export function setGlass(value: boolean) {
-  if (on === value) return;
-  on = value;
-  listeners.forEach((l) => l());
+function chave() {
+  let on = false;
+  const listeners = new Set<() => void>();
+  const subscribe = (l: () => void) => {
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  };
+  return {
+    set(value: boolean) {
+      if (on === value) return;
+      on = value;
+      listeners.forEach((l) => l());
+    },
+    use: () => useSyncExternalStore(subscribe, () => on, () => false),
+  };
 }
 
-const subscribe = (l: () => void) => {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-};
+const vidro = chave();
+const previa = chave();
 
-/** true quando a conta logada usa o vidro. No servidor é sempre false. */
-export const useGlass = () => useSyncExternalStore(subscribe, () => on, () => false);
+export const setGlass = vidro.set;
+export const setGlassPreview = previa.set;
+
+/** true quando a tela usa o vidro. No servidor é sempre false. */
+export const useGlass = vidro.use;
+/** true só na conta WebCode: visual novo que ainda não foi aprovado. No CSS é `html[data-vidro-previa]`. */
+export const useGlassPreview = previa.use;

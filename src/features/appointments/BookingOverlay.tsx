@@ -1,5 +1,8 @@
 "use client";
 
+import { useBond } from "@/components/brand/bond-store";
+import { useMascotKind } from "@/components/brand/useMascotKind";
+import { speak } from "@/components/brand/voice";
 import { MascotProgress, type Step } from "@/components/feedback/MascotProgress";
 import { Botao, BotaoLink } from "@/components/ui/Botao";
 import { ResultBubble } from "@/components/feedback/ResultBubble";
@@ -44,6 +47,8 @@ export function BookingOverlay({
   onClose: () => void;
 }) {
   const { result, steps } = booking;
+  const kind = useMascotKind();
+  const { level } = useBond();
   return (
     <div
       // No resultado com aviso são dois botões: o respiro é curto para caber num iPhone sem rolar
@@ -53,7 +58,7 @@ export function BookingOverlay({
     >
       <MascotProgress
         visual={result ? <ResultBubble kind={result.kind} /> : undefined}
-        title={title(booking)}
+        title={title(booking, speak(kind, level, "agendou"))}
         text={
           result?.kind === "error"
             ? ""
@@ -140,9 +145,10 @@ export function BookingOverlay({
   );
 }
 
-function title({ result }: Booking) {
+/** Só o sucesso ganha a voz do mascote: aviso e erro ficam no texto de sempre. */
+function title({ result }: Booking, voiced: string | null) {
   if (!result) return "Agendando…";
-  if (result.kind === "ok") return "Agendado!";
+  if (result.kind === "ok") return voiced ?? "Agendado!";
   if (result.kind === "warn") return "Agendado, sem lembrete";
   return "Não deu para agendar";
 }
