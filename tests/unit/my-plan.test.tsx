@@ -79,7 +79,7 @@ describe("Meu plano (variação A)", () => {
   });
 
   for (const state of ["off", "courtesy", "trial", "none", "pending", "active", "past_due", "canceled", "read_only"] as const) {
-    it(`${state}: no navegador não há troca de plano nem botão de assinar aqui`, async () => {
+    it(`${state}: a tela não troca de plano por botão`, async () => {
       for (const name of [/^Individual/, /^Empresa/]) {
         const { unmount } = render(<MyPlan serverNow={NOW} view={{ ...active, state }} checkoutOpen />);
         expect(screen.queryByRole("button", { name: SWITCH })).toBeNull();
@@ -135,6 +135,47 @@ describe("Meu plano (variação A)", () => {
       expect(screen.getByRole("link", { name: label })).toHaveAttribute("href", "/assinar?plano=individual&ia=0&periodo=a");
       expect(screen.getByRole("button", { name: /Exportar/ })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Apagar meus dados/ })).toBeInTheDocument();
+    });
+  }
+
+  const openSheet = async (name: RegExp) => {
+    await userEvent.click(screen.getByRole("button", { name }));
+    return screen.findByRole("dialog");
+  };
+
+  it("folha no teste: Assinar este plano abre o pagamento no plano e período escolhidos", async () => {
+    render(<MyPlan serverNow={NOW} view={{ ...off, state: "trial" }} checkoutOpen />);
+    await userEvent.click(screen.getByRole("radio", { name: "Anual −2 meses" }));
+    const sheet = await openSheet(/^Individual/);
+    expect(within(sheet).getByRole("link", { name: "Assinar este plano" })).toHaveAttribute("href", "/assinar?plano=individual&ia=0&periodo=a");
+  });
+
+  it("folha do Empresa em conta Empresa: leva a faixa escolhida", async () => {
+    render(<MyPlan serverNow={NOW} view={{ ...off, accountPlan: "empresa", state: "trial" }} checkoutOpen />);
+    const sheet = await openSheet(/^Empresa/);
+    await userEvent.click(within(sheet).getByRole("radio", { name: "4 a 6" }));
+    expect(within(sheet).getByRole("link", { name: "Assinar este plano" })).toHaveAttribute("href", "/assinar?plano=empresa_4_6&ia=0&periodo=m");
+  });
+
+  it("folha de quem já assina: Mudar plano ou período", async () => {
+    render(<MyPlan serverNow={NOW} view={active} checkoutOpen />);
+    const sheet = await openSheet(/^Individual/);
+    expect(within(sheet).getByRole("link", { name: "Mudar plano ou período" })).toHaveAttribute("href", "/assinar");
+  });
+
+  const noLink: [string, PlanView, RegExp, boolean][] = [
+    ["cadastro fechado", { ...off, state: "trial" }, /^Individual/, false],
+    ["cortesia", { ...off, state: "courtesy" }, /^Individual/, true],
+    ["atrasada", { ...active, state: "past_due" }, /^Individual/, true],
+    ["cancelamento agendado", { ...active, cancelAtPeriodEnd: true }, /^Individual/, true],
+    ["Agenda automática", { ...off, state: "trial" }, /^Agenda automática/, true],
+    ["Empresa em conta Individual", { ...off, state: "trial" }, /^Empresa/, true],
+  ];
+  for (const [name, view, row, open] of noLink) {
+    it(`folha sem link: ${name}`, async () => {
+      render(<MyPlan serverNow={NOW} view={view} checkoutOpen={open} />);
+      const sheet = await openSheet(row);
+      expect(within(sheet).queryByRole("link", { name: /Assinar|Mudar/ })).toBeNull();
     });
   }
 

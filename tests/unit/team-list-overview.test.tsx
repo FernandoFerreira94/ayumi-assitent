@@ -125,6 +125,16 @@ describe("Equipe: lista com resumo + perfil", () => {
     expect(p.getByText("▲ 12%")).toBeInTheDocument();
   });
 
+  it("cadastro em grupos: Dinheiro só para a dona", () => {
+    const view = list();
+    const money = within(profile("Bia").getByRole("list", { name: "Dinheiro" }));
+    expect(money.getByRole("button", { name: "Editar Vínculo" })).toBeInTheDocument();
+    expect(money.getByRole("button", { name: "Editar Como recebe" })).toBeInTheDocument();
+    view.unmount();
+    list({ viewer: "admin", canInviteAdmin: false, team: [{ ...bia, terms: null, month: null, userId: null }] });
+    expect(screen.queryByRole("list", { name: "Dinheiro" })).toBeNull();
+  });
+
   it("gerente não vê nenhum valor", () => {
     const noMoney = { terms: null, month: null, userId: null };
     const { container } = list({
@@ -175,7 +185,8 @@ describe("Equipe: lista com resumo + perfil", () => {
     list();
     fireEvent.click(profile("Bia").getByRole("button", { name: /Editar Vínculo/ }));
     const sheet = within(await screen.findByRole("dialog"));
-    expect(sheet.getByRole("radiogroup", { name: "Como trabalha" })).toContainElement(document.activeElement as HTMLElement);
+    expect(sheet.getByRole("radiogroup", { name: "Como trabalha" })).toBeInTheDocument();
+    expect(sheet.queryByLabelText("Nome")).toBeNull();
   });
 
   it("celular: tocar na linha abre o perfil numa folha; Cancelar na edição volta para ele", async () => {

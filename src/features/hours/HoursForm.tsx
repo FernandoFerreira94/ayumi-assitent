@@ -17,6 +17,9 @@ import { orOffline } from "@/lib/or-offline";
 const NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 // 16px: abaixo disso o iPhone dá zoom na tela ao tocar no campo
 const sel = "min-h-11 rounded-full border px-3 text-base font-semibold";
+// Em tela estreita os dois campos de hora perdem o relógio: com ele a linha passa da folha (360 px)
+const row =
+  "grid grid-cols-[1fr_auto_auto] items-center gap-2 max-[399px]:[&_.campo-data]:px-3 max-[399px]:[&_.campo-data>svg]:hidden";
 
 /**
  * Expediente da semana. Com `professionalId` (folha da equipe), dona e gerente editam o de uma profissional; sem,
@@ -70,7 +73,7 @@ export function HoursForm({
       {NAMES.map((name, i) => {
         const d = week[i];
         return (
-          <div key={name} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+          <div key={name} className={row}>
             <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
               <input type="checkbox" name={`open-${i}`} defaultChecked={!!d} className="check-round" />
               {name}
@@ -100,7 +103,7 @@ export function HoursForm({
         );
       })}
       <div className="grid gap-2 border-t border-line pt-3">
-        <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+        <div className={row}>
           <label className="flex min-h-11 items-center gap-2 text-sm font-bold">
             <input
               type="checkbox"

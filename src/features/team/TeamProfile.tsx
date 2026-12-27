@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy } from "react";
+import { SettingsGroup } from "@/features/settings/SettingsList";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 import { SERVICE_COLORS, isServiceColor } from "@/features/services/catalog";
@@ -236,16 +237,35 @@ export function TeamProfile({
         </div>
       ) : null}
 
-      <ul aria-label="Cadastro" className={`${card} divide-y divide-line`}>
-        <Line
-          icon="pencil"
-          tint="lavender"
-          title="Nome e cor"
-          value={colorName ? `${t.name} · ${colorName}` : t.name}
-          onClick={() => onEdit("name")}
-        />
-        <Line icon="clock" tint="blue" title="Horários" value={hoursLine(t.hours)} onClick={() => onEdit("hours")} />
+      <div>
+        <SettingsGroup title="Cadastro">
+          <Line
+            icon="pencil"
+            tint="lavender"
+            title="Nome e cor"
+            value={colorName ? `${t.name} · ${colorName}` : t.name}
+            onClick={() => onEdit("name")}
+          />
+          <Line icon="clock" tint="blue" title="Horários" value={hoursLine(t.hours)} onClick={() => onEdit("hours")} />
+          {t.clients ? (
+            <Line
+              icon="user"
+              tint="pink"
+              title="Clientes"
+              label="Abrir Clientes"
+              value={`${t.clients.served} ${t.clients.served === 1 ? "atendido" : "atendidos"} · ${t.clients.imported} ${t.clients.imported === 1 ? "trazido" : "trazidos"} de fora`}
+              onClick={onClients}
+            />
+          ) : null}
+        </SettingsGroup>
+        {showTerms ? (
+          <SettingsGroup title="Dinheiro">
+            <Line icon="percent" tint="orange" title="Vínculo" value={bondLine(t.terms!)} onClick={() => onEdit("terms")} />
+            <Line icon="coins" tint="teal" title="Como recebe" value={payoutLine(t.payout)} onClick={() => onEdit("payout")} />
+          </SettingsGroup>
+        ) : null}
         {showRole ? (
+          <SettingsGroup title="Acesso">
           <Line
             icon="shield"
             tint="green"
@@ -253,24 +273,9 @@ export function TeamProfile({
             value={t.role === "admin" ? "Gerente" : t.role === "reception" ? "Recepção" : "Profissional"}
             onClick={() => onEdit("role")}
           />
+          </SettingsGroup>
         ) : null}
-        {showTerms ? (
-          <>
-            <Line icon="percent" tint="orange" title="Vínculo" value={bondLine(t.terms!)} onClick={() => onEdit("terms")} />
-            <Line icon="coins" tint="teal" title="Como recebe" value={payoutLine(t.payout)} onClick={() => onEdit("payout")} />
-          </>
-        ) : null}
-        {t.clients ? (
-          <Line
-            icon="user"
-            tint="pink"
-            title="Clientes"
-            label="Abrir Clientes"
-            value={`${t.clients.served} ${t.clients.served === 1 ? "atendido" : "atendidos"} · ${t.clients.imported} ${t.clients.imported === 1 ? "trazido" : "trazidos"} de fora`}
-            onClick={onClients}
-          />
-        ) : null}
-      </ul>
+      </div>
     </section>
   );
 }

@@ -11,7 +11,7 @@ import { NoticeList } from "./AvisosPilha";
 
 /**
  * Topo do Painel: chamado esperando resposta, avisos do dono (manutenção, novidade), "novidade no chamado" e o alerta de opinião
- * (só com a chave do Liquid Glass). Falha aqui nunca derruba o Painel: sem dados, não mostra nada.
+ * (só com o vidro ligado). Falha aqui nunca derruba o Painel: sem dados, não mostra nada.
  */
 export async function PlatformNotices({ tenantId, userId, role }: { tenantId: string; userId: string; role: Role }) {
   let notices: PlatformNotice[] = [];

@@ -42,7 +42,7 @@ d("nota do atendimento e curtida de aviso (Postgres real)", () => {
     [{ id: service }] = await admin`insert into services (tenant_id, name, duration_min, price_cents) values (${A}, 'Limpeza', 60, 12000) returning id`;
   });
   beforeEach(async () => {
-    process.env.LIQUID_GLASS = "all";
+    delete process.env.LIQUID_GLASS;
     await admin`delete from public_booking_devices`;
     await admin`delete from appointments`;
     await admin`delete from clients`;
@@ -79,7 +79,7 @@ d("nota do atendimento e curtida de aviso (Postgres real)", () => {
     expect(await saved()).toEqual([{ appointment_id: id, stars: 5 }]);
   });
 
-  it("recusa outra visita concluída no meio tempo, aparelho desconhecido e estabelecimento sem a chave", async () => {
+  it("recusa outra visita concluída no meio tempo, aparelho desconhecido e vidro desligado", async () => {
     await visit("2030-05-10T10:00:00-03:00");
     await visit("2030-05-12T10:00:00-03:00");
     expect(await rate("2030-05-10", 5)).toMatchObject({ ok: false, code: "NOT_FOUND" });
