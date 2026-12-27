@@ -57,7 +57,10 @@ async function runCase(c: EvalCase) {
     callModel,
     emailCode,
     setContactTenant: async () => {},
-    updateTicket: async () => ({ ok: true, data: "registrado" }),
+    updateTicket: async (_, number) =>
+      c.chamados?.some((t) => t.numero === number && t.inApp)
+        ? { ok: false, data: "so_no_sistema" }
+        : { ok: true, data: "registrado" },
     logRun: async () => {},
     now: () => new Date(),
     tools: {
@@ -84,7 +87,7 @@ async function runCase(c: EvalCase) {
     resolvedAt: t.situacao === "resolved" ? new Date() : null,
     createdAt: new Date(),
     canReopen: t.situacao === "resolved",
-    inApp: false,
+    inApp: t.inApp ?? false,
   }));
   const { output, run, updated } = await runSupportAgent(
     { phone: PHONE, text: c.mensagem, messageId: "eval", history: c.historico ?? [], ctx: { phone: PHONE, sender, tenantId, verified: false, tickets } },

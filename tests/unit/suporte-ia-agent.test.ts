@@ -437,7 +437,24 @@ describe("chamados", () => {
     const { deps, requests } = setup([ok]);
     await runSupportAgent(input(ctx), deps);
     expect(requests[0]!.system[1]!.text).toContain('Chamados desta pessoa: #1042 "Lembrete não está saindo" (Em andamento).');
-    expect(PROMPT_VERSION).toBe("suporte-v6");
+    expect(PROMPT_VERSION).toBe("suporte-v7");
+  });
+
+  it("chamado respondido no sistema leva o link no contexto", async () => {
+    const { deps, requests } = setup([ok]);
+    await runSupportAgent(input({ ...owner, tickets: [{ ...mine, status: "waiting", inApp: true }] }), deps);
+    expect(requests[0]!.system[1]!.text).toContain(
+      '#1042 "Lembrete não está saindo" (Esperando você, responde em https://app.bubbly.app.br/ajustes/suporte?chamado=1042).',
+    );
+  });
+
+  it("so_no_sistema volta como erro ao modelo e não conta como atualizado", async () => {
+    const { deps, requests } = setup([update(1042), ok]);
+    vi.mocked(deps.updateTicket).mockResolvedValue({ ok: false, data: "so_no_sistema" });
+    const r = await runSupportAgent(input(ctx), deps);
+    expect(requests[1]!.messages.at(-1)!.content).toMatchObject([{ is_error: true, content: '"so_no_sistema"' }]);
+    expect(r.updated).toBeUndefined();
+    expect(r.onlyInSystem).toBe(1042);
   });
 
   it("handoff leva o título cortado em 60 e o chamado da pessoa", async () => {

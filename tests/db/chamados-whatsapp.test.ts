@@ -76,6 +76,11 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     return userId;
   }
 
+  /** Profissional cadastrada sem login: não entra no sistema, segue atendida pelo WhatsApp. */
+  async function professional(tenantId: string, phone: string) {
+    await db`insert into professionals (tenant_id, name, phone_e164) values (${tenantId}, 'x', ${phone})`;
+  }
+
   it("junta a conversa recente na primeira mensagem e abre com o login do telefone", async () => {
     const phone = newPhone();
     const tid = await salon();
@@ -121,6 +126,36 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ title: "Chamado aberto pelo sistema", inApp: true });
     await db`update tenants set closed_at = now() where id = ${tid}`;
     expect((await port.forPhone(phone, new Date()))[0]).toMatchObject({ inApp: false });
+  });
+
+  it("no sistema, nada que chega pelo WhatsApp é gravado", async () => {
+    const phone = newPhone();
+    const tid = await salon();
+    await member(tid, phone);
+    const first = await open(phone, { tenantId: tid });
+    expect(first).toMatchObject({ joined: false, inApp: true });
+    await db`update support_tickets set status = 'waiting', waiting_since = null where number = ${first.number}`;
+    const snapshot = async () => {
+      const { status, waiting_since, confirmed_at } = await ticket(first.number);
+      return { status, waiting_since, confirmed_at, messages: (await messages(first.number)).length };
+    };
+    const before = await snapshot();
+    expect(await open(phone, { tenantId: tid })).toMatchObject({ number: first.number, joined: true, inApp: true });
+    for (const action of ["responder", "confirmar", "reabrir"] as const)
+      expect(await port.update(phone, first.number, action, msg("deu certo"), new Date())).toBe("so_no_sistema");
+    expect(await port.answerWaiting(phone, msg("deu certo"), new Date())).toEqual({ number: first.number, confirmed: false, inApp: true });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("profissional sem login continua gravando pelo WhatsApp", async () => {
+    const phone = newPhone();
+    const tid = await salon();
+    await professional(tid, phone);
+    const first = await open(phone, { tenantId: tid });
+    expect(first).toMatchObject({ inApp: false });
+    expect(await open(phone, { tenantId: tid })).toMatchObject({ number: first.number, joined: true, inApp: false });
+    expect(await port.update(phone, first.number, "responder", msg(), new Date())).toBe("ok");
+    expect(await messages(first.number)).toHaveLength(3);
   });
 
   it("o mesmo webhook duas vezes, inclusive em paralelo, dá um chamado e uma mensagem", async () => {
@@ -184,7 +219,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     expect(await port.answerWaiting(phone, msg(), new Date())).toBeNull();
 
     await db`update support_tickets set confirmed_at = null where number = ${number}`;
-    expect(await port.answerWaiting(phone, msg("é na agenda"), new Date())).toEqual({ number, confirmed: false });
+    expect(await port.answerWaiting(phone, msg("é na agenda"), new Date())).toEqual({ number, confirmed: false, inApp: false });
     expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null });
 
     const old = newPhone();
@@ -326,7 +361,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
         from support_tickets where number = ${n}`;
     }
     const answer = msg("a agenda");
-    for (let i = 0; i < 2; i++) expect(await port.answerWaiting(phone, answer, new Date())).toEqual({ number: a.number, confirmed: false });
+    for (let i = 0; i < 2; i++) expect(await port.answerWaiting(phone, answer, new Date())).toEqual({ number: a.number, confirmed: false, inApp: false });
     expect((await ticket(a.number)).status).toBe("open");
     expect((await ticket(b.number)).status).toBe("waiting");
     expect((await messages(a.number)).filter((m) => m.body === "a agenda")).toHaveLength(1);
@@ -347,7 +382,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     const number = await checking(phone);
     const answer = msg("Deu certo!");
     for (let i = 0; i < 2; i++) {
-      expect(await port.answerWaiting(phone, answer, new Date())).toEqual({ number, confirmed: true });
+      expect(await port.answerWaiting(phone, answer, new Date())).toEqual({ number, confirmed: true, inApp: false });
     }
     const row = await ticket(number);
     expect(row).toMatchObject({ status: "resolved", waiting_since: null });
@@ -360,20 +395,20 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
     const phone = newPhone();
     const number = await checking(phone, waStatus);
     expect(await port.update(phone, number, "confirmar", msg("sim"), new Date())).toBe("nao_permitido");
-    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: false });
+    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: false, inApp: false });
     expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null, confirmed_at: null });
   });
 
   it("check que saiu pelo WhatsApp: o sim encerra", async () => {
     const phone = newPhone();
     const number = await checking(phone, "sent");
-    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: true });
+    expect(await port.answerWaiting(phone, msg("sim"), new Date())).toEqual({ number, confirmed: true, inApp: false });
   });
 
   it("num check, outra resposta volta para Aberto", async () => {
     const phone = newPhone();
     const number = await checking(phone);
-    expect(await port.answerWaiting(phone, msg("não deu certo"), new Date())).toEqual({ number, confirmed: false });
+    expect(await port.answerWaiting(phone, msg("não deu certo"), new Date())).toEqual({ number, confirmed: false, inApp: false });
     expect(await ticket(number)).toMatchObject({ status: "open", resolved_at: null, confirmed_at: null });
   });
 
@@ -398,7 +433,7 @@ d("chamados pelo WhatsApp: telefone, repetição e vínculo (Postgres real)", ()
         select id, 'team', 'qual tela?', 'ask', now() - make_interval(mins => ${minutes}::int)
         from support_tickets where number = ${n}`;
     }
-    expect(await port.answerWaiting(phone, msg("a agenda"), new Date(), a.number)).toEqual({ number: a.number, confirmed: false });
+    expect(await port.answerWaiting(phone, msg("a agenda"), new Date(), a.number)).toEqual({ number: a.number, confirmed: false, inApp: false });
     expect((await ticket(a.number)).status).toBe("open");
     expect((await ticket(b.number)).status).toBe("waiting");
     // Já não espera resposta: nada é gravado, nem em outro
