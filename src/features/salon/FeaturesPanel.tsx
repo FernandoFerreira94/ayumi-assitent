@@ -51,6 +51,8 @@ const SHORTCUTS = [
   { title: "Aniversário", sub: "Ajustes › Mensagens", href: "/ajustes/mensagens#aniversario" },
 ];
 
+const AGENT_SHORTCUT = { title: "Agenda automática", sub: "Ajustes › Agenda automática", href: "/ajustes/agenda-automatica" };
+
 /** O que ainda não existe: aparece apagado, sem interruptor. Entregou, sai daqui e vira atalho ou interruptor. */
 const SOON = ["Avaliação", "Anamnese", "Agenda automática"];
 
@@ -64,10 +66,13 @@ export function FeaturesPanel({
   plan,
   features,
   iosStore,
+  agent,
 }: {
   plan: "individual" | "empresa";
   features: Features;
   iosStore?: boolean;
+  /** Pacote liberado: a Agenda automática vira atalho em vez de "Em breve" */
+  agent?: boolean;
 }) {
   const ios = useIosStoreApp(iosStore);
   const [state, setState] = useState(features);
@@ -119,7 +124,7 @@ export function FeaturesPanel({
           </li>
         ))}
         {state.commissionEnabled ? <PayrollPeriodRow kind={state.payrollPeriod} /> : null}
-        {SHORTCUTS.map((s) => (
+        {[...SHORTCUTS, ...(agent ? [AGENT_SHORTCUT] : [])].map((s) => (
           <li key={s.href} className="border-t border-line">
             <Link href={s.href} className="flex min-h-16 items-center gap-3 px-4 py-3">
               <span className="min-w-0 flex-1">
@@ -137,7 +142,7 @@ export function FeaturesPanel({
           Em breve
         </p>
         <ul className="glass overflow-hidden rounded-[1.75rem]" aria-labelledby="em-breve">
-          {SOON.map((t) => (
+          {SOON.filter((t) => !agent || t !== AGENT_SHORTCUT.title).map((t) => (
             <li key={t} className={`${row} min-h-14 opacity-55`}>
               <span className="min-w-0 flex-1 font-bold">{t}</span>
               <span className="rounded-full bg-soft px-2.5 py-0.5 text-xs font-bold text-primary-text">em breve</span>

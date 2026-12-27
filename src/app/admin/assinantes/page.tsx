@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { monthCostMicros, platformAgentOn } from "@/features/agenda-ia/platform";
+import { getAgentAccounts } from "@/features/admin/agenda-ia-queries";
 import { logAdminAccess } from "@/features/admin/audit";
+import { AgendaIaCard } from "@/features/admin/ui/AgendaIaCard";
 import { requireAdmin } from "@/features/admin/guard";
 import { monthKey, shiftMonth } from "@/features/admin/month";
 import { getCourtesyHistory, getOverview, getPayments, getTestPlanAccounts, BILLING_LIVE } from "@/features/admin/queries";
@@ -21,6 +24,8 @@ export default async function AdminSubscribersPage({ searchParams }: PageProps<"
   const now = new Date();
   const [rows, accounts] = await Promise.all([getOverview(), getTestPlanAccounts()]);
   const row = salao ? (rows.find((r) => r.tenantId === salao) ?? null) : null;
+  const [agentOn, agentCost, agentAccounts] = await Promise.all([platformAgentOn(), monthCostMicros().catch(() => 0), getAgentAccounts()]);
+  const agentCard = <AgendaIaCard enabled={agentOn} monthMicros={agentCost} accounts={agentAccounts} />;
 
   let payments: PaymentRow[] = [];
   let courtesies: CourtesyRow[] = [];
@@ -40,6 +45,7 @@ export default async function AdminSubscribersPage({ searchParams }: PageProps<"
         <div className="grid grid-cols-1 gap-4">
           <BillingPending what="Plano, situação (teste, ativa, em atraso) e vencimento de cada estabelecimento" />
           <TestPlanCard accounts={accounts} />
+          {agentCard}
         </div>
       </AdminShell>
     );
@@ -49,6 +55,7 @@ export default async function AdminSubscribersPage({ searchParams }: PageProps<"
       <div className="grid grid-cols-1 gap-4">
         <SubscribersView rows={rows} />
         <TestPlanCard accounts={accounts} />
+        {agentCard}
       </div>
       <SubscriberSheet row={row} payments={payments} courtesies={courtesies} courtesyChoices={COURTESY_DAYS} />
     </AdminShell>

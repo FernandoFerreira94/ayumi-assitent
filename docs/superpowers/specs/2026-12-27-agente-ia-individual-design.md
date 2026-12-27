@@ -31,7 +31,7 @@ Além do interruptor: Agendar, Remarcar e Cancelar com três níveis, "Atender q
 1. **O teste passa a ser dentro do app.** A prancha pedia o celular da pessoa, mas no Individual o número conectado é o dela, e ninguém escreve para si mesmo. "Testar a IA" abre uma conversa de mentira com a agenda de verdade, sem gravar nem enviar nada.
 2. **O prazo de mudança já existe no link do cliente.** A IA usa a mesma regra.
 3. **O sinal por Pix com espera de até 2 horas já existe no link.** A IA usa o mesmo caminho.
-4. **O pacote não tinha chave em lugar nenhum.** Ela entra no painel do dono, conta por conta.
+4. **O pacote não tinha chave em lugar nenhum.** Ela entra no painel do dono, conta por conta, com ligar, desligar e prazo livre em dias ou meses, ou sem prazo.
 
 ## Como funciona
 **Quem a IA atende:** clientes cadastrados. Com a chave ligada, também quem não está. Número da equipe e grupos, nunca. Mensagem fora de agenda, preço, serviço, horário ou endereço fica sem resposta. Se a pessoa escreveu ao cliente nas últimas 12 horas, a IA se cala. SAIR não impede resposta a quem escreve pedindo horário.

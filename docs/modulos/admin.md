@@ -81,3 +81,7 @@ Atualizado em 07/12/2026 (main em #384).
 - Com `cacheComponents`, o guard roda dentro do `Suspense` do layout: o 404 de quem está logado e não é admin vem como tela "Não encontramos isto" (meta `noindex`); o status HTTP 404 de verdade só no caso sem login (proxy).
 - Nunca logar código, segredo, telefone, e-mail ou nome. Erros com `errCode(e)`.
 - O painel só lê, com a exceção da cortesia (`grantCourtesyAdminAction`, acima), que escreve em `billing_courtesy_grants`/`billing_subscriptions` e pausa a cobrança no MP por `grantCourtesy`, sempre depois de `requireAdmin` e com registro em `admin_audit_log`.
+
+## Agenda automática (IA)
+
+Cartão em `/admin/assinantes` (`ui/AgendaIaCard.tsx`, aparece com a cobrança ligada ou não): chave geral da IA, gasto do mês e, por conta Individual, liberar, mudar prazo (1 a 730 dias, 1 a 24 meses ou sem prazo) e desligar (`agenda-ia-actions.ts`; prazo em `tenants.addon_agenda_ate`). Auditoria: `agent_addon_on/off`, `agent_platform_on/off`.

@@ -16,6 +16,7 @@
 | `ai_usage` | PK (`tenant_id`, `month` date), `conversations`, `warned_at`, `capped_at` |
 | `ai_runs` | `tenant_id`, `conversation_id` (set null), `output`, `tools` text[], tokens, `cost_micros`, `latency_ms`, `model`, `prompt_version`, `is_test`, `created_at`; sem texto; app_user só INSERT e SELECT |
 | `platform_ai_agent` | linha única (`id` boolean PK CHECK true), `enabled` false, `tenant_day_micros` 300000, `month_micros` 50000000, `updated_by`; sem grant para app_user |
+| `tenants.addon_agenda_ate` | timestamptz nulo = sem prazo; vencido conta como sem o pacote |
 | `messages_kind_check` | acrescenta `'ai'` |
 | `appointments_booked_via_check` | vira `IN ('public','ai')`; tipo no schema `"public" \| "ai"` |
 | `appointments.ai_request_at` | timestamptz: pedido de remarcar ou cancelar feito pela IA |
@@ -40,12 +41,12 @@ overBudget(tenantId, now): Promise<boolean>; // soma de ai_runs do dia e do mês
 `ready` = Individual sem `read_only_since`/`closed_at` e (`tenants.addon_agenda_automatica` ou assinatura viva com `auto_agenda`). O recado usa `tenants.ai_rules`.
 
 - [ ] **1. Testes (falham):**
-  - conta nova é `locked`; com o addon é `ready`; Empresa com addon é `none`; conta em só consulta é `none`
+  - conta nova é `locked`; com o addon é `ready`; addon vencido é `locked`; Empresa com addon é `none`; conta em só consulta é `none`
   - `agentRuns` é falso faltando qualquer uma das quatro condições e quando a leitura lança erro
   - primeira ativação com `public_needs_ok` cria `book: "ask"`; ligar de novo não muda o nível escolhido
   - 150ª conversa devolve `ok` e a 151ª `capped`; duas aberturas simultâneas da mesma conversa contam 1; mês vira à meia-noite de São Paulo
   - conta B não lê nenhuma das tabelas da conta A; `app_user` não altera `addon_agenda_automatica`
 - [ ] **2. Rodar:** `pnpm vitest run tests/db/agenda-ia-config.test.ts tests/unit/agenda-ia-limits.test.ts`. Esperado: FAIL.
 - [ ] **3. Migration, schema e os quatro arquivos.** Rodar de novo. Esperado: PASS.
-- [ ] **4. Painel do dono:** `setAgentAddonAdminAction({ tenantId, on })` na folha do assinante e `setAgentPlatformAdminAction({ on })` em Suporte, com o gasto do mês. As duas passam por `requireAdmin` e `logAdminAccess`. Teste: quem não é admin recebe recusa e nada muda.
+- [ ] **4. Painel do dono:** `setAgentAddonAdminAction({ tenantId, on, amount?, unit? })` na folha do assinante (`unit`: `days` ou `months`, 1 a 730 dias ou 1 a 24 meses; sem `amount` = sem prazo; desligar zera o prazo) e `setAgentPlatformAdminAction({ on })` em Suporte, com o gasto do mês. As duas passam por `requireAdmin` e `logAdminAccess`. Teste: quem não é admin recebe recusa e nada muda.
 - [ ] **5. Commit:** `Agenda automática: banco, acesso e chaves`

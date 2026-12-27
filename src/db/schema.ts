@@ -172,6 +172,8 @@ export const tenants = pgTable("tenants", {
   plan: text("plan").$type<"individual" | "empresa">().notNull().default("individual"),
   /** Adicional Agenda automática (0079), ligado à mão no /admin até a cobrança */
   addonAgendaAutomatica: boolean("addon_agenda_automatica").notNull().default(false),
+  /** Até quando o adicional vale (0174); null = sem prazo */
+  addonAgendaAte: timestamp("addon_agenda_ate", { withTimezone: true }),
   /** Como o sinal é cobrado (0084): "pix_key" = chave Pix + comprovante (hoje); "mercadopago" = página de pagamento */
   depositMode: text("deposit_mode").$type<"pix_key" | "mercadopago">().notNull().default("pix_key"),
   /** Página de pagamento aceita cartão (taxa maior que Pix) */
@@ -583,7 +585,9 @@ export const appointments = pgTable(
     /** Concluído sozinho pelo sistema depois do fim (migration 0064); a dona trocar o status zera */
     autoDoneAt: timestamp("auto_done_at", { withTimezone: true }),
     /** De onde veio (0130): "public" = o próprio cliente marcou pelo link; null = a dona pelo app. Alimenta o sino. */
-    bookedVia: text("booked_via").$type<"public">(),
+    bookedVia: text("booked_via").$type<"public" | "ai">(),
+    /** Pedido de remarcar ou cancelar feito pela IA (0174) */
+    aiRequestAt: timestamp("ai_request_at", { withTimezone: true }),
     /** "Espera meu ok" (0130): o agendamento do link ainda não foi aprovado pela dona; nada automático sai para a cliente */
     awaitingOwner: boolean("awaiting_owner").notNull().default(false),
     /** Reserva do link aguardando pagamento até esta hora (0132); null = nada reservado */
@@ -1924,4 +1928,64 @@ export const welcomeDeliveries = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.channel] })],
+);
+
+/** Agenda automática (0174): configuração da dona. */
+export const aiAgentConfig = pgTable("ai_agent_config", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  guestsOn: boolean("guests_on").notNull().default(false),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const aiAgentLevels = pgTable(
+  "ai_agent_levels",
+  {
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    professionalId: uuid("professional_id").notNull().references(() => professionals.id, { onDelete: "cascade" }),
+    book: text("book").$type<"auto" | "ask" | "off">().notNull().default("auto"),
+    reschedule: text("reschedule").$type<"auto" | "ask" | "off">().notNull().default("auto"),
+    cancel: text("cancel").$type<"auto" | "ask" | "off">().notNull().default("ask"),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.professionalId] })],
+);
+
+export const aiConversations = pgTable(
+  "ai_conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    phone: text("phone").notNull(),
+    clientId: uuid("client_id").references(() => clients.id, { onDelete: "cascade" }),
+    state: text("state").$type<"ai" | "human">().notNull().default("ai"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    replies: integer("replies").notNull().default(0),
+    replyDueAt: timestamp("reply_due_at", { withTimezone: true }),
+    lastInAt: timestamp("last_in_at", { withTimezone: true }),
+    ownerWroteAt: timestamp("owner_wrote_at", { withTimezone: true }),
+    proposal: jsonb("proposal"),
+    proposalAt: timestamp("proposal_at", { withTimezone: true }),
+    misses: integer("misses").notNull().default(0),
+    audios: integer("audios").notNull().default(0),
+    fallbackSent: boolean("fallback_sent").notNull().default(false),
+    handoffReason: text("handoff_reason"),
+    notifyAt: timestamp("notify_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("ai_conversations_tenant_phone").on(t.tenantId, t.phone)],
+);
+
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+    month: date("month", { mode: "string" }).notNull(),
+    conversations: integer("conversations").notNull().default(0),
+    warnedAt: timestamp("warned_at", { withTimezone: true }),
+    cappedAt: timestamp("capped_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.month] })],
 );
