@@ -17,6 +17,7 @@ import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import type { Outcome } from "@/features/wallet/rules";
 import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
 import type { ActionResult } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import { updateStatus } from "./actions";
 import { NotifyAsk } from "./NotifyAsk";
 import { Folhinha } from "@/components/ui/Folhinha";
@@ -208,7 +209,9 @@ export function AppointmentCard({
       );
       setBusy(null);
       if (!res.ok) {
-        notify.error(res.code, () => change(next, undoTo, notifyClient));
+        // "Tentar de novo" de um cancelamento pede a confirmação outra vez
+        const retry = () => (next === "cancelled" ? void cancel(notifyClient) : change(next, undoTo, notifyClient));
+        notify.error(res.code, retry);
         return;
       }
       warnSync(res.data.sync);
@@ -236,6 +239,13 @@ export function AppointmentCard({
         notify.success(LABEL[next]);
       }
     });
+  }
+
+  // Só os botões passam por aqui: `change` também desfaz, e desfazer não pede confirmação
+  async function cancel(notifyClient: boolean) {
+    if (!(await confirmIdentity("Cancelar o horário"))) return;
+    setAsking(false);
+    change("cancelled", status, notifyClient);
   }
 
   // Concluiu pela folha de produtos: mesmo toast e Desfazer do Concluir de um toque (reabrir devolve o estoque)
@@ -332,10 +342,7 @@ export function AppointmentCard({
               title={`Cancelar o horário de ${clientName} às ${time}?`}
               confirmLabel="Cancelar horário"
               busy={pending}
-              onConfirm={(notify) => {
-                setAsking(false);
-                change("cancelled", status, notify);
-              }}
+              onConfirm={(notify) => void cancel(notify)}
               onBack={fecharPergunta}
             />
           ) : (
@@ -351,10 +358,7 @@ export function AppointmentCard({
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => {
-                    setAsking(false);
-                    change("cancelled", status, false);
-                  }}
+                  onClick={() => void cancel(false)}
                   className={`${btn} bg-fail text-white`}
                 >
                   Cancelar horário

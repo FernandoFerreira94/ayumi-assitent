@@ -4,7 +4,9 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Pergunta } from "@/components/ui/Pergunta";
 import { useGlass } from "@/features/glass/useGlass";
-import { unlinkWidgetOnSignOut } from "@/features/native/widget";
+import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
+import { resetLock } from "@/features/native/lock";
+import { setLeaving } from "@/features/native/widget-core";
 import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
 
@@ -15,12 +17,15 @@ import { authClient } from "@/lib/auth-client";
  */
 export async function signOutAndReload(): Promise<boolean> {
   // Antes de sair (ainda logada): o aviso deste aparelho não fica preso ao estúdio
-  await Promise.all([disablePushOnSignOut(), unlinkWidgetOnSignOut()]);
+  await Promise.all([disablePushOnSignOut(), unlinkDeviceOnSignOut()]);
   const res = await authClient.signOut().catch(() => null);
   if (!res || res.error) {
+    setLeaving(false);
     notify.error("NETWORK");
     return false;
   }
+  // Só depois de sair de verdade: se a saída falha, a conta segue aberta e protegida
+  await resetLock();
   window.location.replace("/login");
   return true;
 }

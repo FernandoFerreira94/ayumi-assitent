@@ -8,10 +8,24 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = CAPBridgeViewController()
+        window?.rootViewController = MainViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+
+        AppLock.shared.attach(windowScene)
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        AppLock.shared.didEnterBackground()
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        AppLock.shared.willEnterForeground()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        AppLock.shared.didBecomeActive()
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

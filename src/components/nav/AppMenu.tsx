@@ -1,5 +1,6 @@
 "use client";
 
+import { Iniciais } from "@/components/ui/Iniciais";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -124,7 +125,7 @@ export function AppMenu({
         onClick={open}
         className="avatar relative grid size-11 shrink-0 place-content-center rounded-full text-sm font-bold text-white"
       >
-        {abbr}
+        <Iniciais>{abbr}</Iniciais>
         {/* Selo ☰: deixa claro que o avatar abre o menu */}
         <span
           aria-hidden="true"
@@ -171,7 +172,7 @@ export function AppMenu({
               aria-hidden="true"
               className="avatar grid size-13 shrink-0 place-content-center rounded-full text-[17px] font-bold text-white"
             >
-              {abbr}
+              <Iniciais vivo={shown}>{abbr}</Iniciais>
             </span>
             <div className="min-w-0 flex-1">
               <b className="block truncate text-[17px] leading-tight">{userName ?? "Você"}</b>

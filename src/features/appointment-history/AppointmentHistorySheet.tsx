@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
+import { Gatilho } from "@/components/ui/Gatilho";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
@@ -40,10 +41,10 @@ export function AppointmentHistorySheet({
 
   return (
     <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
-      <Drawer.Trigger className={triggerClassName}>
+      <Gatilho className={triggerClassName}>
         <Icon name="clock" size={18} />
         Histórico
-      </Drawer.Trigger>
+      </Gatilho>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
         <Drawer.Content

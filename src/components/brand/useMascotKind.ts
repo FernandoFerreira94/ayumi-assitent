@@ -9,12 +9,13 @@ function subscribe(onChange: () => void) {
   return () => obs.disconnect();
 }
 
-const read = (): MascotKind => {
+/** O que está aplicado no <html> agora (inclui prévia ainda não salva). Só no navegador. */
+export const currentMascot = (): MascotKind => {
   const m = document.documentElement.dataset.mascot;
   return isMascotKind(m) ? m : DEFAULT_MASCOT;
 };
 
 /** Mascote escolhido (atributo data-mascot do <html>); no servidor, sempre a Bolha. */
 export function useMascotKind(): MascotKind {
-  return useSyncExternalStore(subscribe, read, () => DEFAULT_MASCOT);
+  return useSyncExternalStore(subscribe, currentMascot, () => DEFAULT_MASCOT);
 }

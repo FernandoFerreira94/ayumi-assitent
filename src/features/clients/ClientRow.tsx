@@ -13,6 +13,7 @@ import { openReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { ClientPackages, ClientWallet } from "@/features/wallet/ClientWallet";
 import type { ActionResult } from "@/lib/errors";
+import { confirmIdentity } from "@/features/native/lock";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
 import { grantBirthdayGift } from "./birthday-actions";
 import { Dot } from "@/features/team/Dot";
@@ -34,7 +35,7 @@ import { keepTyped } from "@/lib/keep-typed";
 import { Reserva } from "@/components/ui/Reserva";
 
 const ClientMenu = lazy(() => import("./ClientGlass").then((m) => ({ default: m.ClientMenu })));
-const HoldDelete = lazy(() => import("./ClientGlass").then((m) => ({ default: m.HoldDelete })));
+const SegurarVidro = lazy(() => import("@/components/ui/SegurarVidro"));
 
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 /** Largura de cada botão revelado. */
@@ -437,6 +438,7 @@ export function DeleteSheet({
   const glass = useGlass();
 
   async function confirm() {
+    if (!(await confirmIdentity("Excluir o cliente"))) return;
     setBusy(true);
     const res = await deleteClient(client.id).catch(() => null);
     setBusy(false);
@@ -488,7 +490,7 @@ export function DeleteSheet({
           <div className="grid gap-2">
             {glass ? (
               <Reserva fallback={<div className="skel h-13 rounded-2xl" />} failed={plainDelete}>
-                <HoldDelete busy={busy} onConfirm={() => void confirm()} />
+                <SegurarVidro busy={busy} onConfirm={() => void confirm()} />
               </Reserva>
             ) : (
               plainDelete
