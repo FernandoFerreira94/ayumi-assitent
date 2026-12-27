@@ -185,15 +185,16 @@ export async function applyAuthorizedPayment(
       .where(eq(billingSubscriptions.mpPreapprovalId, mpSubscriptionId))
       .for("update");
     if (!sub) return { applied: "ignored" as const };
-    if (ap.amountCents !== sub.amountCents) return { applied: "ignored" as const };
+    const [existing] = ap.paymentId
+      ? await tx.select().from(billingPayments).where(eq(billingPayments.mpPaymentId, ap.paymentId))
+      : [];
+    if (existing && existing.subscriptionId !== sub.id) return { applied: "ignored" as const };
+    // Pagamento já registrado vale pelo valor da época: o estorno pode chegar depois de o valor da assinatura mudar
+    if (ap.amountCents !== sub.amountCents && ap.amountCents !== existing?.amountCents) {
+      return { applied: "ignored" as const };
+    }
     // Cobrança agendada, ainda sem pagamento no MP: nada a registrar
     if (!ap.paymentId) return { applied: "unchanged" as const, tenantId: sub.tenantId };
-
-    const [existing] = await tx
-      .select()
-      .from(billingPayments)
-      .where(eq(billingPayments.mpPaymentId, ap.paymentId));
-    if (existing && existing.subscriptionId !== sub.id) return { applied: "ignored" as const };
 
     let status: BillingPayStatus = ap.paymentStatus;
     if (existing && FINAL_PAY.includes(existing.status) && !FINAL_PAY.includes(status)) status = existing.status;
