@@ -27,6 +27,7 @@ Atualizado em 07/12/2026 (main em #384).
 | `/ajustes/mensagens` | Central de mensagens (`#mensagens`; inclui parabéns de aniversário automático às 9h, presente de aniversário e o texto do link "complete seu cadastro", 07/12), IA (`#ia`) | [lembretes.md](lembretes.md), `salon/AiRepliesForm` |
 | `/ajustes/expediente` | Expediente (`#expediente`; login de profissional: o expediente dela, `ownAgendaId`) | [vagas.md](vagas.md) |
 | `/ajustes/agendamento` | Agendamento online (`#agendamento`; chave, endereço `/s/<nome>`, serviços e ok da dona, numa folha) | [agendamento-online.md](agendamento-online.md) |
+| `/ajustes/agenda-automatica` | Agenda automática (só a dona, conta Individual liberada; sem liberação a rota volta a Ajustes) | [agenda-automatica.md](agenda-automatica.md) |
 | `/pagamentos?aba=configurar` (desde 03/12 a linha Pagamentos de Ajustes leva à página própria Pagamentos, fora de Ajustes; `/ajustes/pagamentos` virou só redirecionamento) | Conta Mercado Pago, sinal, extrato do mês | [carteira.md](carteira.md) |
 | `/ajustes/suporte` | Ajuda e suporte (conversa com o dono, dúvidas comuns) | [suporte.md](suporte.md) |
 | `/perfil#endereco` (atalho; `/ajustes/endereco` redireciona) | Endereço do estúdio (`#endereco`) | `salon/AddressCard` |

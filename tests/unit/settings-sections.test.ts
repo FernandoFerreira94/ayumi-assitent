@@ -20,7 +20,7 @@ describe("seções de Ajustes", () => {
   it("toda seção mora embaixo de /ajustes (endereço fica só no Meu perfil); Pagamentos virou página própria", () => {
     for (const [k, s] of Object.entries(SECTIONS)) {
       if (k === "pagamentos") expect(s.href).toBe("/pagamentos?aba=configurar");
-      else expect(s.href).toMatch(/^\/ajustes\/[a-z]+$/);
+      else expect(s.href).toMatch(/^\/ajustes\/[a-z-]+$/);
     }
     expect(SECTIONS).not.toHaveProperty("endereco");
   });
