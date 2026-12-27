@@ -97,6 +97,7 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
       <div className={`${vidro ? "contents " : ""}md:mb-4 md:grid md:grid-cols-2 md:items-stretch md:gap-3 lg:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] lg:gap-4`}>
         <div className={`${vidro ? "contents md:block " : ""}md:col-span-2 md:[&>div]:mb-0 lg:col-span-1`}>
           <DayHero
+            name={userName?.trim().split(/\s+/)[0] || null}
             briefing={dayBriefing(rows, new Date(), date === today)}
             isToday={date === today}
             receivedCents={dayMoney ? receivedCents(moneyRows) : null}

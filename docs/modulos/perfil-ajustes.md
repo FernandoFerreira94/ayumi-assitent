@@ -35,7 +35,7 @@ Equipe e Recursos não são mais seções de Ajustes (segmento 2A: Ajustes = con
 Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/calendarios`). Link velho `/ajustes#google` é redirecionado no cliente (`LegacyHashRedirect`). Actions revalidam com `revalidatePath("/ajustes", "layout")` (lista + seções).
 
 ## Dados
-- `tenants` (nome curto/completo, segmentos, IA, templates, localização), `memberships` (papel e mascote da pessoa).
+- `tenants` (nome curto/completo, segmentos, IA, templates, localização), `memberships` (papel, mascote e `mascot_formal`, o "Mais formal" do mascote), `mascot_bonds` (dias de uso por mascote; nível mostrado em "Mascote e cores").
 
 ## Cuidados
 - Seção nova: entrada em `settings/sections.ts` (+ âncora em `LEGACY_HASH` se substituir algo), linha na lista, `loading.tsx`, passo no `tour/steps.ts` e teste em `tests/e2e/ajustes.spec.ts`.
