@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, sheetClass, SidePanelClose, useSheetSide } from "@/components/ui/AdaptiveSheet";
 
@@ -11,6 +11,7 @@ export function PlanSheetShell({
   title,
   description,
   busy = false,
+  titleRef,
   children,
 }: {
   open: boolean;
@@ -18,6 +19,8 @@ export function PlanSheetShell({
   title: string;
   description: ReactNode;
   busy?: boolean;
+  /** Para levar o foco ao título quando a folha troca de etapa. */
+  titleRef?: Ref<HTMLHeadingElement>;
   children: ReactNode;
 }) {
   const side = useSheetSide();
@@ -40,7 +43,9 @@ export function PlanSheetShell({
         >
           <SidePanelClose />
           <div className="px-5 md:px-0">
-            <Drawer.Title className="pr-12 text-xl font-bold">{title}</Drawer.Title>
+            <Drawer.Title ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="pr-12 text-xl font-bold outline-none">
+              {title}
+            </Drawer.Title>
             <Drawer.Description className="pb-3 text-sm font-semibold text-muted">{description}</Drawer.Description>
           </div>
           <div className={SHEET_SCROLL}>{children}</div>
