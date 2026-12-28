@@ -1,10 +1,14 @@
 # Widget "Próximo horário" (Android)
 
-Atualizado em 15/12/2026 (branch `claude/widget-agenda-android`, ainda não na main).
+Na main e publicado na Play Store desde a versão 4 do app (15/12).
 
 **Em linguagem simples:** um quadradinho na tela inicial do Android que mostra o próximo cliente, o horário e quantos faltam hoje, sem abrir o app. Só lê a agenda; tocar nele abre `/agenda`. Existe só no app Android da loja (build novo); iPhone, PWA e app antigo não mudam.
 
 **Finalidade:** a profissional vê o próximo atendimento de relance. O servidor entrega hoje e amanhã já formatados; o Android guarda a última agenda e recalcula a tela sozinho, sem rede, a cada virada de horário.
+
+## Aviso no primeiro acesso
+
+A última tela da entrada (`InstallScreen` em `onboarding/EntryFlow.tsx`) e o "Tudo pronto" do profissional (`ProfessionalSetupFlow`) ensinam a pôr o widget quando o aparelho tem o plugin (`native/use-has-widget.ts`, textos em `native/widget-hint.ts`). No Android pelo navegador, uma linha sob o selo da Play Store diz que pelo app o próximo horário fica na tela. No iPhone não se promete widget: só o ícone na tela inicial.
 
 ## Arquivos
 
