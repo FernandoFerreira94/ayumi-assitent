@@ -9,7 +9,8 @@ const rule = async (page: import("@playwright/test").Page, name: RegExp) => {
 };
 
 test("Pagamentos: Ajustes leva à página nova, regras salvam nas folhas e continuam salvas", async ({ page }) => {
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=atendimento");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   await expect(page.getByRole("link", { name: /^Pagamentos/ })).toContainText("Sinal 30%");
   await page.getByRole("link", { name: /^Pagamentos/ }).click();
   await expect(page).toHaveURL(/\/pagamentos\?aba=configurar/);

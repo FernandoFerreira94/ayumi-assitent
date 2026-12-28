@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 // O CI roda sem BILLING_ENABLED: a seção Plano não existe para ninguém
 test.describe("Plano com a cobrança desligada (padrão)", () => {
   test("a lista de Ajustes não tem a linha Plano", async ({ page }) => {
-    await page.goto("/ajustes");
+    await page.goto("/ajustes?aba=conta");
     await expect(page.getByRole("heading", { level: 1, name: "Ajustes" })).toBeVisible();
     await expect(page.getByRole("link", { name: /^Plano/ })).toHaveCount(0);
   });

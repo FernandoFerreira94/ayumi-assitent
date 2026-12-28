@@ -20,6 +20,15 @@ export const SECTIONS = {
 
 export type SectionKey = keyof typeof SECTIONS;
 
+/** Abas da lista de Ajustes, na ordem em que aparecem. */
+export type AbaAjustes = "conexoes" | "atendimento" | "conta";
+export const ABA_TITULO: Record<AbaAjustes, string> = { conexoes: "Conexões", atendimento: "Atendimento", conta: "Conta" };
+
+/** Aba de `?aba=`; desconhecida ou que a pessoa não vê cai na primeira visível. */
+export function abaDe(valor: string | null, visiveis: AbaAjustes[]): AbaAjustes {
+  return visiveis.find((a) => a === valor) ?? visiveis[0] ?? "conexoes";
+}
+
 /** Âncoras da página única antiga (`/ajustes#google`) → tela nova. Mantém links salvos e avisos antigos. */
 const LEGACY_HASH: Record<string, string> = {
   whatsapp: `${SECTIONS.whatsapp.href}#whatsapp`,

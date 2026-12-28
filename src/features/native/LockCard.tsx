@@ -20,7 +20,7 @@ const OPTIONS = [
 
 type Option = (typeof OPTIONS)[number]["key"];
 
-const ROW = "glass flex min-h-16 w-full items-center gap-3 rounded-[1.4rem] px-4 py-3 text-left";
+const ROW = "linha-solta";
 
 /** Ajustes > Este aparelho: bloqueio pela confirmação do celular. Só existe no app da loja que traz o plugin. */
 export function LockCard() {
@@ -82,8 +82,9 @@ export function LockCard() {
   return (
     <Drawer.Root direction={side} open={sheetOpen} onOpenChange={setSheetOpen}>
       {status.available ? (
-        <Drawer.Trigger className={`${ROW} active:bg-soft`}>
+        <Drawer.Trigger className={ROW}>
           <RowContent
+            grande
             icon="lock"
             tint="lavender"
             title="Bloqueio do app"
@@ -94,6 +95,7 @@ export function LockCard() {
       ) : (
         <div className={ROW}>
           <RowContent
+            grande
             icon="lock"
             tint="gray"
             title="Bloqueio do app"

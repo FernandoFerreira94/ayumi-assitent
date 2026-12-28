@@ -174,7 +174,7 @@ test("suporte: o dono responde e resolve um chamado, troca o número e publica a
   await sp.goto("/agenda");
   await expect(news).toBeVisible();
   await sp.goto("/ajustes");
-  await expect(sp.getByText("1 nova")).toBeVisible();
+  await expect(sp.getByText("1 nova").filter({ visible: true })).toBeVisible();
   // Marcar como lida é uma action depois de abrir: repete até o Painel refletir
   await expect(async () => {
     await sp.goto(`/ajustes/suporte?chamado=${number}`);
