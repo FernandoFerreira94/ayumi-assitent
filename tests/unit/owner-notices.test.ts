@@ -70,7 +70,7 @@ describe("feriados", () => {
   it("estaduais pela UF e municipais pela cidade", () => {
     expect(holidayOn("2026-07-09", "SP")?.scope).toBe("estadual");
     expect(holidayOn("2026-07-09", "RJ")).toBeNull();
-    expect(holidayOn("2026-01-25", "SP", "São Paulo")?.name).toBe("Aniversário de São Paulo");
+    expect(holidayOn("2026-01-25", "SP", "São Paulo")?.name).toBe("Aniversário da Cidade");
     expect(holidayOn("2026-01-25", "SP", "Campinas")).toBeNull();
   });
   it("Natal é data para mandar carinho", () => {

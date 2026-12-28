@@ -1,8 +1,13 @@
 /**
  * Feriados e datas comemorativas do Brasil: uma lista só, em código, usada por todos os salões. Os nacionais
  * e as datas móveis saem do cálculo da Páscoa; os estaduais vêm pela UF e os municipais pela cidade do salão
- * (por enquanto as capitais e cidades grandes; para incluir outra, é só somar uma linha em CITY).
+ * (lista aberta em features/holidays/municipais.json, só no servidor: não importe este arquivo no navegador).
  */
+import MUNICIPAL from "@/features/holidays/municipais.json";
+import { easter, iso, shift } from "@/features/holidays/easter";
+
+export { easter };
+
 export type Holiday = {
   date: string;
   name: string;
@@ -12,34 +17,6 @@ export type Holiday = {
   /** Data boa para mandar um carinho às clientes */
   greet: boolean;
 };
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
-
-/** Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher). */
-export function easter(y: number): string {
-  const a = y % 19;
-  const b = Math.floor(y / 100);
-  const c = y % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return iso(y, month, day);
-}
-
-function shift(date: string, days: number): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 /** N-ésimo domingo do mês (Dia das Mães = 2º de maio, Dia dos Pais = 2º de agosto). */
 function nthSunday(y: number, month: number, n: number): string {
@@ -74,29 +51,16 @@ const STATE: Record<string, Fixed[]> = {
   TO: [[10, 5, "Criação do Tocantins"]],
 };
 
-/** Cidade sem acento e em minúsculas + UF. */
-const CITY: Record<string, Fixed[]> = {
-  "sao paulo/SP": [[1, 25, "Aniversário de São Paulo"]],
-  "rio de janeiro/RJ": [[1, 20, "Dia de São Sebastião"]],
-  "belo horizonte/MG": [[12, 8, "Dia de Nossa Senhora da Conceição"]],
-  "curitiba/PR": [[9, 8, "Dia de Nossa Senhora da Luz"]],
-  "porto alegre/RS": [[2, 2, "Dia de Nossa Senhora dos Navegantes"]],
-  "recife/PE": [[7, 16, "Dia de Nossa Senhora do Carmo"]],
-  "fortaleza/CE": [[8, 15, "Dia de Nossa Senhora da Assunção"]],
-  "salvador/BA": [[12, 8, "Dia de Nossa Senhora da Conceição da Praia"]],
-  "goiania/GO": [[10, 24, "Aniversário de Goiânia"]],
-  "manaus/AM": [[10, 24, "Aniversário de Manaus"]],
-  "florianopolis/SC": [[3, 23, "Aniversário de Florianópolis"]],
-  "campinas/SP": [[7, 14, "Aniversário de Campinas"]],
-  "santos/SP": [[1, 26, "Aniversário de Santos"]],
-  "guarulhos/SP": [[12, 8, "Dia de Nossa Senhora da Conceição"]],
-};
+/** Cidade → [mês, dia, nome?] ou ["e", dias depois da Páscoa, nome?]. Sem nome na fonte = "Feriado municipal". */
+type CityRow = [number | "e", number, string?];
+const CITY = MUNICIPAL as unknown as Record<string, CityRow[]>;
 
+/** Cidade sem acento e em minúsculas + UF. */
 export const cityKey = (city: string, uf: string) =>
   `${city.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase()}/${uf.trim().toUpperCase()}`;
 
-/** Tudo o que cai no ano, já com os locais do salão. Datas repetidas viram uma só (nomes juntos). */
-export function holidaysOf(year: number, uf?: string | null, city?: string | null): Holiday[] {
+/** Cada feriado e data do ano, na ordem nacional, estado, cidade; a mesma data pode aparecer mais de uma vez. */
+export function entriesOf(year: number, uf?: string | null, city?: string | null): Holiday[] {
   const e = easter(year);
   const n = (date: string, name: string, holiday = true, greet = false): Holiday => ({
     date,
@@ -136,12 +100,24 @@ export function holidaysOf(year: number, uf?: string | null, city?: string | nul
     c(iso(year, 12, 31), "Véspera de Ano Novo", false),
   ];
   const u = uf?.trim().toUpperCase();
-  if (u)
-    for (const [m, d, name] of STATE[u] ?? [])
-      list.push({ date: iso(year, m, d), name, scope: "estadual", holiday: true, greet: false });
+  const local = (date: string, name: string, scope: "estadual" | "municipal"): Holiday => ({
+    date,
+    name,
+    scope,
+    holiday: true,
+    greet: false,
+  });
+  if (u) for (const [m, d, name] of STATE[u] ?? []) list.push(local(iso(year, m, d), name, "estadual"));
+  if (u === "RJ") list.push(local(shift(e, -47), "Carnaval", "estadual"));
   if (u && city?.trim())
-    for (const [m, d, name] of CITY[cityKey(city, u)] ?? [])
-      list.push({ date: iso(year, m, d), name, scope: "municipal", holiday: true, greet: false });
+    for (const [m, d, name = "Feriado municipal"] of CITY[cityKey(city, u)] ?? [])
+      list.push(local(m === "e" ? shift(e, d) : iso(year, m, d), name, "municipal"));
+  return list;
+}
+
+/** Tudo o que cai no ano, já com os locais do salão. Datas repetidas viram uma só (nomes juntos). */
+export function holidaysOf(year: number, uf?: string | null, city?: string | null): Holiday[] {
+  const list = entriesOf(year, uf, city);
 
   // Junta as datas que coincidem (ex.: Carnaval cai em dois dias, mas cada dia é uma linha)
   const byDate = new Map<string, Holiday>();
