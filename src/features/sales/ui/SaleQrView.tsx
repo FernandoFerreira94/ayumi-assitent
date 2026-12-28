@@ -57,34 +57,35 @@ export function SaleQrView({
     if (next.state === "paid") paid.current();
   }, []);
 
-  const load = useCallback(async () => {
-    setErro(null);
+  const ask = useCallback(async () => {
     let res = await orOffline(saleStatusAction(saleId));
     if (res.ok && res.data.auto && res.data.state === "awaiting" && !res.data.svg)
       res = await orOffline(startSaleQrAction(saleId));
-    if (res.ok) apply(res.data);
-    else setErro(res.code);
-  }, [saleId, apply]);
+    return res;
+  }, [saleId]);
+  const show = useCallback(
+    (res: Awaited<ReturnType<typeof ask>>) => (res.ok ? apply(res.data) : setErro(res.code)),
+    [apply],
+  );
 
+  // Quem usa passa key={saleId}: outra venda começa do zero
   useEffect(() => {
-    setQr(null);
-    setDetail(null);
-    void load();
+    void ask().then(show);
     void orOffline(saleDetailAction(saleId)).then((r) => r.ok && setDetail(r.data));
-  }, [saleId, load]);
+  }, [saleId, ask, show]);
 
   const waiting = qr?.state === "awaiting" && !!qr.svg;
   useEffect(() => {
     if (!waiting) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const ask = setInterval(async () => {
+    const poll = setInterval(async () => {
       if (document.visibilityState !== "visible") return;
       const res = await orOffline(saleStatusAction(saleId));
       if (res.ok) apply(res.data);
     }, EVERY_MS);
     return () => {
       clearInterval(tick);
-      clearInterval(ask);
+      clearInterval(poll);
     };
   }, [waiting, saleId, apply]);
 
@@ -161,7 +162,14 @@ export function SaleQrView({
         <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-base font-semibold text-fail">
           {messageFor(erro)}
         </p>
-        <Botao type="button" onClick={() => void load()} className={TINTA}>
+        <Botao
+          type="button"
+          onClick={() => {
+            setErro(null);
+            void ask().then(show);
+          }}
+          className={TINTA}
+        >
           Tentar de novo
         </Botao>
       </div>

@@ -29,16 +29,18 @@ const quando = new Intl.DateTimeFormat("pt-BR", {
 export function SaleDetailSheet({ saleId, onClose }: { saleId: string | null; onClose: () => void }) {
   // A folha que fecha guarda a última venda: sem isso o conteúdo some no meio da animação
   const [shownId, setShownId] = useState(saleId);
-  if (saleId && saleId !== shownId) setShownId(saleId);
   const [d, setD] = useState<Detail | null>(null);
   const [erro, setErro] = useState<ErrorCode | null>(null);
+  if (saleId && saleId !== shownId) {
+    setShownId(saleId);
+    setD(null);
+    setErro(null);
+  }
   const [ask, setAsk] = useState<Pergunta | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!saleId) return;
-    setD(null);
-    setErro(null);
     void orOffline(saleDetailAction(saleId)).then((r) => (r.ok ? setD(r.data) : setErro(r.code)));
   }, [saleId]);
 

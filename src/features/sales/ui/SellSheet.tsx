@@ -67,12 +67,9 @@ export function SellSheet({ open, initial, onClose }: { open: boolean; initial: 
   const [busy, setBusy] = useState(false);
   const [stockLines, setStockLines] = useState<SalePreview["lines"]>([]);
   const [resto, setResto] = useState<Resto | null>(null);
-  // "Cobrar o resto agora": depois de recarregar, o resumo abre sozinho
-  const [conferirJa, setConferirJa] = useState(false);
 
-  async function load(first: boolean) {
-    setErro(null);
-    const res = await orOffline(sellOptionsAction(initial.appointmentId));
+  const fetchOptions = () => orOffline(sellOptionsAction(initial.appointmentId));
+  function apply(res: Awaited<ReturnType<typeof fetchOptions>>, first: boolean) {
     if (!res.ok) return setErro(res.code);
     setData(res.data);
     if (!first) return;
@@ -82,8 +79,9 @@ export function SellSheet({ open, initial, onClose }: { open: boolean; initial: 
       setItems([{ id: initial.productId, qty: 1 }]);
     if (res.data.qr === "none") setComo("dinheiro");
   }
+  const load = async (first: boolean) => apply(await fetchOptions(), first);
   useEffect(() => {
-    void load(true);
+    void fetchOptions().then((res) => apply(res, true));
     // Uma vez por abertura: a folha é remontada a cada vez
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -120,14 +118,13 @@ export function SellSheet({ open, initial, onClose }: { open: boolean; initial: 
     };
   }
 
-  async function conferir(aviso?: string) {
+  async function conferir(aviso?: string, d = draft(total)) {
     setBusy(true);
-    const d = draft(total);
     const res = await orOffline(previewSaleAction(d));
     setBusy(false);
     if (!res.ok) return notify.error(res.code);
     // O preço mudou desde que a folha abriu: vale o do servidor, com aviso
-    const changed = res.data.totalCents !== total;
+    const changed = res.data.totalCents !== d.expectedTotalCents;
     if (changed) void load(false);
     setConf({
       draft: { ...d, expectedTotalCents: res.data.totalCents },
@@ -169,25 +166,27 @@ export function SellSheet({ open, initial, onClose }: { open: boolean; initial: 
     setStep(res.data.status === "paid" ? "paid" : "qr");
   }
 
-  useEffect(() => {
-    if (!conferirJa) return;
-    setConferirJa(false);
-    void conferir();
-    // Roda com o estado já zerado pela cobrança do resto
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conferirJa]);
-
+  /** "Cobrar o resto agora": outra venda, que também passa pelo resumo. */
   async function cobrarResto() {
     if (!resto) return;
-    if (resto.parte === "serv") setItems([]);
+    const serv = resto.parte === "serv";
+    const key = crypto.randomUUID();
+    const d: SaleDraft = {
+      ...draft(resto.valor),
+      requestKey: key,
+      items: serv ? [] : items.map((i) => ({ productId: i.id, qty: i.qty })),
+      discountCents: 0,
+      chargeService: serv,
+    };
+    if (serv) setItems([]);
     setParte("tudo");
     setDesconto("");
     setResto(null);
-    setRequestKey(crypto.randomUUID());
+    setRequestKey(key);
     setSaleId(null);
     setStep("form");
     await load(false);
-    setConferirJa(true);
+    await conferir(undefined, d);
   }
 
   async function abrirMais() {
@@ -210,6 +209,7 @@ export function SellSheet({ open, initial, onClose }: { open: boolean; initial: 
     return (
       <Folha open={open} onClose={onClose} titulo="Mostre ao cliente" sub="A venda só vale quando o Pix cair">
         <SaleQrView
+          key={saleId}
           saleId={saleId}
           onPaid={() => setStep("paid")}
           onGone={onClose}
@@ -310,7 +310,10 @@ export function SellSheet({ open, initial, onClose }: { open: boolean; initial: 
             <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-base font-semibold text-fail">
               {messageFor(erro)}
             </p>
-            <Botao type="button" onClick={() => void load(!data)} className={TINTA}>
+            <Botao type="button" onClick={() => {
+                setErro(null);
+                void load(!data);
+              }} className={TINTA}>
               Tentar de novo
             </Botao>
           </div>

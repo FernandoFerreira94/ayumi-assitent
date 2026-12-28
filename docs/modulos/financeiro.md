@@ -76,3 +76,6 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Tour da página (16/12)
 - `PageTourGate id="financeiro"`: alvos `data-tour="fin-resumo"` (seção Resumo) e `fin-despesa` (botão de lançar). Não abre com `?abrir=` nem na aba Equipe. E2e: `tour-paginas.spec.ts`.
+
+## Vendas de produtos (28/12)
+- Ganhos = serviços + produtos das vendas pagas (`withSales`, `paidSales`); a taxa de cartão da venda soma em "Taxas". O dinheiro do serviço cobrado na venda já está no extrato do cliente, sem somar duas vezes. Ver [vendas.md](vendas.md).
