@@ -75,6 +75,24 @@ describe("segurar explica a ação", () => {
     expect(aberto()).toBeNull();
   });
 
+  it("salvar formulário não vira explicação: toque demorado salva", () => {
+    const envia = vi.fn((e: React.FormEvent) => e.preventDefault());
+    monta(
+      <form onSubmit={envia}>
+        <button type="submit">
+          <span>Salvar</span>
+        </button>
+      </form>,
+    );
+    const el = screen.getByRole("button", { name: "Salvar" });
+    aperta(el.firstElementChild!);
+    passa(1000);
+    fireEvent.pointerUp(el, { pointerId: 1 });
+    fireEvent.click(el);
+    expect(aberto()).toBeNull();
+    expect(envia).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["mover o dedo", (el: Element) => fireEvent.pointerMove(el, { pointerId: 1, clientX: 10, clientY: 21 })],
     ["rolar (pointercancel)", (el: Element) => fireEvent.pointerCancel(el, { pointerId: 1 })],

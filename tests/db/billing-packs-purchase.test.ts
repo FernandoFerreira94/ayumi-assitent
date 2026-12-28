@@ -17,6 +17,7 @@ const gw = {
   updatePreapprovalAmount: vi.fn(),
   pausePreapproval: vi.fn(),
   resumePreapproval: vi.fn(),
+  refundPayment: vi.fn(),
   createPackCheckout: vi.fn(),
   getPayment: vi.fn(),
   findPayments: vi.fn(),

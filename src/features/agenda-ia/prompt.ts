@@ -1,6 +1,7 @@
 // Texto fixo (vai em cache) e o bloco variável. Nada de id, telefone ou outro cliente aqui.
 import { addDays, formatBRL, todayStr, toInstant } from "@/lib/dates";
 import { LEVEL_LABEL, type Levels } from "./config-rules";
+import { DEFAULT_VOICE, voiceLine, type Voice } from "./voice";
 
 export const PROMPT_VERSION = "agenda-v3";
 
@@ -34,6 +35,7 @@ export type AgentContext = {
   windowDays: number;
   waitlistOn: boolean;
   pending: string | null;
+  voice?: Voice;
 };
 
 /** O que veio de texto livre não pode fechar o bloco de contexto. */
@@ -49,6 +51,7 @@ export function contextBlock(c: AgentContext, now: Date): string {
   const lines = [
     `Hoje: ${weekday.format(now)}, ${todayStr(now)}. Agenda aberta para os próximos ${c.windowDays} dias.`,
     `Próximos dias: ${nextDays(now)}.`,
+    voiceLine(c.voice ?? DEFAULT_VOICE),
     `Estabelecimento: ${clean(c.salon.name)}.`,
     c.salon.address ? `Endereço: ${clean(c.salon.address)}.` : "Endereço: não informado.",
     `Funcionamento: ${c.salon.hours.join("; ") || "não informado"}.`,

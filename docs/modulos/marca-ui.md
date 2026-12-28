@@ -42,7 +42,7 @@ Peças, chave, padrão das telas e cuidados: [liquid-glass](liquid-glass.md). Le
 
 ## Cuidados
 
-- **Segurar explica a ação** (`features/ajuda-acoes`, um ouvinte no layout do app): 0,5 s parado num botão abre o diálogo sem executar. Textos no `catalogo/`, por nome do botão ou `data-ajuda`; o que não é ação fica em `sem-ajuda.ts`. Ficam de fora `.segurar-excluir`, `.ag-ev`, abas, chaves e opções. A explicação é montada dentro da folha do botão, para o toque nela não fechar a folha.
+- **Segurar explica a ação** (`features/ajuda-acoes`, um ouvinte no layout do app): 0,5 s parado num botão abre o diálogo sem executar. Textos no `catalogo/`, por nome do botão ou `data-ajuda`; o que não é ação fica em `sem-ajuda.ts`. Ficam de fora `.segurar-excluir`, `.ag-ev`, abas, chaves, opções e o botão que envia formulário (Salvar, Criar): toque demorado ali salva. A explicação é montada dentro da folha do botão, para o toque nela não fechar a folha.
 
 - Avatar do topo (`nav/AppMenu.tsx`) tem o selo ☰ (18 px, branco, `data-testid="menu-selo"`, `aria-hidden`) no canto de baixo; o ponto de atenção continua no canto de cima. Lingueta da Gaveta dos Próximos usa `--primary` (roxa, em degradê), não vidro, com o número e "Próximos" em pé; a gaveta usa o fundo quase opaco da `.sheet` para o Painel não aparecer atrás do texto (04/12). No Empresa: chips de 44 px (marcado = `bg-primary`, bolinha na cor da profissional), blocos por profissional em cartão plano (`.next-later-item`, sem vidro sobre vidro) e aviso de mesmo horário em pílula `bg-soft` (`.next-chips` só tira a barra de rolagem).
 

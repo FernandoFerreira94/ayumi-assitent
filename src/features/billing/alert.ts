@@ -5,7 +5,8 @@ import type { PushPayload } from "@/features/push/port";
 export type BillingProblem =
   | "billing_authorization_not_applied"
   | "billing_authorization_not_ours"
-  | "billing_authorization_on_expired";
+  | "billing_authorization_on_expired"
+  | "billing_exit_failed";
 
 const TEXT: Record<BillingProblem, string> = {
   billing_authorization_not_applied:
@@ -14,6 +15,8 @@ const TEXT: Record<BillingProblem, string> = {
     "Autorização com referência que não é da linha: nada foi cancelado. Confira no Mercado Pago.",
   billing_authorization_on_expired:
     "Autorização em link já vencido: será cancelada. Confira se houve cobrança para estornar.",
+  billing_exit_failed:
+    "Conta excluída e o cancelamento ou a devolução ainda não saiu. Seguimos tentando; confira no Mercado Pago (tabela billing_exit_tasks).",
 };
 
 /** Por processo (sem tabela própria): evita repetir o aviso a cada rodada do `billing-sync` ou reenvio do MP. */

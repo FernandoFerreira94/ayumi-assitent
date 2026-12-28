@@ -19,6 +19,7 @@ const ALLOWED: Record<string, string> = {
   // Exportar e apagar os próprios dados continuam liberados durante os 90 dias
   "salon/actions.ts:exportMyData": "exportar dados: liberado no só consulta",
   "salon/actions.ts:deleteAccount": "apagar dados agora: liberado no só consulta",
+  "salon/actions.ts:loadDeletionPlan": "aviso do plano antes de apagar: só leitura",
   // Suporte e sessão do aparelho
   "chamados/actions.ts:openTicketAction": "falar com o suporte",
   "chamados/actions.ts:writeTicketAction": "falar com o suporte",

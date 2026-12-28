@@ -1,4 +1,4 @@
-import { defineRailway, github, group, image, postgres, project, redis, service, volume } from "railway/iac";
+import { bucket, defineRailway, github, group, image, postgres, preserve, project, redis, ref, service, volume } from "railway/iac";
 
 export default defineRailway(() => {
   const ayumiAssitent = github("FernandoFerreira94/ayumi-assitent", { branch: "main", checkSuites: false });
@@ -40,6 +40,27 @@ export default defineRailway(() => {
     replicas: { "us-east4-eqdc4a": 1 },
     domains: ["bubbly.app.br", "www.bubbly.app.br"],
   });
+  const backups = bucket("bubbly-backups", { region: "iad" });
+  // Cron do backup diário (03:00 de Brasília): sobe, envia o dump ao bucket e encerra.
+  const backup = service("bubbly-backup", {
+    source: ayumiAssitent,
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "infra/backup/Dockerfile",
+      watchPatterns: ["/infra/backup/**", "/scripts/backup.ts", "/src/lib/backup.ts", "/src/features/admin/ntfy.ts"],
+    },
+    deploy: { cronSchedule: "0 6 * * *", restartPolicyType: "NEVER" },
+    env: {
+      DATABASE_URL: Postgres.env.DATABASE_URL,
+      BACKUP_BUCKET: ref(backups, "BUCKET"),
+      BACKUP_ENDPOINT: ref(backups, "ENDPOINT"),
+      BACKUP_REGION: ref(backups, "REGION"),
+      BACKUP_ACCESS_KEY_ID: ref(backups, "ACCESS_KEY_ID"),
+      BACKUP_SECRET_ACCESS_KEY: ref(backups, "SECRET_ACCESS_KEY"),
+      NTFY_TOPIC_URL: preserve(),
+    },
+    replicas: { "us-east4-eqdc4a": 1 },
+  });
   const EvolutionAPI = service("Evolution API", {
     source: image("evoapicloud/evolution-api:v2.3.7"),
     build: { buildEnvironment: "V3", builder: "RAILPACK" },
@@ -50,6 +71,6 @@ export default defineRailway(() => {
 
   return project("refreshing-rejoicing", {
     variables: { managed: false },
-    resources: [ayumiAssitent2, distinguishedAcceptance, Postgres, bubblySite, redisVolume, postgresVolume, postgresVolumeOV9S, WhatsAppAPISelfHostEvolutionAPINoMetaApprovalUpdatedNov26],
+    resources: [ayumiAssitent2, distinguishedAcceptance, Postgres, backups, backup, bubblySite, redisVolume, postgresVolume, postgresVolumeOV9S, WhatsAppAPISelfHostEvolutionAPINoMetaApprovalUpdatedNov26],
   });
 });

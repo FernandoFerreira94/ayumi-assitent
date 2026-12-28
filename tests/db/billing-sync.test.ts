@@ -72,6 +72,9 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
       async pausePreapproval() {
         throw new Error("não deve pausar");
       },
+      async refundPayment() {
+        throw new Error("não deve devolver");
+      },
       async resumePreapproval() {
         throw new Error("não deve retomar");
       },
