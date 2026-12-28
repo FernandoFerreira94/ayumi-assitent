@@ -23,6 +23,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | calendar | appointments, hours, team | appointments, dashboard | blocks |
 | calendar-feed | appointments, install, salon, team | api, appointments, blocks, google, payments, settings, team | appointments, blocks, clients, icloud_calendars, professionals, services, tenants |
 | chamados | admin, bolha, google, messaging, notifications, push, reminders, suporte-ia, support, team | admin, settings, suporte-ia, support, worker | — |
+| comandos-dono | admin, ai, billing, bolha, messaging, suporte-ia, support | admin, api, billing, retention | platform_leads, tenants |
 | clients | appointments, fichas, fixed-slots, messaging, native, returns, salon, services, team, waitlist, wallet, whatsapp | api, appointments, contacts, dashboard, fixed-slots, management, messaging, native, owner-notices, wallet, worker | appointments, birthday_gifts, birthday_sends, client_ledger, client_packages, client_profile_links, clients, deposit_proofs, messages, professionals, profile_link_attempts, promotions, services, tenants, unclear_replies |
 | conferencia | appointments, blocks, hours, team, wallet | appointments | appointments, clients, professionals, services, tenants |
 | consumption | appointments, blocks, google, products, team | appointments, services | appointment_products, appointments, clients, products, service_products, services, stock_moves |

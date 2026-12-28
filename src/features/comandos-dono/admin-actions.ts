@@ -1,7 +1,9 @@
 "use server";
 
+import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { getDb } from "@/db/client";
 import { logAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
 import { getSupportPhone } from "@/features/support/contact";
@@ -9,6 +11,7 @@ import { parseSupportPhone } from "@/features/support/contact-rules";
 import { supportMessaging } from "@/features/support/messaging";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { errCode, log } from "@/lib/log";
+import { isUuid } from "@/lib/uuid";
 import { clearOwner, setOwner } from "./owner";
 import { sameOwnerPhone } from "./owner-phone";
 
@@ -54,6 +57,20 @@ export async function disableOwnerCommands(): Promise<ActionResult> {
     return fail("UNKNOWN");
   }
   await logAdminAccess({ userId, action: "owner_commands_off" });
+  revalidatePath("/admin/suporte");
+  return ok();
+}
+
+export async function deleteLead(id: string): Promise<ActionResult> {
+  const { userId } = await requireAdmin();
+  if (!isUuid(id)) return fail("VALIDATION");
+  try {
+    await getDb().execute(sql`delete from platform_leads where id = ${id}`);
+  } catch (e) {
+    log("error", "lead_delete_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+  await logAdminAccess({ userId, action: "lead_deleted" });
   revalidatePath("/admin/suporte");
   return ok();
 }

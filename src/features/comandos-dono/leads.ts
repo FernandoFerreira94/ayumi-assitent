@@ -87,3 +87,9 @@ export async function findAccounts(q: { phone: string | null; email: string | nu
   const email = q.email?.toLowerCase();
   return [...new Set(Array.from(rows).filter((r) => same(r.business) || same(r.phone) || (r.verified && r.email.toLowerCase() === email)).map((r) => r.id))];
 }
+
+/** Os 50 mais novos, para o /admin. */
+export async function listLeads(): Promise<LeadRow[]> {
+  const rows = await getDb().execute(sql`select * from platform_leads order by created_at desc limit 50`);
+  return Array.from(rows).map(toLead);
+}

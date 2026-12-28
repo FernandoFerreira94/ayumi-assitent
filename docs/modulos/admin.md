@@ -57,7 +57,7 @@ Atualizado em 07/12/2026 (main em #384).
 ## Tabelas (migration `0041_admin_access.sql`, sem GRANT para `app_user`)
 - `user."twoFactorEnabled"` e `"twoFactor"` (plugin do Better Auth; segredo e códigos cifrados pelo próprio plugin com o `BETTER_AUTH_SECRET`). Apagar o usuário apaga o 2FA (cascade).
 - `admin_step_up`: sem uso desde 16/12 (a tabela fica; linhas antigas somem com a sessão).
-- `admin_audit_log(user_id, action, target, ip, created_at)`: `view_overview`, `view_security`, `support_phone_changed`, `view_subscribers`, `view_subscriber`, `view_payments`, `export_payments`, `courtesy_granted` (target = id do estabelecimento).
+- `admin_audit_log(user_id, action, target, ip, created_at)`: `view_overview`, `view_security`, `support_phone_changed`, `view_subscribers`, `view_subscriber`, `view_payments`, `export_payments`, `courtesy_granted` (target = id do estabelecimento), `owner_phone_changed`, `owner_commands_off`, `owner_wa_done` (target = id do pedido), `lead_deleted`.
 - Retenção (`features/retention/run.ts`, worker diário): `admin_audit_log` > 365 dias. Ações antigas do 2FA (`step_up_*`, `2fa_enabled`, `backup_codes_regenerated`) continuam com rótulo até saírem.
 
 ## 2FA
