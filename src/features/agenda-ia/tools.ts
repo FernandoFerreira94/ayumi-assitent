@@ -67,7 +67,7 @@ export const AGENDA_TOOL_DEFS: Anthropic.Tool[] = [
   },
   {
     name: "responder",
-    description: "Toda fala com a pessoa sai por aqui. reply: resposta. misunderstood: pergunta curta para entender. handoff: chamar uma pessoa. silent: não é assunto da agenda.",
+    description: "Toda fala com a pessoa sai por aqui. reply: resposta. misunderstood: só quando não deu para entender o que a pessoa escreveu (pergunta comum, como qual serviço ou dia, é reply). handoff: chamar uma pessoa. silent: não é assunto da agenda.",
     input_schema: {
       type: "object",
       properties: {
