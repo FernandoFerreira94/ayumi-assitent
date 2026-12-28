@@ -20,8 +20,7 @@ public class SiriPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func link(_ call: CAPPluginCall) {
-        guard let token = call.getString("token"),
-              token.range(of: "^bub_[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil else {
+        guard let token = deviceToken(call.getString("token")) else {
             call.reject("token inválido")
             return
         }
@@ -46,19 +45,5 @@ public class SiriPlugin: CAPPlugin, CAPBridgedPlugin {
         } else {
             call.resolve([:])
         }
-    }
-
-    /// Só https no mesmo host (e porta) do servidor do app: a chave não pode ir para outro lugar.
-    private func trustedBase(_ base: String?) -> String? {
-        guard let base = base, let url = URLComponents(string: base), let server = bridge?.config.serverURL,
-              url.scheme?.lowercased() == "https",
-              let host = url.host?.lowercased(), host == server.host?.lowercased(),
-              (url.port ?? 443) == (server.port ?? 443),
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
-              url.path.isEmpty || url.path == "/" else {
-            return nil
-        }
-        let port = url.port.map { ":\($0)" } ?? ""
-        return "https://\(host)\(port)"
     }
 }

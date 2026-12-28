@@ -5,5 +5,11 @@
 	<!-- Notificações nativas. TestFlight e App Store usam "production". -->
 	<key>aps-environment</key>
 	<string>production</string>
+	<!-- O do app vem primeiro: é onde a Siri grava. O segundo é o que o widget também lê. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)br.app.bubbly</string>
+		<string>$(AppIdentifierPrefix)br.app.bubbly.shared</string>
+	</array>
 </dict>
 </plist>

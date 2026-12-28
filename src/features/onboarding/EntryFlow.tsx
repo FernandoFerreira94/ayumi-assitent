@@ -24,8 +24,8 @@ import { detectPlatform } from "@/features/install/platform";
 import { isNativeShell } from "@/features/install/platform";
 import { nativePushPlatform } from "@/features/native/push";
 import { lockPlugin, type LockStatus } from "@/features/native/lock";
-import { useHasWidget } from "@/features/native/use-has-widget";
-import { WIDGET_PITCH, WIDGET_STEPS, WIDGET_TITLE } from "@/features/native/widget-hint";
+import { useWidgetSteps } from "@/features/native/use-widget-steps";
+import { WIDGET_PITCH, WIDGET_TITLE } from "@/features/native/widget-hint";
 import { LockScreen } from "./LockScreen";
 import { locationGranted } from "@/features/owner-notices/device-location";
 import { enableDeviceLocation } from "@/features/owner-notices/enable-location";
@@ -73,7 +73,7 @@ function usePushFact(publicKey: string | null): PushFact {
 /** O que ensinar na tela final sobre ter o Bubbly na tela do celular (null: nada). */
 function useInstallHow(): InstallHow | null {
   const install = useInstall();
-  const hasWidget = useHasWidget();
+  const hasWidget = useWidgetSteps() !== null;
   const ua = useSyncExternalStore(noop, () => navigator.userAgent, () => "");
   return installHowFor({ hasWidget, platform: install?.platform ?? null, ua });
 }
@@ -529,8 +529,9 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   const android = how === "android";
   const appStore = how === "app-store";
   const widget = how === "widget";
+  const widgetSteps = useWidgetSteps() ?? [];
   const widgetIcons = ["phone", "plus", "calendar"] as const;
-  const steps: [string, IconName][] = widget ? WIDGET_STEPS.map((label, i) => [label, widgetIcons[i]!]) : [
+  const steps: [string, IconName][] = widget ? widgetSteps.map((label, i) => [label, widgetIcons[i]!]) : [
     ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
     ["Escolha “Abrir no navegador”", "external"],
     ["Entre de novo e instale pelo navegador", "phone"],

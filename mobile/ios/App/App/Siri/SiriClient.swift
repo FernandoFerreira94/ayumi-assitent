@@ -10,19 +10,6 @@ enum SiriClient {
         let fala: String
     }
 
-    /// Sem redirecionamento, para a chave não seguir para outro host: a resposta 3xx vira falha.
-    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest,
-            completionHandler: @escaping (URLRequest?) -> Void
-        ) {
-            completionHandler(nil)
-        }
-    }
-
     static func fala(_ comando: String) async -> String {
         // Sem apagar aqui: read() já limpa a sobra de outra instalação, e uma falha passageira do Keychain não pode
         // derrubar uma chave boa

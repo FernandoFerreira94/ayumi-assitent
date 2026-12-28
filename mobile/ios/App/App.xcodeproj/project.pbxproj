@@ -26,7 +26,54 @@
 		5121B1000000000000000008 /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A1000000000000000008 /* AppLock.swift */; };
 		5121B1000000000000000009 /* LockPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A1000000000000000009 /* LockPlugin.swift */; };
 		5121B100000000000000000A /* LockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5121A100000000000000000A /* LockStore.swift */; };
+		5122B1000000000000000001 /* WidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000001 /* WidgetPlugin.swift */; };
+		5122B1000000000000000002 /* WidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000002 /* WidgetStore.swift */; };
+		5122B2000000000000000002 /* WidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000002 /* WidgetStore.swift */; };
+		5122B3000000000000000002 /* WidgetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000002 /* WidgetStore.swift */; };
+		5122B1000000000000000003 /* NoRedirect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000003 /* NoRedirect.swift */; };
+		5122B2000000000000000003 /* NoRedirect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000003 /* NoRedirect.swift */; };
+		5122B3000000000000000003 /* NoRedirect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000003 /* NoRedirect.swift */; };
+		5122B1000000000000000004 /* TrustedBase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000004 /* TrustedBase.swift */; };
+		5122B2000000000000000005 /* BubblyWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000005 /* BubblyWidget.swift */; };
+		5122B2000000000000000006 /* WidgetAgenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000006 /* WidgetAgenda.swift */; };
+		5122B3000000000000000006 /* WidgetAgenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000006 /* WidgetAgenda.swift */; };
+		5122B2000000000000000007 /* WidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000007 /* WidgetState.swift */; };
+		5122B3000000000000000007 /* WidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000007 /* WidgetState.swift */; };
+		5122B2000000000000000008 /* WidgetClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000008 /* WidgetClient.swift */; };
+		5122B3000000000000000008 /* WidgetClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000008 /* WidgetClient.swift */; };
+		5122B2000000000000000009 /* WidgetScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000009 /* WidgetScreens.swift */; };
+		5122B3000000000000000009 /* WidgetScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000009 /* WidgetScreens.swift */; };
+		5122B200000000000000000A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5122A100000000000000000A /* Assets.xcassets */; };
+		5122B300000000000000000A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5122A100000000000000000A /* Assets.xcassets */; };
+		5122B200000000000000000B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5122A100000000000000000B /* PrivacyInfo.xcprivacy */; };
+		5122B300000000000000000E /* WidgetStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A100000000000000000E /* WidgetStateTests.swift */; };
+		5122B300000000000000000F /* WidgetShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A100000000000000000F /* WidgetShots.swift */; };
+		5122E1000000000000000009 /* BubblyWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5122D1000000000000000001 /* BubblyWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5122E1000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5122F1000000000000000002;
+			remoteInfo = BubblyWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5122E1000000000000000003 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5122E1000000000000000009 /* BubblyWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -50,6 +97,23 @@
 		5121A1000000000000000008 /* AppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
 		5121A1000000000000000009 /* LockPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockPlugin.swift; sourceTree = "<group>"; };
 		5121A100000000000000000A /* LockStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockStore.swift; sourceTree = "<group>"; };
+		5122A1000000000000000001 /* WidgetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPlugin.swift; sourceTree = "<group>"; };
+		5122A1000000000000000002 /* WidgetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetStore.swift; sourceTree = "<group>"; };
+		5122A1000000000000000003 /* NoRedirect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoRedirect.swift; sourceTree = "<group>"; };
+		5122A1000000000000000004 /* TrustedBase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrustedBase.swift; sourceTree = "<group>"; };
+		5122A1000000000000000005 /* BubblyWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubblyWidget.swift; sourceTree = "<group>"; };
+		5122A1000000000000000006 /* WidgetAgenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetAgenda.swift; sourceTree = "<group>"; };
+		5122A1000000000000000007 /* WidgetState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetState.swift; sourceTree = "<group>"; };
+		5122A1000000000000000008 /* WidgetClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetClient.swift; sourceTree = "<group>"; };
+		5122A1000000000000000009 /* WidgetScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetScreens.swift; sourceTree = "<group>"; };
+		5122A100000000000000000A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5122A100000000000000000B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		5122A100000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5122A100000000000000000D /* BubblyWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BubblyWidget.entitlements; sourceTree = "<group>"; };
+		5122A100000000000000000E /* WidgetStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetStateTests.swift; sourceTree = "<group>"; };
+		5122A100000000000000000F /* WidgetShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetShots.swift; sourceTree = "<group>"; };
+		5122D1000000000000000001 /* BubblyWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BubblyWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5122D1000000000000000002 /* BubblyWidgetTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BubblyWidgetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -61,6 +125,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		512292000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		512293000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -69,6 +147,8 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				5122C1000000000000000003 /* BubblyWidget */,
+				5122C1000000000000000004 /* BubblyWidgetTests */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -77,6 +157,8 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				5122D1000000000000000001 /* BubblyWidget.appex */,
+				5122D1000000000000000002 /* BubblyWidgetTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -87,6 +169,8 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				5121C1000000000000000001 /* Siri */,
 				5121C1000000000000000002 /* Lock */,
+				5122C1000000000000000001 /* Widget */,
+				5122C1000000000000000002 /* Shared */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -123,6 +207,49 @@
 			path = Lock;
 			sourceTree = "<group>";
 		};
+		5122C1000000000000000001 /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				5122A1000000000000000001 /* WidgetPlugin.swift */,
+				5122A1000000000000000002 /* WidgetStore.swift */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		5122C1000000000000000002 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				5122A1000000000000000003 /* NoRedirect.swift */,
+				5122A1000000000000000004 /* TrustedBase.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		5122C1000000000000000003 /* BubblyWidget */ = {
+			isa = PBXGroup;
+			children = (
+				5122A1000000000000000005 /* BubblyWidget.swift */,
+				5122A1000000000000000006 /* WidgetAgenda.swift */,
+				5122A1000000000000000007 /* WidgetState.swift */,
+				5122A1000000000000000008 /* WidgetClient.swift */,
+				5122A1000000000000000009 /* WidgetScreens.swift */,
+				5122A100000000000000000A /* Assets.xcassets */,
+				5122A100000000000000000B /* PrivacyInfo.xcprivacy */,
+				5122A100000000000000000C /* Info.plist */,
+				5122A100000000000000000D /* BubblyWidget.entitlements */,
+			);
+			path = BubblyWidget;
+			sourceTree = "<group>";
+		};
+		5122C1000000000000000004 /* BubblyWidgetTests */ = {
+			isa = PBXGroup;
+			children = (
+				5122A100000000000000000E /* WidgetStateTests.swift */,
+				5122A100000000000000000F /* WidgetShots.swift */,
+			);
+			path = BubblyWidgetTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -133,10 +260,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				5122E1000000000000000003 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5122E1000000000000000002 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -145,6 +274,40 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		5122F1000000000000000002 /* BubblyWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5122E1000000000000000004 /* Build configuration list for PBXNativeTarget "BubblyWidget" */;
+			buildPhases = (
+				512292000000000000000001 /* Sources */,
+				512292000000000000000002 /* Frameworks */,
+				512292000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BubblyWidget;
+			productName = BubblyWidget;
+			productReference = 5122D1000000000000000001 /* BubblyWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		5122F1000000000000000003 /* BubblyWidgetTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5122E1000000000000000005 /* Build configuration list for PBXNativeTarget "BubblyWidgetTests" */;
+			buildPhases = (
+				512293000000000000000001 /* Sources */,
+				512293000000000000000002 /* Frameworks */,
+				512293000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BubblyWidgetTests;
+			productName = BubblyWidgetTests;
+			productReference = 5122D1000000000000000002 /* BubblyWidgetTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -179,6 +342,8 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				5122F1000000000000000002 /* BubblyWidget */,
+				5122F1000000000000000003 /* BubblyWidgetTests */,
 			);
 		};
 /* End PBXProject section */
@@ -195,6 +360,23 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				5121B1000000000000000007 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		512292000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5122B200000000000000000A /* Assets.xcassets in Resources */,
+				5122B200000000000000000B /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		512293000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5122B300000000000000000A /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -216,10 +398,51 @@
 				5121B1000000000000000008 /* AppLock.swift in Sources */,
 				5121B1000000000000000009 /* LockPlugin.swift in Sources */,
 				5121B100000000000000000A /* LockStore.swift in Sources */,
+				5122B1000000000000000001 /* WidgetPlugin.swift in Sources */,
+				5122B1000000000000000002 /* WidgetStore.swift in Sources */,
+				5122B1000000000000000003 /* NoRedirect.swift in Sources */,
+				5122B1000000000000000004 /* TrustedBase.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		512292000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5122B2000000000000000002 /* WidgetStore.swift in Sources */,
+				5122B2000000000000000003 /* NoRedirect.swift in Sources */,
+				5122B2000000000000000005 /* BubblyWidget.swift in Sources */,
+				5122B2000000000000000006 /* WidgetAgenda.swift in Sources */,
+				5122B2000000000000000007 /* WidgetState.swift in Sources */,
+				5122B2000000000000000008 /* WidgetClient.swift in Sources */,
+				5122B2000000000000000009 /* WidgetScreens.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		512293000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5122B3000000000000000002 /* WidgetStore.swift in Sources */,
+				5122B3000000000000000003 /* NoRedirect.swift in Sources */,
+				5122B3000000000000000006 /* WidgetAgenda.swift in Sources */,
+				5122B3000000000000000007 /* WidgetState.swift in Sources */,
+				5122B3000000000000000008 /* WidgetClient.swift in Sources */,
+				5122B3000000000000000009 /* WidgetScreens.swift in Sources */,
+				5122B300000000000000000E /* WidgetStateTests.swift in Sources */,
+				5122B300000000000000000F /* WidgetShots.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5122E1000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5122F1000000000000000002 /* BubblyWidget */;
+			targetProxy = 5122E1000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -398,6 +621,78 @@
 			};
 			name = Release;
 		};
+		5122E1000000000000000101 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = BubblyWidget/BubblyWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = BubblyWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = br.app.bubbly.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
+		};
+		5122E1000000000000000102 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = BubblyWidget/BubblyWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = BubblyWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = br.app.bubbly.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Release;
+		};
+		5122E1000000000000000103 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = br.app.bubbly.widget.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5122E1000000000000000104 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @loader_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = br.app.bubbly.widget.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -415,6 +710,24 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5122E1000000000000000004 /* Build configuration list for PBXNativeTarget "BubblyWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5122E1000000000000000101 /* Debug */,
+				5122E1000000000000000102 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5122E1000000000000000005 /* Build configuration list for PBXNativeTarget "BubblyWidgetTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5122E1000000000000000103 /* Debug */,
+				5122E1000000000000000104 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

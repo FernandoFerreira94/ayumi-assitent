@@ -43,6 +43,15 @@ O Google não deixa entrar dentro da WebView. Fluxo (`features/native/handoff-co
 - **Segurança dos dados (Play):** o aparelho guarda uma chave de leitura do widget (escopo `widget`) e a última agenda (primeiro nome do cliente, serviço, horário) em `SharedPreferences` privado (`bubbly_widget`). Ela fica **fora de qualquer cópia de segurança**: excluída em `backup_rules.xml` (`fullBackupContent`) e em `data_extraction_rules.xml` (nuvem e transferência entre aparelhos). Sai do aparelho só para `GET /api/v1/widget/agenda` no domínio do app: o release só aceita o https do próprio host do app (`server.url`); `http://localhost` e `10.0.2.2` só em build debug. Na declaração de Segurança dos dados, o widget cabe em "dados do app (nomes de clientes cadastrados pela própria usuária), coletados para a função do app, não compartilhados"; **conferir** o texto da declaração antes de publicar o build com o widget. Sair da conta apaga a chave e a agenda do aparelho.
 - Lojas: o build com o widget só entra por Codemagic com OK do Fernando. O `android-debug` agora roda `./gradlew testDebugUnitTest` (passo "Testes do widget") antes do `Build`.
 
+## Widget no iPhone: publicar
+Extensão própria, então a Apple pede um App ID e um perfil só dela. Sem o perfil, o `ios-testflight` falha na assinatura.
+1. Portal da Apple: App ID `br.app.bubbly.widget` (sem capacidade extra).
+2. Perfil App Store `bubbly_widget_appstore` para ele, com o certificado `bubbly_distribution`. O perfil do app (`bubbly_appstore_2`) continua valendo.
+3. Codemagic: buscar o perfil novo em Code signing identities.
+4. Subir `MARKETING_VERSION` nos alvos App e BubblyWidget (iguais) se a versão atual já foi aprovada, e rodar `ios-testflight`.
+5. Num iPhone: pôr o widget, marcar um horário e sair do app, sair da conta, trocar de conta.
+6. Publicada, atualizar o guia do suporte (`suporte-ia/guia/ajustes.ts`, `widget-android`), que hoje diz que o iPhone não tem widget.
+
 ## Bloqueio do app
 Pede Face ID, digital, rosto ou a senha do celular para abrir o app e antes de cancelar ou excluir. Desenho: `docs/superpowers/specs/2026-12-26-bloqueio-biometria-design.md`.
 - **Plugin local `BubblyLock`** (contrato em `features/native/lock.ts`, cartão `LockCard.tsx` em Ajustes > Este aparelho; também `onboarding/LockScreen.tsx` e `LockInvite.tsx`, ver `perfil-ajustes.md`). Android, em `br/app/bubbly/lock/`: `LockPlugin`, `AppLock` (capa e pedido, ligado ao ciclo de vida na `MainActivity`), `LockPolicy` (5 minutos), `LockStore` (`bubbly_lock`, fora das cópias de segurança), com `androidx.biometric` 1.1.0. iPhone, em `ios/App/App/Lock/`: `LockPlugin.swift` (registrado em `MainViewController`), `AppLock.swift` (avisado pelo `SceneDelegate`), `LockStore.swift` (`UserDefaults`), `NSFaceIDUsageDescription`.

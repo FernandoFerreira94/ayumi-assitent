@@ -1,0 +1,48 @@
+# App do iPhone num Mac do GitHub: testes e imagens do widget, e o app inteiro compilado (sem assinar nem enviar nada).
+name: iPhone
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/ios/**"
+      - "mobile/package*.json"
+      - "mobile/capacitor.config.json"
+      - .github/workflows/ios.yml
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Dependências da casca
+        working_directory: mobile
+        run: npm ci
+      - name: Copia config e plugins para o projeto iOS
+        working_directory: mobile
+        run: npx cap sync ios
+      - name: Testes e imagens do widget
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/widget"
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          TEST_RUNNER_SHOT_DIR="$RUNNER_TEMP/widget" xcodebuild test -project mobile/ios/App/App.xcodeproj \
+            -scheme BubblyWidgetTests -destination "id=$id" CODE_SIGNING_ALLOWED=NO | tail -n 150
+      - name: Compila o app com o widget
+        run: |
+          set -o pipefail
+          xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -n 80
+          test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app/PlugIns/BubblyWidget.appex"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: widget
+          path: ${{ runner.temp }}/widget
+          if-no-files-found: ignore

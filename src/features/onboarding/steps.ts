@@ -53,8 +53,8 @@ export type DotStep = (typeof DOT_STEPS)[number] | "contacts";
 /**
  * Como este aparelho instala o app (só quando ainda não está instalado): `safari-ios` Compartilhar › Tela de Início,
  * `in-app` navegador interno do Instagram/Facebook/TikTok etc. (precisa abrir no navegador externo antes),
- * `android` Play Store, `app-store` App Store (quando o app do iPhone está na loja), `widget` app Android com o widget
- * "Próximo horário" (o iPhone não tem widget). Sem valor: já instalado, app sem widget ou computador.
+ * `android` Play Store, `app-store` App Store (quando o app do iPhone está na loja), `widget` app da loja que já tem o widget
+ * "Próximo horário". Sem valor: já instalado, app sem widget ou computador.
  */
 export type InstallHow = "safari-ios" | "in-app" | "android" | "app-store" | "widget";
 
