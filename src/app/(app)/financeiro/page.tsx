@@ -10,6 +10,7 @@ import { withTenant } from "@/db/client";
 import { listDay, ownerMoneyRows } from "@/features/appointments/core";
 import { DepositsNote } from "@/features/finance/DepositsNote";
 import { BalancePie } from "@/features/finance/BalancePie";
+import { CashSummary } from "@/features/finance/CashSummary";
 import { listCustomCategories } from "@/features/finance/categories";
 import { catalog } from "@/features/finance/category-ui";
 import { ExpenseGroups } from "@/features/finance/ExpenseGroups";
@@ -29,7 +30,6 @@ import { summarize, withSales } from "@/features/finance/summary";
 import { paidSales, salesTotals } from "@/features/sales/core";
 import { byMonth, monthsUpTo, noShows, topClients } from "@/features/finance/insights";
 import { MonthlyBars } from "@/features/finance/MonthlyBars";
-import { PaymentList } from "@/features/finance/PaymentList";
 import { splitPayments } from "@/features/finance/payments";
 import { cashInRange, feesInRange, getWalletSettings } from "@/features/wallet/core";
 import { walletGuide } from "@/features/wallet/rules";
@@ -322,7 +322,13 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                 </h2>
                 <WalletRulesSheet guide={walletGuide(policy)} className="-my-2 -mr-2" />
               </div>
-              <PaymentList {...pay} cashCents={cash + money.productsCents} />
+              <CashSummary
+                cashCents={cash + money.productsCents}
+                toPayCents={pay.toPayCents}
+                toPayCount={pay.toPay.length}
+                advanceCents={pay.advanceCents}
+                month={ym}
+              />
             </section>
 
             <section aria-labelledby="por-servico" className={card}>

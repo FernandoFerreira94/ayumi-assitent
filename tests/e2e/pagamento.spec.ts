@@ -68,19 +68,21 @@ test("marca pago adiantado ao agendar e depois pelo Financeiro", async ({ page }
   await expect(page.getByRole("button", { name: /A pagar.*Marcar pago/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Financeiro do mês do atendimento: um a pagar e um adiantado
+  // Financeiro do mês do atendimento: só os números; "A receber" leva a Pagamentos no mesmo mês
   await page.goto(`/financeiro?m=${dia.slice(0, 7)}`);
-  await expect(page.getByRole("tab", { name: /A pagar 1/ })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /Adiantado 1/ })).toBeVisible();
+  await page.getByRole("link", { name: /A receber.*1 atendimento/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/pagamentos\\?aba=receber&m=${dia.slice(0, 7)}`));
   await page
-    .getByRole("tabpanel")
+    .getByRole("region", { name: "A receber" })
     .getByRole("button", { name: /Bia Souza/ })
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "Já pagou" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Dinheiro" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Pagamento marcado")).toBeVisible();
-  await expect(page.getByRole("tab", { name: /Adiantado 2/ })).toBeVisible();
+  await expect(page.getByText("Ninguém com pagamento em aberto nesse mês.")).toBeVisible();
+  await page.goto(`/financeiro?m=${dia.slice(0, 7)}`);
+  await expect(page.getByRole("link", { name: /A receber.*0 atendimentos/ })).toBeVisible();
 });
 
 test("sinal ao agendar, receber o resto depois e ver o caixa do mês", async ({ page }) => {
