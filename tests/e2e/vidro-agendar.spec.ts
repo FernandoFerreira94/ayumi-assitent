@@ -130,8 +130,12 @@ test("etapas: o passo atual anda e os feitos ficam marcados", async ({ page, con
   await estudio(context);
   await page.goto(`/calendario?d=${DIA}`);
   await vidroLigado(page);
-  await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   const etapas = page.getByRole("list", { name: /^Passo \d de 4$/ });
+  // O toque pode chegar antes de a página responder
+  await expect(async () => {
+    await page.getByRole("button", { name: "Agendar", exact: true }).first().click({ timeout: 1000 });
+    await expect(etapas).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await expect(etapas.locator('[aria-current="step"]')).toContainText("Cliente");
   await page.getByRole("dialog").getByRole("button", { name: /Maria Souza/ }).last().click();
   await expect(etapas.locator('[aria-current="step"]')).toContainText("Serviço");
