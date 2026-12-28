@@ -6665,3 +6665,15 @@ svg[data-chapeu] .g-fruta {
 @keyframes mascot-x-balanca{to{transform:translate(-9px,-7px)}}
 @keyframes mascot-x-escreve{to{transform:translate(-9px,5px)}}
 @keyframes mascot-x-moeda{50%{transform:scaleX(.2)}}
+
+/* Pizza do saldo (Financeiro): o anel se desenha uma vez. 364.42 = circunferência (r 58). */
+@keyframes pie-draw {
+  from {
+    stroke-dashoffset: 364.42;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pie-draw {
+    animation: pie-draw 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}

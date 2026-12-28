@@ -15,11 +15,22 @@ test("o previsto da agenda abre o Financeiro, que troca de mês e lança um gast
   await page.getByRole("link", { name: "Mês anterior" }).click();
   await expect(page).toHaveURL(/m=\d{4}-\d{2}/);
 
+  const resumo = page.getByRole("region", { name: "Resumo" });
+  await expect(resumo.getByText("Sem movimento")).toBeVisible();
+
   await page.getByRole("button", { name: "Lançar despesa" }).click();
   await page.getByLabel("Valor (R$)").fill("15000");
   await page.getByRole("radio", { name: "Aluguel" }).click();
   await page.getByRole("button", { name: "Lançar", exact: true }).click();
   await expect(page.getByText("Despesa lançada", { exact: true })).toBeVisible();
+  // Gasto sem ganho: a pizza do saldo avisa que passou
+  await expect(resumo.getByText("Passou")).toBeVisible();
+  await expect(resumo.getByText(/As despesas passaram dos ganhos em R\$\s150,00\./)).toBeVisible();
+  // O anel se desenha ao carregar; com "reduzir movimento" aparece pronto
+  const anel = resumo.locator(".pie-draw");
+  await expect(anel).toHaveCSS("animation-name", "pie-draw");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(anel).toHaveCSS("animation-name", "none");
   // Lista em acordeão por categoria: abre Aluguel e vê o gasto
   const grupo = page.getByRole("button", { name: /Aluguel\s*1 despesa/ });
   await expect(grupo).toHaveAttribute("aria-expanded", "false");
