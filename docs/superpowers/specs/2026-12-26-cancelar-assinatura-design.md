@@ -62,3 +62,20 @@ Conta de teste confirmada (`test_user`), cartão de teste, sem dinheiro real.
 - Assinatura `21c8352398304263af3b3c44fffe5671`: cobrada 39,90 (aprovada), baixada para 33,91, pausada, mudança pausada recusada com 400, retomada. Ficou `authorized` em 33,91, uma só cobrança, próxima em 26/01/2027.
 - Assinatura `8decd051637b49348a7986d42d1bacf0`: início em 27/12 19:33, baixada para 33,91 e pausada antes de qualquer cobrança.
 - Falta: depois de 27/12 19:33, rodar `retomar` na segunda, `ler` e ver se há uma cobrança só, de 33,91, e a seguinte um mês depois. Só então juntar.
+
+## Onde parou (27/12/2026, noite): a pausa não dá os 7 dias
+
+Mercado Pago de teste (conta `test_user`, sem dinheiro real):
+
+- Assinatura `8decd051637b49348a7986d42d1bacf0`: início 27/12 19:33 (-04:00), baixada para 33,91 e pausada antes de cobrar; retomada às 20:45 (Brasília), depois da data. Resultado 20 min depois: `authorized`, 33,91, **0 cobranças**, próxima em 27/01/2027. O mês foi pulado: quem aceita ganha um mês, não 7 dias. Vale reler para descartar cobrança atrasada. A cortesia do admin usa a mesma pausa.
+- `PUT` com `next_payment_date`, `auto_recurring.start_date` ou `auto_recurring.free_trial` numa assinatura existente: responde 200 e **ignora**.
+- Assinatura com `start_date` a até 40 min cobra na hora; a 1 dia não cobra antes.
+- Assinatura já paga (`21c8352398304263af3b3c44fffe5671`): baixar, pausar, mudança pausada recusada (400), retomar antes da data: sem cobrança extra.
+
+Pedido do dono: **exatamente 7 dias grátis e 15% na próxima mensalidade**. Opções apresentadas, sem escolha ainda:
+
+- **A (recomendada):** assinatura nova no MP com início 7 dias depois da próxima cobrança, a 33,91, trocando a atual quando autorizada (mesmo caminho do `replacesId` da mudança de plano); volta a 39,90 pelo `pending_change`. O cliente confirma o cartão de novo; nos apps de loja, pelo site.
+- **B:** manter a data e cobrar menos, já embutindo os 7 dias (uns R$ 24,60). Sem cartão de novo, sem dias grátis.
+- **C:** só os 15%.
+
+Também aguarda resposta: desligar só a proposta enquanto ajusta (o cancelar continua). Desenho e plano novos pelas skills Superpowers.
