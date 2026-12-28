@@ -57,7 +57,7 @@ export function connectionItems({ whatsapp, calendar, push, location, hasAddress
       href: hasAddress ? `${SECTIONS.notificacoes.href}#localizacao` : "/perfil#endereco",
     },
   ];
-  if (lock != null) items.push({ key: "bloqueio", label: "Bloqueio", icon: "lock", tint: "lavender", ok: lock, href: "/ajustes" });
+  if (lock != null) items.push({ key: "bloqueio", label: "Bloqueio", icon: "lock", tint: "lavender", ok: lock, href: "/ajustes?aba=conta" });
   return items;
 }
 

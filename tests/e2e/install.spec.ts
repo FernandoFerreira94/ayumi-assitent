@@ -30,7 +30,7 @@ test("aberto pelo ícone (já instalado), o botão some", async ({ page }) => {
         ? ({ ...real(q), matches: true, media: q, addEventListener() {}, removeEventListener() {} } as MediaQueryList)
         : real(q);
   });
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=conta");
   await expect(page.getByRole("button", { name: "Rever o tour do app" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Como instalar o app no celular" })).toHaveCount(0);
 });

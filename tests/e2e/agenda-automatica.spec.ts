@@ -12,7 +12,7 @@ test.afterAll(async () => {
 });
 
 test("liga a IA em Ajustes depois que a conta é liberada", async ({ page }) => {
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=atendimento");
   await expect(page.getByRole("link", { name: /Agenda automática/ })).toHaveCount(0);
 
   const user = (await page.context().cookies()).find((c) => c.name === "better-auth.session_token")!;
@@ -20,7 +20,7 @@ test("liga a IA em Ajustes depois que a conta é liberada", async ({ page }) => 
   const [{ tenant_id: tid }] = await sql`select m.tenant_id from memberships m join session s on s."userId" = m.user_id where s.token = ${token}`;
   await sql`update tenants set addon_agenda_automatica = true, whatsapp_instance = ${"e2e-ia-" + tid} where id = ${tid}`;
 
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=atendimento");
   await page.getByRole("link", { name: /Agenda automática/ }).click();
   const main = page.getByRole("switch", { name: "A IA atende no WhatsApp" });
   await expect(main).toHaveAttribute("aria-checked", "false");

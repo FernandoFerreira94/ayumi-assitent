@@ -2,29 +2,31 @@ import AxeBuilder from "@axe-core/playwright";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
 
-test("Ajustes é uma lista: cada linha abre a sua seção e a seta volta para a lista", async ({ page }) => {
+test("Ajustes em abas: cada linha abre a sua seção e a seta volta para a mesma aba", async ({ page }) => {
   await page.goto("/ajustes");
-  for (const [row, title] of [
-    ["Mensagens para o cliente", "Mensagens"],
-    ["Expediente", "Expediente"],
-    ["Ajuda e suporte", "Ajuda e suporte"],
+  for (const [aba, query, row, title] of [
+    ["Atendimento", "atendimento", "Mensagens para o cliente", "Mensagens"],
+    ["Atendimento", "atendimento", "Expediente", "Expediente"],
+    ["Conta", "conta", "Ajuda e suporte", "Ajuda e suporte"],
   ] as const) {
+    await page.getByRole("tab", { name: aba }).click();
     await page.getByRole("link", { name: new RegExp(`^${row}`) }).click();
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await page.getByRole("link", { name: "Voltar" }).click();
-    await expect(page).toHaveURL(/\/ajustes$/);
+    await expect(page).toHaveURL(new RegExp(`/ajustes\\?aba=${query}$`));
+    await expect(page.getByRole("tab", { name: aba })).toHaveAttribute("aria-selected", "true");
   }
 });
 
-test("Conexões abrem em acordeão ali mesmo, um por vez, com selo de estado", async ({ page }) => {
+test("Conexões abrem em acordeão ali mesmo, um por vez, com o estado na linha", async ({ page }) => {
   await page.goto("/ajustes");
-  const conexoes = page.getByRole("region", { name: "Conexões" });
-  await expect(conexoes.getByText(/de 3 ativas/)).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Conexões" })).toHaveAttribute("aria-selected", "true");
   const whatsapp = page.locator("#ajuste-whatsapp");
   const calendarios = page.locator("#ajuste-calendarios");
-  // Sem WhatsApp no teste: selo diz o estado sem abrir
+  // Sem WhatsApp no teste: a linha diz o estado sem abrir, e o topo cobra
   await expect(whatsapp.locator("[data-tone]")).toBeVisible();
   await expect(calendarios.locator("[data-tone]")).toHaveText("Não conectado");
+  await expect(page.getByRole("heading", { name: /^Falta/ })).toBeVisible();
 
   await whatsapp.click();
   await expect(whatsapp).toHaveAttribute("aria-expanded", "true");
@@ -64,13 +66,15 @@ test("Notificação sem texto longo nem aviso de teste; Ajustes sem histórico d
   await page.goto("/ajustes/notificacoes");
   await expect(page.getByRole("heading", { name: "Notificação" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Enviar aviso de teste" })).toHaveCount(0);
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=conta");
   await expect(page.getByRole("button", { name: "Verificar atualização" })).toBeVisible();
   await expect(page.getByText("O que mudou")).toHaveCount(0);
 });
 
 for (const href of [
   "/ajustes",
+  "/ajustes?aba=atendimento",
+  "/ajustes?aba=conta",
   "/ajustes/whatsapp",
   "/ajustes/calendarios",
   "/ajustes/notificacoes",
@@ -102,11 +106,20 @@ test("Meu perfil mostra o e-mail da conta para a dona e para a gerente", async (
 });
 
 test("Ajustes tem os links de Política de privacidade e Termos do site público", async ({ page }) => {
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=conta");
   const legal = page.getByRole("navigation", { name: "Documentos legais" });
   await expect(legal.getByRole("link", { name: "Política de privacidade" })).toHaveAttribute(
     "href",
     "https://bubbly.app.br/privacidade",
   );
   await expect(legal.getByRole("link", { name: "Termos" })).toHaveAttribute("href", "https://bubbly.app.br/termos");
+});
+
+test("Ajustes em 375 px: as três abas sem rolagem de lado", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  for (const aba of ["conexoes", "atendimento", "conta"]) {
+    await page.goto(`/ajustes?aba=${aba}`);
+    await expect(page.getByRole("tabpanel")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  }
 });

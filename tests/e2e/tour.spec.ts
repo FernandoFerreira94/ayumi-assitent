@@ -44,7 +44,7 @@ test("Pular fecha o tour e dá para rever por Ajustes", async ({ page }) => {
   await card.getByRole("button", { name: "Pular" }).click();
   await expect(card).toBeHidden();
 
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=conta");
   await page.getByRole("button", { name: "Rever o tour do app" }).click();
   await expect(page.getByRole("heading", { name: "Tudo começa aqui" })).toBeVisible();
   await page.keyboard.press("Escape");

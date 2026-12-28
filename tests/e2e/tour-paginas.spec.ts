@@ -107,7 +107,7 @@ test.describe("rever", () => {
   test("Rever o tour do app faz as páginas explicarem de novo", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await semTour(page, "/clientes");
-    await page.goto("/ajustes");
+    await page.goto("/ajustes?aba=conta");
     const reset = gravou(page);
     await page.getByRole("button", { name: "Rever o tour do app" }).click();
     await reset;
