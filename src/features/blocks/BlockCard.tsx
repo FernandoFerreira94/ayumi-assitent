@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
+import { saveHolidayOpen } from "@/features/holidays/actions";
 import { createBlock, deleteBlock } from "./actions";
 import { daysLabel, periodText, type DayRange } from "./days";
 import { orOffline } from "@/lib/or-offline";
@@ -20,11 +21,25 @@ type Props = {
   range?: DayRange | null;
   /** Clientes ainda marcados no período. */
   clashes?: number;
+  /** Folga de feriado: não se remove, abre para atendimento. */
+  holiday?: { date: string; canOpen: boolean };
 };
 
-export function BlockCard({ id, date, start, end, reason, professionalId, range, clashes = 0 }: Props) {
+export function BlockCard({ id, date, start, end, reason, professionalId, range, clashes = 0, holiday }: Props) {
   const [pending, startT] = useTransition();
   const removeLabel = !range ? "Remover" : range.days === 1 ? "Remover o dia" : `Remover os ${range.days} dias`;
+
+  function openHoliday(date: string) {
+    startT(async () => {
+      const res = await orOffline(saveHolidayOpen(date, true));
+      if (!res.ok) return void notify.error(res.code, () => openHoliday(date));
+      notify.undoable("Dia aberto para atendimento", async () => {
+        const back = await orOffline(saveHolidayOpen(date, false));
+        if (back.ok) notify.success("Folga restaurada");
+        else notify.error(back.code);
+      });
+    });
+  }
 
   function remove() {
     startT(async () => {
@@ -84,14 +99,27 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
           </>
         )}
       </div>
-      <Botao
-        type="button"
-        onClick={remove}
-        disabled={pending}
-        className={`btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60 ${range ? "w-full" : ""}`}
-      >
-        {pending ? "Removendo…" : removeLabel}
-      </Botao>
+      {holiday ? (
+        holiday.canOpen ? (
+          <Botao
+            type="button"
+            onClick={() => openHoliday(holiday.date)}
+            disabled={pending}
+            className="btn-glass min-h-11 w-full shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60"
+          >
+            {pending ? "Abrindo…" : "Abrir para atendimento"}
+          </Botao>
+        ) : null
+      ) : (
+        <Botao
+          type="button"
+          onClick={remove}
+          disabled={pending}
+          className={`btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60 ${range ? "w-full" : ""}`}
+        >
+          {pending ? "Removendo…" : removeLabel}
+        </Botao>
+      )}
     </li>
   );
 }

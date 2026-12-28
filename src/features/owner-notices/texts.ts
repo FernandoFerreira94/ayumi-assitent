@@ -111,3 +111,18 @@ export const HOLIDAY_ASK = [
   "Que tal desejar um dia especial aos seus clientes? Toque para ver a mensagem que preparei.",
   "Boa chance para lembrar dos seus clientes com carinho. Toque para ver uma sugestão de mensagem.",
 ];
+
+const WEEKDAY_NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+
+/** "Sexta, 19/03": como o aviso e a pergunta falam o dia do feriado. */
+export const holidayDay = (date: string) =>
+  `${WEEKDAY_NAMES[new Date(`${date}T12:00:00-03:00`).getUTCDay()]}, ${date.slice(8)}/${date.slice(5, 7)}`;
+
+export function holidayOffText(h: { date: string; name: string; clients: number }): NoticeText {
+  const booked =
+    h.clients === 0 ? "" : ` ${plural(h.clients, "cliente já marcado", "clientes já marcados")} nesse dia.`;
+  return {
+    title: `${holidayDay(h.date)}, é feriado`,
+    body: `${h.name} está como folga. Manter assim ou abrir para atendimento?${booked}`,
+  };
+}

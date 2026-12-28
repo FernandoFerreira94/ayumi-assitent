@@ -25,3 +25,5 @@ Spec: `docs/superpowers/arquivo/specs/2026-12-13-horario-fixo-design.md`. Códig
   6. Mexer em um dia só não muda a série; dia cancelado não é recriado.
   7. Encerrar pergunta se cancela os futuros já marcados (padrão sim, sem aviso ao cliente).
 - **Testes:** `tests/db/fixed-slots*.test.ts`, `tests/unit/fixed-slots-*.test.ts(x)`.
+
+- Feriado de folga (28/12) não gera o horário fixo; reabrir o dia apaga o registro em `fixed_slot_misses` e ele volta (ver [vagas.md](../vagas.md)).

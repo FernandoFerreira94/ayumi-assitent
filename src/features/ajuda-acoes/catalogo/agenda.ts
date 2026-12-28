@@ -1,6 +1,10 @@
 import { a } from "./a";
 
 export const AGENDA = [
+  a("feriado-dia", "calendar", "teal", "Folga ou aberto", "Toque para trocar só este feriado. Aberto libera as vagas; folga volta a travar. Quem já está marcado continua."),
+  a("feriado-ano", "calendar", "teal", "Ver o ano todo", "Mostra os feriados dos próximos 12 meses. Só mostra, não muda nada.", "Ver o ano todo", "Ver menos feriados"),
+  a("abrir-feriado", "checkCircle", "green", "Abrir para atendimento", "O feriado deixa de ser folga e as vagas voltam. Ninguém é avisado e dá para desfazer.", "Abrir para atendimento", "Abrindo…"),
+  a("manter-folga", "lock", "lavender", "Manter folga", "O dia continua como folga e o aviso é dado como respondido. Ninguém é avisado.", "Manter folga"),
   a("agendar", "calendar", "lavender", "Agendar", "Abre o agendamento de um horário novo. Nada é salvo até você confirmar no fim.", "Agendar", "Novo agendamento", "Continuar agendamento"),
   a("confirmar-agendamento", "calendar", "lavender", "Confirmar agendamento", "Salva o horário na agenda. Se o WhatsApp estiver ligado e o cliente tiver telefone, a mensagem segue o que está no resumo.", "Confirmar agendamento"),
   a("confirmar-horario", "checkCircle", "green", "Confirmar", "Marca o horário como confirmado. Antes você vê o resumo. Nenhuma mensagem é enviada agora."),

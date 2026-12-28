@@ -1,6 +1,7 @@
 "use server";
 
 import { eq } from "drizzle-orm";
+import { syncHolidaysSafe } from "@/features/holidays/run";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/db/client";
 import { tenants } from "@/db/schema";
@@ -66,6 +67,7 @@ export async function saveAddress(_prev: ActionResult | null, form: FormData): P
       .update(tenants)
       .set(addressColumns(a))
       .where(eq(tenants.id, tenantId));
+    await syncHolidaysSafe(tenantId);
     revalidatePath("/perfil");
     revalidatePath("/", "layout");
     return ok();

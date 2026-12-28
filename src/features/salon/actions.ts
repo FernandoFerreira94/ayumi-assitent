@@ -10,6 +10,7 @@ import { fail, ok, type ActionResult } from "@/lib/errors";
 import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
+import { syncHolidaysSafe } from "@/features/holidays/run";
 import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
 import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
@@ -98,6 +99,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
         ...(addr.address ? addressColumns(addr.address) : {}),
       })
       .where(eq(tenants.id, tenantId));
+    if (addr.address) await syncHolidaysSafe(tenantId);
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
     if (firstTime && p.data.businessPhone) {

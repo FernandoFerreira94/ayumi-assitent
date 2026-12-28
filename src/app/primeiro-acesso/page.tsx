@@ -1,3 +1,4 @@
+import { canAs } from "@/features/team/permissions";
 import type { Metadata } from "next";
 import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -51,6 +52,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
         fullAddress: tenants.address,
         segments: tenants.segments,
         locationSource: tenants.locationSource,
+        holidaysOff: tenants.holidaysOff,
         cep: tenants.addressCep,
         street: tenants.addressStreet,
         number: tenants.addressNumber,
@@ -98,6 +100,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
         }}
         profileComplete={status.profileComplete}
         onboardingPending={status.onboardingPending}
+        holidaysOff={canAs({ role, professionalId }, "salon.settings") ? (salon?.holidaysOff ?? true) : null}
         initialWeek={week}
         messages={messages}
         messageAddress={salon?.fullAddress ?? ""}

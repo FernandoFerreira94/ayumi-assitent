@@ -3,11 +3,20 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import type { HolidayAskInfo } from "@/features/holidays/core";
+import { HolidayAsk } from "@/features/holidays/HolidayAsk";
 import { Botao } from "@/components/ui/Botao";
 import { loadNotice } from "./actions";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 
-type Notice = { id: string; kind: string; title: string; body: string; detail: string | null };
+type Notice = {
+  id: string;
+  kind: string;
+  title: string;
+  body: string;
+  detail: string | null;
+  holiday?: HolidayAskInfo | null;
+};
 
 /**
  * `?aviso=<id>`: tocar no aviso do roteiro da semana ou de uma data comemorativa abre o texto completo num
@@ -74,6 +83,9 @@ export function NoticeHost() {
       className="notif-dialog"
     >
       <div className="status-fill" aria-hidden="true" />
+      {notice.holiday ? (
+        <HolidayAsk noticeId={notice.id} holiday={notice.holiday} onClose={close} />
+      ) : (
       <div className="notif-panel grid max-h-[min(86dvh,720px)] w-[min(92vw,400px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 rounded-[28px] p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -138,6 +150,7 @@ export function NoticeHost() {
           </Botao>
         )}
       </div>
+      )}
     </dialog>
   );
 }

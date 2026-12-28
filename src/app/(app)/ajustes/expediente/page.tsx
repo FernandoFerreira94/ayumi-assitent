@@ -4,11 +4,13 @@ import { asc, eq } from "drizzle-orm";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
-import { professionals } from "@/db/schema";
+import { professionals, tenants } from "@/db/schema";
+import { listHolidays, placeOf } from "@/features/holidays/core";
+import { HolidaysCard } from "@/features/holidays/HolidaysCard";
 import { getHours } from "@/features/hours/core";
 import { HoursForm } from "@/features/hours/HoursForm";
 import { canOpenPath } from "@/features/team/access";
-import { hoursAgendaId } from "@/features/team/permissions";
+import { canAs, hoursAgendaId } from "@/features/team/permissions";
 import { requireTenant } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Expediente" };
@@ -17,13 +19,15 @@ export const metadata: Metadata = { title: "Expediente" };
 export default async function ExpedientePage() {
   const me = await requireTenant();
   const own = hoursAgendaId(me);
-  const { week, pros } = await withTenant(me.tenantId, async (tx) => ({
+  const { week, pros, salon, holidays } = await withTenant(me.tenantId, async (tx) => ({
     week: await getHours(tx, own),
     pros: await tx
       .select({ id: professionals.id, name: professionals.displayName })
       .from(professionals)
       .where(eq(professionals.active, true))
       .orderBy(asc(professionals.position), asc(professionals.createdAt)),
+    salon: (await tx.select().from(tenants).where(eq(tenants.id, me.tenantId)))[0],
+    holidays: await listHolidays(tx),
   }));
   // Com equipe o título diz de quem é; os outros horários ficam na Equipe
   const team = pros.length >= 2;
@@ -43,6 +47,12 @@ export default async function ExpedientePage() {
           </Link>
         ) : null}
       </section>
+      <HolidaysCard
+        on={salon?.holidaysOff ?? true}
+        place={salon ? placeOf(salon) : { city: null, state: null }}
+        holidays={holidays}
+        canEdit={canAs(me, "salon.settings")}
+      />
     </PageShell>
   );
 }
