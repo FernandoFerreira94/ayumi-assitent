@@ -144,7 +144,8 @@ export async function loadPayView(linkToken: string, now = new Date()): Promise<
       .innerJoin(tenants, eq(tenants.id, paymentsOnline.tenantId))
       .leftJoin(paymentAccounts, eq(paymentAccounts.tenantId, paymentsOnline.tenantId))
       .where(eq(paymentsOnline.linkTokenHash, hashLinkToken(linkToken)));
-    if (!r) return null;
+    // Cobrança de venda (0177) não tem página pública
+    if (!r || r.kind === "sale") return null;
     const connected = r.depositMode === "mercadopago" && r.accountStatus === "active";
     if (r.kind === "package" || r.kind === "package_balance") {
       if (!r.pkgName || r.pkgSessions === null) return null;

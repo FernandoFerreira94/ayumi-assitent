@@ -283,15 +283,18 @@ export async function applyProviderPayment(
   const externalId = `mp:${p.id}`;
   if (d === "refund") return (await reverseProviderPayment(tx, c.id, externalId)) ? "refunded" : "duplicate";
   const appointmentId = c.appointmentId;
+  const clientId = c.clientId;
+  // O banco só deixa a cobrança de venda (tratada à parte) ficar sem cliente
+  if (!clientId) throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem cliente`);
   if (appointmentId === null) {
     // Cobrança de pacote (0128): sem horário, só tem `client_package_id` (o banco exige um dos dois)
     if (c.kind === "package" && c.clientPackageId)
-      return applyPackagePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
+      return applyPackagePayment(tx, { ...c, clientId, clientPackageId: c.clientPackageId }, p, externalId, now);
     if (c.kind === "package_balance" && c.clientPackageId)
-      return applyPackageBalancePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
+      return applyPackageBalancePayment(tx, { ...c, clientId, clientPackageId: c.clientPackageId }, p, externalId, now);
     throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem horário nem pacote`);
   }
-  if (c.kind === "balance") return applyBalancePayment(tx, { ...c, appointmentId }, p, externalId, now);
+  if (c.kind === "balance") return applyBalancePayment(tx, { ...c, clientId, appointmentId }, p, externalId, now);
 
   const [a] = await tx
     .select({ status: appointments.status, startsAt: appointments.startsAt })
@@ -305,7 +308,7 @@ export async function applyProviderPayment(
   const intoAppointment = !!a && wasPending && LIVE.has(a.status) && a.startsAt > now;
   const wrote = await recordPayment(tx, {
     tenantId: c.tenantId,
-    clientId: c.clientId,
+    clientId,
     appointmentId: intoAppointment ? appointmentId : null,
     amountCents: p.amountCents,
     method: p.method,

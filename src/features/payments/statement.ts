@@ -93,7 +93,7 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
       createdAt: paymentsOnline.createdAt,
       expiresAt: paymentsOnline.expiresAt,
       appointmentId: paymentsOnline.appointmentId,
-      clientId: paymentsOnline.clientId,
+      clientId: clients.id,
       clientName: clients.name,
       startsAt: appointments.startsAt,
       apptStatus: appointments.status,
@@ -125,7 +125,7 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
       expiresAt: c.expiresAt,
       reason: null,
       proofId: null,
-      chargeKind: c.chargeKind,
+      chargeKind: c.chargeKind as Exclude<typeof c.chargeKind, "sale">,
     });
   }
 

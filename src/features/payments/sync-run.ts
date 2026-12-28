@@ -81,7 +81,7 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push
               })
               .from(clientPackages)
               .where(eq(clientPackages.id, c.clientPackageId));
-            if (p && !p.cancelledAt) {
+            if (p && !p.cancelledAt && c.clientId) {
               if (c.kind === "package_balance") {
                 if (p.awaiting === null && p.balance !== null)
                   expiredBalances.push({ tenantId: c.tenantId, clientId: c.clientId, cents: c.amountCents });
