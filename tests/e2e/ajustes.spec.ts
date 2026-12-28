@@ -84,6 +84,7 @@ for (const href of [
   "/ajustes/notificacoes",
   "/ajustes/mensagens",
   "/ajustes/expediente",
+  "/ajustes/estabelecimento",
   "/perfil",
 ]) {
   test(`acessibilidade: ${href} sem violações sérias`, async ({ page }) => {

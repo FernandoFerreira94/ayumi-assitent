@@ -102,6 +102,7 @@ describe("Ajustes > Agenda automática", () => {
       reminders: { first: false, hours: 24, secondHours: null },
       wallet: { depositPct: 30, cancelNoticeHours: 24 },
       replies: 0,
+      salon: { name: "Studio", street: null, number: null },
       online: { on: false, slug: null },
       plan: null,
     } as unknown as SettingsFacts;

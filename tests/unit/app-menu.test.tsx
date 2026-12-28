@@ -104,3 +104,10 @@ describe("AppMenu em vidro", () => {
     expect(container.querySelector("dialog li canvas")).toBeNull();
   });
 });
+
+describe("AppMenu: ajuda", () => {
+  it.each(["owner", "professional", "admin", "reception"] as const)("%s acha Ajuda e suporte no menu do celular", (role) => {
+    render(<AppMenu {...base} role={role} />);
+    expect(screen.getByRole("link", { name: "Ajuda e suporte", hidden: true })).toHaveAttribute("href", "/ajustes/suporte");
+  });
+});

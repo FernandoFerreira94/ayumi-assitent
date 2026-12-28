@@ -100,8 +100,7 @@ export function RecentActionsHost() {
                 openId={openId}
                 onOpenRow={(id) => setOpenId((current) => (current === id ? null : id))}
                 onChanged={() => void load()}
-                expandable
-                askId={askId}
+                      askId={askId}
               />
             )}
           </div>

@@ -82,7 +82,7 @@ d("Agenda automática: entrada, fila e limites (Postgres real)", () => {
     expect((await run(later(9))).done).toBe(0);
     await run(later(14));
     expect(callModel).toHaveBeenCalledOnce();
-    expect(sent).toEqual(["Oi! Sou a assistente virtual de Studio Sol. Temos horário na quarta, sim."]);
+    expect(sent).toEqual(["Oi! Sou a Bubbly, assistente virtual de Studio Sol. Temos horário na quarta, sim."]);
     expect(await aiOut()).toHaveLength(1);
     expect((await db`select conversations from ai_usage where tenant_id = ${T}`)[0]!.conversations).toBe(1);
     expect((await convo())!.reply_due_at).toBeNull();

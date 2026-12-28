@@ -1,0 +1,55 @@
+# Bateria da Agenda automática contra a IA real. Gasta créditos: só roda quando muda o que a IA lê, ou na mão.
+name: Bateria da Agenda automática
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - src/features/agenda-ia/prompt.ts
+      - src/features/agenda-ia/tools.ts
+      - src/features/agenda-ia/agent.ts
+      - src/features/ai/haiku.ts
+      - tests/eval/agenda-ia-*.json
+      - scripts/*agenda*
+      - .github/workflows/eval-agenda.yml
+permissions:
+  contents: read
+concurrency:
+  group: eval-agenda-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  bateria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TEM_CHAVE: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - if: env.TEM_CHAVE != 'true'
+        run: echo "::notice::Sem ANTHROPIC_API_KEY nos segredos do repositório, a bateria não rodou."
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      # O segredo só existe nos dois passos que chamam a IA
+      - name: Casos fixos
+        if: env.TEM_CHAVE == 'true'
+        id: fixos
+        continue-on-error: true
+        run: pnpm eval:agenda
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Conversas humanas
+        if: env.TEM_CHAVE == 'true'
+        id: humanas
+        continue-on-error: true
+        run: pnpm eval:agenda:humana
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      # Clientes e estúdio são inventados: pode ficar no log público
+      - name: Conversas
+        if: env.TEM_CHAVE == 'true'
+        run: cat /tmp/agenda-humana.md || true
+      - name: Resultado
+        if: steps.fixos.outcome == 'failure' || steps.humanas.outcome == 'failure'
+        run: exit 1

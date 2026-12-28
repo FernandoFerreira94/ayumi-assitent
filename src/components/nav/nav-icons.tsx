@@ -3,6 +3,12 @@
  * em qualquer lugar. Cada nav embrulha no próprio <svg> (tamanho e espessura dele).
  */
 export const NAV_ICONS = {
+  ajuda: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.7M12 17.2h.01" />
+    </>
+  ),
   painel: (
     <>
       <rect x="3" y="3" width="8" height="8" rx="2.5" />

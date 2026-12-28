@@ -7,6 +7,15 @@ export type Period = "manha" | "tarde" | "noite";
 export type ToolResult = { ok: boolean; data: unknown };
 export type ProposeResult = { ok: true; proposal: Proposal } | { ok: false; reason: string };
 
+const WEEKDAY = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
+
+/** Até 3 dias com TODOS os horários livres: com uma amostra o modelo dizia que horário livre estava ocupado. */
+export function slotsData(days: { date: string; times: string[] }[]) {
+  const found = days.filter((d) => d.times.length).slice(0, 3);
+  const label = (date: string) => `${WEEKDAY.format(new Date(`${date}T12:00:00Z`)).replace("-feira", "")} ${date.slice(8)}/${date.slice(5, 7)} (${date})`;
+  return found.length ? { horarios: found.map((d) => `${label(d.date)}: ${d.times.join(" ")}`) } : "sem_horario";
+}
+
 /** Implementadas em `context.ts` (banco). Os índices chegam já conferidos, começando em 0. */
 export type AgendaTools = {
   slots(i: { services: number[]; from?: string; period?: Period; upcoming?: number }): Promise<ToolResult>;
@@ -25,7 +34,7 @@ const period = { type: "string", enum: ["manha", "tarde", "noite"] } as const;
 export const AGENDA_TOOL_DEFS: Anthropic.Tool[] = [
   {
     name: "ver_horarios",
-    description: "Horários livres de verdade. Use antes de oferecer qualquer horário.",
+    description: "Horários livres de verdade, por dia. Use antes de oferecer qualquer horário; para um dia pedido, passe a_partir_de.",
     input_schema: {
       type: "object",
       properties: { servicos: services, a_partir_de: day, periodo: period, remarcar: upcoming },
@@ -53,8 +62,21 @@ export const AGENDA_TOOL_DEFS: Anthropic.Tool[] = [
   },
   {
     name: "aceitar_proposta",
-    description: "Só quando há proposta aguardando resposta e a pessoa aceitou sem mudar nada.",
+    description: "Só quando há proposta aguardando resposta e a pessoa aceitou o mesmo serviço, dia e hora, com as palavras que for.",
     input_schema: { type: "object", properties: {} },
+  },
+  {
+    name: "responder",
+    description: "Toda fala com a pessoa sai por aqui. reply: resposta. misunderstood: só quando não deu para entender o que a pessoa escreveu (pergunta comum, como qual serviço ou dia, é reply). handoff: chamar uma pessoa. silent: não é assunto da agenda.",
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["reply", "misunderstood", "handoff", "silent"] },
+        text: { type: "string", description: "Só em reply e misunderstood." },
+        reason: { type: "string", enum: ["pediu_pessoa", "reclamacao", "dinheiro", "saude", "nao_sei", "nao_faz"] },
+      },
+      required: ["kind"],
+    },
   },
   {
     name: "lista_de_espera",

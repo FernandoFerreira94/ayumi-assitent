@@ -15,7 +15,7 @@ import { firstName } from "@/lib/names";
 import { checkProposal } from "./act";
 import { loadAgentConfig, type AgentConfig } from "./config";
 import { proposalSchema, type Proposal } from "./proposal";
-import type { AgendaTools, Period, ProposeResult } from "./tools";
+import { slotsData, type AgendaTools, type Period, type ProposeResult } from "./tools";
 import type { AgentContext } from "./prompt";
 
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
@@ -130,15 +130,7 @@ export function agendaTools(tenantId: string, convo: Convo, data: Loaded, now: D
           const svc = await linkServices(tx, ids(i.services));
           days = await loadFreeSlots(tx, { from, days: left, durationMin: svc.durationMin + svc.bufferMin, now, professionalId: data.professionalId });
         }
-        const found = days
-          .map((d) => ({ date: d.date, times: d.times.filter((t) => inPeriod(t, i.period)) }))
-          .filter((d) => d.times.length)
-          .slice(0, 3);
-        // Até 4 horários, espalhados pelos dias
-        const out: string[] = [];
-        for (let k = 0; out.length < 4 && found.some((d) => d.times[k]); k++)
-          for (const d of found) if (d.times[k] && out.length < 4) out.push(`${slotLabel(toInstant(d.date, d.times[k]!), now)} (${d.date} ${d.times[k]})`);
-        return { ok: true, data: out.length ? { horarios: out.sort((a, b) => a.slice(a.lastIndexOf("(")).localeCompare(b.slice(b.lastIndexOf("(")))) } : "sem_horario" };
+        return { ok: true, data: slotsData(days.map((d) => ({ date: d.date, times: d.times.filter((t) => inPeriod(t, i.period)) }))) };
       }),
     proposeBook: (i) =>
       check({

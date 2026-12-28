@@ -51,6 +51,7 @@ export function EditDetailsSheet({
   nested,
   triggerClassName,
   onSaved,
+  onOpenChange: tellOpen,
 }: {
   id: string;
   clientName: string;
@@ -61,11 +62,17 @@ export function EditDetailsSheet({
   triggerClassName: string;
   /** Chamado quando salva */
   onSaved?: () => void;
+  /** Chamado em toda abertura e fechamento, salvar incluso */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const side = useSheetSide();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const first = clientName.split(/\s+/)[0];
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    tellOpen?.(next);
+  };
   const glass = useGlass();
   const [data, setData] = useState<Details | null>(null);
   const [loadError, setLoadError] = useState<ErrorCode | null>(null);

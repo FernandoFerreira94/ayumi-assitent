@@ -37,6 +37,7 @@ const ALLOWED: Record<string, string> = {
   "launch/actions.ts:skipLaunchFeedback": "opinião enviada à Bubbly, não opera o estabelecimento",
   "notifications/actions.ts:markClientAvisoRead": "só marca aviso como lido",
   "notifications/actions.ts:markAllAvisosRead": "só marca aviso como lido",
+  "notifications/actions.ts:loadAvisoDetail": "leitura (a conta só para consulta vê o card, sem ações)",
   // Leitura (sem escrita de dados do estabelecimento)
   "sales/actions.ts:read": "leitura (opções, resumo e detalhe da venda)",
   "sales/actions.ts:saleStatusAction": "consulta a situação do QR; só grava Pix que o Mercado Pago já recebeu",

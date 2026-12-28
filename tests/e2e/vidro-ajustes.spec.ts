@@ -212,7 +212,7 @@ test("Meu perfil: campos em vidro, e excluir a conta só segurando e com a palav
   await semWebGL2(context);
   await estudio(context);
   await page.goto("/perfil");
-  await expect(page.locator(".campo-vidro").filter({ has: page.getByLabel("Nome do estabelecimento") })).toBeVisible({
+  await expect(page.locator(".campo-vidro").filter({ has: page.getByLabel("Seu nome") })).toBeVisible({
     timeout: 15_000,
   });
   const folha = page.getByRole("dialog", { name: "Excluir sua conta?" });

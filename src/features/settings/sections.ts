@@ -3,7 +3,7 @@ import type { IconName, Tint } from "@/components/ui/Icon";
 /**
  * Seções de Ajustes. A lista (`/ajustes`) mostra uma linha por seção, como os Ajustes do iPhone; cada linha
  * abre a sua tela, que carrega só o que precisa. Ações continuam em sheet/diálogo dentro da seção.
- * Ajustes é só configurar: Equipe e Recursos (acompanhar e gerir o salão) moram em `/equipe` e `/recursos`.
+ * Ajustes é só configurar: a Equipe (acompanhar e gerir) mora em `/equipe`.
  */
 export const SECTIONS = {
   whatsapp: { href: "/ajustes/whatsapp", title: "WhatsApp", icon: "chat", tint: "green" },
@@ -14,6 +14,7 @@ export const SECTIONS = {
   agendamento: { href: "/ajustes/agendamento", title: "Agendamento online", icon: "calLink", tint: "blue" },
   agendaIa: { href: "/ajustes/agenda-automatica", title: "Agenda automática", icon: "sparkles", tint: "lavender" },
   pagamentos: { href: "/pagamentos?aba=configurar", title: "Pagamentos", icon: "wallet", tint: "green" },
+  estabelecimento: { href: "/ajustes/estabelecimento", title: "Estabelecimento", icon: "home", tint: "orange" },
   plano: { href: "/ajustes/plano", title: "Plano", icon: "sparkles", tint: "lavender" },
   suporte: { href: "/ajustes/suporte", title: "Ajuda e suporte", icon: "chat", tint: "teal" },
 } as const satisfies Record<string, { href: string; title: string; icon: IconName; tint: Tint }>;

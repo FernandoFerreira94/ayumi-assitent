@@ -22,6 +22,12 @@ export const REASON_TEXT: Record<BlockReason, string> = {
   spent: "Crédito já usado",
 };
 
+/** O motivo do bloqueio em uma frase, para o card do sino. */
+export const reasonSentence = (text: string): string =>
+  text === REASON_TEXT.expired
+    ? "Não dá mais para desfazer: passou de 24 h."
+    : `Não dá para desfazer: ${text.charAt(0).toLowerCase()}${text.slice(1)}.`;
+
 export type PaymentRow = {
   id: string;
   appointmentId: string;

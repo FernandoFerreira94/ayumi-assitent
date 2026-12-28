@@ -2,7 +2,7 @@
 import { formatTime } from "@/lib/dates";
 import type { PixCharge } from "@/features/public-booking/pay-rules";
 
-export const intro = (salon: string) => `Oi! Sou a assistente virtual de ${salon}.`;
+export const intro = (salon: string) => `Oi! Sou a Bubbly, assistente virtual de ${salon}.`;
 export const callPerson = (salon: string) => `Vou avisar ${salon} para te responder por aqui.`;
 export const failure = "Recebi sua mensagem. Já te respondem por aqui.";
 export const asked = (salon: string) => `Pedi para ${salon}. Te aviso assim que responderem.`;

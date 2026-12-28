@@ -2,7 +2,7 @@
 
 import { useRef, useState, type Ref } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
-import { SidePanelClose, sheetClass, useSheetSide, type SheetSide } from "@/components/ui/AdaptiveSheet";
+import { SidePanelClose, sheetClass, useSheetSide, } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
 import { BotaoCancelar } from "@/components/ui/BotaoCancelar";
 import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
@@ -94,15 +94,41 @@ export function Conferencia(props: Props) {
             <SidePanelClose />
           )}
           {/* Monta só aberta: a caixa nasce desmarcada em cada abertura */}
-          {open ? <Corpo key={props.versao} {...props} side={side} armado={armado} voltar={voltar} /> : null}
+          {open ? (
+            <Corpo
+              key={props.versao}
+              {...props}
+              folha
+              comXis={side === "right"}
+              armado={armado}
+              voltar={voltar}
+            />
+          ) : null}
         </Drawer.Content>
       </Drawer.Portal>
     </Root>
   );
 }
 
+/** O mesmo miolo sem a folha, para dentro de um card (o sino). */
+export function ConferenciaNoLugar(props: Omit<Props, "open" | "nested">) {
+  const { estado = "ready", ocupado = false, titulo } = props;
+  const armado = useArmado(estado === "ready" && !ocupado, `${props.versao}|${props.aviso}`);
+  const voltar = useRef<HTMLButtonElement>(null);
+  return (
+    <div role="alertdialog" aria-label={titulo} aria-busy={ocupado} className="flex flex-col">
+      <Corpo key={props.versao} {...props} open armado={armado} voltar={voltar} />
+    </div>
+  );
+}
+
+function Descricao({ folha, children }: { folha: boolean; children: React.ReactElement }) {
+  return folha ? <Drawer.Description asChild>{children}</Drawer.Description> : children;
+}
+
 function Corpo({
-  side,
+  folha = false,
+  comXis = false,
   armado,
   voltar,
   titulo,
@@ -120,7 +146,13 @@ function Corpo({
   onConfirm,
   onBack,
   onRetry,
-}: Props & { side: SheetSide; armado: () => boolean; voltar: Ref<HTMLButtonElement> }) {
+}: Props & {
+  /** Dentro de uma folha, título e descrição são os dela (leitor de tela) */
+  folha?: boolean;
+  comXis?: boolean;
+  armado: () => boolean;
+  voltar: Ref<HTMLButtonElement>;
+}) {
   const [marcada, setMarcada] = useState(false);
   const pronta = estado === "ready";
   // Caixa que sumiu depois de marcada não pode mandar mensagem
@@ -131,7 +163,11 @@ function Corpo({
   return (
     <>
       {/* Folga à direita para o X do painel não cobrir o título */}
-      <Drawer.Title className={`shrink-0 pb-3 text-xl font-bold ${side === "right" ? "pr-12" : ""}`}>{titulo}</Drawer.Title>
+      {folha ? (
+        <Drawer.Title className={`shrink-0 pb-3 text-xl font-bold ${comXis ? "pr-12" : ""}`}>{titulo}</Drawer.Title>
+      ) : (
+        <b className="shrink-0 pb-3 text-base">{titulo}</b>
+      )}
 
       {/* A rolagem fica num filho: o vaul põe touch-action: none na folha e, se ela mesma rolar, o iPhone trava */}
       <div
@@ -175,7 +211,7 @@ function Corpo({
           </ul>
         ) : null}
 
-        <Drawer.Description asChild>
+        <Descricao folha={folha}>
           <div className="grid gap-2">
             {estado === "loading" ? (
               <LoadingRegion label="Carregando o resumo">
@@ -196,7 +232,7 @@ function Corpo({
               ))
             )}
           </div>
-        </Drawer.Description>
+        </Descricao>
       </div>
 
       <div className="grid shrink-0 gap-3 pt-3">

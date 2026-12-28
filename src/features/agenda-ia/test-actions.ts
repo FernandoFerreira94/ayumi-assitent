@@ -76,7 +76,7 @@ export async function testAgentAction(raw: TestInput): Promise<ActionResult<Test
     }
 
     const { output, run } = await runAgendaAgent(
-      { ...data.context, history: p.data.history, text: p.data.text },
+      { ...data.context, pendingProposal: pending, history: p.data.history, text: p.data.text },
       { callModel: e2eFakeModel() ?? haikuModel(), tools: { ...agendaTools(tenantId, NOBODY, data, now), waitlist }, now: () => new Date() },
     );
     await record(run);

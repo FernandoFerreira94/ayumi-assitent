@@ -5,6 +5,8 @@ import { keepSlotTogether } from "@/features/appointment-history/text";
 import { holidayDay } from "@/features/owner-notices/texts";
 import { firstName } from "@/lib/names";
 import type { ShareStatus } from "@/features/contacts/share-rules";
+import { dayLabel } from "./dia";
+import { todayStr } from "@/lib/dates";
 import { OPEN_STAGES, type OfferStage } from "@/features/waitlist/answer-rules";
 import { openingLabel, openingPhrase, type WaitlistOpening } from "@/features/waitlist/rules";
 
@@ -40,6 +42,10 @@ export type Aviso = {
   tone: AvisoTone;
   /** Aviso de uma cliente: a linha mostra o avatar com as iniciais (cor fixa por cliente) no lugar do quadradinho. */
   client?: { id: string; name: string };
+  /** O horário de que o aviso fala (não respondeu, marcou pelo link, mudaram a agenda): o card aberto busca o detalhe. */
+  appointmentId?: string;
+  /** Resposta do cliente: decide as ações do card. */
+  intent?: Intent;
   /** Agendamento do link que espera o ok da dona: a linha ganha "Aprovar" e "Recusar". */
   approval?: { appointmentId: string };
   /** Horário aberto para a lista de espera: a linha ganha "Chamar" (conversa da 1ª da fila) e "Agendar" (já preenchido). */
@@ -174,17 +180,24 @@ export function messageAvisos(unread: UnreadSummary[]): Aviso[] {
           u.count > 1 ? `${u.count} mensagens novas · “${u.lastBody.slice(0, 60)}”` : `“${u.lastBody.slice(0, 80)}”`,
         href: conversationHref(u.clientId),
         ...INTENT_LOOK[u.lastIntent],
+        intent: u.lastIntent,
         client: { id: u.clientId, name: u.clientName },
       };
     });
 }
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** Quem não respondeu aos avisos (marcado pelo worker junto da notificação no celular). */
-export function noReplyAvisos(rows: { id: string; clientId: string; clientName: string; time: string }[]): Aviso[] {
+export function noReplyAvisos(
+  rows: { id: string; clientId: string; clientName: string; time: string; startsAt: Date }[],
+  now: Date = new Date(),
+): Aviso[] {
   return rows.map((r) => ({
     id: `noreply-${r.id}` as const,
     title: `${r.clientName.trim().split(/\s+/)[0]} não respondeu`,
-    hint: `Ainda não confirmou o horário das ${r.time}. Toque para ver a conversa.`,
+    hint: `${capital(dayLabel(todayStr(r.startsAt), now))} às ${r.time}. Falta confirmar.`,
+    appointmentId: r.id,
     href: conversationHref(r.clientId),
     icon: "message",
     tone: "warning",
@@ -388,11 +401,12 @@ export function publicBookingAvisos(
       ? "Só fica confirmado quando você aprovar."
       : holding
         ? "Reservado por 30 min. Libera sozinho se não pagar."
-        : `Marcou ${byAi ? "pela IA" : "pelo link"}. Toque para ver na agenda.`,
+        : `Marcou ${byAi ? "pela IA" : "pelo link"}.`,
     href: publicBookingUrl(r.startsAt),
     icon: "calendar",
     tone: r.awaitingOwner || holding ? "warning" : "success",
     client: { id: r.clientId, name: r.clientName },
+    appointmentId: r.id,
     ...(r.awaitingOwner ? { approval: { appointmentId: r.id } } : {}),
     };
   });
@@ -428,6 +442,7 @@ export function agendaChangeAvisos(
       icon: CHANGE_ICON[net.effect],
       tone: "info",
       client: group.client,
+      appointmentId: group.appointmentId,
     };
   });
 }
