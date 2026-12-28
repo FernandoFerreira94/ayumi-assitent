@@ -104,3 +104,48 @@ d("número do dono (Postgres real)", () => {
     }
   });
 });
+
+d("comandos do dono no banco", () => {
+  const PHONE = "+5511911112222";
+  let db: ReturnType<typeof postgres>;
+  let execute: typeof import("@/features/comandos-dono/deps").execute;
+  let dbRequests: typeof import("@/features/comandos-dono/requests").dbRequests;
+  let usedToday: typeof import("@/features/comandos-dono/requests").usedToday;
+  beforeAll(async () => {
+    assertTestDatabase();
+    db = postgres(url!, { max: 1, onnotice: () => {} });
+    ({ execute } = await import("@/features/comandos-dono/deps"));
+    ({ dbRequests, usedToday } = await import("@/features/comandos-dono/requests"));
+    await db`delete from owner_wa_requests`;
+  });
+  afterAll(async () => {
+    await db`delete from owner_wa_requests`;
+    await db`delete from platform_leads where phone_e164 = '+5511955554444'`;
+    await db.end();
+  });
+  const order = { lead: { name: "Nova Pessoa", phone: "+5511955554444", email: null, note: null }, days: 30, welcome: false };
+  const form = { nome: "Nova Pessoa", telefone: "11 95555-4444", email: null, nota: null, dias: 30, boas_vindas: false };
+  const open = (now: Date) =>
+    dbRequests.open({ messageId: `m-${now.getTime()}-${Math.random()}`, phone: PHONE, status: "pending", payload: { form, order, tenantId: null }, now });
+
+  it("sim duas vezes grava uma vez; conta no teto do dia", async () => {
+    const now = new Date();
+    const id = await open(now);
+    const [a, b] = await Promise.all([
+      execute({ requestId: id, order, tenantId: null, now }),
+      execute({ requestId: id, order, tenantId: null, now }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual(["gone", "ok"]);
+    expect((await usedToday(now)).grants).toBe(1);
+  });
+
+  it("um aberto por vez; vencido é avisado uma vez só", async () => {
+    const now = new Date();
+    await open(now);
+    const second = await open(new Date(now.getTime() + 1));
+    expect((await dbRequests.current(PHONE, now))).toMatchObject({ id: second });
+    const later = new Date(now.getTime() + 16 * 60_000);
+    expect(await dbRequests.current(PHONE, later)).toEqual({ expired: true });
+    expect(await dbRequests.current(PHONE, later)).toBeNull();
+  });
+});

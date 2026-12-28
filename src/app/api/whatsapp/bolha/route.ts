@@ -4,6 +4,7 @@ import { handleBolha } from "@/features/bolha/handle";
 import { anthropicBolha } from "@/features/bolha/reply";
 import { dbBolhaStore } from "@/features/bolha/store";
 import { ownerTicketAlert } from "@/features/chamados/texts";
+import { dbOwnerDeps } from "@/features/comandos-dono/deps";
 import { dbTicketPort } from "@/features/chamados/whatsapp";
 import { parseUpsert } from "@/features/messaging/replies";
 import { isValidWebhookToken } from "@/features/messaging/webhook-url";
@@ -36,8 +37,10 @@ export async function POST(req: Request) {
   try {
     // Chave ligada em Admin › Suporte; lida a cada mensagem para desligar na hora, sem deploy
     const support = (await getSupportAgentEnabled()) ? dbSupportDeps() : undefined;
+    const store = dbBolhaStore();
+    const globalCap = Number(process.env.BOLHA_DAILY_AI_CAP) || 2_000;
     const r = await handleBolha(msg, {
-      store: dbBolhaStore(),
+      store,
       port,
       ask,
       // Sem telefone nem texto: o tópico do ntfy é público; o dono vê a conversa em /admin/suporte
@@ -49,7 +52,8 @@ export async function POST(req: Request) {
         agenda: process.env.BOLHA_VIDEO_AGENDA_URL || undefined,
         empresa: process.env.BOLHA_VIDEO_EMPRESA_URL || undefined,
       },
-      limits: { perPhone: 30, global: Number(process.env.BOLHA_DAILY_AI_CAP) || 2_000 },
+      limits: { perPhone: 30, global: globalCap },
+      owner: dbOwnerDeps(store, globalCap),
       now: () => new Date(),
       pause: humanPause,
       support,
