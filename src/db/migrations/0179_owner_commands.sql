@@ -1,4 +1,4 @@
--- 0178 · Comandos do dono pelo WhatsApp de suporte: número que manda, contatos salvos e pedidos.
+-- 0179 · Comandos do dono pelo WhatsApp de suporte: número que manda, contatos salvos e pedidos.
 -- Tabelas da plataforma: só o servidor (dono do banco) lê e escreve; app_user não recebe GRANT e o RLS fica
 -- ligado. platform_leads tem tenant_id (preenchido no cadastro), então segue a regra das demais (como a 0157).
 -- Rollback: DROP TABLE owner_wa_requests, platform_leads; ALTER TABLE platform_support_contact

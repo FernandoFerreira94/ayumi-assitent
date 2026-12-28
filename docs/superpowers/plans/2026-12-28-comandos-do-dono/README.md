@@ -13,7 +13,7 @@
 - O modelo nunca grava, envia nem escreve a confirmação. Dias ou mensagem sempre exigem "sim".
 - Log, push e ntfy sem nome, telefone, e-mail ou texto.
 - Textos: "Bubbly", nunca "Bolha"; sem travessão; neutros. Tela segue `docs/regras-ui.md` e as peças de `docs/modulos/liquid-glass.md`.
-- Migration: hoje a próxima livre é a `0178` (a `0177` está no PR 598); reler na `main` e nos PRs abertos. Merge só com o ok do Fernando.
+- Migration: hoje a próxima livre é a `0179` (a `0177` está no PR 598); reler na `main` e nos PRs abertos. Merge só com o ok do Fernando.
 - Banco só `_test` (`bash scripts/test-db-nuvem.sh`).
 
 ## Review Focus

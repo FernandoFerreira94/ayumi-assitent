@@ -1,7 +1,7 @@
 # Tarefa 1: banco e número do dono
 
 **Files:**
-- Create: `src/db/migrations/0178_owner_commands.sql`, `src/features/comandos-dono/owner.ts`, `src/features/comandos-dono/admin-actions.ts`, `src/features/comandos-dono/ui/OwnerPhoneForm.tsx`
+- Create: `src/db/migrations/0179_owner_commands.sql`, `src/features/comandos-dono/owner.ts`, `src/features/comandos-dono/admin-actions.ts`, `src/features/comandos-dono/ui/OwnerPhoneForm.tsx`
 - Modify: `src/db/schema.ts` (só se as tabelas da plataforma vizinhas estiverem lá), `src/features/admin/audit.ts`, `src/app/admin/suporte/page.tsx`
 - Test: `tests/unit/comandos-dono-owner.test.ts`, `tests/unit/comandos-dono-form.test.tsx`, `tests/db/comandos-dono.test.ts`
 
