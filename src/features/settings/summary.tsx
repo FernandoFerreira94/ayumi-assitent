@@ -2,6 +2,7 @@ import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { icloudCalendars, tenants } from "@/db/schema";
+import { agentSettingsStatus } from "@/features/agenda-ia/view";
 import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { planStatusLine, storePlanBadge } from "@/features/billing/ui/status-line";
 import { loadPlanView } from "@/features/billing/view";
@@ -44,6 +45,8 @@ export type SettingsFacts = {
   replies: number;
   /** Agendamento online (link público): ligado e o endereço */
   online: { on: boolean; slug: string | null };
+  /** Linha da Agenda automática; null = não aparece */
+  agentStatus?: string | null;
   /** Plano só existe com a cobrança ligada: desligada, null e a linha some */
   plan: Awaited<ReturnType<typeof loadPlanView>> | null;
   /** App da loja no iPhone: a linha Plano diz só a situação, sem convite a assinar. */
@@ -74,6 +77,7 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
         { section: "mensagens", status: avisos.length ? avisos.join(" · ") : "Avisos desligados" },
         { section: "expediente", status: hoursSummary(f.week) },
         { section: "agendamento", status: f.online.on ? `Ligado · /s/${f.online.slug}` : "Desligado" },
+        ...(f.agentStatus ? [{ section: "agendaIa" as const, status: f.agentStatus }] : []),
         {
           section: "pagamentos",
           status: `Sinal ${f.wallet.depositPct}% · crédito com ${f.wallet.cancelNoticeHours}h de antecedência`,
@@ -128,8 +132,10 @@ export const loadSettingsSummary = cache(async (
   ]);
   // Plano só existe com o cadastro do pagamento aberto: fechado, nem consulta nem mostra a linha
   const plan = (await checkoutOpenFor(tenantId)) ? await loadPlanView(tenantId, "") : null;
+  const agentStatus = role === "owner" ? await agentSettingsStatus(tenantId) : null;
   return settingsGroups(
     {
+      agentStatus,
       whatsapp,
       google,
       iphone: link.feedOn || icloud,

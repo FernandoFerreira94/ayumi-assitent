@@ -36,6 +36,10 @@ export type AdminAction =
   | "sessions_revoked"
   | "courtesy_granted"
   | "test_plan_set"
+  | "agent_addon_on"
+  | "agent_addon_off"
+  | "agent_platform_on"
+  | "agent_platform_off"
   | "account_plan_set"
   | "support_phone_changed"
   | "support_wa_pair"
@@ -83,6 +87,10 @@ export const ADMIN_ACTION_LABEL: Record<AdminAction, string> = {
   sessions_revoked: "Encerrou outras sessões",
   courtesy_granted: "Concedeu cortesia",
   test_plan_set: "Mudou o plano de teste de uma conta",
+  agent_addon_on: "Liberou a Agenda automática de uma conta",
+  agent_addon_off: "Desligou a Agenda automática de uma conta",
+  agent_platform_on: "Ligou a Agenda automática em geral",
+  agent_platform_off: "Desligou a Agenda automática em geral",
   account_plan_set: "Mudou o plano de uma conta",
   support_phone_changed: "Trocou o WhatsApp do suporte",
   support_wa_pair: "Gerou código para conectar o WhatsApp do suporte",

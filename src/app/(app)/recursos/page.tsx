@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PageShell } from "@/components/ui/PageShell";
 import { getDb, withTenant } from "@/db/client";
+import { agentAccess } from "@/features/agenda-ia/access";
 import { tenants } from "@/db/schema";
 import { iosStoreRequest } from "@/features/install/server";
 import { FeaturesPanel } from "@/features/salon/FeaturesPanel";
@@ -21,18 +22,19 @@ export const metadata: Metadata = { title: "Recursos do estabelecimento" };
 export default async function RecursosPage() {
   const me = await requireTenantFor("/recursos");
   if (!canAs(me, "salon.features")) redirect("/agenda");
-  const [[salon], features] = await Promise.all([
+  const [[salon], features, agent] = await Promise.all([
     getDb().select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, me.tenantId)),
     withTenant(me.tenantId, async (tx) => {
       // Abrir Recursos marca o passo "Recursos do estabelecimento" do passo a passo da equipe
       await markFeaturesSeen(tx);
       return getFeatures(tx);
     }),
+    agentAccess(me.tenantId).then((a) => a === "ready"),
   ]);
   return (
     <>
       <PageShell back title="Recursos do estabelecimento">
-        <FeaturesPanel plan={salon?.plan ?? "individual"} features={features} iosStore={await iosStoreRequest()} />
+        <FeaturesPanel plan={salon?.plan ?? "individual"} features={features} iosStore={await iosStoreRequest()} agent={agent} />
       </PageShell>
       <Suspense fallback={null}>
         <PageTourGate id="recursos" />

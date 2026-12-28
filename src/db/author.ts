@@ -6,6 +6,7 @@ export type ChangeAuthor =
 export const CLIENT_LINK: ChangeAuthor = { kind: "client_link" };
 export const CLIENT_WHATSAPP: ChangeAuthor = { kind: "client_whatsapp" };
 export const SYSTEM: ChangeAuthor = { kind: "system" };
+export const AI: ChangeAuthor = { kind: "ai" };
 
 export const staffAuthor = (me: { userId: string; userName: string | null }): ChangeAuthor => ({
   kind: "staff",

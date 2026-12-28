@@ -38,9 +38,9 @@ Só **quando a cliente está respondendo a um lembrete** e a IA tem certeza (con
 - Quando a dona escreveu para a cliente nas últimas 12 h, a IA nem é chamada.
 - Comprovante do sinal (foto/PDF): a IA lê, mas só confirma sozinha se tudo bater (ver [lembretes.md](lembretes.md)); caso contrário, a dona decide pelo alerta ao abrir o app.
 
-### Agenda automática (Planejado, não está no código)
+### Agenda automática
 
-O adicional "Agenda automática" (IA que **agenda, remarca e cancela sozinha** pelo WhatsApp, com franquia de conversas) está só nas decisões de planos (`docs/decisoes/`) e nos roteiros de vídeo. Na `main` não existe: a IA do salão não marca horário novo, não oferece horários à cliente e não cancela sozinha. Só no Empresa existe a coluna `addon_agenda_automatica` (migration 0079), sem lógica por trás. Não há, em lugar nenhum do código, uma tela de "aprovar antes de a IA agir" (planejado, não está no código); hoje o freio é estrutural: a IA só aplica confirmar e registra pedidos.
+IA que vai agendar, remarcar e cancelar no Individual: [agenda-automatica.md](agenda-automatica.md). Ainda não responde.
 
 ## Configurações de aprovação e liberação
 
@@ -268,7 +268,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | Lembrete sem menu 1/2/3, resposta em linguagem natural (24/12) | **No ar** |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
 | Bolha da Bubbly atendendo de verdade | **Pendente**: conectar o chip em Admin > Suporte, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
-| Agenda automática (IA marca, remarca e cancela sozinha) | **Planejado, não está no código** (só a coluna `addon_agenda_automatica` no Empresa) |
+| Agenda automática (IA marca, remarca e cancela sozinha) | **Base no código** (ajustes e liberação); a IA ainda não responde |
 | Tela para a dona escrever regras da IA e escolher o que a IA pode fazer sozinha | **Planejado, não está no código** (a coluna `ai_rules` existe; Ajustes > Mensagens > "Leitura das respostas" é só um cartão informativo) |
 | Aviso aos 80% e franquia de mensagens | **Planejado, não está no código** |
 
