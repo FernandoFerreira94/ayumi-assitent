@@ -1,4 +1,5 @@
 // Processo separado do app (serviço "worker" no Railway): pnpm worker
+import { realRunDeps, startAgentLoop } from "@/features/agenda-ia/run";
 import { PgBoss } from "pg-boss";
 import { messagingForTenant } from "@/features/messaging/provider";
 import { runReminders } from "@/features/reminders/run";
@@ -371,7 +372,11 @@ async function main() {
   // Cada instância passa a chamar o webhook com o próprio token (migração do token único; idempotente)
   repointWebhooks().catch((e) => log({ level: "warn", msg: "webhook_repoint_failed", ...errCode(e) }));
 
+  // Agenda automática: só o worker chama o modelo; desligada, o laço não acha nada na fila
+  const stopAgent = process.env.ANTHROPIC_API_KEY ? startAgentLoop(realRunDeps()) : null;
+
   const stop = async () => {
+    await stopAgent?.();
     await boss.stop();
     process.exit(0);
   };

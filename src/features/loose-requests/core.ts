@@ -87,6 +87,7 @@ export async function keepLooseRequest(tx: Tx, id: string): Promise<boolean> {
       status: "pending_confirmation",
       replyAt: null,
       linkRequestAt: null,
+      aiRequestAt: null,
       cancelAskedAt: null,
       noReplyAt: HANDLED_SILENCE,
     })

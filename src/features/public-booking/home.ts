@@ -85,8 +85,8 @@ export async function swapCandidates(tx: Tx, row: Pick<NextRow, "professionalId"
 }
 
 /** Próximo horário vivo do cliente, com os fatos que decidem o que ele pode mudar. Fonte única da tela e da gravação. */
-export async function findNext(tx: Tx, tenantId: string, clientId: string, now: Date): Promise<NextRow | null> {
-  const [row] = await tx
+export async function findUpcoming(tx: Tx, tenantId: string, clientId: string, now: Date, limit = 5): Promise<NextRow[]> {
+  const rows = await tx
     .select({
       id: appointments.id,
       professionalId: appointments.professionalId,
@@ -119,13 +119,39 @@ export async function findNext(tx: Tx, tenantId: string, clientId: string, now: 
     .innerJoin(services, eq(services.id, appointments.serviceId))
     .where(and(eq(appointments.clientId, clientId), gt(appointments.startsAt, now), inArray(appointments.status, [...LIVE])))
     .orderBy(asc(appointments.startsAt))
-    .limit(1);
-  if (!row) return null;
+    .limit(limit);
+  if (!rows.length) return [];
   const [salon] = await tx
     .select({ noticeHours: tenants.cancelNoticeHours, needsOk: tenants.publicNeedsOk, phone: tenants.businessPhone })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
-  const {
+  const list: NextRow[] = [];
+  for (const row of rows) list.push(await toRow(tx, row, salon));
+  return list;
+}
+
+/** O primeiro da fila: o que o link mostra e muda. */
+export async function findNext(tx: Tx, tenantId: string, clientId: string, now: Date): Promise<NextRow | null> {
+  return (await findUpcoming(tx, tenantId, clientId, now, 1))[0] ?? null;
+}
+
+type Salon = { noticeHours: number; needsOk: boolean; phone: string | null };
+type RawRow = Omit<NextRow, "holdUntil" | "depositRequestedCents" | "facts" | "status"> & {
+  status: string;
+  awaitingOwner: boolean;
+  holdUntil: Date | null;
+  paidCents: number;
+  depositRequestedCents: number | null;
+  clientPackageId: string | null;
+  discountCents: number;
+  extraCents: number;
+  promotionId: string | null;
+  birthdayGiftId: string | null;
+  serviceCount: number;
+};
+
+async function toRow(tx: Tx, row: RawRow, salon: Salon): Promise<NextRow> {
+const {
     awaitingOwner,
     holdUntil,
     paidCents,
@@ -140,7 +166,7 @@ export async function findNext(tx: Tx, tenantId: string, clientId: string, now: 
   } = row;
   const status = next.status as NextRow["status"];
   return {
-    ...next,
+      ...next,
     status,
     holdUntil,
     depositRequestedCents,

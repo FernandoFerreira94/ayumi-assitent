@@ -1996,6 +1996,33 @@ export const aiConversations = pgTable(
   (t) => [unique("ai_conversations_tenant_phone").on(t.tenantId, t.phone)],
 );
 
+export const aiGuestMessages = pgTable("ai_guest_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  conversationId: uuid("conversation_id").notNull(),
+  direction: text("direction").$type<"in" | "out">().notNull(),
+  body: text("body").notNull(),
+  externalId: text("external_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const aiRuns = pgTable("ai_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  conversationId: uuid("conversation_id"),
+  output: text("output").notNull(),
+  tools: text("tools").array().notNull().default([]),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+  costMicros: integer("cost_micros").notNull().default(0),
+  latencyMs: integer("latency_ms").notNull().default(0),
+  model: text("model").notNull(),
+  promptVersion: text("prompt_version").notNull(),
+  isTest: boolean("is_test").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const aiUsage = pgTable(
   "ai_usage",
   {

@@ -1,4 +1,8 @@
 import "server-only";
+import { agentRuns } from "@/features/agenda-ia/access";
+import { loadAgentConfig } from "@/features/agenda-ia/config";
+import { answersProposal, enqueue, keepGuestMessage, noteOwnerWrote, standingAside } from "@/features/agenda-ia/inbox";
+import { agentTakes } from "@/features/agenda-ia/route-rules";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { getDb, withTenant, type Tx } from "@/db/client";
 import { CLIENT_WHATSAPP } from "@/db/author";
@@ -137,7 +141,7 @@ const ECHO_GRACE_MS = 2 * 60_000;
  */
 const notEchoOfAutoReply = (clientId: string) =>
   sql`not exists (select 1 from ${messages} e where e.client_id = ${clientId} and e.direction = 'out'
-    and e.kind = 'auto_reply' and e.body = "messages"."body"
+    and e.kind in ('auto_reply', 'ai') and e.body = "messages"."body"
     and abs(extract(epoch from (e.created_at - "messages"."created_at"))) * 1000 <= ${ECHO_GRACE_MS})`;
 
 /** A dona mandou mensagem (app ou celular) para a cliente depois de `since`. */
@@ -254,6 +258,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
   if (t.readOnlySince || t.closedAt) return { handled: false, reason: "tenant" };
   const tenantId = t.id;
   const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  // Agenda automática: desligada (ou erro ao ler), o caminho abaixo é o de sempre
+  const agentOn = await agentRuns(tenantId, now);
 
   const step = await withTenant(tenantId, async (tx) => {
     // Número da equipe (0143) não vira conversa de cliente: não guarda, não chama a IA e não responde
@@ -271,7 +277,18 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     // Achada pelo telefone: aqui ele nunca é null (cliente sem telefone não manda nem recebe WhatsApp)
     const cli = found[0] as { id: string; name: string; phone: string } | undefined;
     // Número que não é cliente: não guarda nada (é conversa particular da dona)
-    if (!cli) return { kind: "skip", reason: "client" } as const;
+    // Com a Agenda automática e "atender quem não está cadastrado" ligadas, a conversa fica por 30 dias
+    if (!cli) {
+      if (!agentOn || !(await loadAgentConfig(tx, tenantId)).guestsOn) return { kind: "skip", reason: "client" } as const;
+      const phone = `+${msg.phoneDigits}`;
+      if (msg.fromMe) {
+        await noteOwnerWrote(tx, tenantId, phone, now, { externalId: msg.externalId, text: msg.text });
+        return { kind: "done", intent: null, appointmentId: null } as const;
+      }
+      const conversationId = await enqueue(tx, tenantId, { phone, clientId: null, media: !!msg.media, now });
+      const kept = await keepGuestMessage(tx, tenantId, conversationId, { direction: "in", body: msg.text, externalId: msg.externalId, now });
+      return kept ? ({ kind: "done", intent: null, appointmentId: null } as const) : ({ kind: "skip", reason: "duplicate" } as const);
+    }
 
     if (msg.fromMe) {
       // Eco do que o app mandou (mesmo id: some no conflito) ou a dona escrevendo pelo celular
@@ -334,6 +351,21 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
     ) {
       await tx.update(messages).set({ appointmentId: rOffer.appointmentId }).where(eq(messages.id, messageId));
       return { kind: "roffer", client: cli, offer: rOffer } as const;
+    }
+
+    /** A IA fica com esta mensagem? Se ficar, entra na fila dela e nada mais acontece aqui. */
+    const takenByAgent = async (step: "loose" | "reply", intent: Intent | null, hasTarget: boolean, followUp: boolean, ambiguous: boolean) => {
+      if (!agentOn) return false;
+      const { levels, guestsOn } = await loadAgentConfig(tx, tenantId);
+      if (!agentTakes({ on: true, known: true, guestsOn, step, intent, hasTarget, followUp, ambiguous, levels })) return false;
+      if (await standingAside(tx, cli.id, cli.phone, now)) return false;
+      await enqueue(tx, tenantId, { phone: cli.phone, clientId: cli.id, media: !!msg.media, now });
+      return true;
+    };
+
+    if (agentOn && !msg.quotedId && (await answersProposal(tx, cli.id, cli.phone, now)) && !(await standingAside(tx, cli.id, cli.phone, now))) {
+      await enqueue(tx, tenantId, { phone: cli.phone, clientId: cli.id, media: !!msg.media, now });
+      return { kind: "done", intent: null, appointmentId: null } as const;
     }
 
     // Alvo da mensagem. Com citação, vale a mensagem citada: só um lembrete (ou pergunta do sistema) liga a resposta
@@ -489,7 +521,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
               ),
             )
             .limit(2);
-          if (futures.length === 1)
+          if (futures.length === 1 && !(await takenByAgent("loose", looseIntent, false, false, false)))
             return {
               kind: "loose",
               client: cli,
@@ -577,6 +609,8 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
         );
       ai = { ownerWroteRecently, autoRepliesLast24h: auto, answersSinceQuestion: Math.max(answers, 1) };
     }
+    if (await takenByAgent("reply", ruleIntent, !!target, followUp, ambiguous))
+      return { kind: "done", intent: null, appointmentId: null } as const;
     return {
       kind: "reply",
       client: cli,
@@ -604,6 +638,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           replyAt: now,
           cancelAskedAt: asked === "cancel" ? now : null,
           linkRequestAt: null,
+          aiRequestAt: null,
         })
         .where(
           and(
@@ -780,6 +815,7 @@ export async function handleInbound(msg: InboundText, deps: InboundDeps): Promis
           replyAt: now,
           cancelAskedAt: applied === "cancel" ? now : null,
           linkRequestAt: null,
+          aiRequestAt: null,
           // Já disse o dia que quer: a dona combina (marca o aviso, como na passagem para ela)
           ...(preferenceToOwner
             ? { aiHandoffAt: sql`coalesce(${appointments.aiHandoffAt}, ${now.toISOString()}::timestamptz)` }
