@@ -50,7 +50,7 @@ describe("cartão de feriados", () => {
   });
   it("sem cidade pede o endereço; sem permissão só lê; desligado some a lista", () => {
     card({ place: { city: null, state: null }, canEdit: false });
-    expect(screen.getByRole("link").getAttribute("href")).toBe("/perfil#endereco");
+    expect(screen.getByRole("link").getAttribute("href")).toBe("/ajustes/estabelecimento#endereco");
     expect((screen.getByRole("button", { name: "Feriado 1: Folga" }) as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     card({ on: false });

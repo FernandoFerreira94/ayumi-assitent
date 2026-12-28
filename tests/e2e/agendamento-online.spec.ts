@@ -550,7 +550,8 @@ authed.describe("Ajustes > Agendamento online", () => {
         await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
         await expect(bell).toBeVisible({ timeout: 1000 });
       }).toPass();
-      await bell.getByRole("button", { name: "Aprovar" }).click();
+      await bell.getByRole("button", { name: /Pedido pelo link/ }).click();
+      await bell.getByRole("button", { name: "Aprovar", exact: true }).click();
     };
     await openApprove();
     const sheet = page.getByRole("dialog", { name: /Pedido pelo link/ });
@@ -569,7 +570,8 @@ authed.describe("Ajustes > Agendamento online", () => {
     if (process.env.E2E_SHOTS && (page.viewportSize()?.width ?? 0) < 600) await page.screenshot({ path: ".superpowers/sdd/2026-12-10-agendamento-online-v2/task-6-approve.png" });
     await sheet.getByRole("radio", { name: /Valor total/ }).click();
     await sheet.getByRole("button", { name: "Aprovar", exact: true }).click();
-    await expect(page.getByText(/Agendamento aprovado/)).toBeVisible();
+    // O sino volta com o card resolvido
+    await expect(page.getByRole("dialog", { name: "Notificações" }).getByText(/^Pedido aprovado/)).toBeVisible();
     await expect
       .poll(async () => (await sql`select status, awaiting_owner, deposit_requested_cents from appointments where id = ${appt.id}`)[0])
       .toMatchObject({ status: "pending_confirmation", awaiting_owner: false, deposit_requested_cents: 12000 });

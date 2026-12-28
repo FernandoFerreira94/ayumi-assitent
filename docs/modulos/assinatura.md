@@ -1,6 +1,6 @@
 # Assinatura do Bubbly (planos e cobrança do assinante)
 
-**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` e `BILLING_CHECKOUT_ENABLED` (esta abre só o caminho do pagamento) até o ok escrito do Fernando; hoje o uso é grátis e **não há bloqueio de acesso por plano**. Spec: `docs/superpowers/specs/2026-12-04-planos-cobranca-assinante-design.md`. Plano: `docs/superpowers/plans/2026-12-04-planos-cobranca-assinante.md`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
+**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` e `BILLING_CHECKOUT_ENABLED` (esta abre só o caminho do pagamento) até o ok escrito do Fernando; hoje o uso é grátis e **não há bloqueio de acesso por plano**. Spec e plano: `docs/superpowers/**/2026-12-04-planos-cobranca-assinante*`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
 
 Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `features/payments`): aquele cai na conta de cada estabelecimento (OAuth); este cai na conta da WEB CODE, com aplicação separada no painel do MP.
 
@@ -60,6 +60,8 @@ Não confundir com o **sinal** do cliente final ([carteira.md](carteira.md), `fe
 - Site: `scripts/site-planos.mjs` reescreve os preços do `site/public/index.html` e `barbearia.html` e o botão Contratar de cada cartão a partir do `plans.json` (`--check` só compara); o Contratar aponta para `https://app.bubbly.app.br/assinar?de=site[&seg=barbearia]` (`data-base`). A seção `#planos` é uma escolha guiada (período, sozinho/equipe, tamanho, Agenda automática) com tabela comparativa; lógica em `site/public/js/planos.js` (detalhes em `site/README.md`). Teste: `tests/unit/site-planos.test.ts`.
 - `view.ts`: `PlanView` (inclui `courtesyUntil`, `offer` e `discountFullCents`) e seção `/ajustes/plano` em `features/settings/sections.ts`; `features/admin/queries.ts` (corpo das funções de cobrança).
 - Meu plano (24/12): `/ajustes/plano` abre também com a cobrança desligada e **só informa e cancela** (`ui/MyPlan.tsx`, `PlanCard`, `ReadOnlyCard`, `PlanDetailSheet`). Com o cadastro aberto, o cartão leva a `/assinar`, dizendo o dia da cobrança (`chargeDay`). Apps (`ui/StorePlan.tsx`): sem botão, link ou preço; no Android só "Assine pelo nosso site.". Preço e link só depois de o aparelho ser reconhecido (`useSettled`). A faixa do topo leva a `/assinar` no navegador e a Meu plano nos apps; e-mails de fim de teste e "Reativar" também vão a `/assinar`. `PlanView.accountPlan` traz o plano da conta em todo estado. Menu: "Meu plano" na Conta e "Pacotes" (`/planos`); `ProfilePlanCard` em Meu perfil, só para a dona. Agenda automática "Em breve": assinar com ela devolve `BILLING_PLAN_UNAVAILABLE`. A folha de detalhe do plano que a conta pode comprar também leva a `/assinar` (`PayLink`).
+
+Aviso de troca de plano (`0180`): [regras](assinatura/regras-e-transicoes.md#aviso-de-mudança-de-plano-0180).
 
 ## Tabelas (migration `0122_billing.sql`)
 
@@ -126,4 +128,4 @@ Não ligar a chave nem mergear sem o ok do Fernando (cada merge passa por card d
 
 ## Pós-cancelamento
 
-Regras e transições da cobrança: [assinatura/regras-e-transicoes.md](assinatura/regras-e-transicoes.md).
+Ver [regras e transições](assinatura/regras-e-transicoes.md).

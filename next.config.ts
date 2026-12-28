@@ -81,8 +81,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/ajustes/siri", destination: "/ajustes", permanent: false },
-      // 23/11: endereço do estúdio mudou para o Meu perfil
-      { source: "/ajustes/endereco", destination: "/perfil#endereco", permanent: false },
+      // Endereço antigo do estúdio: hoje mora em Ajustes > Estabelecimento
+      { source: "/ajustes/endereco", destination: "/ajustes/estabelecimento#endereco", permanent: false },
       // 23/11: privacidade e termos moram no site público (URLs do Branding do Google OAuth)
       { source: "/privacidade", destination: "https://bubbly.app.br/privacidade", permanent: false },
       { source: "/termos", destination: "https://bubbly.app.br/termos", permanent: false },

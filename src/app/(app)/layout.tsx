@@ -42,6 +42,9 @@ import { isNativeShell } from "@/features/install/platform";
 import { paidByBubbly, type WaTenant } from "@/features/messaging/provider";
 import { loadUsageView } from "@/features/whatsapp/usage-view";
 import { errCode, log } from "@/lib/log";
+import { planKeySql } from "@/features/billing/plan-before";
+import { planNotice, type PlanKey } from "@/features/billing/plan-change";
+import { PlanNoticeDialog } from "@/features/billing/ui/PlanNoticeDialog";
 import { trialInfo } from "@/features/billing/trial";
 import { can, type Role } from "@/features/team/permissions";
 import { tenantInCourtesy } from "@/features/billing/view";
@@ -80,8 +83,14 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       billing_test: boolean;
       professional_id: string | null;
       whatsapp_provider: WaTenant["provider"];
+      plan_before: string | null;
+      plan_key: PlanKey;
+      has_agenda: boolean;
     }>(
       sql`select m.mascot, m.mascot_formal, coalesce((select b.days from mascot_bonds b where b.user_id = m.user_id and b.mascot = m.mascot), 0) as bond_days, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test, t.whatsapp_provider,
+        t.plan_before, ${planKeySql} as plan_key,
+        (t.addon_agenda_automatica and (t.addon_agenda_ate is null or t.addon_agenda_ate > now())) or exists (select 1 from billing_subscriptions s
+          where s.tenant_id = t.id and s.auto_agenda and s.status in ('active', 'past_due')) as has_agenda,
         exists (select 1 from billing_subscriptions s where s.tenant_id = t.id and (
           s.status in ('active', 'past_due')
           or (s.status = 'pending' and s.created_at > now() - interval '24 hours')
@@ -112,6 +121,11 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
   const showTrial = !!trial?.lastDays && (!!rows[0].billing_test || !(await tenantInCourtesy(rows[0].tenant_id)));
   // Só quem tem o envio pago pela Bubbly ganha a consulta do saldo; conta só para consulta mostra só o aviso dela
   const usage = me && !readOnly && paidByBubbly(me.whatsapp_provider) ? await usageFor(me.tenant_id, paysPlan) : null;
+  // Aviso de mudança de plano: só a responsável vê, e não em conta só para consulta
+  const notice =
+    me && paysPlan && !readOnly
+      ? planNotice(me.plan_before, me.plan_key, { agenda: me.has_agenda, officialWhatsapp: paidByBubbly(me.whatsapp_provider) })
+      : null;
   return (
     <>
       {readOnly ? (
@@ -131,6 +145,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {rows[0] ? <SiriLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
+      {notice ? <PlanNoticeDialog notice={notice} /> : null}
     </>
   );
 }

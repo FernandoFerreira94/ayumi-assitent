@@ -11,13 +11,14 @@ const facts: SettingsFacts = {
   reminders: { first: true, hours: 24, secondHours: null },
   wallet: { depositPct: 30, cancelNoticeHours: 24 },
   replies: 0,
+  salon: { name: "Studio", street: null, number: null },
   online: { on: false, slug: "" },
   plan: null,
 };
 
 const sections = (groups: ReturnType<typeof settingsGroups>) => groups.flatMap((g) => g.lines.map((l) => l.section));
 
-describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equipe e /recursos)", () => {
+describe("resumo de Ajustes (só configurar; Equipe mora em /equipe)", () => {
   it("dona: Conexões, Atendimento e Conta, sem equipe nem recursos", () => {
     const groups = settingsGroups(facts, "owner");
     expect(groups.map((g) => g.title)).toEqual(["Conexões", "Atendimento", "Conta"]);
@@ -25,7 +26,7 @@ describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equ
     expect(groups.map((g) => g.lines.map((l) => l.section))).toEqual([
       ["whatsapp", "calendarios", "notificacoes"],
       ["mensagens", "expediente", "agendamento", "pagamentos"],
-      ["suporte"],
+      ["estabelecimento", "suporte"],
     ]);
     expect(sections(groups)).not.toContain("equipe");
     expect(sections(groups)).not.toContain("recursos");
@@ -48,12 +49,24 @@ describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equ
   });
 });
 
+describe("linha Estabelecimento", () => {
+  const line = (salon: SettingsFacts["salon"]) =>
+    settingsGroups({ ...facts, salon }, "owner").flatMap((g) => g.lines).find((l) => l.section === "estabelecimento")!.status;
+  it("nome com o endereço, ou dizendo que falta", () => {
+    expect(line({ name: "Studio", street: "Rua A", number: "10" })).toBe("Studio · Rua A, 10");
+    expect(line({ name: "Studio", street: null, number: null })).toBe("Studio · sem endereço");
+  });
+  it("gerente não vê", () => {
+    expect(sections(settingsGroups(facts, "admin"))).not.toContain("estabelecimento");
+  });
+});
+
 describe("Conta junta Plano e Ajuda", () => {
   it("no mesmo grupo, com a cobrança recusada escrita por extenso", () => {
     const plan = { state: "past_due", planId: null } as SettingsFacts["plan"];
     const conta = settingsGroups({ ...facts, plan }, "owner").find((g) => g.aba === "conta")!;
-    expect(conta.lines.map((l) => l.section)).toEqual(["plano", "suporte"]);
-    expect(conta.lines[0]!.todo).toBe("Cobrança recusada");
+    expect(conta.lines.map((l) => l.section)).toEqual(["estabelecimento", "plano", "suporte"]);
+    expect(conta.lines[1]!.todo).toBe("Cobrança recusada");
   });
 });
 

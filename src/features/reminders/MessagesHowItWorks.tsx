@@ -43,7 +43,7 @@ const TOPICS = [
 const NOTES = [
   "{nome} segue a preferência “Nome” do topo: só o primeiro nome ou o nome do contato.",
   "{valor} só aparece se estiver no texto.",
-  "{endereco} e {mapa} usam o endereço do Meu perfil; sem endereço, somem da mensagem.",
+  "{endereco} e {mapa} usam o endereço de Ajustes, em Estabelecimento; sem endereço, somem da mensagem.",
 ] as const;
 
 export function MessagesHowItWorks() {

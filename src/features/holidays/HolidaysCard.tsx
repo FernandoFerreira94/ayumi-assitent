@@ -71,7 +71,7 @@ export function HolidaysCard(props: { on: boolean; place: Place; holidays: Holid
       {!place.city || !place.state ? (
         <p className="text-sm font-semibold text-muted">
           Informe o endereço para incluir os feriados do estado e da cidade.{" "}
-          <Link href="/perfil#endereco" className="text-primary-text underline">
+          <Link href="/ajustes/estabelecimento#endereco" className="text-primary-text underline">
             Informar endereço
           </Link>
         </p>

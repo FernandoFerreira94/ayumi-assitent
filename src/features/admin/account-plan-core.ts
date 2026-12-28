@@ -2,6 +2,7 @@ import "server-only";
 import { and, count, eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { professionals, tenants } from "@/db/schema";
+import { rememberPlan } from "@/features/billing/plan-before";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -25,6 +26,7 @@ export async function setAccountPlan(
         .where(and(eq(professionals.tenantId, tenantId), eq(professionals.active, true)));
       if ((row?.n ?? 0) > 1) return "team";
     }
+    await rememberPlan(tx, tenantId);
     await tx.update(tenants).set({ plan }).where(eq(tenants.id, tenantId));
     return "ok";
   });

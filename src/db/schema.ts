@@ -171,6 +171,8 @@ export const tenants = pgTable("tenants", {
   pixKey: text("pix_key"),
   /** Plano (0079), sem trava até a cobrança: vira "empresa" sozinho com a 2ª profissional ativa */
   plan: text("plan").$type<"individual" | "empresa">().notNull().default("individual"),
+  /** Plano de antes da troca (0180, `PlanKey`), até a responsável ver o aviso; null = nada a avisar */
+  planBefore: text("plan_before"),
   /** Adicional Agenda automática (0079), ligado à mão no /admin até a cobrança */
   addonAgendaAutomatica: boolean("addon_agenda_automatica").notNull().default(false),
   /** Até quando o adicional vale (0174); null = sem prazo */

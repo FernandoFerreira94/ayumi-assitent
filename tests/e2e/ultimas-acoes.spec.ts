@@ -92,24 +92,19 @@ for (const viewport of [
     await page.getByRole("button", { name: /^Notificações/ }).click();
     const sino = page.getByRole("dialog", { name: "Notificações" });
     await sino.getByRole("tab", { name: "O que eu fiz" }).click();
-    await sino.getByRole("button", { name: /Marcou Ana Lima/ }).click();
-    await expect(sino).toBeHidden();
-    await expect(folha).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(folha).toBeHidden();
+    const linha = sino.getByRole("listitem").first();
+    await linha.getByRole("button", { name: /Marcou Ana Lima/ }).click();
+    await expect(linha).toContainText("Você marcou");
+    await expect(sino).toBeVisible();
 
-    // Desfazer pela aba do sino: o sino fecha e a folha já abre com o resumo
-    await page.getByRole("button", { name: /^Notificações/ }).click();
-    await sino.getByRole("tab", { name: "O que eu fiz" }).click();
-    await sino.getByRole("button", { name: "Desfazer", exact: true }).click();
-    await expect(sino).toBeHidden();
-    const pergunta = page.getByRole("alertdialog", { name: "Desfazer esta ação?" });
+    // O resumo abre dentro do card, sem sair do sino
+    await linha.getByRole("button", { name: "Desfazer", exact: true }).click();
+    const pergunta = linha.getByRole("alertdialog", { name: "Desfazer esta ação?" });
     await expect(pergunta).toContainText("Marcou Ana Lima");
     await pergunta.getByRole("button", { name: "Voltar" }).click();
-    // A folha de baixo só volta a responder quando o resumo termina de sair
-    await expect(folha.getByRole("button", { name: "Desfazer", exact: true })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(folha).toBeHidden();
+    await expect(linha.getByRole("button", { name: "Desfazer", exact: true })).toBeVisible();
+    await sino.getByRole("button", { name: "Fechar" }).click();
+    await expect(sino).toBeHidden();
 
     await page.getByRole("button", { name: /^Buscar no Bubbly/ }).first().click();
     await page.getByRole("combobox").fill("desfazer");

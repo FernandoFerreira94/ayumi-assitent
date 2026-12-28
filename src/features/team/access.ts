@@ -19,6 +19,7 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/ajustes/agendamento",
   "/ajustes/agenda-automatica",
   "/ajustes/plano",
+  "/ajustes/estabelecimento",
   "/equipe",
   "/gestao",
   "/meu-caixa",
@@ -41,6 +42,7 @@ const HIDDEN_FOR_ADMIN = [
   "/ajustes/agendamento",
   "/ajustes/agenda-automatica",
   "/ajustes/plano",
+  "/ajustes/estabelecimento",
   "/meu-caixa",
   ONLY_PROFESSIONAL,
 ] as const;

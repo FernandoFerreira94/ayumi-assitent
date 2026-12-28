@@ -15,7 +15,7 @@ import { AddressFields } from "./AddressFields";
 import { orOffline } from "@/lib/or-offline";
 
 /**
- * Endereço do estabelecimento em Meu perfil: cartão com o endereço salvo e o sheet de edição.
+ * Endereço do estabelecimento (Ajustes > Estabelecimento): cartão com o endereço salvo e o sheet de edição.
  * Vai no convite que a cliente salva na agenda, no evento do Google e nas mensagens ({endereco} e {mapa}).
  */
 export function AddressCard({ initial }: { initial: StudioAddress }) {

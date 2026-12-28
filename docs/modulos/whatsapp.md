@@ -11,7 +11,8 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 | Vai mexer em… | Abra |
 |---|---|
 | o que acontece quando a cliente responde: IA, remarcar, cancelar, oferta | [respostas da cliente](whatsapp/respostas-da-cliente.md) |
-| tiques, mensagens pelo cartão, divulgação, bot, número da equipe | [envio](whatsapp/envio.md) |
+| tiques, mensagens pelo cartão, divulgação, bot, número da equipe, áudio e tela em vidro | [envio](whatsapp/envio.md) |
+| o card do sino que abre e resolve | [sino](whatsapp/sino.md) |
 | API oficial: conexão, modelos, webhook, janela de 24h | [whatsapp oficial (meta)](whatsapp/oficial-meta.md) |
 
 ## Regras que não podem quebrar
@@ -47,11 +48,6 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 - Textos educados, sem o nome da cliente por padrão e na 1ª pessoa (24/11). IA sempre ligada; lê as respostas ao lembrete e aplica só com certeza alta.
 - Sino/push só para: confirmou, pediu cancelar, pediu remarcar, não respondeu (e WhatsApp desconectado).
 
-## Em vidro (só com a chave)
-- **Áudio do cliente** (prancha 12): `AudioBalao.tsx` toca o áudio recebido. O app **não guarda** o arquivo: `api/conversas/audio/[id]` confere o dono da mensagem e baixa da Evolution na hora, em MP4 por causa do iPhone (`messaging/audio.ts`, `store.playableAudio`). Só mensagem recebida, só número na Evolution; no oficial (Meta/Gupshup) continua "[áudio]". Áudio que o WhatsApp já apagou mostra "Tentar baixar de novo". Precisa de `media-src blob:` na CSP (`next.config.ts`).
-- Desconectar pergunta em `ui/Pergunta`; as mensagens do mês (`UsageCard`) usam `ui/Tubo`.
-- Conversa (`ChatSheet`): `.campo-preso` + `ui/CorpoConversa`, a conversa passa por trás. Aviso "sem telefone" e envio pelo app (`AppHandoff`) seguem fora da rolagem.
-
 ## Cuidados
 
 - Webhook não é assinado pela Evolution: o token da URL é **por instância** (`HMAC(BETTER_AUTH_SECRET, "whatsapp-webhook:<instância>")`) e a rota só aceita se bater com o `instance` do corpo. O worker reaponta todas as instâncias ao iniciar. O token antigo (único para todas) foi removido em 17/11: sem token da própria instância, 401. Trocar o `BETTER_AUTH_SECRET` troca todos os tokens (reiniciar o worker reaponta).
@@ -61,6 +57,6 @@ Conferido com a main em #384 (07/12/2026). O bot de WhatsApp da própria Bubbly 
 - Imagem da Evolution (`infra/evolution`): além do ack de `<status>`, `patch-presence.cjs` impede o Baileys 7.0.0-rc.9 de marcar o número como online a cada `creds.update` (o celular parava de notificar). Versão nova do Baileys faz o build falhar: revisar os dois patches. Mergear mudança nessa pasta reinicia a Evolution.
 - Código de pareamento (29/11, prancha P1): a Evolution 2.3.7 troca o código a cada QR (`qrTimeout` 45 s) e o back não devolve a expiração. A tela conta 40 s (45 s menos 5 s de margem) a partir de quando recebeu o código, pelo relógio (`Date.now`, recalcula no `visibilitychange`); nos últimos 10 s fica em `--wait`; vencido risca o código, apaga o QR, desativa Copiar e destaca "Gerar novo código". O número que corre fica em `role="timer"` com `aria-live="off"`; só as mudanças de fase vão para a região `role="status"`.
 - "Gerar código de conexão" e "Gerar novo código" passam por `renewPairing`: com a instância em `connecting`, `/instance/connect` devolve o código guardado (nem troca de número), então faz logout, espera fechar, conecta de novo e repete o connect até vir um código diferente do anterior (ou `WHATSAPP_UNAVAILABLE`). Instância já `open` não é derrubada (a tela vai para Conectado). `renewOnce` junta cliques simultâneos do mesmo estúdio. Testes: `tests/unit/whatsapp-renew.test.ts`, `whatsapp-pairing-timer.test.ts`, `whatsapp-card.test.tsx`.
-- Testes: `tests/db/whatsapp-inbound.test.ts`, `tests/e2e/mensagem.spec.ts`, `tests/unit/whatsapp-replies.test.ts`, `ai-policy.test.ts`, `evolution.test.ts`, `send-direct.test.ts`, `notifications.test.ts`.
+- Testes: `tests/db/whatsapp-inbound.test.ts`, `tests/e2e/mensagem.spec.ts`, `tests/unit/whatsapp-replies.test.ts`, `ai-policy.test.ts`, `evolution.test.ts`, `send-direct.test.ts`, `notifications.test.ts`, `aviso-acoes.test.ts`, `aviso-card.test.tsx`, `tests/db/aviso-detail.test.ts`, `tests/e2e/sino-resolve.spec.ts`.
 - SAIR/VOLTAR no webhook: ver `lembretes.md` (opt-out). Cartão da cliente mostra "Não recebe lembretes automáticos".
 - Limites (`messaging/quota.ts`): 150 mensagens manuais por dia por estúdio (`sendClientMessage` → `RATE_LIMITED`); texto da cliente para a IA cortado em 500 caracteres e regras da dona em 1.000. Teto de custo da IA (30/11): o modelo lê no máximo 3 mensagens da cliente por pergunta (`AI_MAX_READS_PER_QUESTION`, contadas desde o lembrete em `inbound.ts`); da 4ª em diante a dona lê. Constantes viram limite por plano na cobrança.

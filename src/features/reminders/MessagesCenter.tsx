@@ -46,7 +46,7 @@ export function MessagesCenter({
 }: {
   settings: MessageSettings;
   salonName: string;
-  /** Endereço do estúdio (Meu perfil); vazio = {endereco}/{mapa} somem da mensagem */
+  /** Endereço do estúdio (Ajustes > Estabelecimento); vazio = {endereco}/{mapa} somem da mensagem */
   address: string;
   /**
    * Primeiro acesso: só os grupos (mesmas linhas, switches e editor).
@@ -181,7 +181,7 @@ export function MessagesCenter({
       {!address ? (
         <p className="px-1 text-sm font-semibold text-muted">
           Para usar {"{endereco}"} e {"{mapa}"}, cadastre o{" "}
-          <Link href="/perfil#endereco" className="font-bold text-primary-text underline">
+          <Link href="/ajustes/estabelecimento#endereco" className="font-bold text-primary-text underline">
             endereço do estabelecimento
           </Link>
           .

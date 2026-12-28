@@ -51,6 +51,10 @@ export const salonInput = z.object({
 
 export type SalonInput = z.infer<typeof salonInput>;
 
+/** Meu perfil e Estabelecimento salvam separados: um nunca apaga os campos do outro. */
+export const personInput = salonInput.pick({ ownerName: true });
+export const establishmentInput = salonInput.omit({ ownerName: true });
+
 /** Nome e sobrenome da entrada (dois campos) que viram `owner_name`. Só o nome é obrigatório. */
 export const personNameInput = z.object({
   firstName: z.string().trim().min(1, "Informe seu nome").max(40),

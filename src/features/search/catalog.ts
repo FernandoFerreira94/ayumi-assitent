@@ -215,12 +215,22 @@ export const CATALOG: readonly SearchItem[] = [
   {
     id: "perfil",
     title: "Meu perfil",
-    subtitle: "Dados do estabelecimento, mascote e tema",
+    subtitle: "Seu nome, senha e mascote",
     path: "Perfil",
     icon: "user",
     tint: "lavender",
-    keywords: ["meu nome", "email", "senha", "estabelecimento", "mascote", "bolha", "mais formal", "intimidade", "jeito de falar", "foto", "endereco", "logo"],
+    keywords: ["meu nome", "email", "senha", "mascote", "bolha", "mais formal", "intimidade", "jeito de falar", "foto"],
     target: { href: "/perfil" },
+  },
+  {
+    id: "estabelecimento",
+    title: "Estabelecimento",
+    subtitle: "Nome, telefone, segmentos e endereço",
+    path: "Ajustes",
+    icon: "home",
+    tint: "orange",
+    keywords: ["nome do salao", "telefone comercial", "segmentos", "endereco", "cep", "mapa", "logo"],
+    target: { href: "/ajustes/estabelecimento" },
   },
 
   // Seções de Ajustes

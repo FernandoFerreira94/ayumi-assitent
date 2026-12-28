@@ -57,6 +57,7 @@ export const bubbly: readonly Ficha[] = [
     passos: [
       "Individual: para quem atende sozinha, uma profissional.",
       "Empresa: para estabelecimento com equipe, até 10 profissionais. Tem convite, papéis, comissão e fechamento da equipe.",
+      "Quando o plano muda, o responsável vê um aviso ao entrar, com o que ganhou ou o que saiu. “Entendi” fecha.",
       "Agenda automática: um adicional que soma ao plano e faz a agenda marcar sozinha pelo WhatsApp. Está em teste com contas convidadas; para as outras aparece como “Em breve”.",
       "Cada plano pode ser mensal ou anual (“Anual −2 meses”).",
       "Os valores atuais ficam no site do Bubbly e na tela “Meu plano”. Não informe valores de cabeça: mande a pessoa olhar lá.",
