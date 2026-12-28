@@ -6,7 +6,7 @@
 
 ## Onde abre
 - **Pílula** ("Marcou Ana") em toda tela com `PageShell`: `RecentPillSlot` (servidor) e `RecentPill`. Fica `PILL_MS` (5 min) depois da ação mais nova; tocada, não volta. Some em conta só para consulta, com folha, diálogo, teclado ou modo seleção abertos. Ela se atualiza pelo `revalidatePath` que toda ação já faz; se a consulta falhar, a tela segue sem ela.
-- **Sino**, aba "O que eu fiz" (`RecentTab`, em `NotificationsSheet`).
+- **Sino**, aba "O que eu fiz" (`RecentTab`, em `NotificationsSheet`): a linha abre no lugar, um card por vez, com as informações e as ações (`RecentRow` com `lugar="sino"`).
 - **Busca** ("Últimas ações", `features/search/run-action.ts`).
 - Folha única no layout `(app)`: `RecentActionsHost`; de fora, `openRecentActions(openId?)`.
 
@@ -40,7 +40,7 @@
 - **Aviso ao cliente:** o resumo só oferece a caixa quando marcou, mudou ou cancelou, o horário é futuro, há telefone e o cliente recebeu mensagem desde a ação. Quem pediu SAIR não recebe a oferta. Sem a caixa marcada, nada sai (quem já tinha recebido lembrete não recebe outro pelo horário devolvido). Pagamento nunca avisa.
 
 ## Resumo antes de agir
-Todo Desfazer e Refazer abre a `Conferencia` (o mesmo resumo das ações do Calendário): cliente, serviço, quando, situação, valor e pago (antes riscado), o destino do dinheiro e o que sai no WhatsApp. Nada é gravado antes do último botão. Horário que mudou no meio responde `CHANGED` e o resumo recarrega. Na aba do sino o toque fecha o sino e abre a folha já com o resumo.
+Todo Desfazer e Refazer abre a `Conferencia` (o mesmo resumo das ações do Calendário): cliente, serviço, quando, situação, valor e pago (antes riscado), o destino do dinheiro e o que sai no WhatsApp. Nada é gravado antes do último botão. Horário que mudou no meio responde `CHANGED` e o resumo recarrega. Na aba do sino o resumo aparece dentro do card (`ConferenciaNoLugar`), com Voltar; feito, o card vira a linha verde com Refazer e os erros aparecem nele.
 
 ## Quando não desfaz
 | Texto na linha | Motivo (`BlockReason`) |

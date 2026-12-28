@@ -58,3 +58,8 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 ## Número da equipe
 
 - Mensagem que chega no WhatsApp do salão de um profissional ativo (`professionals.phone_e164`, com ou sem o nono dígito) não vira cliente, não é gravada nem vai para a IA (`messaging/inbound.ts`, resultado `{ handled: false, reason: 'staff' }`). Teste: `tests/db/inbound-staff-phone.test.ts`. Ver `equipe.md`.
+
+## Em vidro (só com a chave)
+- **Áudio do cliente** (prancha 12): `AudioBalao.tsx` toca o áudio recebido. O app **não guarda** o arquivo: `api/conversas/audio/[id]` confere o dono da mensagem e baixa da Evolution na hora, em MP4 por causa do iPhone (`messaging/audio.ts`, `store.playableAudio`). Só mensagem recebida, só número na Evolution; no oficial (Meta/Gupshup) continua "[áudio]". Áudio que o WhatsApp já apagou mostra "Tentar baixar de novo". Precisa de `media-src blob:` na CSP (`next.config.ts`).
+- Desconectar pergunta em `ui/Pergunta`; as mensagens do mês (`UsageCard`) usam `ui/Tubo`.
+- Conversa (`ChatSheet`): `.campo-preso` + `ui/CorpoConversa`, a conversa passa por trás. Aviso "sem telefone" e envio pelo app (`AppHandoff`) seguem fora da rolagem.

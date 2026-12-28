@@ -9,6 +9,10 @@ import { ChatSheet } from "./ChatSheet";
 /** Evento para abrir a conversa com texto pronto (o aviso "Abriu horário" do sino): a dona edita e envia. */
 export const OPEN_CONVERSATION = "ayumi:abrir-conversa";
 
+/** Avisa que a conversa fechou (o sino volta a aparecer). */
+export const CONVERSATION_CLOSED = "bubbly:conversa-fechada";
+const closed = () => window.dispatchEvent(new Event(CONVERSATION_CLOSED));
+
 export function openConversation(clientId: string, text: string) {
   window.dispatchEvent(new CustomEvent<{ clientId: string; text: string }>(OPEN_CONVERSATION, { detail: { clientId, text } }));
 }
@@ -48,6 +52,7 @@ export function ConversationHost() {
         else {
           notify.error(res && !res.ok ? res.code : "NETWORK");
           router.replace(pathname, { scroll: false });
+          closed();
         }
       });
     return () => {
@@ -70,6 +75,7 @@ export function ConversationHost() {
         setClient(null);
         setDraft("");
         router.replace(pathname, { scroll: false });
+        closed();
       }}
     />
   );

@@ -40,8 +40,8 @@ export function RecentList({
   openId,
   onOpenRow,
   onChanged,
-  expandable,
-  onAsk,
+  lugar = "folha",
+  onFolha,
   askId,
 }: {
   items: RecentAction[];
@@ -49,8 +49,8 @@ export function RecentList({
   openId: string | null;
   onOpenRow: (id: string) => void;
   onChanged: () => void;
-  expandable: boolean;
-  onAsk?: (id: string) => void;
+  lugar?: "folha" | "sino";
+  onFolha?: (aberta: boolean) => void;
   askId?: string | null;
 }) {
   const [settled, setSettled] = useState<ReadonlyMap<string, Settled>>(new Map());
@@ -97,15 +97,15 @@ export function RecentList({
               outcome={outcome}
               appointment={done ? currentAppointment(done, items) : row.appointment}
               readOnly={readOnly}
-              open={expandable && openId === row.id}
-              expandable={expandable}
+              open={openId === row.id}
+              lugar={lugar}
               onToggle={() => onOpenRow(row.id)}
               onSettled={(result) => {
                 settle(row, result);
                 onChanged();
               }}
               onChanged={onChanged}
-              onAsk={onAsk ? () => onAsk(row.id) : undefined}
+              onFolha={onFolha}
               autoAsk={askId === row.id}
             />
           );

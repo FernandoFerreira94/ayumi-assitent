@@ -315,6 +315,7 @@ test("dona pede os clientes da Bia; ela vê o aviso no sino e recusa", async ({ 
     await expect(pro.getByRole("dialog", { name: "Notificações" })).toBeVisible({ timeout: 1000 });
   }).toPass();
   await pro.getByText("O salão pediu seus clientes").click();
+  await pro.getByRole("button", { name: "Escolher clientes" }).click();
   await expect(pro.getByRole("heading", { name: /pediu seus clientes$/ })).toBeVisible();
   await pro.getByRole("button", { name: "Recusar" }).click();
   await expect(pro).toHaveURL(/\/clientes$/);

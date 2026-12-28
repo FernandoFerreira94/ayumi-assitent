@@ -171,7 +171,8 @@ test("Aprovar em vidro cobra o sinal", async ({ page, context }) => {
     if (!(await bell.isVisible())) await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: 2000 });
     await expect(bell).toBeVisible({ timeout: 2000 });
   }).toPass();
-  await bell.getByRole("button", { name: "Aprovar" }).click();
+  await bell.getByRole("button", { name: /Pedido pelo link/ }).click();
+  await bell.getByRole("button", { name: "Aprovar", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Ana Souza quer marcar" });
   await sheet.getByRole("radio", { name: "Sinal" }).click();
   await expect(sheet.getByLabel("Valor do sinal em reais")).toHaveValue("R$ 45,00");

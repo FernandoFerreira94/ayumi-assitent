@@ -41,8 +41,11 @@ test("Pular fecha o tour e dá para rever por Ajustes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/agenda");
   const card = page.getByRole("dialog");
+  // O balão fecha antes de o finishTour gravar: sair da página na hora perde a gravação e o tour volta
+  const saved = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
   await card.getByRole("button", { name: "Pular" }).click();
   await expect(card).toBeHidden();
+  await saved;
 
   await page.goto("/ajustes?aba=conta");
   await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
