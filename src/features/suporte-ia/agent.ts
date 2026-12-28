@@ -1,8 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { costOf, type ModelRequest, type ModelResponse, type Usage } from "@/features/ai/haiku";
 import { sanitizeOutput, type HistoryItem } from "@/features/bolha/reply";
 import { STATUS_LABEL, TITLE_MAX } from "@/features/chamados/rules";
 import { ticketLink } from "@/features/chamados/texts";
 import type { Incoming, PhoneTicket } from "@/features/chamados/whatsapp";
+export { costOf, haikuModel as anthropicSupportModel } from "@/features/ai/haiku";
+export type { ModelRequest, ModelResponse, Usage } from "@/features/ai/haiku";
 import { VOICE } from "@/features/bolha/voice";
 import { errCode } from "@/lib/log";
 import { confirmEmailCode, startEmailLink, type EmailCodeDeps } from "./email-code";
@@ -18,9 +21,6 @@ import type { TemplateId } from "./types";
  * Qualquer falha (rede, formato, limite) vira o template `fallback_humano`: nunca volta ao menu numerado.
  */
 export const PROMPT_VERSION = "suporte-v7";
-const MODEL = "claude-haiku-5-5";
-const MAX_TOKENS = 700;
-const TIMEOUT_MS = 8_000;
 const MAX_TOOL_CALLS = 3;
 const LIMIT_REACHED = "limite_de_ferramentas: responda agora só com o JSON final. Defeito que a ficha não resolveu é handoff bug, com title.";
 const HISTORY_LIMIT = 10;
@@ -71,29 +71,6 @@ const MODEL_TEMPLATES: Record<string, string> = {
   codigo_errado: "confirmar_codigo devolveu errado ou vencido.",
   codigo_bloqueado: "confirmar_codigo devolveu bloqueado.",
   qual_estudio: "o número tem mais de um estúdio e não se sabe de qual é a conversa. Campo opcoes com os nomes.",
-};
-
-export type ModelRequest = {
-  system: Anthropic.TextBlockParam[];
-  messages: Anthropic.MessageParam[];
-  tools: Anthropic.Tool[];
-  /** JSON garantido pela API na resposta final; sem ele, texto livre. */
-  format?: Anthropic.JSONOutputFormat;
-  /** Teto da resposta; sem ele, `MAX_TOKENS`. */
-  maxTokens?: number;
-};
-
-type ModelBlock = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
-
-export type ModelResponse = {
-  content: ModelBlock[];
-  stop_reason?: string | null;
-  usage: {
-    input_tokens: number;
-    output_tokens: number;
-    cache_read_input_tokens?: number | null;
-    cache_creation_input_tokens?: number | null;
-  };
 };
 
 export type RunLog = {
@@ -368,18 +345,6 @@ export function toText(o: AgentOutput): string {
   return renderTemplate("passei_para_equipe", {});
 }
 
-/** Preço do Haiku 5.5 em micro-dólares por token (US$/MTok): entrada, leitura e escrita de cache (5 min), saída. */
-const PRICE = { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 };
-
-export type Usage = { input: number; output: number; cacheRead: number; cacheWrite: number };
-
-/** Custo das chamadas em micro-dólares. */
-export function costOf(usage: Usage): number {
-  return Math.round(
-    usage.input * PRICE.input + usage.cacheRead * PRICE.cacheRead + usage.cacheWrite * PRICE.cacheWrite + usage.output * PRICE.output,
-  );
-}
-
 /** Compara sem acento nem maiúscula: a pessoa escreve "espaco bia" para "Espaço Bia". */
 function mentions(text: string, name: string): boolean {
   const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -479,7 +444,7 @@ export async function runSupportAgent(
       usage.cacheRead += res.usage.cache_read_input_tokens ?? 0;
       usage.cacheWrite += res.usage.cache_creation_input_tokens ?? 0;
 
-      const calls = res.content.filter((b): b is Extract<ModelBlock, { type: "tool_use" }> => b.type === "tool_use");
+      const calls = res.content.filter((b): b is Extract<ModelResponse["content"][number], { type: "tool_use" }> => b.type === "tool_use");
       if (!calls.length) {
         const textOut = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
         output = parseAgentOutput(textOut, accountCents, ctx.tickets, input.text);
@@ -539,32 +504,4 @@ export async function runSupportAgent(
   }
   // Sai mesmo com fallback: o que foi gravado no chamado precisa de aviso
   return { output: final, run, updated: turn.updated, onlyInSystem: turn.onlyInSystem };
-}
-
-/** `callModel` real: Haiku 5.5, 700 tokens (salvo pedido), 8 s, sem raciocínio (gastaria o limite e cortaria o JSON). */
-export function anthropicSupportModel(injected?: Pick<Anthropic, "messages">): AgentDeps["callModel"] {
-  let client = injected ?? null;
-  return async (req) => {
-    if (!client) {
-      const apiKey = process.env.ANTHROPIC_API_KEY;
-      if (!apiKey) throw new Error("ANTHROPIC_API_KEY ausente");
-      client = new Anthropic({ apiKey, maxRetries: 1, timeout: TIMEOUT_MS });
-    }
-    const res = await client.messages.create({
-      model: MODEL,
-      max_tokens: req.maxTokens ?? MAX_TOKENS,
-      thinking: { type: "disabled" },
-      system: req.system,
-      messages: req.messages,
-      tools: req.tools,
-      ...(req.format && { output_config: { format: req.format } }),
-    });
-    return {
-      content: res.content.flatMap((b): ModelBlock[] =>
-        b.type === "text" ? [{ type: "text", text: b.text }] : b.type === "tool_use" ? [{ type: "tool_use", id: b.id, name: b.name, input: b.input }] : [],
-      ),
-      stop_reason: res.stop_reason,
-      usage: res.usage,
-    };
-  };
 }

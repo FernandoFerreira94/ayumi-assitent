@@ -14,6 +14,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "worker": "tsx --conditions=react-server src/worker/index.ts",
     "backup": "tsx scripts/backup.ts",
+    "eval:agenda": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-agenda-ia.ts",
     "eval:suporte": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-suporte-ia.ts",
     "eval:chamados": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-chamados-ia.ts",
     "eval:frases": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-frases.ts",
