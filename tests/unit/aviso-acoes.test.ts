@@ -88,6 +88,7 @@ describe("ações de cada card", () => {
     expect(avisoAcoes(aviso("whatsapp"), null).principal?.label).toBe("Conectar de novo");
     expect(avisoAcoes(aviso("joined-x"), null).principal?.label).toBe("Ver equipe");
     expect(avisoAcoes(aviso("share-request"), null).principal?.label).toBe("Escolher clientes");
+    expect(avisoAcoes(aviso("holiday-2027-01-01"), null).principal?.label).toBe("Decidir o feriado");
   });
 
   it("conta só para consulta não age, menos para ir a uma tela", () => {

@@ -52,6 +52,7 @@ function destino(id: Aviso["id"]): string | null {
   if (id === "whatsapp") return "Conectar de novo";
   if (id === "google") return "Conectar Google Agenda";
   if (id === "share-request") return "Escolher clientes";
+  if (id.startsWith("holiday-")) return "Decidir o feriado";
   if (id.startsWith("joined-")) return "Ver equipe";
   if (id.startsWith("to-") || id === "unsynced") return "Ver pendências";
   return null;
