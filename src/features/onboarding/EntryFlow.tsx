@@ -233,7 +233,8 @@ export function EntryFlow({
       if (!resumed.current) {
         resumed.current = true;
         const next = resumeStep(localStorage.getItem(stored), startAt, facts);
-        if (next !== startAt) return setStep(next);
+        // Depois do efeito: trocar o passo dentro dele redesenharia em cascata
+        if (next !== startAt) return queueMicrotask(() => setStep(next));
       }
       if (step === "done") localStorage.removeItem(stored);
       else localStorage.setItem(stored, step);
