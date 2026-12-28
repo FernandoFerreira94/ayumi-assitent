@@ -38,9 +38,11 @@ Comando de release/deploy: `pnpm db:migrate` antes de `pnpm start`.
 
 - **Healthcheck do Railway:** caminho `/api/health` (200 só se o banco responde).
 - **Sentry (opcional):** crie um projeto Next.js no Sentry e defina `SENTRY_DSN` (servidor) e `NEXT_PUBLIC_SENTRY_DSN` (navegador). Sem DSN fica desligado; os erros sempre saem como JSON nos logs do Railway.
-- **Backup diário:** crie um Bucket no Railway e um serviço **Cron** (mesmo repositório) com comando `pnpm backup` e agenda `0 6 * * *` (03:00 de Brasília). A imagem precisa do `pg_dump` (cliente PostgreSQL 16).
-  Variáveis: `DATABASE_URL`, `BACKUP_BUCKET`, `BACKUP_ENDPOINT`, `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY`, opcionais `BACKUP_REGION` (padrão `auto`) e `BACKUP_KEEP_DAYS` (padrão 14).
-  Restaurar: baixe o `.sql.gz` e rode `gunzip -c arquivo.sql.gz | psql "$DATABASE_URL"` num banco vazio. **Faça um teste de restauração antes de confiar.**
+- **Backup diário:** serviço cron `bubbly-backup` (imagem `infra/backup/Dockerfile`, `0 6 * * *` = 03:00 de Brasília) grava o dump no bucket `bubbly-backups` em `backups/AAAA/MM/`. Falha avisa o dono pelo ntfy.
+  Variáveis: `DATABASE_URL`, `BACKUP_BUCKET`, `BACKUP_ENDPOINT`, `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY`, opcionais `BACKUP_REGION` (padrão `auto`), `BACKUP_KEEP_DAYS` (padrão 14) e `NTFY_TOPIC_URL`.
+  Subiu a versão do Postgres: subir junto o `FROM postgres:18-alpine` do Dockerfile.
+  Restaurar num banco vazio (o papel `app_user` não vai no dump e precisa existir antes):
+  `psql "$DATABASE_URL" -c 'CREATE ROLE app_user NOLOGIN'` e depois `gunzip -c arquivo.sql.gz | psql -v ON_ERROR_STOP=1 "$DATABASE_URL"`.
 
 ## 5. Ainda não construído (precisa de acesso externo para testar)
 

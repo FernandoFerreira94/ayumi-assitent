@@ -1,9 +1,8 @@
 // Backup diário: pg_dump → gzip → Bucket S3 (Railway). Rodar como cron do Railway: `pnpm backup`.
-import { spawn } from "node:child_process";
-import { createGzip } from "node:zlib";
 import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
-import { backupKey, expiredKeys } from "../src/lib/backup";
+import { sendNtfy } from "../src/features/admin/ntfy";
+import { backupKey, dumpStream, expiredKeys } from "../src/lib/backup";
 import { log } from "../src/lib/log";
 
 const need = (n: string) => {
@@ -25,10 +24,9 @@ async function main() {
 
   const now = new Date();
   const key = backupKey(now);
-  const dump = spawn("pg_dump", ["--no-owner", "--no-privileges", db], { stdio: ["ignore", "pipe", "inherit"] });
-  const exited = new Promise<number>((res) => dump.on("close", (c) => res(c ?? 1)));
-  await new Upload({ client: s3, params: { Bucket: bucket, Key: key, Body: dump.stdout.pipe(createGzip()) } }).done();
-  if ((await exited) !== 0) throw new Error("pg_dump falhou");
+  // Com os GRANTs (sem --no-privileges): sem eles o app_user não lê nada no banco restaurado
+  const body = dumpStream("pg_dump", ["--no-owner", db]);
+  await new Upload({ client: s3, params: { Bucket: bucket, Key: key, Body: body } }).done();
   log("info", "backup_ok", { key });
 
   // retenção
@@ -40,7 +38,14 @@ async function main() {
   }
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   log("error", "backup_failed", { err: String(e) });
+  // Backup que falha calado só é descoberto no dia em que precisa dele
+  await sendNtfy(
+    { title: "Bubbly Admin · atenção", body: "O backup diário do banco falhou. Confira o serviço de backup no Railway.", url: "/admin" },
+    undefined,
+    undefined,
+    { tags: "floppy_disk", priority: "high" },
+  );
   process.exit(1);
 });
