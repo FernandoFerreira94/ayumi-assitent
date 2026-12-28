@@ -1996,6 +1996,16 @@ export const aiConversations = pgTable(
   (t) => [unique("ai_conversations_tenant_phone").on(t.tenantId, t.phone)],
 );
 
+export const aiGuestMessages = pgTable("ai_guest_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  conversationId: uuid("conversation_id").notNull(),
+  direction: text("direction").$type<"in" | "out">().notNull(),
+  body: text("body").notNull(),
+  externalId: text("external_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const aiUsage = pgTable(
   "ai_usage",
   {

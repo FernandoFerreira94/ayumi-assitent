@@ -4,6 +4,10 @@ import { getDb, withTenant, type Tx } from "@/db/client";
 import { SYSTEM } from "@/db/author";
 import { appointments, clients, depositProofs, paymentsOnline } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
+import type { MessagingPort } from "@/features/messaging/port";
+import { loadWaTenant, messagingForTenant } from "@/features/messaging/provider";
+import { recordMessage } from "@/features/messaging/store";
+import { slotLabel } from "@/features/reminders/text";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { appointmentRecipients } from "@/features/push/recipients";
@@ -23,7 +27,11 @@ export const HOLD_GRACE_MIN = 5;
  * crédito, sem reabrir o horário) e avisa a dona. Com comprovante do Pix esperando decisão, não libera (até o horário começar).
  * Roda a cada 5 min no worker, depois do runPaymentsSync.
  */
-export async function releaseExpiredHolds(now: Date, push: PushPort | null): Promise<{ released: number }> {
+export async function releaseExpiredHolds(
+  now: Date,
+  push: PushPort | null,
+  portFor: (tenantId: string) => Promise<MessagingPort | null> = salonPort,
+): Promise<{ released: number }> {
   const cutoff = new Date(now.getTime() - HOLD_GRACE_MIN * 60_000);
   const tenantIds = await getDb()
     .selectDistinct({ id: appointments.tenantId })
@@ -33,8 +41,9 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
   for (const { id: tenantId } of tenantIds) {
     try {
       // Os avisos saem depois do commit: falha de push não desfaz a liberação do horário
-      const { n, notices } = await withTenant(tenantId, (tx) => releaseTenant(tx, now, cutoff), SYSTEM);
+      const { n, notices, clientsToTell } = await withTenant(tenantId, (tx) => releaseTenant(tx, now, cutoff), SYSTEM);
       released += n;
+      if (clientsToTell.length) await tellClients(tenantId, clientsToTell, now, portFor);
       if (push && notices.length) {
         // Equipe lida antes da transação do envio; sem a lista, o aviso vai a todos os aparelhos
         const members = await membersOf(tenantId).catch(() => null);
@@ -54,6 +63,42 @@ export async function releaseExpiredHolds(now: Date, push: PushPort | null): Pro
 
 type Notice = { title: string; body: string; url: string; tag: string; professionalId: string };
 
+/** Quem marcou com a IA estava esperando por ela: recebe o aviso de que o horário saiu. */
+type Released = { clientId: string; appointmentId: string; phone: string; startsAt: Date };
+
+async function salonPort(tenantId: string): Promise<MessagingPort | null> {
+  const wa = await loadWaTenant(getDb(), tenantId);
+  return wa ? messagingForTenant(wa) : null;
+}
+
+async function tellClients(
+  tenantId: string,
+  list: Released[],
+  now: Date,
+  portFor: (tenantId: string) => Promise<MessagingPort | null>,
+) {
+  try {
+    const port = await portFor(tenantId);
+    if (!port) return;
+    for (const c of list) {
+      const body = `O horário de ${slotLabel(c.startsAt, now)} foi liberado porque o sinal não chegou. Se ainda quiser, é só me chamar.`;
+      const sent = await port.sendText(c.phone, body);
+      await withTenant(tenantId, (tx) =>
+        recordMessage(tx, tenantId, {
+          clientId: c.clientId,
+          appointmentId: c.appointmentId,
+          direction: "out",
+          kind: "ai",
+          body,
+          externalId: sent.id,
+        }),
+      );
+    }
+  } catch (e) {
+    log("warn", "public_hold_client_notice_failed", errCode(e));
+  }
+}
+
 async function proofWaiting(tx: Tx, appointmentId: string): Promise<boolean> {
   const [p] = await tx
     .select({ id: depositProofs.id })
@@ -69,7 +114,7 @@ async function proofWaiting(tx: Tx, appointmentId: string): Promise<boolean> {
   return !!p;
 }
 
-async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: number; notices: Notice[] }> {
+async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: number; notices: Notice[]; clientsToTell: Released[] }> {
   const due = await tx
     .select({
       id: appointments.id,
@@ -78,6 +123,9 @@ async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: numb
       startsAt: appointments.startsAt,
       professionalId: appointments.professionalId,
       clientName: clients.name,
+      clientId: clients.id,
+      phone: clients.phoneE164,
+      bookedVia: appointments.bookedVia,
     })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -85,6 +133,7 @@ async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: numb
     .for("update", { of: appointments });
   let n = 0;
   const notices: Notice[] = [];
+  const clientsToTell: Released[] = [];
   for (const a of due) {
     const paid = await appointmentPaidCents(tx, a.id);
     const unpaid = a.status === "pending_confirmation" && paid < (a.requested ?? 0);
@@ -102,6 +151,7 @@ async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: numb
         .set({ status: "cancelled" })
         .where(and(eq(paymentsOnline.appointmentId, a.id), eq(paymentsOnline.status, "open")));
       n++;
+      if (a.bookedVia === "ai" && a.phone) clientsToTell.push({ clientId: a.clientId, appointmentId: a.id, phone: a.phone, startsAt: a.startsAt });
       const day = todayStr(a.startsAt);
       notices.push({
         title: `${firstName(a.clientName) || "A cliente"} não pagou`,
@@ -114,5 +164,5 @@ async function releaseTenant(tx: Tx, now: Date, cutoff: Date): Promise<{ n: numb
     // Pago ou já decidido por outro caminho: a reserva não vale mais, só sai a marca
     await tx.update(appointments).set({ publicHoldUntil: null }).where(eq(appointments.id, a.id));
   }
-  return { n, notices };
+  return { n, notices, clientsToTell };
 }
