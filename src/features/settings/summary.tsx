@@ -17,7 +17,7 @@ import { canOpenPath } from "@/features/team/access";
 import type { Role } from "@/features/team/permissions";
 import { calendarProfessionalId } from "@/features/team/professional-server";
 import { type Badge, calendarsLine, whatsappLine } from "./connection-status";
-import { hoursSummary, SECTIONS, type SectionKey } from "./sections";
+import { ABA_TITULO, type AbaAjustes, hoursSummary, SECTIONS, type SectionKey } from "./sections";
 
 /**
  * Linha de Ajustes. `badge` é o selo de estado das conexões (verde/âmbar/cinza); `todo`, o selo amarelo das outras
@@ -31,7 +31,7 @@ export type SettingsLine = {
   badge?: Badge;
   push?: { locationOn: boolean };
 };
-export type SettingsGroupData = { title: string; lines: SettingsLine[] };
+export type SettingsGroupData = { aba: AbaAjustes; title: string; lines: SettingsLine[] };
 
 /** O que a lista de Ajustes precisa saber para resumir cada linha (lido do banco por `loadSettingsSummary`). */
 export type SettingsFacts = {
@@ -62,9 +62,19 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
     f.reminders.first ? `1º aviso ${f.reminders.hours}h antes` : null,
     f.reminders.secondHours ? `2º aviso ${f.reminders.secondHours}h antes` : null,
   ].filter(Boolean);
-  const groups: SettingsGroupData[] = [
+  const plano: SettingsLine[] =
+    f.plan && f.plan.state !== "off"
+      ? [
+          {
+            section: "plano",
+            status: f.iosStore ? storePlanBadge(f.plan).text : planStatusLine(f.plan),
+            todo: f.plan.state === "past_due" ? "Cobrança recusada" : undefined,
+          },
+        ]
+      : [];
+  const groups: Omit<SettingsGroupData, "title">[] = [
     {
-      title: "Conexões",
+      aba: "conexoes",
       lines: [
         { section: "whatsapp", ...whatsappLine(f.whatsapp) },
         { section: "calendarios", ...calendarsLine(f.google, f.iphone) },
@@ -72,7 +82,7 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
       ],
     },
     {
-      title: "Regras do atendimento",
+      aba: "atendimento",
       lines: [
         { section: "mensagens", status: avisos.length ? avisos.join(" · ") : "Avisos desligados" },
         { section: "expediente", status: hoursSummary(f.week) },
@@ -84,12 +94,10 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
         },
       ],
     },
-    ...(f.plan && f.plan.state !== "off"
-      ? [{ title: "Assinatura", lines: [{ section: "plano" as const, status: f.iosStore ? storePlanBadge(f.plan).text : planStatusLine(f.plan), todo: f.plan.state === "past_due" ? "Cobrança" : undefined }] }]
-      : []),
     {
-      title: "Ajuda",
+      aba: "conta",
       lines: [
+        ...plano,
         {
           section: "suporte",
           status: f.replies ? "Novidade no seu chamado" : "Fale com a gente e dúvidas comuns",
@@ -99,7 +107,7 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
     },
   ];
   return groups
-    .map((g) => ({ ...g, lines: g.lines.filter((l) => canOpenPath(role, SECTIONS[l.section].href)) }))
+    .map((g) => ({ ...g, title: ABA_TITULO[g.aba], lines: g.lines.filter((l) => canOpenPath(role, SECTIONS[l.section].href)) }))
     .filter((g) => g.lines.length > 0);
 }
 

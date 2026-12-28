@@ -18,9 +18,10 @@ const facts: SettingsFacts = {
 const sections = (groups: ReturnType<typeof settingsGroups>) => groups.flatMap((g) => g.lines.map((l) => l.section));
 
 describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equipe e /recursos)", () => {
-  it("dona: Conexões, Regras do atendimento e Ajuda, sem equipe nem recursos", () => {
+  it("dona: Conexões, Atendimento e Conta, sem equipe nem recursos", () => {
     const groups = settingsGroups(facts, "owner");
-    expect(groups.map((g) => g.title)).toEqual(["Conexões", "Regras do atendimento", "Ajuda"]);
+    expect(groups.map((g) => g.title)).toEqual(["Conexões", "Atendimento", "Conta"]);
+    expect(groups.map((g) => g.aba)).toEqual(["conexoes", "atendimento", "conta"]);
     expect(groups.map((g) => g.lines.map((l) => l.section))).toEqual([
       ["whatsapp", "calendarios", "notificacoes"],
       ["mensagens", "expediente", "agendamento", "pagamentos"],
@@ -44,6 +45,15 @@ describe("resumo de Ajustes (só configurar; Equipe e Recursos saíram para /equ
     expect(line("mensagens").status).toBe("1º aviso 24h antes");
     expect(line("pagamentos").status).toBe("Sinal 30% · crédito com 24h de antecedência");
     expect(line("suporte")).toMatchObject({ status: "Novidade no seu chamado", todo: "2 novas" });
+  });
+});
+
+describe("Conta junta Plano e Ajuda", () => {
+  it("no mesmo grupo, com a cobrança recusada escrita por extenso", () => {
+    const plan = { state: "past_due", planId: null } as SettingsFacts["plan"];
+    const conta = settingsGroups({ ...facts, plan }, "owner").find((g) => g.aba === "conta")!;
+    expect(conta.lines.map((l) => l.section)).toEqual(["plano", "suporte"]);
+    expect(conta.lines[0]!.todo).toBe("Cobrança recusada");
   });
 });
 

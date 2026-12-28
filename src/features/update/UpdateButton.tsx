@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Mascot } from "@/components/brand/Mascot";
-import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
+import { RowContent } from "@/features/settings/SettingsList";
 import { applyUpdate, fetchServerBuild } from "@/lib/update-check";
 
 const CURRENT = process.env.NEXT_PUBLIC_BUILD_ID ?? "";
@@ -27,23 +26,14 @@ export function UpdateButton() {
   }
 
   return (
-    <div className="glass grid gap-3 rounded-[1.75rem] px-5 py-4">
-      <div className="flex items-center gap-3">
-        <Mascot size={52} className="shrink-0" />
-        <div className="min-w-0">
-          <p className="font-bold">Atualização do app</p>
-          <p className="text-sm font-semibold text-muted">Toque para ver se há uma versão nova e atualizar.</p>
-        </div>
-      </div>
-      <Botao
-        type="button"
-        onClick={check}
-        disabled={busy}
-        aria-busy={busy}
-        className="btn-tint min-h-12 rounded-full px-4 font-bold disabled:opacity-60"
-      >
-        {busy ? "Verificando…" : "Verificar atualização"}
-      </Botao>
-    </div>
+    <button type="button" onClick={check} disabled={busy} aria-busy={busy} aria-label="Verificar atualização" className="linha-solta">
+      <RowContent
+        grande
+        icon="refresh"
+        tint="lavender"
+        title="Atualização do app"
+        status={busy ? "Verificando…" : "Verificar se há versão nova"}
+      />
+    </button>
   );
 }

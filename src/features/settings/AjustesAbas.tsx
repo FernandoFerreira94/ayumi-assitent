@@ -1,0 +1,129 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { Aba, Abas } from "@/components/ui/Abas";
+import { Cartao } from "@/components/ui/Cartao";
+import { IconTile } from "@/components/ui/Icon";
+import { ConnectionsAccordion } from "./ConnectionsAccordion";
+import { pendencias } from "./pendencias";
+import { abaDe, type AbaAjustes, SECTIONS, type SectionKey } from "./sections";
+import { SettingsRow } from "./SettingsList";
+import type { SettingsGroupData } from "./summary";
+import { useLiveLines } from "./use-live-lines";
+
+const botao = "btn-tint flex min-h-11 shrink-0 items-center rounded-full px-5 text-sm font-bold";
+const antes =
+  "min-h-11 flex-1 rounded-full px-2 text-sm font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
+
+/**
+ * Ajustes em abas: o que falta resolver no topo, depois Conexões, Atendimento e Conta. A aba mora em `?aba=`, para o
+ * voltar de uma seção cair onde a pessoa estava. Os painéis ficam montados: trocar de aba não refaz o WhatsApp.
+ */
+export function AjustesAbas({
+  groups,
+  bodies,
+  device,
+}: {
+  groups: SettingsGroupData[];
+  bodies: Partial<Record<SectionKey, ReactNode>>;
+  /** O que é deste aparelho (atualizar, bloqueio, instalar, tour), no fim da aba Conta. */
+  device: ReactNode;
+}) {
+  const lines = useLiveLines(groups.flatMap((g) => g.lines));
+  const [open, setOpen] = useState<SectionKey | null>(null);
+  const aba = abaDe(
+    useSearchParams().get("aba"),
+    groups.map((g) => g.aba),
+  );
+  const falta = pendencias(lines);
+
+  /** Sem navegação: o Next lê a URL nova em `useSearchParams` (o estado `null` é o que faz ele perceber). */
+  function troca(nova: AbaAjustes) {
+    const url = new URL(window.location.href);
+    if (nova === groups[0]?.aba) url.searchParams.delete("aba");
+    else url.searchParams.set("aba", nova);
+    window.history.replaceState(null, "", url);
+  }
+
+  return (
+    <div className="grid gap-4">
+      {falta.length ? (
+        <Cartao aria-labelledby="ajustes-falta" className="glass rounded-[1.75rem] p-4">
+          <h2 id="ajustes-falta" className="text-lg font-bold">
+            {falta.length === 1 ? "Falta 1 coisa" : `Faltam ${falta.length} coisas`}
+          </h2>
+          <ul>
+            {falta.map((p) => {
+              const s = SECTIONS[p.section];
+              const rotulo = `${p.action}: ${s.title}`;
+              return (
+                <li key={p.section} className="flex items-center gap-3 pt-3">
+                  <IconTile name={s.icon} tint={s.tint} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold leading-tight">{s.title}</span>
+                    <span className="block text-sm font-semibold text-wait">{p.text}</span>
+                  </span>
+                  {p.href ? (
+                    <Link href={p.href} aria-label={rotulo} className={botao}>
+                      {p.action}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={rotulo}
+                      className={botao}
+                      onClick={() => {
+                        troca("conexoes");
+                        setOpen(p.section);
+                      }}
+                    >
+                      {p.action}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Cartao>
+      ) : null}
+
+      <Abas papel="tablist" label="Assunto" value={aba} antes="glass flex gap-1 rounded-full p-1">
+        {groups.map((g) => (
+          <Aba
+            key={g.aba}
+            role="tab"
+            id={`tab-${g.aba}`}
+            aria-controls={`painel-${g.aba}`}
+            aria-selected={aba === g.aba}
+            on={aba === g.aba}
+            antes={antes}
+            className="flex-1 px-2 text-sm"
+            onClick={() => troca(g.aba)}
+          >
+            {g.title}
+          </Aba>
+        ))}
+      </Abas>
+
+      {groups.map((g) => {
+        const desta = lines.filter((l) => g.lines.some((x) => x.section === l.section));
+        return (
+          <div key={g.aba} role="tabpanel" id={`painel-${g.aba}`} aria-labelledby={`tab-${g.aba}`} hidden={aba !== g.aba}>
+            {g.aba === "conexoes" ? (
+              <ConnectionsAccordion lines={desta} bodies={bodies} open={open} onOpen={setOpen} />
+            ) : (
+              <ul aria-label={g.title} className="linhas-soltas">
+                {desta.map((l) => (
+                  <SettingsRow key={l.section} section={l.section} status={l.status} todo={l.todo} />
+                ))}
+              </ul>
+            )}
+            {g.aba === "conta" ? <div className="linhas-soltas is-aparelho">{device}</div> : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

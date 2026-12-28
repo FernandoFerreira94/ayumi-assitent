@@ -25,12 +25,14 @@ async function liberada(page: Page) {
 }
 
 test("liga a IA em Ajustes depois que a conta é liberada", async ({ page }) => {
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=atendimento");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   await expect(page.getByRole("link", { name: /Agenda automática/ })).toHaveCount(0);
 
   const tid = await liberada(page);
 
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=atendimento");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   await page.getByRole("link", { name: /Agenda automática/ }).click();
   const main = page.getByRole("switch", { name: "A IA atende no WhatsApp" });
   await expect(main).toHaveAttribute("aria-checked", "false");
