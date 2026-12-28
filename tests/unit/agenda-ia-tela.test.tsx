@@ -11,6 +11,9 @@ import { AgentScreen } from "@/features/agenda-ia/ui/AgentScreen";
 import type { AgentView } from "@/features/agenda-ia/view";
 import { settingsGroups, type SettingsFacts } from "@/features/settings/summary";
 
+// O jsdom não tem captura de ponteiro, que a gaveta usa no toque
+Element.prototype.setPointerCapture ??= () => {};
+
 const view = (over: Partial<AgentView> = {}): AgentView => ({
   access: "ready",
   onSale: false,

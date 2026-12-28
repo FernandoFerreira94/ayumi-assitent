@@ -9,6 +9,9 @@ vi.mock("@/features/agenda-ia/test-actions", () => ({ testAgentAction: h.ask }))
 import { AgentBar } from "@/features/agenda-ia/ui/AgentBar";
 import { TestSheet } from "@/features/agenda-ia/ui/TestSheet";
 
+// O jsdom não tem captura de ponteiro, que a gaveta usa no toque
+Element.prototype.setPointerCapture ??= () => {};
+
 beforeEach(() => {
   for (const f of Object.values(h)) f.mockReset().mockResolvedValue({ ok: true });
 });

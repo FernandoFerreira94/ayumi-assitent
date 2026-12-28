@@ -73,3 +73,25 @@ test("testa a IA no app: propõe, confirma e a agenda continua vazia", async ({ 
   await expect(field).toBeInViewport();
   expect(await count()).toBe(before);
 });
+
+test("na conversa, assumir e devolver trocam quem atende", async ({ page }) => {
+  const tid = await liberada(page);
+  await sql`insert into ai_agent_config (tenant_id, enabled) values (${tid}, true) on conflict (tenant_id) do update set enabled = true`;
+  const [{ id }] = await sql`insert into clients (tenant_id, name, phone_e164) values (${tid}, 'Zélia Teste', '+5511955554444') returning id`;
+  await sql`insert into messages (tenant_id, client_id, direction, kind, body) values (${tid}, ${id}, 'out', 'ai', 'Tenho às 10h.')`;
+  const state = async () => (await sql`select state from ai_conversations where client_id = ${id}`)[0]?.state;
+
+  await page.goto("/clientes");
+  const chat = page.getByRole("dialog", { name: "Zélia Teste" });
+  await expect(async () => {
+    if (!(await chat.isVisible())) await page.getByRole("button", { name: "Conversa com Zélia Teste" }).click({ timeout: 2000 });
+    await expect(chat).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await expect(chat.getByText("Pela IA")).toBeVisible();
+  await chat.getByRole("button", { name: "Assumir conversa" }).click();
+  await expect(chat.getByText("Você está atendendo")).toBeVisible();
+  expect(await state()).toBe("human");
+  await chat.getByRole("button", { name: "Devolver para a IA" }).click();
+  await expect(chat.getByText("IA atendendo")).toBeVisible();
+  expect(await state()).toBe("ai");
+});
