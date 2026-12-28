@@ -628,3 +628,51 @@ export async function salesTotals(
     .where(paid);
   return { netCents: money.netCents, feeCents: money.feeCents, costCents: cost.costCents, missingCost: cost.missingCost };
 }
+
+export type PaidSale = {
+  id: string;
+  /** Só a parte dos produtos (a do serviço está no extrato do cliente) */
+  cents: number;
+  method: SaleMethod;
+  paidAt: Date;
+  clientId: string | null;
+  clientName: string | null;
+  createdBy: string | null;
+  summary: string;
+};
+
+/** Vendas pagas com produto no período, para as outras telas de dinheiro. */
+export async function paidSales(
+  tx: Tx,
+  [from, to]: [Date, Date],
+  filter: { clientId?: string; createdBy?: string } = {},
+): Promise<PaidSale[]> {
+  const rows = await tx
+    .select({
+      id: productSales.id,
+      cents: sql<number>`${productSales.productsCents} - ${productSales.discountCents}`.mapWith(Number),
+      method: productSales.method,
+      paidAt: productSales.paidAt,
+      clientId: productSales.clientId,
+      clientName: clients.name,
+      createdBy: productSales.createdBy,
+    })
+    .from(productSales)
+    .leftJoin(clients, eq(clients.id, productSales.clientId))
+    .where(
+      and(
+        eq(productSales.status, "paid"),
+        gte(productSales.paidAt, from),
+        lt(productSales.paidAt, to),
+        sql`${productSales.productsCents} > ${productSales.discountCents}`,
+        filter.clientId ? eq(productSales.clientId, filter.clientId) : undefined,
+        filter.createdBy ? eq(productSales.createdBy, filter.createdBy) : undefined,
+      ),
+    )
+    .orderBy(desc(productSales.paidAt), desc(productSales.id));
+  const items = await itemsOf(tx, rows.map((r) => r.id));
+  return rows.map((r) => ({ ...r, paidAt: r.paidAt!, summary: summaryOf(items.get(r.id) ?? []) }));
+}
+
+/** `qr_mp` e `pix_key` contam como Pix. */
+export const payMethodOf = ledgerMethod;

@@ -92,7 +92,7 @@ d("histórico da cliente (Postgres real)", () => {
     const { items, next } = await page("all");
     expect(next).toBeNull();
     expect(
-      items.map((e) => `${e.type}:${e.type === "visit" ? e.status : e.type === "money" ? e.kind : e.name}`),
+      items.map((e) => `${e.type}:${e.type === "visit" ? e.status : e.type === "money" ? e.kind : e.type === "package" ? e.name : e.summary}`),
     ).toEqual([
       "visit:confirmed",
       "visit:done",

@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
 import { appointments, clientLedger, clients, professionals, services } from "@/db/schema";
 import type { PaymentMethod } from "@/features/appointments/payment";
+import { paidSales, payMethodOf } from "@/features/sales/core";
 import { dayRange } from "@/lib/dates";
 
 export type CashMethod = PaymentMethod | "outro";
@@ -55,8 +56,9 @@ export async function myCashToday(tx: Tx, userId: string, day: string): Promise<
     )
     .orderBy(desc(clientLedger.occurredAt));
 
+  const sales = await paidSales(tx, [from, to], { createdBy: userId });
   const byMethod: MyCash["byMethod"] = { pix: 0, dinheiro: 0, cartao: 0, outro: 0 };
-  const items = rows.map((r) => {
+  const items: MyCash["items"] = rows.map((r) => {
     const method: CashMethod = r.method ?? "outro";
     byMethod[method] += r.amountCents;
     return {
@@ -69,5 +71,19 @@ export async function myCashToday(tx: Tx, userId: string, day: string): Promise<
       amountCents: r.amountCents,
     };
   });
+  for (const v of sales) {
+    const method = payMethodOf(v.method);
+    byMethod[method] += v.cents;
+    items.push({
+      id: v.id,
+      clientName: v.clientName ?? "Venda avulsa",
+      label: v.summary,
+      at: v.paidAt,
+      method,
+      professionalName: null,
+      amountCents: v.cents,
+    });
+  }
+  items.sort((a, b) => b.at.getTime() - a.at.getTime());
   return { totalCents: items.reduce((t, i) => t + i.amountCents, 0), byMethod, items };
 }
