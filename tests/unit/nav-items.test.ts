@@ -37,10 +37,10 @@ describe("navFor", () => {
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",
       "Agenda[Calendário,Agendamentos,Vagas]",
-      "Gestão[Gestão,Equipe,Recursos,Clientes,Serviços,Pacotes,Produtos,Financeiro,Pagamentos]",
+      "Gestão[Gestão,Equipe,Clientes,Serviços,Pacotes,Produtos,Financeiro,Pagamentos]",
       "Conta[Ajustes,Meu plano]",
     ]);
-    expect(admins(groups)).toEqual(["Recursos", "Pacotes", "Financeiro", "Pagamentos", "Meu plano"]);
+    expect(admins(groups)).toEqual(["Pacotes", "Financeiro", "Pagamentos", "Meu plano"]);
   });
 
   it("dona com 1 ativa: sem o item Gestão, Equipe continua e nenhum selo Admin", () => {
@@ -48,7 +48,7 @@ describe("navFor", () => {
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",
       "Agenda[Calendário,Agendamentos,Vagas]",
-      "Gestão[Equipe,Recursos,Clientes,Serviços,Pacotes,Produtos,Financeiro,Pagamentos]",
+      "Gestão[Equipe,Clientes,Serviços,Pacotes,Produtos,Financeiro,Pagamentos]",
       "Conta[Ajustes,Meu plano]",
     ]);
     expect(admins(groups)).toEqual([]);
@@ -58,13 +58,13 @@ describe("navFor", () => {
     // Com 2 ativas ainda é equipe; a contagem vem das ativas de agora, não do plano do salão
     const antes = navFor("owner", 2);
     expect(antes.flatMap((g) => g.items.map((i) => i.href))).toContain("/gestao");
-    expect(admins(antes)).toEqual(["Recursos", "Pacotes", "Financeiro", "Pagamentos", "Meu plano"]);
+    expect(admins(antes)).toEqual(["Pacotes", "Financeiro", "Pagamentos", "Meu plano"]);
     const depois = navFor("owner", 1);
     expect(depois.flatMap((g) => g.items.map((i) => i.href))).not.toContain("/gestao");
     expect(admins(depois)).toEqual([]);
   });
 
-  it("gerente com 3 ativas: sem Recursos, Pacotes, Financeiro, Pagamentos e Meu plano, sem selo", () => {
+  it("gerente com 3 ativas: sem Pacotes, Financeiro, Pagamentos e Meu plano, sem selo", () => {
     const groups = navFor("admin", 3);
     expect(shape(groups)).toEqual([
       "Início[Painel,Pendências]",

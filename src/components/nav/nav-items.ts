@@ -87,13 +87,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     hint: "Profissionais, acessos e horários de cada uma.",
   },
   {
-    href: "/recursos",
-    label: "Recursos",
-    icon: "recursos",
-    group: "negocio",
-    hint: "Plano e recursos do estabelecimento que você liga e desliga.",
-  },
-  {
     href: "/clientes",
     label: "Clientes",
     icon: "clientes",

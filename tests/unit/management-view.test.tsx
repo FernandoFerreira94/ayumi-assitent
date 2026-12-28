@@ -144,15 +144,15 @@ describe("ManagementView", () => {
     expect(screen.queryByRole("button", { name: /Exportar/ })).toBeNull();
     expect(screen.queryByText("Recebido")).toBeNull();
     expect(screen.queryByText("Acerto")).toBeNull();
-    // A gerente não abre Recursos: sem o convite para ligar a comissão
+    // A gerente não abre as regras: sem o convite para ligar a comissão
     expect(screen.queryByText(/Ligue a comissão/)).toBeNull();
   });
 
-  it("dona com a comissão desligada: sem A pagar, com o convite para Recursos", () => {
+  it("dona com a comissão desligada: sem A pagar, com o convite para as regras", () => {
     render(<ManagementView view={{ ...manager, commissionEnabled: false }} owner periodKey="atual" />);
     expect(screen.queryByText(/A pagar/)).toBeNull();
-    const link = screen.getByRole("link", { name: "Ligue a comissão em Recursos para fechar o pagamento da equipe" });
-    expect(link).toHaveAttribute("href", "/recursos");
+    const link = screen.getByRole("link", { name: "Ligue a comissão em Regras da equipe para fechar o pagamento da equipe" });
+    expect(link).toHaveAttribute("href", "/equipe?regras=1");
   });
 
   it("sem dica não há cartão de dica; ocupação null vira —", () => {

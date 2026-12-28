@@ -92,8 +92,8 @@ export function ManagementView({
       </section>
 
       {owner && !view.commissionEnabled ? (
-        <Link href="/recursos" className="px-1 text-sm font-bold text-primary-text underline-offset-2 hover:underline">
-          Ligue a comissão em Recursos para fechar o pagamento da equipe
+        <Link href="/equipe?regras=1" className="px-1 text-sm font-bold text-primary-text underline-offset-2 hover:underline">
+          Ligue a comissão em Regras da equipe para fechar o pagamento da equipe
         </Link>
       ) : null}
 

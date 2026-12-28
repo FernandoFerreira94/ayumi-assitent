@@ -32,7 +32,7 @@ export const ACTIONS = [
   "team.manage",
   /** Vínculo, comissão, onde cai o dinheiro e papel de quem já entrou: só a dona. */
   "team.terms",
-  /** Ajustes > Recursos (comissão automática, o que a profissional vê...): só a dona. */
+  /** Regras da equipe (comissão automática, o que a profissional vê...): só a dona. */
   "salon.features",
   /** Fechar o período, ver e pagar a equipe toda: só a dona. */
   "payroll.manage",

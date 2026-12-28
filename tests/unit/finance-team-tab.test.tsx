@@ -118,12 +118,12 @@ describe("aba Equipe", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("Faturou em dezembro");
   });
 
-  it("comissão desligada: sem divisão, com atalho para Recursos", () => {
+  it("comissão desligada: sem divisão, com atalho para as Regras da equipe", () => {
     const off = view({ commissionEnabled: false });
     off.total.shareCents = off.total.salonCents = null;
     render(<TeamTab view={off} initialPro={null} />);
     expect(screen.queryByText("Parte da equipe")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Ligue a comissão em Recursos/ })).toHaveAttribute("href", "/recursos");
+    expect(screen.getByRole("link", { name: /Ligue a comissão em Regras da equipe/ })).toHaveAttribute("href", "/equipe?regras=1");
   });
 
   it("mês sem atendimento concluído mostra o aviso e mantém a lista", () => {

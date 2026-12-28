@@ -8,7 +8,6 @@ test.use({ pageToursDone: false });
 const PAGINAS = [
   { path: "/financeiro", titulos: ["Seu mês em um número", "Gastou? Lance aqui"] },
   { path: "/clientes", titulos: ["Traga seus clientes", "Ache em segundos"] },
-  { path: "/recursos", titulos: ["Ligue só o que você usa", "Comissão no automático"] },
 ] as const;
 
 /** A resposta de uma server action: o balão fecha na hora e o banco grava depois. */

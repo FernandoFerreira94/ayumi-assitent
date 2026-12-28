@@ -1,7 +1,7 @@
 import type { Ficha } from "./tipos";
 
 /**
- * Equipe (plano Empresa). Nomes conferidos em app/(app)/equipe, gestao, meus-numeros, recursos e em
+ * Equipe (plano Empresa). Nomes conferidos em app/(app)/equipe, gestao, meus-numeros e em
  * features/team, features/management, features/payroll e features/salon.
  */
 export const equipe: readonly Ficha[] = [
@@ -47,7 +47,7 @@ export const equipe: readonly Ficha[] = [
       "Para mudar o papel de alguém, abra a pessoa em “Equipe” e escolha em “Papel”: Profissional, Recepção ou Gerente.",
     ],
     duvidas: [
-      { p: "A profissional não vê todos os clientes.", r: "Em Recursos, a opção “Profissional vê todos os clientes” controla isso. Desligada, cada uma vê só os que atendeu ou cadastrou." },
+      { p: "A profissional não vê todos os clientes.", r: "Em “Equipe”, toque em “Regras da equipe”: a opção “Profissional vê todos os clientes” controla isso. Desligada, cada uma vê só os que atendeu ou cadastrou." },
       { p: "Ela saiu da equipe.", r: "Abra a pessoa em “Equipe”, toque em “Mais” e depois em “Desativar”. O histórico continua na agenda. Se há atendimentos futuros, escolha “Passar e desativar” para passar a outra pessoa, ou cancele os atendimentos." },
     ],
     fonte: "equipe/permissoes.md",
@@ -62,7 +62,7 @@ export const equipe: readonly Ficha[] = [
     telas: [],
     busca: [],
     passos: [
-      "Abra o menu e toque em “Recursos”. Ligue “Comissão automática”.",
+      "Em “Equipe”, toque em “Regras da equipe” e ligue “Comissão automática”.",
       "Em “Equipe”, abra a pessoa e vá em “Como trabalha”: CLT (salário e comissão), Parceria (parte do estabelecimento) ou Aluguel (valor do aluguel).",
       "Em “Como recebe”, informe como ela recebe: Pix, dinheiro, transferência ou outro.",
       "Para ver o mês dela, abra a pessoa em “Equipe”: aparecem “Comissão”, “Atendimentos” e os dias trabalhados.",
@@ -91,7 +91,7 @@ export const equipe: readonly Ficha[] = [
       "Use “Exportar” para uma planilha ou para imprimir.",
     ],
     duvidas: [
-      { p: "Não aparece o valor a pagar à equipe.", r: "Ligue a comissão em Recursos para fechar o pagamento da equipe." },
+      { p: "Não aparece o valor a pagar à equipe.", r: "Ligue a comissão em Equipe, “Regras da equipe”, para fechar o pagamento da equipe." },
       { p: "Quero preencher horários vazios.", r: "Quando sobra horário, aparece o atalho “Vagas” para divulgar." },
     ],
     fonte: "gestao.md",
@@ -123,7 +123,7 @@ export const equipe: readonly Ficha[] = [
     telas: [],
     busca: ["pagamentos-equipe"],
     passos: [
-      "Ligue a “Comissão automática” em Recursos. Em “Fechamento da equipe”, escolha de quanto em quanto tempo você fecha e paga.",
+      "Ligue a “Comissão automática” em “Equipe”, “Regras da equipe”. Em “Fechamento da equipe”, escolha de quanto em quanto tempo você fecha e paga.",
       "Abra o menu, toque em “Pagamentos” e escolha a visão “Equipe”.",
       "Em “Próximos pagamentos”, toque na pessoa. Confira os valores, use “+ Ajuste” se precisar e toque no botão de fechar o período.",
       "Depois de fechado, toque em “Já paguei: marcar como pago”, escolha em “Como pagou” e salve. Dá para anexar o comprovante.",
@@ -137,22 +137,21 @@ export const equipe: readonly Ficha[] = [
   },
   {
     id: "recursos-da-equipe",
-    titulo: "Recursos do estabelecimento",
-    resumo: "Ligar a comissão e escolher o que cada profissional vê.",
+    titulo: "Regras da equipe",
+    resumo: "Ligar a comissão, escolher o fechamento e o que cada profissional vê.",
     quem: "dono",
     plano: "empresa",
-    link: "/recursos",
+    link: "/equipe?regras=1",
     telas: ["/recursos", "/ajustes/recursos"],
     busca: [],
     passos: [
-      "Abra o menu e toque em “Recursos” (grupo Gestão).",
-      "Ligue ou desligue: “Comissão automática”, “Profissional vê todos os clientes” e “Calendário do estabelecimento”.",
+      "Abra o menu, toque em “Equipe” e depois em “Regras da equipe”.",
+      "Ligue ou desligue: “Comissão automática” e “Profissional vê todos os clientes”.",
       "Com a comissão ligada, aparece a linha “Fechamento da equipe” para escolher o período.",
-      "As linhas com seta (IA no WhatsApp, Link de agendamento, Sinal online, Lista de espera e Aniversário) levam à tela de cada recurso.",
+      "O calendário do estabelecimento se escolhe na tela do Google e iPhone, em Ajustes.",
     ],
     duvidas: [
-      { p: "O que faz “Calendário do estabelecimento”?", r: "Ligado, o seu Google e o seu iPhone recebem os atendimentos de todos. Desligado, só os seus. Vale para os próximos atendimentos e os que forem alterados." },
-      { p: "Vi “Em breve” na lista.", r: "Avaliação e Anamnese ainda não existem, e a Agenda automática está em teste só no plano Individual. O resto da tela já funciona: tem interruptor ou leva à tela certa." },
+      { p: "Cadê a tela “Recursos”?", r: "Ela saiu. As regras da equipe ficam em “Equipe”, e cada outra opção fica na própria tela: IA, link de agendamento, sinal e aniversário." },
     ],
     fonte: "equipe/recursos-e-telas.md",
   },

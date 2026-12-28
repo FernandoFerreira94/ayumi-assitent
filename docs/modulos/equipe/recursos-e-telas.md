@@ -1,8 +1,8 @@
-# Equipe · Recursos e telas
+# Equipe · Regras e telas
 
 Parte da ficha [Equipe](../equipe.md).
 
-## Recursos do salão e plano
+## Flags do estabelecimento e plano
 
 Migration 0079.
 
@@ -19,16 +19,16 @@ Migration 0079.
 - Horários de outra profissional: `hours/actions.saveWorkingHours` aceita `professional-id` só de quem tem `team.manage` (dona e gerente) e confere que a profissional é do salão (RLS; senão `NOT_FOUND`). A profissional continua só com o dela.
 - Testes: `tests/unit/professional-sheet.test.tsx`, `tests/db/team-sheet-actions.test.ts`, `tests/db/commission.test.ts`.
 
-## Recursos do salão: tela
-- `/recursos` (só a dona: `requireTenantFor` + `salon.features`): `salon/FeaturesPanel.tsx` (plano no topo, interruptores Comissão automática, Profissional vê todos os clientes e Calendário do salão, com toast; erro volta o interruptor; `SHORTCUTS` leva ao que se configura em outra tela: IA, link de agendamento, sinal, lista de espera e aniversário; `SOON` é só o que não existe: avaliação, anamnese e agenda automática). Ação `salon/actions.saveFeatures(patch)` (zod estrito: só os três campos booleanos; `FORBIDDEN` fora da dona). Desde o 2A não há linha em Ajustes: entra pelo menu (grupo Gestão, selo Admin com equipe), pelo passo a passo e pelo atalho da Gestão.
-- Ajustes > Calendários da dona com 2+ profissionais ativas: cartão "Calendário do salão" (`salon/SalonCalendarChoice.tsx`, Todo o salão / Só os meus = `ownerCalendarAll`). Salão de uma pessoa não vê o cartão. Trocar a escolha não ressincroniza o que já está no Google: vale para os próximos atendimentos e os alterados (texto embaixo do interruptor e do cartão, `SALON_CALENDAR_NOTE`).
-- Testes: `tests/unit/features-panel.test.tsx`, `tests/unit/features-actions.test.ts`, `tests/unit/salon-calendar-choice.test.tsx`, `tests/unit/settings-sections.test.ts`.
+## Regras da equipe
+- Linha no fim de `/equipe` (`team/TeamRules.tsx`, regra pura em `team/team-rules.ts`), só para o responsável no plano Empresa ou com 2+ ativos. A folha tem Comissão automática, Profissional vê todos os clientes e, com comissão, "Fechamento da equipe" (`salon/PayrollPeriodRow`). Ação `salon/actions.saveFeatures`. Abrir a folha chama `markTeamRulesSeen` (passo "Regras da equipe" do Monte sua equipe). `?regras=1` abre já aberta.
+- Ajustes > Calendários com 2+ ativos: cartão "Calendário do estabelecimento" (`salon/SalonCalendarChoice.tsx`, `ownerCalendarAll`). Trocar não ressincroniza o que já está no Google: vale para os próximos atendimentos e os alterados.
+- Testes: `tests/unit/team-rules.test.ts`, `team-rules-sheet.test.tsx`, `features-actions.test.ts`, `salon-calendar-choice.test.tsx`.
 
-## Equipe e Recursos fora de Ajustes
-- Rotas: `app/(app)/equipe` e `app/(app)/recursos` (mesmas páginas de antes). `/ajustes/equipe` e `/ajustes/recursos` só redirecionam, preservando a query (passo a passo, push e favoritos antigos). Ajustes ficou só para configurar; acompanhar a equipe é a Gestão ([gestao.md](../gestao.md)).
-- Menu por intenção (`nav-items.navFor`): Equipe e Recursos no grupo Gestão; com 2+ ativas a dona vê o selo Admin em Recursos (e Financeiro, Planos). A gerente vê Equipe; a profissional, nenhum dos dois.
+## Equipe fora de Ajustes
+- `/ajustes/equipe` redireciona para `/equipe`; `/recursos` e `/ajustes/recursos` (tela que saiu em 28/12) para `/equipe?regras=1`, preservando a query. Ajustes ficou só para configurar; acompanhar a equipe é a Gestão ([gestao.md](../gestao.md)).
+- Menu por intenção (`nav-items.navFor`): Equipe no grupo Gestão; com 2+ ativas a dona vê o selo Admin em Financeiro e Planos. A gerente vê Equipe; a profissional, não.
 - `/equipe?p=<id>` abre o perfil do profissional (a `TeamList` lê o `?p=` ao montar); é o destino de "Vínculo e comissão" na folha da Gestão.
-- e2e: `tests/e2e/equipe.spec.ts` chega à Equipe pelo menu do avatar e confere `/ajustes/equipe?x=1` → `/equipe?x=1`; a gerente em `/recursos` cai em `/agenda`. Ajudantes em `tests/e2e/salao.ts`.
+- e2e: `tests/e2e/equipe.spec.ts` chega à Equipe pelo menu do avatar e confere `/ajustes/equipe?x=1` → `/equipe?x=1`; a gerente em `/recursos` cai em `/equipe`, sem a folha. Ajudantes em `tests/e2e/salao.ts`.
 
 ## Lista com resumo e perfil
 - Spec e plano: `docs/superpowers/arquivo/specs/2026-12-13-equipe-lista-perfil-design.md` (variação B da prancha). Sem migration.
@@ -39,5 +39,3 @@ Migration 0079.
 - Posição = colocação no mês por concluídos entre ativos (empate divide; com 1 ativo não há). Folga = sem expediente hoje depois de pausa e bloqueios e sem atendimento. Falta não entra no "agora" nem na contagem de hoje.
 - Testes: `tests/unit/team-overview.test.ts`, `tests/unit/team-list-overview.test.tsx`, `tests/db/team-overview.test.ts`, `tests/e2e/equipe.spec.ts`.
 
-## Tour de Recursos
-- `/recursos` tem tour de 2 balões (`PageTourGate id="recursos"`): alvos `data-tour="rec-lista"` (lista de interruptores) e `rec-comissao` (linha da comissão) em `FeaturesPanel.tsx`. E2e: `tour-paginas.spec.ts`.

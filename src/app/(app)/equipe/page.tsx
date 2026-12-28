@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { PageShell } from "@/components/ui/PageShell";
-import { withTenant } from "@/db/client";
+import { getDb, withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
 import { checkoutOpenFor } from "@/features/billing/tenant-flag";
 import { tenantInCourtesy } from "@/features/billing/view";
 import { servedCounts } from "@/features/clients/core";
@@ -18,6 +20,8 @@ import { loadTeamOverview } from "@/features/team/overview-server";
 import { membersOf } from "@/features/team/membership";
 import { managerRows } from "@/features/team/access";
 import { canAs } from "@/features/team/permissions";
+import { showTeamRules } from "@/features/team/team-rules";
+import { TeamRules } from "@/features/team/TeamRules";
 import { TeamList, type TeamManager, type TeamMember } from "@/features/team/TeamList";
 import { TeamSetupSlot } from "@/features/team/TeamSetupSlot";
 import { todayStr } from "@/lib/dates";
@@ -34,11 +38,12 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
   const me = await requireTenantFor("/equipe");
   if (!canAs(me, "team.manage")) redirect("/agenda");
   const owner = canAs(me, "team.terms");
-  const { p } = await searchParams;
+  const { p, regras } = await searchParams;
   const now = new Date();
   const ym = todayStr(now).slice(0, 7);
   // `memberships` só o dono do banco lê: antes da transação do salão
   const members = await membersOf(me.tenantId);
+  const [salon] = await getDb().select({ plan: tenants.plan }).from(tenants).where(eq(tenants.id, me.tenantId));
   const { pros, invites, hours, terms, payouts, features, shares, served, overview } = await withTenant(me.tenantId, async (tx) => {
     const pros = await listProfessionals(tx);
     const hours = new Map<string, Awaited<ReturnType<typeof getHours>>>();
@@ -134,6 +139,9 @@ export default async function EquipePage({ searchParams }: PageProps<"/equipe">)
         salonWeek={hours.get(pros.find((x) => x.active)?.id ?? "")}
         billingOn={billingOn}
       />
+      {showTeamRules({ owner, plan: salon?.plan ?? "individual", activePros: pros.filter((p) => p.active).length }) ? (
+        <TeamRules features={features} initialOpen={regras === "1"} />
+      ) : null}
     </PageShell>
   );
 }
