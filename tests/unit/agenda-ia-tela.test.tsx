@@ -76,7 +76,7 @@ describe("Ajustes > Agenda automática", () => {
       plan: null,
     } as unknown as SettingsFacts;
     const lines = (agentStatus: string | null) =>
-      settingsGroups({ ...facts, agentStatus }, "owner").find((g) => g.title === "Regras do atendimento")!.lines.map((l) => l.section);
+      settingsGroups({ ...facts, agentStatus }, "owner").find((g) => g.aba === "atendimento")!.lines.map((l) => l.section);
     expect(lines("Desligada")).toEqual(["mensagens", "expediente", "agendamento", "agendaIa", "pagamentos"]);
     expect(lines(null)).not.toContain("agendaIa");
   });
