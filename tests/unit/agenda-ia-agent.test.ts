@@ -116,4 +116,14 @@ describe("agente da agenda", () => {
     const r = await run([say({ kind: "silent" })]);
     expect(r.sent[0]!.system[1]!.text).toContain("quarta 2030-05-15, quinta 2030-05-16");
   });
+
+  it("com recuo, nem aceitar_proposta nem repetir a proposta gravam", async () => {
+    const text = "não cancela ainda, deixa como tava";
+    const a = await run([call("aceitar_proposta"), say({ kind: "reply", text: "Tudo bem, fica como está." })], { pending: "Posso confirmar?", text });
+    expect(a.output.kind).toBe("reply");
+    const same = { kind: "cancel" as const, appointmentId: "x", from: "y" };
+    const t = { ...tools(), proposeCancel: vi.fn(async () => ({ ok: true as const, proposal: same })) };
+    const b = await run([call("propor_cancelamento", { horario: 1 })], { pending: "Posso confirmar?", pendingProposal: same, upcoming: [{ label: "sexta às 15:00", services: "Corte" }], text }, t);
+    expect(b.output.kind).toBe("proposal");
+  });
 });

@@ -129,6 +129,17 @@ d("Agenda automática: entrada, fila e limites (Postgres real)", () => {
     expect(deps.act.afterBooked).toHaveBeenCalledOnce();
   });
 
+  it("recuo derruba a proposta: nem o modelo nem um 'ok' depois gravam", async () => {
+    const proposal = { kind: "book", serviceIds: [svc], professionalId: pro, date: DATE, time: "10:00", priceCents: 12000 };
+    await db`insert into ai_conversations (tenant_id, phone, client_id, proposal, proposal_at) values (${T}, ${PHONE}, ${cli}, ${db.json(proposal as never)}, ${later(-60)})`;
+    callModel.mockResolvedValueOnce({ content: [{ type: "tool_use", id: "t1", name: "aceitar_proposta", input: {} }], stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } });
+    await receive("ai mas espera, não marca ainda");
+    await run();
+    expect((await convo())!.proposal).toBeNull();
+    await receive("ok", later(20));
+    await run(later(30));
+    expect(await db`select 1 from appointments where tenant_id = ${T}`).toHaveLength(0);
+  });
   it("o 'sim' à proposta não confirma presença em outro horário com lembrete em aberto", async () => {
     const [other] = await db`insert into appointments (tenant_id, client_id, service_id, professional_id, starts_at, ends_at, price_cents, status, reminder_sent_at)
       values (${T}, ${cli}, ${svc}, ${pro}, ${`${DATE}T15:00:00-03:00`}, ${`${DATE}T16:00:00-03:00`}, 12000, 'pending_confirmation', ${later(-600)}) returning id`;

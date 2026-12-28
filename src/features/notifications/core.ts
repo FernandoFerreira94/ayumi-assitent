@@ -144,6 +144,7 @@ type UnreadSummary = {
   count: number;
   lastBody: string;
   lastIntent: "confirm" | "cancel" | "reschedule" | null;
+  followUp?: boolean;
 };
 
 type Intent = NonNullable<UnreadSummary["lastIntent"]>;
@@ -167,8 +168,11 @@ export function messageAvisos(unread: UnreadSummary[]): Aviso[] {
     .filter((u): u is UnreadSummary & { lastIntent: Intent } => u.lastIntent !== null)
     .map((u) => {
       const first = u.clientName.trim().split(/\s+/)[0];
-      const what =
-        u.lastIntent === "confirm"
+      // Confirmou e depois escreveu outra coisa: o título não pode esconder o que veio por último
+      const wroteMore = u.lastIntent === "confirm" && !!u.followUp;
+      const what = wroteMore
+        ? "confirmou e escreveu de novo"
+        : u.lastIntent === "confirm"
           ? "confirmou o horário"
           : u.lastIntent === "cancel"
             ? "quer cancelar o horário"
@@ -180,6 +184,7 @@ export function messageAvisos(unread: UnreadSummary[]): Aviso[] {
           u.count > 1 ? `${u.count} mensagens novas · “${u.lastBody.slice(0, 60)}”` : `“${u.lastBody.slice(0, 80)}”`,
         href: conversationHref(u.clientId),
         ...INTENT_LOOK[u.lastIntent],
+        ...(wroteMore ? { icon: "message" as const, tone: "warning" as const } : {}),
         intent: u.lastIntent,
         client: { id: u.clientId, name: u.clientName },
       };

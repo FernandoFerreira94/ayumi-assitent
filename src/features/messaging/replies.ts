@@ -11,10 +11,12 @@ const plain = (s: string) =>
     .trim();
 
 // Texto já normalizado (sem acento, minúsculo). Ordem importa: "nao vou" antes de "vou"
-const RESCHEDULE = /\b(reagend\w*|remarc\w*|outro (horario|dia)|mudar (o )?horario|trocar (o )?horario)\b/;
+// "trocar de horário", "passar pra sexta", "mudar pra amanhã de tarde": o verbo sozinho não basta ("trocar de celular")
+const RESCHEDULE =
+  /\b(reagend\w*|remarc\w*|outro (horario|dia)|(mudar|trocar|passar) (de |o |do |meu |o meu )?(horario|dia)|(mudar|trocar|passar) (pra|para|pro) (o |a )?(segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|semana que vem|outra semana|as \d{1,2}|\d{1,2} ?(h|hr|horas?)|de (manha|tarde|noite)|manha|tarde|noite))\b/;
 // "não vou/posso/consigo/dá" só cancela quando fala de ir: "não consigo achar o endereço" é outro assunto
 const CANCEL =
-  /\b(cancel\w*|desmarc\w*|nao (vou|posso|consigo|da)( (mais|mesmo|pra|para))*( (poder|conseguir|ir|vir|comparecer|amanha|hoje)\b|$)|nao vai dar|nao irei)\b/;
+  /\b(cancel\w*|desmarc\w*|nao (vou|posso|consigo|da)( (mais|mesmo|pra|para))*( (poder|conseguir|consegui|ir|vir|comparecer|amanha|hoje)\b|$)|nao vai dar|nao irei)\b/;
 // "não dá", "não posso", "não vai dar" soltos no fim só cancelam se a mensagem for só isso (com cortesia ou desculpa):
 // "esse link não dá" fala do link, não do horário
 const BARE_CANCEL = /\bnao ((vou|posso|consigo|da)( (mais|mesmo))*|vai dar)$/;
@@ -27,7 +29,7 @@ const UNABLE =
 const CANCEL_ALL = new RegExp(CANCEL.source, "g");
 // "não precisa cancelar", "não cancele", "não quero remarcar": negou a ação, então não é pedido nenhum
 const NEGATED_ACTION =
-  /\bnao (quero |precisa |preciso |vou |pode |va |me )?(cancel\w*|desmarc\w*|remarc\w*|reagend\w*)/;
+  /\bnao (quero |precisa |preciso |vou |pode |va |me )?(cancel\w*|desmarc\w*|remarc\w*|reagend\w*|mudar|trocar)\b/;
 // "não vou faltar": parece cancelamento pela palavra "não vou", mas é o contrário
 const WILL_ATTEND = /\bnao (vou|iria) (faltar|esquecer|me esquecer|deixar de ir|perder)\b/;
 const CONFIRM =
@@ -69,7 +71,8 @@ const EMOJI_NOISE = /[\u{1F3FB}-\u{1F3FF}️‍\s]/gu;
 export function parseIntent(raw: string, legacy = false): Intent | null {
   const trimmed = raw.trim();
   if (THUMBS.test(trimmed.replace(EMOJI_NOISE, ""))) return "confirm";
-  const t = plain(trimmed);
+  // "ñ" e "n" soltos são "não" (o "ñ" perde o til em plain)
+  const t = plain(trimmed).replace(/\bn\b/g, "nao");
   // Texto longo costuma ser conversa (pergunta, recado): melhor a dona ler do que o sistema adivinhar
   if (!t || t.split(" ").length > 12) return null;
   const option = OPTION.exec(t);
@@ -96,6 +99,11 @@ export function parseIntent(raw: string, legacy = false): Intent | null {
   // Só confirma se a mensagem é o sim e nada mais: "vou te mandar a foto" tem "vou", mas é outro assunto
   if (!CONFIRM.test(t)) return null;
   return t.replace(CONFIRM_ALL, " ").replace(COURTESY, " ").trim() ? null : "confirm";
+}
+
+/** Só cortesia ou emoji ("obrigada!", "❤"): não muda o que a pessoa já tinha dito. */
+export function isCourtesy(raw: string): boolean {
+  return !plain(raw).replace(CONFIRM_ALL, " ").replace(COURTESY, " ").trim();
 }
 
 // A mensagem inteira tem que ser o pedido: "não quero sair agora" não é opt-out

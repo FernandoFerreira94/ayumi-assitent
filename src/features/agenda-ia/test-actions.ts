@@ -21,7 +21,7 @@ import { PROMPT_VERSION } from "./prompt";
 import { proposalSchema, proposalText, type Proposal } from "./proposal";
 import * as text from "./texts";
 import { overBudget } from "./usage";
-import { isPlainYes } from "./yes";
+import { hasHesitation, isPlainYes } from "./yes";
 
 const input = z.object({
   history: z.array(z.object({ role: z.enum(["in", "out"]), text: z.string().max(1_500) })).max(40),
@@ -80,10 +80,12 @@ export async function testAgentAction(raw: TestInput): Promise<ActionResult<Test
       { callModel: e2eFakeModel() ?? haikuModel(), tools: { ...agendaTools(tenantId, NOBODY, data, now), waitlist }, now: () => new Date() },
     );
     await record(run);
+    // Recuou: a proposta não volta para o aparelho
+    const kept = hasHesitation(p.data.text) ? null : pending;
     switch (output.kind) {
       case "reply":
       case "misunderstood":
-        return say(output.text, pending);
+        return say(output.text, kept);
       case "proposal":
         return say(proposalText(output.proposal, proposalNames(data, output.proposal), now), output.proposal);
       case "accept":
@@ -91,7 +93,7 @@ export async function testAgentAction(raw: TestInput): Promise<ActionResult<Test
       case "handoff":
         return say(`${text.callPerson(data.salon)} (No WhatsApp, a IA chamaria você aqui.)`);
       case "silent":
-        return say("(Aqui a IA não responderia.)", pending);
+        return say("(Aqui a IA não responderia.)", kept);
       case "failed":
         return say(`${text.failure} (A IA falhou desta vez e chamaria você.)`);
     }

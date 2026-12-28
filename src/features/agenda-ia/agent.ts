@@ -7,6 +7,7 @@ import { guardReply } from "./guard";
 import { AGENDA_RULES, contextBlock, PROMPT_VERSION, type AgentContext } from "./prompt";
 import type { Proposal } from "./proposal";
 import { AGENDA_TOOL_DEFS, type AgendaTools, type Period, type ProposeResult, type ToolResult } from "./tools";
+import { hasHesitation } from "./yes";
 
 const MAX_TOKENS = 500;
 const MAX_TOOL_CALLS = 3;
@@ -161,7 +162,9 @@ function parseOutput(raw: string, allowedCents: ReadonlySet<number>): AgentOutpu
   return null;
 }
 
-export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promise<{ output: AgentOutput; run: RunLog }> {
+export async function runAgendaAgent(received: AgentInput, deps: AgentDeps): Promise<{ output: AgentOutput; run: RunLog }> {
+  // Recuou: para o modelo (e para o "mesma proposta = aceitou") não há nada esperando resposta
+  const input = hasHesitation(received.text) ? { ...received, pending: null, pendingProposal: null } : received;
   const started = deps.now().getTime();
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const used: string[] = [];
