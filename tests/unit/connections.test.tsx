@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ConnectionTiles } from "@/components/nav/ConnectionTiles";
 import { connectionItems, connectionsDown, downSentence } from "@/components/nav/connections";
 
-const allOn = { whatsapp: "open" as const, calendar: true, push: "on" as const, location: true, hasAddress: true };
+const allOn = { whatsapp: "open" as const, calendar: true, push: "on" as const, location: true };
 
 describe("connectionItems", () => {
   it("tudo ligado: 4 conexões ok, nenhuma desligada", () => {
@@ -35,10 +35,10 @@ describe("connectionItems", () => {
     expect(downSentence(connectionItems({ ...allOn, calendar: false }))).toBe("Calendário desligado");
   });
 
-  it("sem endereço cadastrado, a localização fica desligada e leva ao cadastro", () => {
-    const local = connectionItems({ ...allOn, hasAddress: false })[3]!;
+  it("localização é só a do aparelho: leva sempre ao mesmo lugar (o endereço fica em Estabelecimento)", () => {
+    const local = connectionItems({ ...allOn, location: false })[3]!;
     expect(local.ok).toBe(false);
-    expect(local.href).toBe("/perfil#endereco");
+    expect(local.href).toBe("/ajustes/notificacoes#localizacao");
   });
 
   it("cada conexão leva à sua seção de Ajustes", () => {

@@ -16,7 +16,6 @@ async function MenuWithData() {
       whatsapp={m.whatsapp}
       calendar={m.calendar}
       locationOn={m.locationOn}
-      hasAddress={m.hasAddress}
       pendencias={m.pendencias}
       isAdmin={m.isAdmin}
       version={pkg.version}

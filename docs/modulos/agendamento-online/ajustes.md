@@ -17,7 +17,7 @@ Parte da ficha [Agendamento online](../agendamento-online.md).
 
 ## Com a chave do vidro
 - `online/OnlineScreen.tsx` (+ `LinkCard`, `PayWays`, `LinkRules`, `sheets`), dados de `online-view.ts` (`loadOnlineView`: nunca a chave Pix inteira; `freeSlug` sugere o endereço pelo nome na primeira vez).
-- Não há botão Salvar: cada ajuste chama a sua ação (`updatePublicSettingsAction(patch)` grava só o que veio; `turnOnPublicBookingAction(slug)` grava endereço e liga juntos; `savePixKeyAction`, `setDepositPctAction` (5 a 100, o CHECK do banco), `setDepositModeAction`, `setAcceptCardAction`, `disconnectMercadoPagoAction`). A tela é otimista e volta no erro.
+- Não há botão Salvar: cada ajuste chama a sua ação (`updatePublicSettingsAction(patch)` grava só o que veio; `turnOnPublicBookingAction(slug)` grava endereço e liga juntos). A tela é otimista e volta no erro. "Como você recebe" só mostra o meio em uso: chave Pix, conta do Mercado Pago, cartão e valor do sinal mudam só em Pagamentos › Configurar (`/pagamentos?aba=configurar&de=link`, que volta para cá).
 - "Como você recebe": "Em uso" é o `salonPayWay` (o mesmo do link), não só o `deposit_mode`. É a mesma escolha de Pagamentos.
 - Sinal geral: `tenants.public_deposit` ("Cobrar ao agendar: Nada ou Sinal de X%").
 - Conectar o Mercado Pago daqui usa `/api/payments/mercadopago/connect?de=link`; a volta cai em `/ajustes/agendamento?mp=ok|erro|cancelado` (cookie `mp_from`).

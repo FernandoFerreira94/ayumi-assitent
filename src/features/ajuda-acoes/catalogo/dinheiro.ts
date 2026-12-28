@@ -23,6 +23,7 @@ export const DINHEIRO = [
   a("cancelar-cobranca", "close", "red", "Cancelar cobrança", "O QR Code deixa de valer. O estoque e o Financeiro não mudam.", "Cancelar cobrança"),
   a("vender-pacote", "ticket", "pink", "Vender pacote", "Registra a venda do pacote para o cliente. Se você escolheu link, ele é enviado.", "Vender*", "Levar o pacote*", "Pacote à venda*"),
   a("criar-oferta", "ticket", "pink", "Criar oferta", "Cria um pacote de sessões ou uma promoção para vender.", "Criar oferta", "Criar pacote", "Criar promoção", "Criar promoção de desconto"),
+  a("validade-pacotes", "ticket", "pink", "Validade dos pacotes", "Por quantos dias um pacote vendido pode ser usado."),
   a("despesa", "wallet", "green", "Lançar despesa", "Registra um gasto no Financeiro, avulso ou que se repete todo mês.", "Lançar despesa", "Lançar", "Nova despesa fixa", "Salvar despesa fixa"),
   a("apagar-despesa", "trash", "red", "Apagar despesa", "Tira este gasto do Financeiro. Na despesa que se repete, você escolhe só este mês.", "Apagar despesa", "Tirar deste mês"),
   a("pausar-despesa", "pause", "orange", "Pausar despesa fixa", "Para de lançar esta despesa nos próximos meses, até você retomar.", "Pausar"),

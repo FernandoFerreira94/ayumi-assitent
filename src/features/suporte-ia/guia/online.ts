@@ -86,7 +86,7 @@ export const online: readonly Ficha[] = [
     telas: [],
     busca: [],
     passos: [
-      "Conecte o Mercado Pago em Ajustes > Pagamentos.",
+      "Conecte o Mercado Pago ou cadastre a chave Pix em Pagamentos > Configurar. Em Ajustes > Agendamento online, “Como você recebe” mostra o meio em uso e leva até lá.",
       "Em Ajustes > Agendamento online > “Editar”, vá em “Pagamento pelo link”.",
       "Ligue “Deixar pagar tudo adiantado” se quiser que a cliente possa pagar o valor total. Serviço com sinal sempre pede o sinal.",
       "No link, a cliente escolhe em “Como quer pagar?”: no atendimento, sinal agora ou tudo agora, com Pix ou cartão.",
