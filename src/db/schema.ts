@@ -189,6 +189,8 @@ export const tenants = pgTable("tenants", {
   purgeWarnedAt: timestamp("purge_warned_at", { withTimezone: true }),
   /** Quando a limpeza rodou: a conta fica "encerrada" até "Começar de novo" */
   closedAt: timestamp("closed_at", { withTimezone: true }),
+  /** Feriados (nacionais, do estado e da cidade) viram folga sozinhos (0178); ela abre dia a dia */
+  holidaysOff: boolean("holidays_off").notNull().default(true),
   /** Fim do teste grátis (0145, 0151): max(cadastro + 7 dias, 07/01/2027 23:59:59.999 SP) */
   trialEndsAt: timestamp("trial_ends_at", { withTimezone: true })
     .notNull()
@@ -639,7 +641,10 @@ export const blocks = pgTable("blocks", {
   startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
   endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   reason: text("reason"),
-  /** "app" = bloqueio criado aqui; "google"/"icloud" = evento importado (somente leitura) */
+  /**
+   * "app" = bloqueio criado aqui; "google"/"icloud" = evento importado (somente leitura); "holiday" = folga de
+   * feriado (external_uid = a data; aberto para atendimento = converted_at preenchido)
+   */
   source: text("source").notNull().default("app"),
   googleEventId: text("google_event_id"),
   /** UID do evento do iCloud (com o início, nas repetições). */
@@ -836,12 +841,14 @@ export const ownerNotices = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
-    kind: text("kind").notNull().$type<"day_off" | "morning" | "day_end" | "week" | "holiday" | "good_morning">(),
+    kind: text("kind").notNull().$type<"day_off" | "morning" | "day_end" | "week" | "holiday" | "good_morning" | "holiday_off">(),
     day: date("day", { mode: "string" }).notNull(),
     variant: smallint("variant").notNull().default(0),
     title: text("title").notNull(),
     body: text("body").notNull(),
     detail: text("detail"),
+    /** Aviso de feriado (holiday_off): quando ela respondeu; some do sino */
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique().on(t.tenantId, t.kind, t.day)],

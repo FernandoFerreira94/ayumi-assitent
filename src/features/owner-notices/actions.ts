@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { tenants } from "@/db/schema";
+import { syncHolidaysSafe } from "@/features/holidays/run";
 import { sendToAll } from "@/features/push/core";
 import { pushFromEnv } from "@/features/push/webpush";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -121,6 +122,7 @@ export async function saveDeviceLocation(
         locationSource: "device",
       })
       .where(eq(tenants.id, tenantId));
+    await syncHolidaysSafe(tenantId);
     return ok({ city, state });
   } catch {
     return fail("UNKNOWN");
@@ -138,6 +140,7 @@ export async function clearLocation(): Promise<ActionResult> {
       .update(tenants)
       .set({ latitude: null, longitude: null, city: null, state: null, locationSource: null })
       .where(eq(tenants.id, tenantId));
+    await syncHolidaysSafe(tenantId);
     revalidatePath("/ajustes", "layout");
     return ok();
   } catch {
