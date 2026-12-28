@@ -27,11 +27,14 @@ const row =
  */
 export function HoursForm({
   week,
+  title = "Expediente",
   professionalId,
   onSaved,
   onWeek,
 }: {
   week: Day[];
+  /** Com equipe, diz de quem é o horário */
+  title?: string;
   professionalId?: string;
   onSaved?: () => void;
   /** Modo controlado (cadastro novo): não grava, devolve a semana para quem chamou. */
@@ -67,7 +70,7 @@ export function HoursForm({
       className="glass grid gap-3 rounded-[1.75rem] p-5"
     >
       <TileTitle as="h2" icon="clock" tint="teal">
-        Expediente
+        {title}
       </TileTitle>
       {professionalId ? <input type="hidden" name="professional-id" value={professionalId} /> : null}
       {NAMES.map((name, i) => {
