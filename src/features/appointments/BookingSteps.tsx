@@ -145,6 +145,8 @@ export type BookingStepsProps = {
   /** Salão com 2+: o que cada uma faz, com o preço e o tempo dela (no lugar de `services`). */
   servicesByPro?: Record<string, ServiceOption[]>;
   date: string;
+  /** A pessoa está olhando esse dia (Calendário, vaga tocada): não troca de dia sozinho. */
+  keepDay?: boolean;
   time?: string;
   /** false = horário só sugerido: não pula o "Quando?" */
   timeTapped?: boolean;
@@ -934,6 +936,7 @@ export function BookingSteps(p: BookingStepsProps) {
               />
             ) : step === WHEN ? (
               <WhenStep
+                keepDay={p.keepDay}
                 headRef={headRef}
                 today={today}
                 date={date}
@@ -1492,6 +1495,7 @@ function ProStep({
 
 /** Passo 3: dia numa faixa e os horários livres que cabem na duração; "Outro horário" abre o seletor livre. */
 function WhenStep({
+  keepDay,
   headRef,
   today,
   date,
@@ -1513,6 +1517,7 @@ function WhenStep({
   onReserved,
   onCustom,
 }: {
+  keepDay?: boolean;
   headRef: React.RefObject<HTMLHeadingElement | null>;
   today: string;
   date: string;
@@ -1577,7 +1582,7 @@ function WhenStep({
   const afternoon = all.filter((t) => t >= "12:00");
   const selectedOutside = !!time && !!ready && !ready.list.includes(time);
   // Abriu em hoje e hoje não tem vaga: vai ao primeiro dia que tem. Tocou num dia, a escolha é da pessoa
-  const seek = useRef(date === today && !time);
+  const seek = useRef(!keepDay && date === today && !time);
   const empty = !!ready && all.length === 0;
   const found = !!ready && all.length > 0;
   const next = useEffectEvent(() => {
