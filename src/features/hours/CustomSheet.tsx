@@ -525,6 +525,7 @@ export function CustomSheet({
                   ) : null}
                   {active && !confirmDelete ? (
                     <Botao
+                      data-ajuda="excluir-lista"
                       type="button"
                       disabled={saving}
                       onClick={() => setConfirmDelete(true)}
@@ -538,6 +539,7 @@ export function CustomSheet({
                   <div className="flex flex-wrap items-center gap-2" role="alert">
                     <p className="text-sm font-bold">Excluir &ldquo;{active.name}&rdquo;?</p>
                     <Botao
+                      data-ajuda="excluir-lista"
                       type="button"
                       disabled={saving}
                       onClick={remove}

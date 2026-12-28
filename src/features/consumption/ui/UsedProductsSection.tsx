@@ -307,6 +307,7 @@ export function ConcludeWithProductsSheet({
 
             <div className="mt-4 grid gap-2">
               <Botao
+                data-ajuda="concluir-horario"
                 type="button"
                 disabled={pending || catalog === null}
                 onClick={() => conclude(items)}

@@ -501,10 +501,11 @@ function ConfirmOff({
     >
       <div className={SHEET_SCROLL}>
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <Botao type="button" onClick={onClose} className="btn-glass min-h-12 rounded-full px-4 font-bold">
+          <Botao data-ajuda="manter-ativa" type="button" onClick={onClose} className="btn-glass min-h-12 rounded-full px-4 font-bold">
             Manter ativa
           </Botao>
           <button
+            data-ajuda="desativar-mensagem"
             type="button"
             onClick={() => onConfirm(key)}
             className="min-h-12 rounded-full bg-fg px-4 font-bold text-white"
@@ -549,10 +550,10 @@ function Prefs({
   return (
     <>
       <div className="flex flex-wrap gap-2" aria-label="Preferências das mensagens">
-        <button type="button" onClick={openSheet} className={pill}>
+        <button data-ajuda="" type="button" onClick={openSheet} className={pill}>
           Nome: <b className="text-primary-text">{settings.fullName ? "contato" : "primeiro"}</b>
         </button>
-        <button type="button" onClick={openSheet} className={pill}>
+        <button data-ajuda="" type="button" onClick={openSheet} className={pill}>
           Pacote: <b className="text-primary-text">{settings.packageLine ? "mostrar" : "ocultar"}</b>
         </button>
       </div>

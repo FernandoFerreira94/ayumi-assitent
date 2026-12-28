@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest";
 
 let glass = true;
-vi.mock("@/features/glass/useGlass", () => ({ useGlass: () => glass, useGlassPreview: () => false }));
+vi.mock("@/features/glass/useGlass", () => ({ useGlass: () => glass }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/" }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 const sweep = vi.fn((_: Element | null, change: () => void) => (change(), Promise.resolve(true)));

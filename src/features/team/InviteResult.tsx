@@ -124,7 +124,7 @@ export function InviteResult({
       ) : !waWanted ? (
         <>
           <p className="text-sm font-semibold text-muted">O e-mail não saiu. Tente de novo ou mande o link.</p>
-          <Botao acao type="button" disabled={busy} onClick={resend} className={primary}>
+          <Botao data-ajuda="reenviar-email" acao type="button" disabled={busy} onClick={resend} className={primary}>
             {busy ? "Enviando…" : "Reenviar e-mail"}
           </Botao>
           {copyButton}
