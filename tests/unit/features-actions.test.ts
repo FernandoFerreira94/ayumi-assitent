@@ -27,7 +27,7 @@ vi.mock("@/features/messaging/evolution-admin", () => ({ adminFromEnv: vi.fn() }
 
 const { saveFeatures } = await import("@/features/salon/actions");
 
-/** `saveFeatures` (Ajustes > Recursos): só a dona (`salon.features`); gerente e profissional nem abrem a página. */
+/** `saveFeatures` (Regras da equipe): só a dona (`salon.features`); gerente e profissional nem abrem a página. */
 describe("saveFeatures", () => {
   beforeEach(() => setFeatures.mockClear());
 
@@ -58,8 +58,8 @@ describe("saveFeatures", () => {
   });
 
   it("a página redireciona gerente e profissional", () => {
-    expect(canOpenPath("owner", "/recursos")).toBe(true);
-    expect(canOpenPath("admin", "/recursos")).toBe(false);
-    expect(canOpenPath("professional", "/recursos")).toBe(false);
+    expect(canOpenPath("owner", "/financeiro")).toBe(true);
+    expect(canOpenPath("admin", "/financeiro")).toBe(false);
+    expect(canOpenPath("professional", "/financeiro")).toBe(false);
   });
 });

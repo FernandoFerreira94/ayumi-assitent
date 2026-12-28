@@ -24,8 +24,8 @@ const LABEL: Record<PayrollPeriodKind, string> = {
 };
 
 /**
- * Recursos > "Fechamento da equipe": de quanto em quanto tempo a dona fecha e paga a equipe. A linha só aparece com a
- * comissão ligada (quem a esconde é o `FeaturesPanel`). A escolha vale para o próximo período a fechar; os já
+ * Regras da equipe > "Fechamento da equipe": de quanto em quanto tempo a dona fecha e paga a equipe. A linha só aparece com a
+ * comissão ligada (quem a esconde é o `TeamRules`). A escolha vale para o próximo período a fechar; os já
  * fechados ficam como estão. A quinzena (2 semanas) parte da segunda da semana atual quando não há outra.
  */
 export function PayrollPeriodRow({ kind }: { kind: PayrollPeriodKind }) {
@@ -66,7 +66,7 @@ export function PayrollPeriodRow({ kind }: { kind: PayrollPeriodKind }) {
           <Icon name="arrowRight" size={18} className="text-muted" />
         </button>
       </li>
-      <Drawer.Root direction={side} open={open} repositionInputs={false} dismissible={!busy} onOpenChange={setOpen}>
+      <Drawer.NestedRoot direction={side} open={open} repositionInputs={false} dismissible={!busy} onOpenChange={setOpen}>
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
           <Drawer.Content
@@ -117,7 +117,7 @@ export function PayrollPeriodRow({ kind }: { kind: PayrollPeriodKind }) {
             </div>
           </Drawer.Content>
         </Drawer.Portal>
-      </Drawer.Root>
+      </Drawer.NestedRoot>
     </>
   );
 }

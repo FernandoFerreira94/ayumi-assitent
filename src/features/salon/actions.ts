@@ -175,7 +175,7 @@ const featuresSchema = z
   .refine((p) => Object.keys(p).length > 0);
 
 /**
- * Recursos (`/recursos`): liga e desliga os recursos do salão. Só a dona (`salon.features`). A IA no WhatsApp continua
+ * Regras da equipe e calendário do estabelecimento: liga e desliga os recursos do salão. Só a dona (`salon.features`). A IA no WhatsApp continua
  * em Ajustes > IA (`saveAiSettings`), sem coluna repetida aqui.
  */
 export async function saveFeatures(patch: Partial<Features>): Promise<ActionResult> {
@@ -190,9 +190,23 @@ export async function saveFeatures(patch: Partial<Features>): Promise<ActionResu
       await markFeaturesSeen(tx);
     });
     revalidatePath("/ajustes", "layout");
-    revalidatePath("/recursos");
+    revalidatePath("/equipe");
     revalidatePath("/clientes");
     revalidatePath("/agenda");
+    return ok();
+  } catch {
+    return fail("UNKNOWN");
+  }
+}
+
+/** Abrir "Regras da equipe" conclui o passo do "Monte sua equipe". */
+export async function markTeamRulesSeen(): Promise<ActionResult> {
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.features")) return fail("FORBIDDEN");
+  try {
+    await withTenant(me.tenantId, (tx) => markFeaturesSeen(tx));
+    revalidatePath("/equipe");
     return ok();
   } catch {
     return fail("UNKNOWN");
@@ -215,7 +229,7 @@ function isRealMonday(s: string): boolean {
 }
 
 /**
- * Período do fechamento da equipe (Recursos > Fechamento da equipe). Só a dona (`payroll.manage`). Grava mesmo com a
+ * Período do fechamento da equipe (Regras da equipe > Fechamento da equipe). Só a dona (`payroll.manage`). Grava mesmo com a
  * comissão desligada: é a tela que esconde a linha. A mudança vale para o próximo período a fechar.
  */
 export async function setPayrollPeriod(
@@ -229,7 +243,7 @@ export async function setPayrollPeriod(
   if (!canAs(me, "payroll.manage")) return fail("FORBIDDEN");
   try {
     await withTenant(me.tenantId, (tx) => setPayrollConfig(tx, p.data.kind, p.data.anchor ?? null, todayStr()));
-    revalidatePath("/recursos");
+    revalidatePath("/equipe");
     revalidatePath("/gestao");
     return ok();
   } catch {

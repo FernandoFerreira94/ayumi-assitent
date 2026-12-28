@@ -854,7 +854,7 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** "Este mês": o número principal grande (roxo a pagar, verde a receber); desligada, o convite para Recursos. */
+/** "Este mês": o número principal grande (roxo a pagar, verde a receber); desligada, o convite para as Regras da equipe. */
 function MonthCard({
   name,
   label,
@@ -880,9 +880,10 @@ function MonthCard({
           <p className="text-sm font-semibold">
             Ligue a comissão automática para ver aqui quanto pagar ou receber de {name} no mês.
           </p>
-          <Link href="/recursos" className="flex min-h-11 items-center gap-1 font-bold text-primary-text">
-            Ligar em Recursos <Icon name="arrowRight" size={16} />
-          </Link>
+          {/* Carga inteira: a ficha aberta não pode ficar por baixo da folha das regras */}
+          <a href="/equipe?regras=1" className="flex min-h-11 items-center gap-1 font-bold text-primary-text">
+            Ligar em Regras da equipe <Icon name="arrowRight" size={16} />
+          </a>
         </div>
       ) : !month ? (
         <p className="rounded-2xl bg-soft px-4 py-4 text-sm font-semibold">

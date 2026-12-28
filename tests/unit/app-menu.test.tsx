@@ -34,7 +34,7 @@ describe("AppMenu: grupos por intenção", () => {
       expect(screen.getByText(g, { selector: "p" })).toBeInTheDocument();
     }
     expect(screen.getByRole("link", { name: "Gestão", hidden: true })).toHaveAttribute("href", "/gestao");
-    expect(screen.getByRole("link", { name: "Recursos, só Admin", hidden: true })).toHaveAttribute("href", "/recursos");
+    expect(screen.getByRole("link", { name: "Pacotes, só Admin", hidden: true })).toHaveAttribute("href", "/planos");
     expect(screen.getByRole("link", { name: "Equipe", hidden: true })).toHaveAttribute("href", "/equipe");
   });
 
@@ -53,7 +53,7 @@ describe("AppMenu: grupos por intenção", () => {
   it("dona sozinha: sem Gestão e sem selo", () => {
     render(<AppMenu {...base} activePros={1} />);
     expect(screen.queryByRole("link", { name: "Gestão", hidden: true })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Recursos", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Pacotes", hidden: true })).toBeInTheDocument();
   });
 
   it("profissional: Meu trabalho com Meus números e Clientes", () => {

@@ -3,7 +3,6 @@ import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlanView } from "@/features/billing/view";
-import { DEFAULT_FEATURES } from "@/features/salon/features";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/features/billing/actions", () => ({ restartAccountAction: vi.fn() }));
@@ -13,7 +12,6 @@ vi.mock("@/components/feedback/toast", () => ({ notify: { success: vi.fn(), erro
 import { AccountClosed } from "@/features/billing/ui/AccountClosed";
 import { ProfilePlanCard } from "@/features/billing/ui/ProfilePlanCard";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
-import { FeaturesPanel } from "@/features/salon/FeaturesPanel";
 import { TopBanner } from "@/features/shell/TopBanner";
 import { SeatUpgradeSheet } from "@/features/team/SeatUpgradeSheet";
 
@@ -123,14 +121,6 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
     });
   }
 
-  it("Recursos: Ver meu plano, sem 'liberado para teste'", () => {
-    iosApp();
-    render(<FeaturesPanel plan="individual" features={DEFAULT_FEATURES} />);
-    expect(screen.getByRole("link", { name: "Ver meu plano" })).toBeInTheDocument();
-    expect(text()).not.toMatch(/liberado para teste/i);
-    expect(text()).not.toMatch(FORBIDDEN);
-  });
-
   it("aviso de lançamento não aparece", () => {
     iosApp();
     const { container } = render(<LaunchNotice />);
@@ -142,7 +132,6 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
       <LaunchNotice key="1" iosStore />,
       <TopBanner key="2" text="Conta só para consulta." cta="Reativar" iosStore />,
       <ProfilePlanCard key="3" view={view("off")} iosStore />,
-      <FeaturesPanel key="4" plan="individual" features={DEFAULT_FEATURES} iosStore />,
       <AccountClosed key="5" closedAt={null} planName="Individual" amountCents={3990} interval="month" iosStore />,
     ]
       .map((el) => renderToString(el))
@@ -159,22 +148,20 @@ describe("Safari no iPhone e PWA: igual a antes", () => {
     expect(text()).toMatch(/R\$/);
   });
 
-  it("conta encerrada, faixa, perfil, recursos e aviso", () => {
+  it("conta encerrada, faixa, perfil e aviso", () => {
     safari();
     render(
       <>
         {closed}
         <TopBanner text="x" cta="Assinar" />
         <ProfilePlanCard view={view("off")} />
-        <FeaturesPanel plan="individual" features={DEFAULT_FEATURES} />
         <LaunchNotice />
       </>,
     );
     expect(screen.getByText("Bubbly Individual")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
-    expect(screen.getAllByRole("link", { name: "Ver planos" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Ver planos" })).toHaveLength(1);
     expect(screen.getByRole("note")).toHaveTextContent("Grátis até 31/12");
-    expect(text()).toContain("liberado para teste");
   });
 
   it("escolha de vaga com cobrança ainda leva ao pagamento", () => {
