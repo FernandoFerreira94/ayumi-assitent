@@ -2,17 +2,20 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, or, type SQL } from "
 import type { Tx } from "@/db/client";
 import { appointments, blocks, clients, messages, ownerNotices, pushSubscriptions } from "@/db/schema";
 import { listBirthdays } from "@/features/clients/birthday";
-import { getHours } from "@/features/hours/core";
+import { listClashes } from "@/features/blocks/core";
+import { getHours, getHoursOfEach } from "@/features/hours/core";
+import { listProfessionals } from "@/features/team/core";
 import { sendToAll, type PushRun } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { noticeScope, type Member } from "@/features/push/recipients";
 import { addDays, dayRange, formatTime, todayStr, toInstant } from "@/lib/dates";
 import { firstName } from "@/lib/names";
 import { holidayOn, holidaysBetween } from "./holidays";
-import { dueNotices, isDayOff, LATE_MIN, dayEndMin, toMin, type NoticeKind } from "./plan";
+import { dueNotices, isDayOff, LATE_MIN, dayEndMin, toMin, HOLIDAY_OFF_DAYS, inHolidayOffHours, type NoticeKind } from "./plan";
 import {
   dayEndText,
   dayEndTitle,
+  holidayOffText,
   HOLIDAY_ASK,
   isEmptyDay,
   morningText,
@@ -102,6 +105,7 @@ async function blockedAllDay(
       and(
         lt(blocks.startsAt, close),
         gt(blocks.endsAt, open),
+        isNull(blocks.convertedAt),
         prof ? or(isNull(blocks.professionalId), eq(blocks.professionalId, prof)) : undefined,
       ),
     );
@@ -215,6 +219,8 @@ async function build(
   const name = prof ? null : firstName(salon.ownerName);
   const month = deps.phrases?.(today) ?? null;
   switch (kind) {
+    case "holiday_off":
+      return null; // um por feriado: sai de `askHolidaysOff`
     case "morning": {
       const summary = await daySummary(tx, rows, today);
       const { variant, line } = await pickPhrase(tx, kind, bankOf(isEmptyDay(summary) ? "empty" : "opener", month));
@@ -332,6 +338,114 @@ function groupBySubscribers(
   return groups;
 }
 
+type Run = PushRun & { kinds: NoticeKind[] };
+
+function add(run: Run, kind: NoticeKind, sent: PushRun) {
+  run.sent += sent.sent;
+  run.removed += sent.removed;
+  run.failed += sent.failed;
+  run.kinds.push(kind);
+}
+
+/**
+ * Grava o aviso (uma vez por tipo e dia) e manda para cada grupo de aparelhos. null = já existia.
+ * Se ninguém recebeu por falha, apaga para tentar de novo na próxima rodada.
+ */
+async function deliver(
+  tx: Tx,
+  tenantId: string,
+  push: PushPort,
+  notice: { kind: NoticeKind; day: string; text: Built },
+  groups: Map<string | null, Set<string>>,
+  deps: NoticeDeps,
+  textFor: (professionalId: string | null) => Promise<Built | null>,
+): Promise<PushRun | null> {
+  const { kind, day, text } = notice;
+  const [row] = await tx
+    .insert(ownerNotices)
+    .values({ tenantId, kind, day, variant: text.variant, title: text.title, body: text.body, detail: text.detail })
+    .onConflictDoNothing()
+    .returning({ id: ownerNotices.id });
+  if (!row) return null;
+  const total: PushRun = { sent: 0, removed: 0, failed: 0 };
+  for (const [prof, userIds] of groups) {
+    const mine = await textFor(prof);
+    if (!mine) continue; // folga dela, ou aviso só do salão
+    const r = await sendToAll(
+      tx,
+      push,
+      (sub) => ({
+        title: mascotTitle(mine.title, deps.mascots?.[sub.userId]),
+        body: mine.body,
+        url: noticeUrl(row.id, kind === "holiday_off" || !!mine.detail),
+        tag: mine.tag,
+      }),
+      userIds,
+    );
+    total.sent += r.sent;
+    total.removed += r.removed;
+    total.failed += r.failed;
+  }
+  if (total.sent === 0 && total.failed > 0) await tx.delete(ownerNotices).where(eq(ownerNotices.id, row.id));
+  return total;
+}
+
+/**
+ * Folgas de feriado dos próximos 7 dias, ainda fechadas e num dia em que alguém atenderia: é o que merece a
+ * pergunta "manter ou abrir?".
+ */
+export async function pendingHolidays(tx: Tx, now: Date): Promise<{ date: string; name: string; clients: number }[]> {
+  const today = todayStr(now);
+  const rows = await tx
+    .select({ date: blocks.externalUid, name: blocks.reason })
+    .from(blocks)
+    .where(
+      and(
+        eq(blocks.source, "holiday"),
+        isNull(blocks.convertedAt),
+        gte(blocks.startsAt, dayRange(addDays(today, 1))[0]),
+        lt(blocks.startsAt, dayRange(addDays(today, HOLIDAY_OFF_DAYS + 1))[0]),
+      ),
+    )
+    .orderBy(asc(blocks.startsAt));
+  if (!rows.length) return [];
+  const pros = (await listProfessionals(tx)).filter((p) => p.active).map((p) => p.id);
+  const weeks = pros.length ? await getHoursOfEach(tx, pros) : [await getHours(tx)];
+  const out: { date: string; name: string; clients: number }[] = [];
+  for (const r of rows) {
+    const date = r.date!;
+    if (!weeks.some((w) => w[weekdayOf(date)])) continue;
+    const clients = (await listClashes(tx, { date, endDate: date }, null, now)).length;
+    out.push({ date, name: r.name ?? "Feriado", clients });
+  }
+  return out;
+}
+
+/** A pergunta é só de quem decide pelo estabelecimento: dona e gerente (ou todos, sem lista de logins). */
+async function askHolidaysOff(
+  tx: Tx,
+  tenantId: string,
+  push: PushPort,
+  now: Date,
+  subs: { userId: string }[],
+  deps: NoticeDeps,
+  run: Run,
+) {
+  if (!inHolidayOffHours(localMin(now))) return;
+  const decides = subs.filter((s) => {
+    const m = deps.members?.find((x) => x.userId === s.userId);
+    return !m || m.role === "owner" || m.role === "admin";
+  });
+  const groups = new Map<string | null, Set<string>>(
+    decides.length ? [[null, new Set(decides.map((s) => s.userId))]] : [],
+  );
+  for (const h of await pendingHolidays(tx, now)) {
+    const text: Built = { ...holidayOffText(h), variant: 0, detail: null, tag: `holiday-off-${h.date}` };
+    const sent = await deliver(tx, tenantId, push, { kind: "holiday_off", day: h.date, text }, groups, deps, async () => text);
+    if (sent) add(run, "holiday_off", sent);
+  }
+}
+
 /**
  * O que está na hora para este estúdio agora (a transação já está no estúdio).
  *
@@ -347,10 +461,12 @@ export async function runTenantNotices(
   salon: Salon,
   deps: NoticeDeps,
 ): Promise<PushRun & { kinds: NoticeKind[] }> {
-  const run = { sent: 0, removed: 0, failed: 0, kinds: [] as NoticeKind[] };
+  const run: Run = { sent: 0, removed: 0, failed: 0, kinds: [] };
   const subs = await tx.select({ userId: pushSubscriptions.userId }).from(pushSubscriptions);
-  if (!subs.length) return run; // ninguém com aviso ligado
   const groups = groupBySubscribers(subs, deps.members);
+  // Antes do atalho abaixo: o aviso de feriado fica no sino mesmo sem nenhum aparelho
+  await askHolidaysOff(tx, tenantId, push, now, subs, deps, run);
+  if (!subs.length) return run; // ninguém com aviso ligado
 
   const today = todayStr(now);
   const week = await getHours(tx);
@@ -377,45 +493,10 @@ export async function runTenantNotices(
     if (exists) continue;
     const text = await build(tx, kind, now, today, salon, rows, deps);
     if (!text) continue;
-    const [row] = await tx
-      .insert(ownerNotices)
-      .values({
-        tenantId,
-        kind,
-        day,
-        variant: text.variant,
-        title: text.title,
-        body: text.body,
-        detail: text.detail,
-      })
-      .onConflictDoNothing()
-      .returning({ id: ownerNotices.id });
-    if (!row) continue;
-    const total: PushRun = { sent: 0, removed: 0, failed: 0 };
-    for (const [prof, userIds] of groups) {
-      const mine = prof === null ? text : await buildForProfessional(tx, kind, now, today, salon, deps, prof);
-      if (!mine) continue; // folga dela, ou aviso só do salão (datas comemorativas)
-      const r = await sendToAll(
-        tx,
-        push,
-        (sub) => ({
-          title: mascotTitle(mine.title, deps.mascots?.[sub.userId]),
-          body: mine.body,
-          url: noticeUrl(row.id, !!mine.detail),
-          tag: mine.tag,
-        }),
-        userIds,
-      );
-      total.sent += r.sent;
-      total.removed += r.removed;
-      total.failed += r.failed;
-    }
-    // Nenhum aparelho recebeu: apaga para tentar de novo na próxima rodada
-    if (total.sent === 0 && total.failed > 0) await tx.delete(ownerNotices).where(eq(ownerNotices.id, row.id));
-    run.sent += total.sent;
-    run.removed += total.removed;
-    run.failed += total.failed;
-    run.kinds.push(kind);
+    const sent = await deliver(tx, tenantId, push, { kind, day, text }, groups, deps, (prof) =>
+      prof === null ? Promise.resolve(text) : buildForProfessional(tx, kind, now, today, salon, deps, prof),
+    );
+    if (sent) add(run, kind, sent);
   }
   return run;
 }
