@@ -1,11 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import { notify } from "@/components/feedback/toast";
-import { BotaoCancelar } from "@/components/ui/BotaoCancelar";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
+import { Conferencia } from "@/components/ui/Conferencia";
+import { conferirHorario } from "@/features/conferencia/actions";
+import { efeitosDoStatus, linhasDoHorario, podeAvisar } from "@/features/conferencia/texto";
+import { useConferencia } from "@/features/conferencia/useConferencia";
 import { AppointmentHistorySheet } from "@/features/appointment-history/AppointmentHistorySheet";
 import type { SyncResult } from "@/features/google/sync";
 import { ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
@@ -17,11 +21,11 @@ import { FixedActions } from "@/features/fixed-slots/FixedSheets";
 import { formatBRL, formatShortDate, toInstant } from "@/lib/dates";
 import { walletNote, type Outcome } from "@/features/wallet/rules";
 import { sessionUseText, type SessionUse } from "@/features/wallet/session-use";
-import type { ActionResult } from "@/lib/errors";
+import { messageFor, type ActionResult } from "@/lib/errors";
+import { firstName } from "@/lib/names";
+import { orOffline } from "@/lib/or-offline";
 import { confirmIdentity } from "@/features/native/lock";
 import { updateStatus } from "./actions";
-import { NotifyAsk } from "./NotifyAsk";
-import { Folhinha } from "@/components/ui/Folhinha";
 import { useGlass } from "@/features/glass/useGlass";
 import { Vidro } from "@/components/ui/Vidro";
 import { dayShort } from "./day-short";
@@ -77,9 +81,13 @@ type Props = {
   clientId: string;
   clientName: string;
   clientPhone: string;
+  /** Respondeu SAIR: nada a avisar */
+  optedOut?: boolean;
   serviceId: string;
   serviceName: string;
   price: string;
+  /** Quem atende, para a folha de remarcar */
+  professionalId?: string | null;
   status: Status;
   /** Quando a cliente pediu para cancelar (`reschedule_requested`); vazio = pedido de remarcar. */
   cancelAskedAt?: Date | null;
@@ -120,6 +128,17 @@ const UNDO_TEXT: Partial<Record<Status, string>> = {
   done: "Atendimento concluído",
 };
 
+/** Mudanças que mostram o resumo antes de gravar. */
+type Conferida = "confirmed" | "cancelled" | "no_show";
+
+const CONFERIR: Record<Conferida, { titulo: (nome: string) => string; botao: string; ocupado: string; danger?: boolean }> = {
+  confirmed: { titulo: () => "Confirmar este horário?", botao: "Confirmar horário", ocupado: "Confirmando…" },
+  cancelled: { titulo: () => "Cancelar este horário?", botao: "Cancelar horário", ocupado: "Cancelando…", danger: true },
+  no_show: { titulo: (nome) => `Marcar que ${nome} faltou?`, botao: "Marcar falta", ocupado: "Salvando…" },
+};
+
+type Gravado = { sync: SyncResult; wallet: Outcome | null; told: boolean };
+
 const LABEL: Record<Status, string> = {
   pending_confirmation: "Aguardando confirmação",
   confirmed: "Confirmado",
@@ -138,9 +157,11 @@ export function AppointmentCard({
   clientId,
   clientName,
   clientPhone,
+  optedOut = false,
   serviceId,
   serviceName,
   price,
+  professionalId,
   status,
   cancelAskedAt = null,
   discount,
@@ -160,8 +181,11 @@ export function AppointmentCard({
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<Status | null>(null);
   const open = status === "pending_confirmation" || status === "confirmed" || status === "reschedule_requested";
-  // Cancelar pergunta antes; horário futuro com WhatsApp: "Avisar a cliente?" sem nada marcado (a dona escolhe)
-  const [asking, setAsking] = useState(false);
+  // Cancelar, Faltou e Confirmar mostram o resumo antes: só o último botão dele grava
+  const [conferindo, setConferindo] = useState<Conferida | null>(null);
+  const [aviso, setAviso] = useState<string>();
+  const ler = useCallback(() => conferirHorario(id, conferindo!), [id, conferindo]);
+  const conferencia = useConferencia(conferindo ? ler : null);
   // Faltou só depois do horário de início; o botão liga sozinho quando a hora chega
   const startsAt = toInstant(date, startHHMM);
   const startMs = startsAt.getTime();
@@ -192,50 +216,99 @@ export function AppointmentCard({
   function change(next: Status, undoTo?: Status, notifyClient = false) {
     setBusy(next);
     start(async () => {
-      const res: ActionResult<{ sync: SyncResult; wallet: Outcome | null; told: boolean }> = await updateStatus(
-        id,
-        next,
-        notifyClient,
-      );
+      const res: ActionResult<Gravado> = await updateStatus(id, next, notifyClient);
       setBusy(null);
       if (!res.ok) {
-        // "Tentar de novo" de um cancelamento pede a confirmação outra vez
-        const retry = () => (next === "cancelled" ? void cancel(notifyClient) : change(next, undoTo, notifyClient));
-        notify.error(res.code, retry);
+        notify.error(res.code, () => change(next, undoTo, notifyClient));
         return;
       }
-      warnSync(res.data.sync);
-      // Cancelar, Faltou e Concluir valem na hora e trazem Desfazer (6 s), sem pedir segundo toque
-      if (undoTo && UNDO_TEXT[next]) {
-        onSettled?.();
-        const undo = () => {
-          cancelReturnPrompt(id);
-          change(undoTo);
-        };
-        const told = res.data.told ? ". O cliente recebe o aviso no WhatsApp" : "";
-        const toastId = notify.undoable(
-          UNDO_TEXT[next] + walletNote(res.data.wallet) + told,
-          undo,
-          undefined,
-          next === "done" ? "success" : "warning",
-        );
-        // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
-        if (next === "done") {
-          openReturnPrompt({ appointmentId: id, undo, toastId });
-          // Ficha fechada sem salvar: só oferece depois; concluir não espera por isso
-          askSaveDraft(id, clientId);
-        }
-      } else {
-        notify.success(LABEL[next]);
-      }
+      feito(next, res.data, undoTo);
     });
   }
 
-  // Só os botões passam por aqui: `change` também desfaz, e desfazer não pede confirmação
-  async function cancel(notifyClient: boolean) {
-    if (!(await confirmIdentity("Cancelar o horário"))) return;
-    setAsking(false);
-    change("cancelled", status, notifyClient);
+  function feito(next: Status, data: Gravado, undoTo?: Status) {
+    warnSync(data.sync);
+    // Cancelar, Faltou e Concluir trazem Desfazer (6 s)
+    if (undoTo && UNDO_TEXT[next]) {
+      onSettled?.();
+      const undo = () => {
+        cancelReturnPrompt(id);
+        change(undoTo);
+      };
+      const told = data.told ? ". O cliente recebe o aviso no WhatsApp" : "";
+      const toastId = notify.undoable(
+        UNDO_TEXT[next] + walletNote(data.wallet) + told,
+        undo,
+        undefined,
+        next === "done" ? "success" : "warning",
+      );
+      // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
+      if (next === "done") {
+        openReturnPrompt({ appointmentId: id, undo, toastId });
+        // Ficha fechada sem salvar: só oferece depois; concluir não espera por isso
+        askSaveDraft(id, clientId);
+      }
+    } else {
+      notify.success(LABEL[next]);
+    }
+  }
+
+  // Algo mudou no servidor com a conferência aberta: o cartão atrás dela está velho
+  const cartaoVelho = useRef(false);
+  // O botão que abriu a conferência: é para ele que o foco volta
+  const abridor = useRef<HTMLElement | null>(null);
+  const devolver = useRef(false);
+  function conferir(para: Conferida, botao: HTMLElement) {
+    abridor.current = botao;
+    setAviso(undefined);
+    setConferindo(para);
+  }
+  function voltar() {
+    devolver.current = true;
+    setConferindo(null);
+    // Recusado já na leitura: o cartão está velho
+    if (conferencia.erro === messageFor("CHANGED")) cartaoVelho.current = true;
+    // Só ao voltar: recarregar antes pode tirar o cartão da lista e levar junto a conferência e o aviso
+    if (cartaoVelho.current) {
+      cartaoVelho.current = false;
+      router.refresh();
+    }
+  }
+  // Depois do render: aberta, a conferência segura o foco dentro dela
+  useEffect(() => {
+    if (conferindo || !devolver.current) return;
+    devolver.current = false;
+    abridor.current?.focus();
+  }, [conferindo]);
+
+  /** `antes`: o status que o resumo conferiu. O do cartão pode estar velho, e o Desfazer voltaria para ele. */
+  function confirmar(para: Conferida, antes: Status, selo: string, avisar: boolean) {
+    // Já ocupado antes de chamar: o segundo toque de um toque duplo não grava de novo
+    setBusy(para);
+    setAviso(undefined);
+    start(async () => {
+      // Bloqueio por biometria do app: só o cancelamento pede; desfazer passa por `change` e não pede
+      if (para === "cancelled" && !(await confirmIdentity("Cancelar o horário"))) {
+        setBusy(null);
+        return;
+      }
+      const res = await orOffline(updateStatus(id, para, avisar, selo));
+      setBusy(null);
+      if (!res.ok) {
+        // Fica aberta: o aviso de baixo não recebe toque com a folha em cima
+        setAviso(messageFor(res.code));
+        if (res.code === "CHANGED") {
+          cartaoVelho.current = true;
+          conferencia.recarregar();
+        }
+        return;
+      }
+      // Fecha já na tela, antes de `onSettled`: o Desfazer precisa receber o toque
+      flushSync(() => setConferindo(null));
+      // A ação já revalida as telas: não há o que recarregar depois
+      cartaoVelho.current = false;
+      feito(para, res.data, para === "confirmed" ? undefined : antes);
+    });
   }
 
   // Concluiu pela folha de produtos: mesmo toast e Desfazer do Concluir de um toque (reabrir devolve o estoque)
@@ -274,11 +347,6 @@ export function AppointmentCard({
   const pedidoVidro = glass && status === "reschedule_requested" && !past;
   // As cinco ações em um corpo só; faltou e cancelado seguem só com o WhatsApp
   const grupoVidro = glass && (open || status === "done");
-  const cancelarRef = useRef<HTMLButtonElement>(null);
-  const fecharPergunta = () => {
-    setAsking(false);
-    if (grupoVidro) cancelarRef.current?.focus();
-  };
   const paymentRow = payment && !stalePaid && status !== "cancelled" && status !== "no_show" ? (
   <PaymentSheet
     id={id}
@@ -286,7 +354,7 @@ export function AppointmentCard({
     price={price}
     payment={payment}
     nested={inSheet}
-    canNotify={canTell}
+    canNotify={canTell && !optedOut}
     triggerClassName={`flex min-h-11 items-center gap-2 rounded-xl px-3 text-left text-sm font-bold ${
       payment.state === "unpaid"
         ? "bg-soft text-primary-text"
@@ -326,38 +394,14 @@ export function AppointmentCard({
               {busy === "confirmed" ? "Reabrindo…" : "Reabrir horário"}
             </Botao>
   );
-  const pergunta = canTell ? (
-            <NotifyAsk
-              danger
-              title={`Cancelar o horário de ${clientName} às ${time}?`}
-              confirmLabel="Cancelar horário"
-              busy={pending}
-              onConfirm={(notify) => void cancel(notify)}
-              onBack={fecharPergunta}
-            />
-          ) : (
-            <div
-              role="alertdialog"
-              aria-labelledby={`cancelar-t-${id}`}
-              className="grid gap-3 rounded-2xl bg-fail-bg p-3"
-            >
-              <p id={`cancelar-t-${id}`} className="font-bold text-fail">
-                Cancelar o horário de {clientName} às {time}?
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <BotaoCancelar label="Cancelar horário" busy={pending} onConfirm={() => void cancel(false)} className={btn} />
-                <Botao
-                  type="button"
-                  // Foco no "Voltar": um toque sem querer não cancela
-                  autoFocus
-                  onClick={fecharPergunta}
-                  className={`${btn} btn-glass`}
-                >
-                  Voltar
-                </Botao>
-              </div>
-            </div>
-          );
+  const resumo = conferencia.dados;
+  const texto = conferindo ? CONFERIR[conferindo] : null;
+  const nome = firstName(clientName);
+  // Aviso de cancelamento desligado em Ajustes: a caixa prometeria uma mensagem que não sai
+  const caixa =
+    conferindo === "cancelled" && resumo?.horario.cancelNoticeOn && podeAvisar(resumo.horario, new Date())
+      ? `Avisar ${nome} no WhatsApp`
+      : undefined;
   return (
     // grid-cols-1 = minmax(0, 1fr): texto longo de uma linha (truncate) não alarga o cartão além da tela
     <li className="glass grid min-w-0 grid-cols-1 gap-2 rounded-2xl px-4 py-3" aria-busy={pending}>
@@ -466,6 +510,10 @@ export function AppointmentCard({
         <RescheduleOptions
           id={id}
           clientName={clientName}
+          servico={serviceName}
+          preco={price}
+          noPhone={!clientPhone}
+          optedOut={optedOut}
           onSettled={onSettled}
           cancelAsked={!!cancelAskedAt}
           current={{ date, time: startHHMM }}
@@ -480,7 +528,8 @@ export function AppointmentCard({
         <Botao
           type="button"
           disabled={pending}
-          onClick={() => change("confirmed")}
+          aria-haspopup="dialog"
+          onClick={(e: React.MouseEvent<HTMLButtonElement>) => conferir("confirmed", e.currentTarget)}
           className={`${btn} btn-tint w-full`}
         >
           <Icon name="check" size={18} />
@@ -500,9 +549,8 @@ export function AppointmentCard({
         <Botao
           type="button"
           disabled={pending}
-          aria-expanded={asking}
-          aria-controls={`cancelar-${id}`}
-          onClick={() => setAsking(true)}
+          aria-haspopup="dialog"
+          onClick={(e: React.MouseEvent<HTMLButtonElement>) => conferir("cancelled", e.currentTarget)}
           className={`${btn} btn-tint w-full`}
         >
           <Icon name="close" size={18} />
@@ -535,12 +583,6 @@ export function AppointmentCard({
       ) : null}
       {glass && status === "done" && startMs > now ? reabrir : null}
       {grupoVidro ? (
-        <div className="relative">
-        {asking ? (
-          <Folhinha id={`cancelar-${id}`} ancora={cancelarRef} onClose={fecharPergunta}>
-            {pergunta}
-          </Folhinha>
-        ) : null}
         <div role="group" aria-label="Ações do atendimento" data-glass-host={inSheet ? "" : undefined} className="vidro vidro-claro grupo-vidro">
           {inSheet ? <Vidro parado /> : null}
           <div>
@@ -557,11 +599,14 @@ export function AppointmentCard({
                 clientName={clientName}
                 serviceId={serviceId}
                 serviceName={serviceName}
+                price={price}
+                professionalId={professionalId}
                 date={date}
                 start={startHHMM}
                 minutes={minutes}
                 nested={inSheet}
                 noPhone={!clientPhone}
+                optedOut={optedOut}
                 triggerClassName={status === "reschedule_requested" ? "is-highlight" : ""}
               />
             )}
@@ -571,25 +616,23 @@ export function AppointmentCard({
               type="button"
               disabled={pending || !noShowOk}
               aria-describedby={noShowOk ? undefined : `falta-${id}`}
-              onClick={() => change("no_show", status)}
+              aria-haspopup="dialog"
+              onClick={(e) => conferir("no_show", e.currentTarget)}
             >
               <Icon name="userX" size={18} />
               {busy === "no_show" ? "Salvando…" : "Faltou"}
             </button>
             <button
-              ref={cancelarRef}
               type="button"
               disabled={pending}
-              aria-expanded={asking}
-              aria-controls={`cancelar-${id}`}
-              onClick={() => setAsking(true)}
+              aria-haspopup="dialog"
+              onClick={(e) => conferir("cancelled", e.currentTarget)}
               className="is-danger"
             >
               <Icon name="close" size={18} />
               {busy === "cancelled" ? "Cancelando…" : "Cancelar"}
             </button>
           </div>
-        </div>
         </div>
       ) : (
       <div className="grid grid-cols-3 gap-2">
@@ -620,11 +663,14 @@ export function AppointmentCard({
             clientName={clientName}
             serviceId={serviceId}
             serviceName={serviceName}
+            price={price}
+            professionalId={professionalId}
             date={date}
             start={startHHMM}
             minutes={minutes}
             nested={inSheet}
             noPhone={!clientPhone}
+            optedOut={optedOut}
             triggerClassName={`${tile}${status === "reschedule_requested" ? " is-highlight" : ""}`}
           />
         ) : null}
@@ -657,7 +703,8 @@ export function AppointmentCard({
               type="button"
               disabled={pending || !noShowOk}
               aria-describedby={noShowOk ? undefined : `falta-${id}`}
-              onClick={() => change("no_show", status)}
+              aria-haspopup="dialog"
+              onClick={(e: React.MouseEvent<HTMLButtonElement>) => conferir("no_show", e.currentTarget)}
               className={`${btn} btn-glass action-tile`}
             >
               <Icon name="userX" size={18} />
@@ -666,9 +713,8 @@ export function AppointmentCard({
             <Botao
               type="button"
               disabled={pending}
-              aria-expanded={asking}
-              aria-controls={`cancelar-${id}`}
-              onClick={() => setAsking(true)}
+              aria-haspopup="dialog"
+              onClick={(e: React.MouseEvent<HTMLButtonElement>) => conferir("cancelled", e.currentTarget)}
               className={`${btn} btn-glass action-tile is-danger`}
             >
               <Icon name="close" size={18} />
@@ -682,7 +728,24 @@ export function AppointmentCard({
           )}
         </>
       ) : null}
-      {asking && !grupoVidro ? <div id={`cancelar-${id}`}>{pergunta}</div> : null}
+      <Conferencia
+        open={!!conferindo}
+        nested={inSheet}
+        titulo={texto?.titulo(nome) ?? ""}
+        estado={conferencia.estado}
+        erro={conferencia.erro}
+        aviso={aviso}
+        linhas={resumo && conferindo ? linhasDoHorario(resumo.horario, conferindo) : []}
+        efeitos={resumo && conferindo ? efeitosDoStatus(conferindo, resumo.horario, resumo.wallet) : []}
+        caixa={caixa}
+        confirmar={texto?.botao ?? ""}
+        ocupado={!!conferindo && busy === conferindo}
+        ocupadoLabel={texto?.ocupado}
+        danger={texto?.danger}
+        onConfirm={(avisar) => resumo && conferindo && confirmar(conferindo, resumo.horario.status, resumo.selo, avisar)}
+        onBack={voltar}
+        onRetry={conferencia.recarregar}
+      />
       {pedidoVidro ? null : (
         <AppointmentHistorySheet id={id} nested={inSheet} triggerClassName={`${btn} btn-glass w-full`} />
       )}

@@ -28,7 +28,7 @@ const world = vi.hoisted(() => ({ packages: [] as unknown[], promos: [] as unkno
 vi.mock("@/features/wallet/actions", () => ({
   loadClientPackages: vi.fn(async () => ({
     ok: true,
-    data: { packages: world.packages, boughtTemplateIds: [], pendingServiceIds: [] },
+    data: { packages: world.packages, boughtTemplateIds: [], pendingServiceIds: [], creditCents: 0, optedOut: false },
   })),
   loadPackageTemplates: vi.fn(async () =>
     world.sells ? { ok: true, data: { templates: [], validDays: 90 } } : { ok: false, code: "FORBIDDEN" },
@@ -114,7 +114,7 @@ describe("agendar: pacote só com outra profissional", () => {
     world.packages = [];
     world.sells = false;
     booking("ana");
-    await screen.findByRole("button", { name: "Agendar" });
+    await screen.findByRole("button", { name: "Confirmar agendamento" });
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByRole("button", { name: "Oferecer pacote" })).toBeNull();
   });
@@ -123,7 +123,7 @@ describe("agendar: pacote só com outra profissional", () => {
     world.packages = [];
     world.promos = [promo];
     booking("bia");
-    await screen.findByRole("button", { name: "Agendar" });
+    await screen.findByRole("button", { name: "Confirmar agendamento" });
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByRole("group", { name: "Promoção" })).toBeNull();
   });

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 const shot = async (page: import("@playwright/test").Page, name: string) => {
@@ -59,7 +59,7 @@ test("promoção de desconto: as 2 primeiras ganham 20%, aplica ao agendar, desa
   await expect(promo).toContainText("restam 2 de 2");
   await expect(page.getByText("R$ 36,00").first()).toBeVisible();
   await shot(page, "8-agendar-com-promo");
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByText("Promoção Natal aplicada: −R$ 9,00")).toBeVisible();
 
   // Controle: desativar não exclui (vai para "Fora do ar"), reativar, editar e excluir com a palavra

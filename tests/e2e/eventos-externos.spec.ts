@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
 import { addDays, todayStr, toInstant } from "../../src/lib/dates";
+import { confirmaAgendamento } from "./agendar";
 
 /** Estúdio da sessão deste teste (o cookie leva o token da sessão criada pela fixture). */
 async function tenantOf(cookies: { name: string; value: string }[]) {
@@ -42,7 +43,7 @@ test("evento do iPhone aparece cinza, mostra a origem e vira agendamento", async
   await expect(form.getByRole("button", { name: /^Cliente: Maria Souza/ })).toBeVisible();
   await expect(form.getByRole("button", { name: /^Quando: .* 14:00–/ })).toBeVisible();
   await expect(form.getByText("Corte", { exact: true })).toBeVisible();
-  await form.getByRole("button", { name: "Agendar", exact: true }).click();
+  await confirmaAgendamento(form);
   await expect(page.getByRole("heading", { name: "Agendado, sem lembrete" })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 
@@ -51,7 +52,7 @@ test("evento do iPhone aparece cinza, mostra a origem e vira agendamento", async
   await expect(page.getByRole("button", { name: /Maria Souza/ }).first()).toBeVisible();
 });
 
-test("evento virando agendamento com WhatsApp: pergunta se avisa, com a caixa desmarcada", async ({
+test("evento virando agendamento com WhatsApp: a caixa de avisar vem desmarcada no resumo", async ({
   page,
   context,
 }) => {
@@ -72,17 +73,12 @@ test("evento virando agendamento com WhatsApp: pergunta se avisa, com a caixa de
     .click();
   const form = page.getByRole("dialog", { name: "Novo agendamento" });
   await expect(form.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
-  await form.getByRole("button", { name: "Agendar", exact: true }).click();
-  const ask = form.getByRole("alertdialog", { name: "Avisar Carla agora?" });
-  await expect(ask).toBeVisible();
-  await expect(ask.getByText(/1º aviso, que pede a confirmação, sai sozinho/)).toBeVisible();
-  // A caixa nasce desmarcada; "Voltar" desfaz a pergunta
-  await expect(ask.getByRole("checkbox", { name: "Avisar o cliente no WhatsApp" })).not.toBeChecked();
+  const aviso = form.getByRole("group", { name: "Mensagem no WhatsApp" });
+  await expect(aviso.getByText("Nenhuma mensagem é enviada agora.")).toBeVisible();
+  await expect(aviso.getByText(/1º aviso, que pede a confirmação, sai sozinho/)).toBeVisible();
+  await expect(aviso.getByRole("checkbox", { name: "Avisar Carla agora" })).not.toBeChecked();
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/avisar-cliente.png` });
-  await ask.getByRole("button", { name: "Voltar" }).click();
-  await expect(ask).toHaveCount(0);
-  await form.getByRole("button", { name: "Agendar", exact: true }).click();
-  await form.getByRole("button", { name: "Agendar", exact: true }).click();
+  await confirmaAgendamento(form);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
 });
 

@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 // Sinal pedido e não pago: na folha "Mensagens ao cliente" o 1º aviso vira "Cobrar sinal" com a prévia do aviso
@@ -23,7 +23,7 @@ test("sinal pendente: o pedido de confirmação vira Cobrar sinal", async ({ pag
   await page.goto(`/calendario?d=${day}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   await preencheAgendar(page, { cliente: /Ana Paula/, servicos: [/Esmaltação/], hora: "07:30" });
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await page.getByRole("button", { name: "Fechar" }).click();
 
   // Sinal de R$ 20 pedido e não pago (o agendar com sinal tem e2e próprio)
@@ -74,7 +74,7 @@ async function agendaSemSinal(page: import("@playwright/test").Page, nome: strin
   await page.goto(`/calendario?d=${day}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   await preencheAgendar(page, { cliente: new RegExp(nome), servicos: [/Alongamento/], hora: "08:30" });
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await page.getByRole("button", { name: "Fechar" }).click();
 }
 

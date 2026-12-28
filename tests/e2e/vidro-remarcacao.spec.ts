@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { expect, test as base } from "./fixtures";
+import { confirmaConferencia } from "./conferencia";
 import { motorSemDesenho } from "./sem-webgl2";
 import { umPorVez } from "./vidro-vez";
 
@@ -91,7 +92,7 @@ test("aceitar o pedido confirma, também em aparelho sem WebGL2", async ({ page 
   await page.goto(`/agenda?d=${day(3)}`);
   await page.getByRole("button", { name: /Bia Souza/ }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: /^Aceitar .* às 12:00$/ }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Remarcar", exact: true }).click();
+  await confirmaConferencia(page, "Remarcar");
   await expect(page.getByText(/^Remarcado para/)).toBeVisible(SLOW);
 });
 
