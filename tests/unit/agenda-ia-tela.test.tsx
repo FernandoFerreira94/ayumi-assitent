@@ -19,7 +19,7 @@ const view = (over: Partial<AgentView> = {}): AgentView => ({
   onSale: false,
   whatsappOn: true,
   platformOn: true,
-  config: { enabled: false, guestsOn: false, levels: { book: "auto", reschedule: "auto", cancel: "ask" }, rules: "" },
+  config: { enabled: false, guestsOn: false, levels: { book: "auto", reschedule: "auto", cancel: "ask" }, rules: "", rulesOn: true, tone: "acolhedora", emoji: "poucos" },
   tested: true,
   guests: [],
   usage: { used: 0, limit: 150, state: "ok", resetsOn: "junho" },
@@ -29,6 +29,32 @@ const main = () => screen.getByRole("switch", { name: "A IA atende no WhatsApp" 
 
 describe("Ajustes > Agenda automática", () => {
   beforeEach(() => save.mockReset().mockResolvedValue({ ok: true }));
+
+  it("escolher o jeito de falar grava e muda o exemplo", async () => {
+    render(<AgentScreen view={view()} />);
+    await userEvent.click(screen.getByRole("button", { name: /Jeito de falar/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Fofinha" }));
+    expect(save).toHaveBeenCalledWith({ tone: "fofinha" });
+    expect(screen.getByText(/horarinho/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Nenhum" }));
+    expect(save).toHaveBeenCalledWith({ emoji: "nenhum" });
+  });
+
+  it("falhou ao salvar o jeito: volta ao anterior", async () => {
+    save.mockResolvedValue({ ok: false, code: "UNKNOWN" });
+    render(<AgentScreen view={view()} />);
+    await userEvent.click(screen.getByRole("button", { name: /Jeito de falar/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Direta" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Acolhedora" })).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("as regras ligam e desligam, e o texto abre pelo nome", async () => {
+    render(<AgentScreen view={view()} />);
+    await userEvent.click(screen.getByRole("switch", { name: "Usar minhas regras" }));
+    expect(save).toHaveBeenCalledWith({ rulesOn: false });
+    await userEvent.click(screen.getByRole("button", { name: /Minhas regras/ }));
+    expect(await screen.findByRole("textbox", { name: "Minhas regras" })).toBeInTheDocument();
+  });
 
   it("liga e grava só o que mudou", async () => {
     render(<AgentScreen view={view()} />);

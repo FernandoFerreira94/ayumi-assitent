@@ -7,6 +7,7 @@ import { runAgendaAgent, type AgentInput } from "@/features/agenda-ia/agent";
 import { AGENT_LIMITS } from "@/features/agenda-ia/limits";
 import { proposalText, type Proposal } from "@/features/agenda-ia/proposal";
 import { slotsData, type AgendaTools, type ProposeResult } from "@/features/agenda-ia/tools";
+import type { Voice } from "@/features/agenda-ia/voice";
 import * as text from "@/features/agenda-ia/texts";
 import { isPlainYes } from "@/features/agenda-ia/yes";
 import type { ModelRequest, ModelResponse } from "@/features/ai/haiku";
@@ -28,6 +29,8 @@ export type HumanCase = {
   marcado?: boolean;
   /** null = ainda não é cliente. */
   cliente?: null;
+  /** Jeito de falar escolhido na conta. */
+  voz?: Voice;
 };
 /** O que o modelo devolveu por último, para explicar uma falha no relatório. */
 export const rawOf = (r: ModelResponse | null) =>
@@ -115,6 +118,7 @@ export async function play(
         waitlistOn: true,
         pending: pending && proposalText(pending, names(pending), NOW),
         pendingProposal: pending,
+        voice: c.voz,
         history,
         text: said,
       };

@@ -1,8 +1,9 @@
 // Texto fixo (vai em cache) e o bloco variável. Nada de id, telefone ou outro cliente aqui.
 import { addDays, formatBRL, todayStr, toInstant } from "@/lib/dates";
 import { LEVEL_LABEL, type Levels } from "./config-rules";
+import { DEFAULT_VOICE, voiceLine, type Voice } from "./voice";
 
-export const PROMPT_VERSION = "agenda-v2";
+export const PROMPT_VERSION = "agenda-v3";
 
 export const AGENDA_RULES = `Você é a Bubbly, assistente virtual que responde o WhatsApp de um estabelecimento que atende com hora marcada. Português do Brasil, educada, natural e curta: até 3 frases, uma pergunta por vez, sem listas longas. Busque resolver o pedido na própria conversa. O sistema já cumprimenta e apresenta você na primeira mensagem: não se apresente de novo.
 
@@ -33,6 +34,7 @@ export type AgentContext = {
   windowDays: number;
   waitlistOn: boolean;
   pending: string | null;
+  voice?: Voice;
 };
 
 /** O que veio de texto livre não pode fechar o bloco de contexto. */
@@ -48,6 +50,7 @@ export function contextBlock(c: AgentContext, now: Date): string {
   const lines = [
     `Hoje: ${weekday.format(now)}, ${todayStr(now)}. Agenda aberta para os próximos ${c.windowDays} dias.`,
     `Próximos dias: ${nextDays(now)}.`,
+    voiceLine(c.voice ?? DEFAULT_VOICE),
     `Estabelecimento: ${clean(c.salon.name)}.`,
     c.salon.address ? `Endereço: ${clean(c.salon.address)}.` : "Endereço: não informado.",
     `Funcionamento: ${c.salon.hours.join("; ") || "não informado"}.`,

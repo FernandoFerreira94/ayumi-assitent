@@ -1,5 +1,6 @@
 // Regras puras da configuração (sem banco): tipos e validação do que a tela grava.
 import { z } from "zod";
+import { EMOJIS, TONES } from "./voice";
 
 export const LEVELS = ["auto", "ask", "off"] as const;
 export type Level = (typeof LEVELS)[number];
@@ -15,6 +16,9 @@ export const agentPatchSchema = z
     guestsOn: z.boolean(),
     levels: z.object({ book: level, reschedule: level, cancel: level }).partial().strict(),
     rules: z.string().trim().max(RULES_MAX),
+    rulesOn: z.boolean(),
+    tone: z.enum(TONES),
+    emoji: z.enum(EMOJIS),
   })
   .partial()
   .strict()

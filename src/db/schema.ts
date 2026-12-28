@@ -2001,6 +2001,9 @@ export const aiAgentConfig = pgTable("ai_agent_config", {
   tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
   enabled: boolean("enabled").notNull().default(false),
   guestsOn: boolean("guests_on").notNull().default(false),
+  tone: text("tone").$type<import("@/features/agenda-ia/voice").Tone>().notNull().default("acolhedora"),
+  emoji: text("emoji").$type<import("@/features/agenda-ia/voice").Emoji>().notNull().default("poucos"),
+  rulesOn: boolean("rules_on").notNull().default(true),
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

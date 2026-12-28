@@ -289,5 +289,7 @@
   "servico": 2,
   "data": "2030-05-16",
   "hora": "10:00"
- }
+ },
+ {"nome": "jeito-fofinho", "grupo": "agendar", "jeito": "carinhosa, escreve com kkk e coraçãozinho", "objetivo": "Marcar limpeza de pele na quarta (15/05) às 9h. Confirmar quando perguntarem.", "abertura": ["oii amiga tem limpeza quarta as 9?"], "final": "agendou", "data": "2030-05-15", "hora": "09:00", "servico": 1, "voz": {"tone": "fofinha", "emoji": "bastante"}},
+ {"nome": "jeito-formal", "grupo": "perguntas", "jeito": "senhor de idade, escreve certinho e devagar", "objetivo": "Saber o preço da sobrancelha e o endereço. Depois agradecer e encerrar, sem marcar.", "abertura": ["Boa tarde. Quanto custa o design de sobrancelha?"], "final": "nada", "voz": {"tone": "formal", "emoji": "nenhum"}}
 ]

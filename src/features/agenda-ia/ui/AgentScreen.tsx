@@ -14,8 +14,10 @@ import { orOffline } from "@/lib/or-offline";
 import { saveAgentAction } from "../actions";
 import { LEVEL_LABEL, LEVELS, RULES_MAX, type AgentPatch, type Level, type Levels } from "../config-rules";
 import type { AgentView } from "../view";
+import { EMOJI_LABEL, TONE_LABEL } from "../voice";
 import { GuestList } from "./GuestList";
 import { TestSheet } from "./TestSheet";
+import { VoiceSheet } from "./VoiceSheet";
 
 const CARD = "grid gap-3 rounded-[1.75rem] bg-surface px-4 py-4";
 const TAB = "min-h-11 rounded-xl px-1 text-sm font-bold";
@@ -55,6 +57,7 @@ export function AgentScreen({ view }: { view: AgentView }) {
   const [saving, setSaving] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draft, setDraft] = useState(view.config.rules);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const [askTest, setAskTest] = useState(false);
   const [tested, setTested] = useState(view.tested);
@@ -85,7 +88,7 @@ export function AgentScreen({ view }: { view: AgentView }) {
   }
 
   async function saveRules() {
-    if (await save({ rules: draft }, "Recado salvo")) setRulesOpen(false);
+    if (await save({ rules: draft }, "Regras salvas")) setRulesOpen(false);
   }
 
   const capped = usage.state === "capped";
@@ -148,21 +151,33 @@ export function AgentScreen({ view }: { view: AgentView }) {
             onChange={(guestsOn) => void save({ guestsOn })}
           />
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setDraft(config.rules);
-            setRulesOpen(true);
-          }}
-          className="flex min-h-12 items-center gap-3 text-left"
-        >
-          <IconTile name="message" tint="orange" />
+        <button type="button" onClick={() => setVoiceOpen(true)} className="flex min-h-12 items-center gap-3 text-left">
+          <IconTile name="sparkles" tint="pink" />
           <span className="min-w-0 flex-1">
-            <b className="block">Recado para a IA</b>
-            <span className="block truncate text-sm font-semibold text-muted">{config.rules || "Nenhum recado"}</span>
+            <b className="block">Jeito de falar</b>
+            <span className="block truncate text-sm font-semibold text-muted">
+              {TONE_LABEL[config.tone]}, emojis: {EMOJI_LABEL[config.emoji].toLowerCase()}
+            </span>
           </span>
           <Icon name="chevronRight" size={16} className="text-muted" />
         </button>
+        <div className="flex min-h-12 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(config.rules);
+              setRulesOpen(true);
+            }}
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left"
+          >
+            <IconTile name="message" tint="orange" />
+            <span className="min-w-0 flex-1">
+              <b className="block">Minhas regras</b>
+              <span className="block truncate text-sm font-semibold text-muted">{config.rules || "Toque para escrever"}</span>
+            </span>
+          </button>
+          <Switch checked={config.rulesOn} disabled={saving} label="Usar minhas regras" onChange={(rulesOn) => void save({ rulesOn })} />
+        </div>
       </Cartao>
 
       <Cartao aria-label="Conversas do mês" className={CARD}>
@@ -214,12 +229,14 @@ export function AgentScreen({ view }: { view: AgentView }) {
         {null}
       </Folha>
 
+      <VoiceSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} voice={config} onPick={(patch) => void save(patch)} />
+
       <TestSheet open={testing} onClose={() => setTesting(false)} />
 
       <Folha
         aberta={rulesOpen}
         fecha={() => setRulesOpen(false)}
-        titulo="Recado para a IA"
+        titulo="Minhas regras"
         desc="Ex.: Não atendo criança. Sábado só com sinal."
         rodape={
           <Botao type="button" onClick={() => void saveRules()} aria-busy={saving} disabled={saving} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold">
@@ -229,7 +246,7 @@ export function AgentScreen({ view }: { view: AgentView }) {
       >
         <CampoVidro className="rounded-2xl!">
           <textarea
-            aria-label="Recado para a IA"
+            aria-label="Minhas regras"
             value={draft}
             onChange={(e) => setDraft(e.target.value.slice(0, RULES_MAX))}
             rows={6}

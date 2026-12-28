@@ -3,8 +3,9 @@ import { asc, eq } from "drizzle-orm";
 import { getDb, type Tx } from "@/db/client";
 import { aiAgentConfig, aiAgentLevels, professionals, tenants } from "@/db/schema";
 import { DEFAULT_LEVELS, type AgentPatch, type Levels } from "./config-rules";
+import { DEFAULT_VOICE, type Voice } from "./voice";
 
-export type AgentConfig = { enabled: boolean; guestsOn: boolean; levels: Levels; rules: string };
+export type AgentConfig = { enabled: boolean; guestsOn: boolean; levels: Levels; rules: string; rulesOn: boolean } & Voice;
 
 /** No Individual só há uma profissional ativa: a mais antiga. */
 async function mainProfessional(tx: Tx): Promise<string | null> {
@@ -35,6 +36,9 @@ export async function loadAgentConfig(tx: Tx, tenantId: string): Promise<AgentCo
       ? { book: levels.book, reschedule: levels.reschedule, cancel: levels.cancel }
       : { ...DEFAULT_LEVELS, book: tenant?.needsOk ? "ask" : "auto" },
     rules: tenant?.rules ?? "",
+    rulesOn: config?.rulesOn ?? true,
+    tone: config?.tone ?? DEFAULT_VOICE.tone,
+    emoji: config?.emoji ?? DEFAULT_VOICE.emoji,
   };
 }
 
@@ -45,6 +49,9 @@ export async function saveAgentConfig(tx: Tx, tenantId: string, userId: string, 
   const next = {
     enabled: patch.enabled ?? current.enabled,
     guestsOn: patch.guestsOn ?? current.guestsOn,
+    rulesOn: patch.rulesOn ?? current.rulesOn,
+    tone: patch.tone ?? current.tone,
+    emoji: patch.emoji ?? current.emoji,
     updatedBy: userId,
     updatedAt: now,
   };
