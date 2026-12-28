@@ -24,7 +24,8 @@ import { goalProgress } from "@/features/finance/goal";
 import { loadGoal } from "@/features/finance/goal-data";
 import { isMonth, monthRange, shiftMonth } from "@/features/finance/period";
 import { ServicePie } from "@/features/finance/ServicePie";
-import { summarize } from "@/features/finance/summary";
+import { summarize, withSales } from "@/features/finance/summary";
+import { paidSales, salesTotals } from "@/features/sales/core";
 import { byMonth, monthsUpTo, noShows, topClients } from "@/features/finance/insights";
 import { MonthlyBars } from "@/features/finance/MonthlyBars";
 import { PaymentList } from "@/features/finance/PaymentList";
@@ -117,12 +118,14 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
   const first = monthRange(months[0]);
   // Mês atual: garante as despesas fixas do mês mesmo se o worker não rodou na virada
   if (ym === today.slice(0, 7)) await launchRecurringOnOpen(tenantId);
-  const { rows, spent, history, historySpent, cash, fees, policy, fixed, custom, goal } = await withTenant(
+  const { rows, spent, history, historySpent, sales, cash, fees: ledgerFees, saleFees, policy, fixed, custom, goal } = await withTenant(
     tenantId,
     async (tx) => ({
       rows: ownerMoneyRows(await listDay(tx, range)), // quem aluga fica fora: o dinheiro dos clientes dela é dela (D1)
       cash: await cashInRange(tx, range),
       fees: await feesInRange(tx, range),
+      saleFees: (await salesTotals(tx, range)).feeCents,
+      sales: await paidSales(tx, [first.range[0], range[1]]),
       policy: await getWalletSettings(tx),
       spent: await listExpenses(tx, dates[0], dates[1]),
       history: ownerMoneyRows(await listDay(tx, [first.range[0], range[1]])),
@@ -132,23 +135,27 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
       goal: await loadGoal(tx, today),
     }),
   );
+  const fees = ledgerFees + saleFees;
+  const productsIn = (month: string) =>
+    sales.filter((v) => todayStr(v.paidAt).startsWith(month)).reduce((t, v) => t + v.cents, 0);
   const molds = Object.fromEntries(fixed.map((f) => [f.id, f.amountCents]));
-  const points = byMonth(months, history, historySpent);
+  const points = byMonth(months, history, historySpent).map((pt) => ({ ...pt, received: pt.received + productsIn(pt.ym) }));
   const prev = points[points.length - 2];
   const top = topClients(rows);
   const missed = noShows(rows);
   const s = summarize(rows);
   const pay = splitPayments(rows);
+  const spentCents = spent.reduce((t, e) => t + e.amountCents, 0);
+  const money = withSales(s.received, productsIn(ym), spentCents);
   const goalState = goal.goalCents
     ? goalProgress({
         goalCents: goal.goalCents,
-        earnedCents: s.received,
+        earnedCents: money.earnedCents,
         doneCount: s.doneCount,
         fallbackTicketCents: goal.fallbackTicketCents,
       })
     : null;
-  const spentCents = spent.reduce((t, e) => t + e.amountCents, 0);
-  const balance = s.received - spentCents;
+  const balance = money.balanceCents;
   const thisMonth = ym === today.slice(0, 7);
   const sheetDate = thisMonth ? today : dates[0];
   const offerGoal = thisMonth && !goalState;
@@ -175,7 +182,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
               </p>
             </div>
             <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-center lg:gap-8">
-              <BalancePie key={ym} receivedCents={s.received} spentCents={spentCents} />
+              <BalancePie key={ym} receivedCents={money.earnedCents} spentCents={spentCents} />
               <div className="grid min-w-0 grid-cols-1 gap-3">
                 <dl className="grid grid-cols-2 gap-2 text-sm">
                   <div>
@@ -183,7 +190,13 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                       <Icon name="arrowUp" size={14} className="text-ok" />
                       Ganhos
                     </dt>
-                    <dd className="font-bold tabular-nums">{formatBRL(s.received)}</dd>
+                    <dd className="font-bold tabular-nums">{formatBRL(money.earnedCents)}</dd>
+                    {money.productsCents > 0 ? (
+                      <dd className="text-xs font-semibold text-muted">
+                        Serviços <span className="tabular-nums">{formatBRL(money.servicesCents)}</span> · Produtos{" "}
+                        <span className="tabular-nums">{formatBRL(money.productsCents)}</span>
+                      </dd>
+                    ) : null}
                     {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês (taxa real cobrada no mês, pela data do pagamento; pode incluir sinal de atendimento ainda não concluído) */}
                     {fees !== 0 ? (
                       <>
@@ -195,7 +208,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                           </span>
                         </dd>
                         <dd className="text-xs font-bold">
-                          Líquido <span className="tabular-nums">{formatBRL(s.received - fees)}</span>
+                          Líquido <span className="tabular-nums">{formatBRL(money.earnedCents - fees)}</span>
                         </dd>
                       </>
                     ) : null}
@@ -307,7 +320,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                 </h2>
                 <WalletRulesSheet guide={walletGuide(policy)} className="-my-2 -mr-2" />
               </div>
-              <PaymentList {...pay} cashCents={cash} />
+              <PaymentList {...pay} cashCents={cash + money.productsCents} />
             </section>
 
             <section aria-labelledby="por-servico" className={card}>

@@ -14,6 +14,7 @@ import {
   reverseAppointmentPayments,
 } from "@/features/wallet/core";
 import { activeAccount } from "./accounts";
+import { applySalePayment, mismatchSale, refundSale } from "./sale-charge";
 import { chargeExpiry, decideConfirmation } from "./confirm-rules";
 import type { MpPayment, PaymentGateway } from "./gateway";
 
@@ -196,7 +197,8 @@ export async function payCharge(tx: Tx, gw: PaymentGateway, chargeId: string, in
     .from(tenants)
     .where(eq(tenants.id, c.tenantId));
   if (input.method === "cartao" && !t?.card) return { ok: false as const, code: "CARD_OFF" as const };
-  let description = `${c.kind === "balance" ? "Restante" : "Sinal"} · ${t?.name ?? "agendamento"}`.slice(0, 120);
+  const noun = c.kind === "sale" ? "Produtos" : c.kind === "balance" ? "Restante" : "Sinal";
+  let description = `${noun} · ${t?.name ?? "agendamento"}`.slice(0, 120);
   if (c.kind === "package" && c.clientPackageId) {
     const [pk] = await tx
       .select({ name: clientPackages.name })
@@ -256,7 +258,12 @@ export type Applied =
   /** pacote vendido por link: pago, ativo e com as sessões liberadas */
   | "package_paid"
   /** pacote vendido por link: pago depois de cancelado; o valor virou crédito da cliente */
-  | "package_credit";
+  | "package_credit"
+  /** venda de produtos (0177) */
+  | "sale_paid"
+  | "sale_review"
+  | "sale_double"
+  | "sale_refunded";
 
 /**
  * Aplica um pagamento lido na API. Aprovado: entra no extrato uma vez só (`external_id`); se cobriu o sinal pedido,
@@ -275,6 +282,13 @@ export async function applyProviderPayment(
   const d = decideConfirmation(c, p, account);
   if (d === "ignore") return "ignored";
   if (d === "pending") return "pending";
+  // Venda de produtos: antes de qualquer uso do extrato
+  if (c.saleId) {
+    const sc = { ...c, saleId: c.saleId };
+    if (d === "mismatch") return mismatchSale(tx, sc, p);
+    if (d === "refund") return refundSale(tx, sc, p.id);
+    return applySalePayment(tx, sc, p, now);
+  }
   if (d === "mismatch") {
     if (c.status === "open")
       await tx.update(paymentsOnline).set({ status: "mismatch" }).where(eq(paymentsOnline.id, c.id));
@@ -283,15 +297,18 @@ export async function applyProviderPayment(
   const externalId = `mp:${p.id}`;
   if (d === "refund") return (await reverseProviderPayment(tx, c.id, externalId)) ? "refunded" : "duplicate";
   const appointmentId = c.appointmentId;
+  const clientId = c.clientId;
+  // O banco só deixa a cobrança de venda (tratada à parte) ficar sem cliente
+  if (!clientId) throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem cliente`);
   if (appointmentId === null) {
     // Cobrança de pacote (0128): sem horário, só tem `client_package_id` (o banco exige um dos dois)
     if (c.kind === "package" && c.clientPackageId)
-      return applyPackagePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
+      return applyPackagePayment(tx, { ...c, clientId, clientPackageId: c.clientPackageId }, p, externalId, now);
     if (c.kind === "package_balance" && c.clientPackageId)
-      return applyPackageBalancePayment(tx, { ...c, clientPackageId: c.clientPackageId }, p, externalId, now);
+      return applyPackageBalancePayment(tx, { ...c, clientId, clientPackageId: c.clientPackageId }, p, externalId, now);
     throw new Error(`Cobrança ${c.id} (kind=${c.kind}) sem horário nem pacote`);
   }
-  if (c.kind === "balance") return applyBalancePayment(tx, { ...c, appointmentId }, p, externalId, now);
+  if (c.kind === "balance") return applyBalancePayment(tx, { ...c, clientId, appointmentId }, p, externalId, now);
 
   const [a] = await tx
     .select({ status: appointments.status, startsAt: appointments.startsAt })
@@ -305,7 +322,7 @@ export async function applyProviderPayment(
   const intoAppointment = !!a && wasPending && LIVE.has(a.status) && a.startsAt > now;
   const wrote = await recordPayment(tx, {
     tenantId: c.tenantId,
-    clientId: c.clientId,
+    clientId,
     appointmentId: intoAppointment ? appointmentId : null,
     amountCents: p.amountCents,
     method: p.method,

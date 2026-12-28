@@ -142,6 +142,22 @@ describe("adaptador Mercado Pago (API de Orders)", () => {
     await expect(createMercadoPago(f, env).getPayment("tok", "1")).rejects.toBeInstanceOf(MpAuthError);
   });
 
+  it("cancela a order com chave de idempotência própria e sem repassar o corpo do erro", async () => {
+    const f = vi.fn().mockResolvedValue(json({ ...pixReply, status: "canceled", status_detail: "canceled_transaction" }));
+    expect((await createMercadoPago(f, env).cancelOrder("tok", "ORD1")).status).toBe("cancelled");
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("https://api.mercadopago.com/v1/orders/ORD1/cancel");
+    expect(init.method).toBe("POST");
+    expect(init.headers["X-Idempotency-Key"]).toBe("ORD1:cancel");
+    const denied = vi.fn().mockResolvedValue(json({}, 401));
+    await expect(createMercadoPago(denied, env).cancelOrder("tok", "ORD1")).rejects.toBeInstanceOf(MpAuthError);
+    const broken = vi.fn().mockResolvedValue(json({ message: "ana@x.com" }, 500));
+    await expect(createMercadoPago(broken, env).cancelOrder("tok", "ORD1")).rejects.toMatchObject({
+      name: "MpApiError",
+      message: "mercadopago_http_500",
+    });
+  });
+
   it("troca o código com PKCE, modo teste e validade", async () => {
     const f = vi.fn().mockResolvedValue(
       json({

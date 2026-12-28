@@ -16,11 +16,13 @@ export function ProductsTable({
   tintOf,
   onOpen,
   onPurchase,
+  onSell,
 }: {
   products: ProductRow[];
   tintOf: (name: string) => Tint;
   onOpen: (id: string) => void;
   onPurchase: (id: string) => void;
+  onSell?: (id: string) => void;
 }) {
   return (
     <div data-tabela-produtos className="glass overflow-x-auto rounded-[1.75rem]">
@@ -101,14 +103,28 @@ export function ProductsTable({
                   {p.soldThisMonth}
                 </td>
                 <td className="px-3 py-3 xl:px-4 text-right">
-                  <button
-                    type="button"
-                    onClick={() => onPurchase(p.id)}
-                    aria-label={`Chegou mercadoria: ${p.name}`}
-                    className="btn-glass min-h-11 whitespace-nowrap rounded-full px-4 text-base font-bold text-primary-text"
-                  >
-                    Chegou mercadoria
-                  </button>
+                  {/* Abaixo de xl os botões empilham: lado a lado a tabela não cabe no tablet deitado */}
+                  <div className="inline-flex flex-col items-stretch gap-1 xl:flex-row xl:gap-2">
+                    {onSell && p.useKind !== "internal" && p.priceCents !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => onSell(p.id)}
+                        aria-label={`Vender ${p.name}`}
+                        data-ajuda="vender-produto"
+                        className="min-h-11 whitespace-nowrap rounded-full bg-soft px-4 text-base font-bold text-primary-text"
+                      >
+                        Vender
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => onPurchase(p.id)}
+                      aria-label={`Chegou mercadoria: ${p.name}`}
+                      className="btn-glass min-h-11 whitespace-nowrap rounded-full px-4 text-base font-bold text-primary-text"
+                    >
+                      Chegou mercadoria
+                    </button>
+                  </div>
                 </td>
               </tr>
             );

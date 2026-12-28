@@ -63,6 +63,8 @@ export interface PaymentGateway {
   createPix(accessToken: string, p: PixInput): Promise<MpPayment>;
   createCard(accessToken: string, p: CardInput): Promise<MpPayment>;
   getPayment(accessToken: string, id: string): Promise<MpPayment>;
+  /** Só order ainda não paga (`created` ou `action_required`); paga responde 409 */
+  cancelOrder(accessToken: string, id: string): Promise<MpPayment>;
 }
 
 /** 401/403 da API: token vencido ou revogado pelo estabelecimento. */

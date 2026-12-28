@@ -38,6 +38,8 @@ const ALLOWED: Record<string, string> = {
   "notifications/actions.ts:markClientAvisoRead": "só marca aviso como lido",
   "notifications/actions.ts:markAllAvisosRead": "só marca aviso como lido",
   // Leitura (sem escrita de dados do estabelecimento)
+  "sales/actions.ts:read": "leitura (opções, resumo e detalhe da venda)",
+  "sales/actions.ts:saleStatusAction": "consulta a situação do QR; só grava Pix que o Mercado Pago já recebeu",
   "appointment-history/actions.ts:loadAppointmentHistory": "leitura",
   "appointments/actions.ts:loadBookingOptions": "leitura",
   "appointments/actions.ts:bookingSlots": "leitura",

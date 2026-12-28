@@ -11,6 +11,7 @@ import { Vidro } from "@/components/ui/Vidro";
 import { seguirVidro } from "@/components/ui/seguirVidro";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import type { Role } from "@/features/team/permissions";
+import { openSell } from "@/features/sales/ui/open";
 import { openSearch } from "@/features/search/open";
 import { useMediaQuery } from "@/lib/use-media";
 import { NovoVidro, PainelVidro } from "./MenuVidro";
@@ -249,6 +250,12 @@ export function SideNav({
         <kbd aria-hidden="true" className="sidenav-kbd">
           N
         </kbd>
+      </button>
+      <button type="button" className="sidenav-link sidenav-search" title="Vender ou cobrar" onClick={() => openSell({ pickNow: true })}>
+        <Icon name="coins" size={22} className="sidenav-icon" />
+        <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
+          Vender ou cobrar
+        </span>
       </button>
       <div ref={listRef} className="sidenav-scroll">
         {glass ? (

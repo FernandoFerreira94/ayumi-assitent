@@ -66,3 +66,9 @@ export function summarize(rows: Row[]) {
     forecastSlices: bySlice(rows.filter((r) => r.status !== "no_show" && r.priceCents > 0)),
   };
 }
+
+/** Ganhos e saldo somam os produtos vendidos. A compra da mercadoria já é despesa: o custo não desconta de novo. */
+export function withSales(servicesCents: number, productsCents: number, spentCents: number) {
+  const earnedCents = servicesCents + productsCents;
+  return { servicesCents, productsCents, earnedCents, balanceCents: earnedCents - spentCents };
+}

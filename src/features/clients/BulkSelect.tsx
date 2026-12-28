@@ -342,6 +342,7 @@ function BulkDeleteSheet({
                         removida&quot; na agenda e no financeiro. Nome, telefone e conversa saem do app.
                       </li>
                     ) : null}
+                    <li>As vendas de produtos ficam no Financeiro, sem o nome.</li>
                     {info.found < n ? (
                       <li>
                         {n - info.found} {n - info.found === 1 ? "já tinha saído" : "já tinham saído"} e{" "}

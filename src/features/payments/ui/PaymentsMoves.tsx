@@ -40,6 +40,7 @@ export function moveTile(m: PayMove): { icon: IconName; tint: Tint } {
   if (m.source === "done") return { icon: "check", tint: "teal" };
   if (m.source === "package") return { icon: "ticket", tint: "lavender" };
   if (m.source === "credit") return { icon: "coins", tint: "green" };
+  if (m.source === "sale") return { icon: "box", tint: "lavender" };
   return { icon: m.method === "cartao" ? "card" : m.method === "dinheiro" ? "coins" : m.method === "pix" ? "pix" : "check", tint: "green" };
 }
 
@@ -69,6 +70,7 @@ const shortDay = (d: Date) =>
 
 function subtitle(m: PayMove) {
   if (m.service && m.startsAt) return `${m.service} · ${shortDay(m.startsAt)}`;
+  if (m.source === "sale") return m.service ?? moveTitle(m);
   return moveTitle(m);
 }
 
@@ -295,9 +297,19 @@ function MoveDetail({ m, onDone }: { m: PayMove; onDone: () => void }) {
             Ver o horário
           </BotaoLink>
         ) : null}
-        <BotaoLink href={ficha} className="btn-glass flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold">
-          Ficha do cliente
-        </BotaoLink>
+        {action === "sale" ? (
+          <BotaoLink
+            href={`/produtos?aba=vendas&venda=${m.saleId}`}
+            className="btn-tint flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold"
+          >
+            Ver a venda
+          </BotaoLink>
+        ) : null}
+        {m.clientId ? (
+          <BotaoLink href={ficha} className="btn-glass flex min-h-13 items-center justify-center rounded-full px-5 text-base font-bold">
+            Ficha do cliente
+          </BotaoLink>
+        ) : null}
       </div>
     </div>
   );
