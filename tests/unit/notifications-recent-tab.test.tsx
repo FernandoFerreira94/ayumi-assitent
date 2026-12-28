@@ -5,7 +5,7 @@ import type { RecentAction } from "@/features/recent-actions/rules";
 const open = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/features/recent-actions/RecentActionsHost", () => ({ openRecentActions: open }));
-vi.mock("@/features/recent-actions/actions", () => ({ loadRecent: vi.fn(), undoRecent: vi.fn() }));
+vi.mock("@/features/recent-actions/actions", () => ({ loadRecent: vi.fn(), previewRecent: vi.fn(), undoRecent: vi.fn() }));
 vi.mock("@/features/notifications/actions", () => ({ markAllAvisosRead: vi.fn(), markClientAvisoRead: vi.fn() }));
 vi.mock("@/features/public-booking/actions", () => ({ refusePublicBookingAction: vi.fn() }));
 vi.mock("@/features/public-booking/ApproveSheet", () => ({ ApproveSheet: () => null }));
@@ -77,17 +77,13 @@ describe("aba O que eu fiz no sino", () => {
     expect(screen.getByRole("button", { name: "Notificações, 1 novas" })).toBeInTheDocument();
   });
 
-  it("Desfazer resolve na própria linha, sem fechar o sino", async () => {
-    vi.mocked(undoRecent).mockResolvedValue({
-      ok: true,
-      data: { redoId: null, message: "Agendamento de Ana cancelado", sync: "synced", notice: null, booking: null },
-    });
+  it("Desfazer fecha o sino e abre a lista já com o resumo, sem agir", async () => {
+    const dialog = screen.getByRole("dialog", { name: "Notificações" });
     await click(aba("O que eu fiz"));
     await click(screen.getByRole("button", { name: "Desfazer" }));
-    expect(undoRecent).toHaveBeenCalledWith("e:1", false);
-    expect(screen.getByRole("dialog", { name: "Notificações" })).toHaveAttribute("open");
-    expect(screen.getByRole("status")).toHaveTextContent("Agendamento de Ana cancelado");
-    expect(open).not.toHaveBeenCalled();
+    expect(dialog).not.toHaveAttribute("open");
+    expect(open).toHaveBeenCalledWith("e:1", true);
+    expect(undoRecent).not.toHaveBeenCalled();
   });
 
   it("tocar na linha fecha o sino e abre a lista nela", async () => {

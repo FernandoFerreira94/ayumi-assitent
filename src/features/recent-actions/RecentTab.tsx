@@ -10,8 +10,8 @@ import { RecentList } from "./RecentList";
 import type { RecentAction } from "./rules";
 
 /**
- * A aba "O que eu fiz" do sino: busca ao entrar na tela e resolve o Desfazer na própria linha. Tocar numa linha
- * chama `onOpenRow` (o sino fecha: o diálogo modal cobriria a folha) e abre a lista naquela linha.
+ * A aba "O que eu fiz" do sino: busca ao entrar na tela. Tocar numa linha ou em Desfazer chama `onOpenRow` (o
+ * sino fecha: o diálogo modal cobriria a folha) e abre a lista naquela linha; no Desfazer, já com o resumo.
  */
 export function RecentTab({ onOpenRow }: { onOpenRow: () => void }) {
   const [view, setView] = useState<{ items: RecentAction[]; readOnly: boolean } | null>(null);
@@ -51,6 +51,10 @@ export function RecentTab({ onOpenRow }: { onOpenRow: () => void }) {
             openRecentActions(id);
           }}
           onChanged={() => void load()}
+          onAsk={(id) => {
+            onOpenRow();
+            openRecentActions(id, true);
+          }}
           expandable={false}
         />
       ) : error ? null : (

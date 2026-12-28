@@ -13,7 +13,7 @@ import { effectiveEditNotice } from "@/features/messaging/reschedule-send";
 import { clampOpenDepositCharge } from "@/features/payments/charges";
 import { canAs, type Actor } from "@/features/team/permissions";
 import { appointmentMoves, appointmentPaidCents, reversePayment, UNDO_PAYMENT_REASON } from "@/features/wallet/core";
-import { appointmentPaid, sessionCover, walletNote } from "@/features/wallet/rules";
+import { appointmentPaid, sessionCover, walletNote, type Outcome } from "@/features/wallet/rules";
 import { fail, ok, type ActionResult, type ErrorCode } from "@/lib/errors";
 import {
   asksNotice,
@@ -40,6 +40,8 @@ export type Undone = {
    * "off" = marcou, mas o aviso de cancelamento está desligado em Ajustes: nada sai
    */
   send: "moved" | "booking" | "off" | null;
+  /** Destino do dinheiro quando a situação mudou (crédito, sinal retido, sessão do pacote) */
+  wallet?: Outcome | null;
 };
 
 type Me = Actor & { tenantId: string; userId: string };
@@ -122,7 +124,7 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
       const told = notify && (await cancelNoticeOn(tx, me.tenantId));
       const { wallet } = must(await setStatus(tx, state.id, "cancelled", now, me.userId, told));
       const message = done.message + walletNote(wallet);
-      return { ...done, message, redoId: await newEventId(tx, state), send: notify && !told ? "off" : null };
+      return { ...done, message, wallet, redoId: await newEventId(tx, state), send: notify && !told ? "off" : null };
     }
     case "move": {
       const moved = await moveBack(tx, me, action, state, target!, notify, now);
@@ -133,7 +135,7 @@ async function undo(tx: Tx, me: Me, id: string, notifyClient: boolean, now: Date
       const { wallet } = must(await setStatus(tx, state.id, statusBefore!, now, me.userId));
       const message = done.message + walletNote(wallet);
       // Só o cancelamento pergunta pelo aviso entre as mudanças de situação
-      return { ...done, message, redoId: await newEventId(tx, state), send: notify ? "booking" : null };
+      return { ...done, message, wallet, redoId: await newEventId(tx, state), send: notify ? "booking" : null };
     }
   }
 }

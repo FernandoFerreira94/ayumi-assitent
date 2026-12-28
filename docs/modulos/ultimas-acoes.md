@@ -14,7 +14,9 @@
 - `rules.ts` (puro): junta as linhas em ações, título, motivo de bloqueio, se pergunta pelo aviso.
 - `store.ts`: consultas (`loadRecentActions`, `findRawAction`, `busySpans`).
 - `undo.ts`: `undoAction`, num savepoint, travando o salão (`lockTenant`) e depois a linha do horário.
-- `actions.ts`: `loadRecent` e `undoRecent` (depois de gravar: Google e mensagem).
+- `actions.ts`: `loadRecent`, `previewRecent` e `undoRecent` (depois de gravar: Google e mensagem).
+- `preview.ts`: `previewUndo` (o `undoAction` ensaiado e desfeito) e `undoSeen` (só grava se o selo do resumo ainda vale).
+- `conferencia-texto.ts` (puro): linhas e frases do resumo.
 - `RecentActionsHost`, `RecentTab`, `RecentList`, `RecentRow`: tela.
 
 ## De onde vem a lista
@@ -33,9 +35,12 @@
 | Cancelou, confirmou, concluiu, marcou falta, reabriu | Volta a situação de antes |
 | Recebeu pagamento | Anula só aquele lançamento; se ele tinha confirmado o horário, volta a aguardar |
 
-- **Bloqueio do app:** quem cancela um horário pede `confirmIdentity`: o botão Cancelar da linha, o Desfazer de um agendamento (`cancels`) e o Refazer que cancela. Os outros Desfazer e Refazer não pedem, mesmo quando anulam pagamento ([apps-loja.md](apps-loja.md)).
+- **Bloqueio do app:** quem cancela um horário pede `confirmIdentity`: o botão Cancelar da linha, o Desfazer de um agendamento (`cancels`) e o Refazer que cancela. Os outros Desfazer e Refazer não pedem, mesmo quando anulam pagamento. A biometria vem no último botão do resumo ([apps-loja.md](apps-loja.md)).
 - **Refazer:** o resultado traz o id da ação nova, e tocar de novo desfaz o que o Desfazer gravou. Pagamento (`r:`) só se foi anulado por aqui, nada entrou no horário depois e o valor cabe no preço. Se o Desfazer não entrou no histórico, não há Refazer.
-- **Aviso ao cliente:** só pergunta quando marcou, mudou ou cancelou, o horário é futuro, há telefone e o cliente recebeu mensagem desde a ação. Sem a caixa marcada, nada sai (quem já tinha recebido lembrete não recebe outro pelo horário devolvido). Pagamento nunca avisa.
+- **Aviso ao cliente:** o resumo só oferece a caixa quando marcou, mudou ou cancelou, o horário é futuro, há telefone e o cliente recebeu mensagem desde a ação. Quem pediu SAIR não recebe a oferta. Sem a caixa marcada, nada sai (quem já tinha recebido lembrete não recebe outro pelo horário devolvido). Pagamento nunca avisa.
+
+## Resumo antes de agir
+Todo Desfazer e Refazer abre a `Conferencia` (o mesmo resumo das ações do Calendário): cliente, serviço, quando, situação, valor e pago (antes riscado), o destino do dinheiro e o que sai no WhatsApp. Nada é gravado antes do último botão. Horário que mudou no meio responde `CHANGED` e o resumo recarrega. Na aba do sino o toque fecha o sino e abre a folha já com o resumo.
 
 ## Quando não desfaz
 | Texto na linha | Motivo (`BlockReason`) |
@@ -61,4 +66,4 @@ No toque, o servidor confere tudo de novo: `UNDO_STALE` (dois toques ou dois apa
 [Agenda](agenda.md) (`setStatus`, `moveAppointment`, `setPayment`), [carteira](carteira.md) (`reversePayment`), [avisos e sino](avisos-push.md), [busca](busca.md), [Google](google.md).
 
 ## Testes
-`tests/unit/recent-actions*.test.ts(x)`, `recent-pill.test.tsx`, `notifications-recent-tab.test.tsx`, `tests/db/recent-actions.test.ts`, `tests/db/recent-undo.test.ts`, `tests/db/appointment-events.test.ts`, `tests/e2e/ultimas-acoes.spec.ts`.
+`tests/unit/recent-actions*.test.ts(x)`, `recent-pill.test.tsx`, `notifications-recent-tab.test.tsx`, `tests/db/recent-actions.test.ts`, `tests/db/recent-undo.test.ts` (resumo e selo), `tests/db/appointment-events.test.ts`, `tests/e2e/ultimas-acoes.spec.ts`.

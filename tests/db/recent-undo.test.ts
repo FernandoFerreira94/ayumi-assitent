@@ -23,6 +23,7 @@ d("desfazer e refazer (Postgres real)", () => {
   let deposit: typeof import("@/features/messaging/deposit-send");
   let store: typeof import("@/features/recent-actions/store");
   let undoing: typeof import("@/features/recent-actions/undo");
+  let previewing: typeof import("@/features/recent-actions/preview");
   const sfx = Date.now();
 
   type Tx = import("@/db/client").Tx;
@@ -122,6 +123,7 @@ d("desfazer e refazer (Postgres real)", () => {
     deposit = await import("@/features/messaging/deposit-send");
     store = await import("@/features/recent-actions/store");
     undoing = await import("@/features/recent-actions/undo");
+    previewing = await import("@/features/recent-actions/preview");
     admin = postgres(url!, { max: 1, onnotice: () => {} });
     for (const [id, name] of [[CARLA_ID, "Carla"], [BIA_ID, "Bia"]] as const)
       await admin`insert into "user" (id, name, email) values (${id}, ${name}, ${`${id}@t.test`})`;
@@ -626,5 +628,41 @@ d("desfazer e refazer (Postgres real)", () => {
     await status(next, "cancelled");
     await done(action);
     expect(await paidCents(id)).toBe(3000);
+  });
+
+  it("o resumo diz o efeito sem gravar nada", async () => {
+    const id = await book();
+    await pay(id, 4000);
+    const [action, events, moves] = [await last("p"), await eventCount(id), await ledger(id)];
+    const before = await appt(id);
+    const r = await run((tx) => previewing.previewUndo(tx, owner(), action));
+    if (!r.ok) throw new Error(r.code);
+    expect(r.data.kind).toBe("payment");
+    expect(r.data.before.paidCents - r.data.after.paidCents).toBe(4000);
+    expect(await appt(id)).toEqual(before);
+    expect(await eventCount(id)).toBe(events);
+    expect(await ledger(id)).toEqual(moves);
+  });
+
+  it("o selo do resumo vale uma vez: se o horário mudou, nada é feito", async () => {
+    const id = await book();
+    const action = await last();
+    const r = await run((tx) => previewing.previewUndo(tx, owner(), action));
+    if (!r.ok) throw new Error(r.code);
+    expect(r.data.after.status).toBe("cancelled");
+    expect((await appt(id)).status).not.toBe("cancelled");
+
+    await pay(id, 4000);
+    const stale = await run((tx) => previewing.undoSeen(tx, owner(), action, false, r.data.selo));
+    expect(stale).toEqual({ ok: false, code: "CHANGED" });
+    expect((await appt(id)).status).not.toBe("cancelled");
+
+    const again = await book();
+    const fresh = await last();
+    const ok = await run((tx) => previewing.previewUndo(tx, owner(), fresh));
+    if (!ok.ok) throw new Error(ok.code);
+    const done = await run((tx) => previewing.undoSeen(tx, owner(), fresh, false, ok.data.selo));
+    expect(done.ok).toBe(true);
+    expect((await appt(again)).status).toBe("cancelled");
   });
 });

@@ -41,6 +41,8 @@ export function RecentList({
   onOpenRow,
   onChanged,
   expandable,
+  onAsk,
+  askId,
 }: {
   items: RecentAction[];
   readOnly: boolean;
@@ -48,6 +50,8 @@ export function RecentList({
   onOpenRow: (id: string) => void;
   onChanged: () => void;
   expandable: boolean;
+  onAsk?: (id: string) => void;
+  askId?: string | null;
 }) {
   const [settled, setSettled] = useState<ReadonlyMap<string, Settled>>(new Map());
   // Lida quando a resposta chega, que pode ser depois de outra recarga
@@ -101,6 +105,8 @@ export function RecentList({
                 onChanged();
               }}
               onChanged={onChanged}
+              onAsk={onAsk ? () => onAsk(row.id) : undefined}
+              autoAsk={askId === row.id}
             />
           );
         })}
