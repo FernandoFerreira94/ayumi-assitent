@@ -274,6 +274,7 @@ export function ClientRow({
         style={{ width: Math.max(-x, 0), transition: dragging ? "none" : "width 0.32s var(--spring)" }}
       >
         <button
+          data-ajuda="excluir-cliente"
           type="button"
           tabIndex={x < 0 ? 0 : -1}
           onClick={() => {
