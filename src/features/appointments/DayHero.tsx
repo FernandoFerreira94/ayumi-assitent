@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useBond } from "@/components/brand/bond-store";
+import { diaDe, humorAgora } from "@/components/brand/humor";
 import { Mascot } from "@/components/brand/Mascot";
+import { seasonOn } from "@/components/brand/season";
+import { useHora } from "@/components/brand/useHora";
 import { useMascotKind } from "@/components/brand/useMascotKind";
 import { speak } from "@/components/brand/voice";
 import { useWeather } from "@/components/brand/useWeather";
@@ -11,9 +14,9 @@ import { Dica } from "@/components/ui/Dica";
 import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { seguirVidro } from "@/components/ui/seguirVidro";
-import { useGlass } from "@/features/glass/useGlass";
+import { useGlass, useGlassPreview } from "@/features/glass/useGlass";
 import { setValuesHidden, useValuesHidden } from "@/features/finance/hide-values";
-import { formatBRL } from "@/lib/dates";
+import { formatBRL, todayStr } from "@/lib/dates";
 import { nowLine, outfitFor, weatherLine } from "@/features/owner-notices/weather";
 import type { Briefing } from "./briefing";
 import { SpeechBubble } from "./SpeechBubble";
@@ -25,6 +28,9 @@ const SHOW_MS = 6000;
 const GAP_MS = 9000;
 /** A primeira fala espera a tela assentar. */
 const FIRST_MS = 700;
+/** Quanto dura a cara do toque e a do dinheiro que entrou. */
+const TOQUE_MS = 3200;
+const MOEDA_MS = 4000;
 
 const MASKED = "R$ •••••";
 const BRL = { style: "currency", currency: "BRL" } as const;
@@ -82,6 +88,41 @@ export function DayHero({
   const [tapped, setTapped] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // Só a prévia reage à hora, ao dia e ao dinheiro; fora dela fica a piscada de sempre
+  const previa = useGlassPreview();
+  const hora = useHora();
+  const [toques, setToques] = useState(0);
+  useEffect(() => {
+    const volta = setTimeout(() => setToques(0), TOQUE_MS);
+    return () => clearTimeout(volta);
+  }, [hop]);
+  // Dinheiro que entrou = o recebido de hoje subiu com a tela aberta; passar por outro dia recomeça a conta
+  const hoje = isToday ? receivedCents : null;
+  const [visto, setVisto] = useState(hoje);
+  const [moeda, setMoeda] = useState(0);
+  if (hoje !== visto) {
+    setVisto(hoje);
+    setMoeda(visto !== null && hoje !== null && hoje > visto ? hoje : 0);
+  }
+  useEffect(() => {
+    if (!moeda) return;
+    const fim = setTimeout(() => setMoeda(0), MOEDA_MS);
+    return () => clearTimeout(fim);
+  }, [moeda]);
+  const humor = !previa
+    ? { mood: tapped && shown ? ("wink" as const) : ("neutral" as const), objeto: undefined }
+    : humorAgora({
+        recebeu: moeda > 0,
+        toques,
+        dia: isToday ? diaDe(briefing, facts?.freeToday) : "normal",
+        hora: isToday ? hora : null,
+      });
+  const dormindo = humor.mood === "dormindo";
+  const roupa = isToday && weather && !dormindo ? outfitFor(weather.now) : undefined;
+  // Fantasiado ou agasalhado, não sobra mão: só o cobertor e a moeda aparecem por cima
+  const vestido = !!roupa || (hora !== null && !!seasonOn(todayStr()));
+  const objeto = vestido && humor.objeto !== "cobertor" && humor.objeto !== "moeda" ? undefined : humor.objeto;
+
   // Ciclo: aparece, fica SHOW_MS, some, espera GAP_MS e volta com a próxima fala
   useEffect(() => {
     clearTimeout(timer.current);
@@ -111,17 +152,15 @@ export function DayHero({
         setI((n) => n + 1);
         setShown(true);
         setTapped(true);
+        setToques((n) => (n % 4) + 1);
       }}
       className="grid size-21 shrink-0 place-items-center rounded-full"
     >
       {/* key muda a cada toque: remonta e a animação de pulo roda de novo */}
       <span key={hop} className={hop ? "mascot-hop" : "mascot-float"}>
-        <Mascot
-          size={80}
-          mood={tapped && shown ? "wink" : "neutral"}
-          weather={isToday && weather ? outfitFor(weather.now) : undefined}
-          idle
-        />
+        <span key={previa ? humor.mood : ""} className={previa ? "mascot-troca" : undefined}>
+          <Mascot size={80} mood={humor.mood} objeto={objeto} weather={roupa} idle={!previa || humor.mood === "neutral"} />
+        </span>
       </span>
     </button>
   );
