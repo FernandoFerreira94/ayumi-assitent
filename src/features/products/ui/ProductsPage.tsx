@@ -7,6 +7,10 @@ import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
 import { formatBRL } from "@/lib/dates";
 import type { ProductRow } from "../core";
 import { stockState, valueInStock, type StockState } from "../rules";
+import type { SaleRow } from "@/features/sales/core";
+import { openSell } from "@/features/sales/ui/open";
+import { SaleDetailSheet } from "@/features/sales/ui/SaleDetailSheet";
+import { SalesTab } from "@/features/sales/ui/SalesTab";
 import { MonthCard, type MonthData } from "./MonthCard";
 import { ProductSheet } from "./ProductSheet";
 import { ProductsTable } from "./ProductsTable";
@@ -14,12 +18,14 @@ import { StockMoveSheet, type SheetKind } from "./StockMoveSheet";
 import { SuggestionsSheet } from "./SuggestionsSheet";
 import { Aba, Abas } from "@/components/ui/Abas";
 
-export type ProductsTab = "produtos" | "estoque";
+export type ProductsTab = "produtos" | "estoque" | "vendas";
+export type SalesMoney = { soldCents: number; profitCents: number | null; missingCost: number };
 type Filter = "all" | "sale" | "internal";
 
 const TABS: { id: ProductsTab; label: string }[] = [
   { id: "produtos", label: "Produtos" },
   { id: "estoque", label: "Estoque" },
+  { id: "vendas", label: "Vendas" },
 ];
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Todos" },
@@ -115,12 +121,23 @@ export function ProductsPage({
   segments,
   initialTab,
   month,
+  sales = [],
+  money = { soldCents: 0, profitCents: 0, missingCost: 0 },
+  readOnly = false,
+  initialSale = null,
 }: {
   products: ProductRow[];
   segments: string[];
   initialTab: ProductsTab;
   /** Card "Entrou de mercadoria"; some sem produto cadastrado */
   month?: MonthData;
+  /** Vendas do mês (aba Vendas e faixa do QR aguardando) */
+  sales?: SaleRow[];
+  money?: SalesMoney;
+  /** Conta só para consulta: sem o botão Vender */
+  readOnly?: boolean;
+  /** /produtos?venda=<id> (aviso no celular) */
+  initialSale?: string | null;
 }) {
   const [tab, setTab] = useState<ProductsTab>(initialTab);
   const [filter, setFilter] = useState<Filter>("all");
@@ -129,6 +146,7 @@ export function ProductsPage({
   const [creating, setCreating] = useState(false);
   const [move, setMove] = useState<MoveState | null>(null);
   const [suggesting, setSuggesting] = useState(false);
+  const [saleId, setSaleId] = useState<string | null>(initialSale);
 
   const current = openId ? (products.find((p) => p.id === openId) ?? null) : null;
   const moving = move ? (products.find((p) => p.id === move.productId) ?? null) : null;
@@ -148,13 +166,29 @@ export function ProductsPage({
   }
 
   const shown = products.filter((p) => inFilter(p, filter));
+  const sell = readOnly ? undefined : (productId?: string) => openSell({ productId });
+  const waiting = sales.filter((s) => s.status === "awaiting" && (s.method === "qr_mp" || s.method === "pix_key"));
+  const sold = formatBRL(money.soldCents);
+  const profit = money.profitCents === null ? null : formatBRL(money.profitCents);
+  // Valor grande não cabe em três colunas num celular estreito: passa para duas
+  const wideValue = Math.max(sold.length, profit?.length ?? 0) > 9;
+
+  function closeSale() {
+    setSaleId(null);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("venda")) return;
+    url.searchParams.delete("venda");
+    window.history.replaceState(window.history.state, "", url);
+  }
 
   return (
     <>
-      <section aria-label="Resumo do mês" className="mb-4 grid grid-cols-3 gap-2 lg:grid-cols-4 lg:gap-3">
-        {/* Vendido e lucro chegam com as vendas (Parte 2); por enquanto ficam zerados */}
-        <Kpi label="Vendido no mês" value={formatBRL(0)} className="text-primary-text" />
-        <Kpi label="Lucro bruto" value={formatBRL(0)} className="text-ok" />
+      <section
+        aria-label="Resumo do mês"
+        className={`mb-4 grid gap-2 lg:gap-3 ${wideValue ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3"} ${profit === null ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
+      >
+        <Kpi label="Vendido no mês" value={sold} className="text-primary-text" />
+        {profit === null ? null : <Kpi label="Lucro bruto" value={profit} className="text-ok" />}
         <Kpi
           label="Valor em estoque (custo)"
           value={formatBRL(valueInStock(products))}
@@ -163,6 +197,38 @@ export function ProductsPage({
         />
         <Kpi label="Estoque baixo" value={String(lowCount)} className={lowCount ? "text-fail" : "text-muted"} />
       </section>
+      {profit !== null && money.missingCost > 0 ? (
+        <p className="-mt-2 mb-4 px-2 text-sm font-semibold text-muted">
+          Lucro sem contar o custo de {money.missingCost} {money.missingCost === 1 ? "produto" : "produtos"}
+        </p>
+      ) : null}
+
+      {sell && products.length ? (
+        <Botao
+          type="button"
+          onClick={() => sell()}
+          className="btn-tint mb-4 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 text-base font-bold lg:w-auto lg:px-8"
+        >
+          <Icon name="coins" size={18} />
+          Vender
+        </Botao>
+      ) : null}
+
+      {waiting.map((w) => (
+        <button
+          key={w.id}
+          type="button"
+          onClick={() => openSell({ saleId: w.id })}
+          className="mb-3 flex min-h-14 w-full items-center gap-3 rounded-[1.4rem] bg-wait-bg px-4 py-2 text-left text-wait"
+        >
+          <span className="spin" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <b className="block">QR Code de {formatBRL(w.totalCents)} aguardando</b>
+            <span className="block truncate text-sm font-semibold">{w.summary}. Toque para mostrar de novo</span>
+          </span>
+          <Icon name="chevronRight" size={18} />
+        </button>
+      ))}
 
       {month && products.length ? <MonthCard data={month} /> : null}
 
@@ -190,7 +256,11 @@ export function ProductsPage({
         ))}
       </Abas>
 
-      {products.length === 0 ? (
+      {tab === "vendas" ? (
+        <div role="tabpanel" id="painel-vendas" aria-labelledby="tab-vendas">
+          <SalesTab rows={sales} onDetail={setSaleId} />
+        </div>
+      ) : products.length === 0 ? (
         <EmptyState
           icon="box"
           title="Nenhum produto ainda"
@@ -234,7 +304,24 @@ export function ProductsPage({
             <>
               <ul className={`${card} lg:hidden`}>
                 {shown.map((p) => (
-                  <ProductLine key={p.id} product={p} onOpen={() => setOpenId(p.id)} />
+                  <ProductLine
+                    key={p.id}
+                    product={p}
+                    onOpen={() => setOpenId(p.id)}
+                    action={
+                      sell && p.useKind !== "internal" && p.priceCents !== null ? (
+                        <button
+                          type="button"
+                          onClick={() => sell(p.id)}
+                          aria-label={`Vender ${p.name}`}
+                          data-ajuda="vender-produto"
+                          className="min-h-11 shrink-0 rounded-full bg-soft px-4 text-base font-bold text-primary-text"
+                        >
+                          Vender
+                        </button>
+                      ) : null
+                    }
+                  />
                 ))}
               </ul>
               <div className="hidden lg:block">
@@ -243,6 +330,7 @@ export function ProductsPage({
                   tintOf={tintOf}
                   onOpen={setOpenId}
                   onPurchase={(id) => startMove(id, "purchase")}
+                  onSell={sell}
                 />
               </div>
             </>
@@ -282,7 +370,15 @@ export function ProductsPage({
           setCreating(false);
         }}
         onMove={startMove}
+        onSell={
+          sell &&
+          ((id) => {
+            setOpenId(null);
+            sell(id);
+          })
+        }
       />
+      <SaleDetailSheet saleId={saleId} onClose={closeSale} />
       <StockMoveSheet product={moving} kind={move?.kind ?? "purchase"} onClose={() => setMove(null)} />
       <SuggestionsSheet open={suggesting} onOpenChange={setSuggesting} segments={segments} />
     </>

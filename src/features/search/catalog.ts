@@ -143,6 +143,16 @@ export const CATALOG: readonly SearchItem[] = [
     target: { href: "/produtos" },
   },
   {
+    id: "vender",
+    title: "Vender ou cobrar",
+    subtitle: "Vender produto e cobrar o atendimento, com QR Code",
+    path: "Produtos › Vender",
+    icon: "coins",
+    tint: "green",
+    keywords: ["vender", "venda", "produto", "qr code", "pix", "cobrar", "caixa"],
+    target: { href: "/produtos?vender=1" },
+  },
+  {
     id: "planos",
     title: "Pacotes e promoções",
     subtitle: "O que você vende para as suas clientes",

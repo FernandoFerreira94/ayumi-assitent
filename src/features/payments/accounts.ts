@@ -1,7 +1,8 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { paymentAccounts, paymentsOnline, tenants } from "@/db/schema";
+import { lockTenant } from "@/features/blocks/core";
+import { paymentAccounts, paymentsOnline, tenants, productSales } from "@/db/schema";
 import { readToken, writeToken } from "@/features/google/token-crypto";
 import { MpAuthError, type MpTokens, type PaymentGateway } from "./gateway";
 
@@ -38,6 +39,14 @@ export async function connectAccount(tx: Tx, tenantId: string, t: MpTokens, now 
 
 /** Voltou ao Pix próprio: os links do Mercado Pago ainda abertos deixam de valer. */
 export async function cancelOpenCharges(tx: Tx, tenantId: string): Promise<void> {
+  // Venda esperando o QR do Mercado Pago morre junto com a cobrança (venda antes da cobrança: ordem das travas)
+  await lockTenant(tx, tenantId);
+  await tx
+    .update(productSales)
+    .set({ status: "cancelled", cancelledAt: new Date() })
+    .where(
+      and(eq(productSales.tenantId, tenantId), eq(productSales.status, "awaiting"), eq(productSales.method, "qr_mp")),
+    );
   await tx
     .update(paymentsOnline)
     .set({ status: "cancelled" })

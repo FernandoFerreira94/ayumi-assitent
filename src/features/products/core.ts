@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
-import { expenses, products, stockMoves } from "@/db/schema";
+import { expenses, productSaleItems, products, stockMoves } from "@/db/schema";
 import { todayStr } from "@/lib/dates";
 import { parseMoney } from "@/lib/money";
 import { lockTenant } from "@/features/blocks/core";
@@ -59,9 +59,10 @@ export async function listProducts(tx: Tx, opts: { includeArchived?: boolean } =
       minStock: products.minStock,
       active: products.active,
       stock: sql<number>`coalesce(sum(${stockMoves.qty}), 0)::int`,
-      soldThisMonth: sql<number>`coalesce(-sum(${stockMoves.qty}) filter (where ${stockMoves.kind} = 'sale'
-        and ${stockMoves.occurredAt} >= ${from.toISOString()}::timestamptz
-        and ${stockMoves.occurredAt} < ${to.toISOString()}::timestamptz), 0)::int`,
+      soldThisMonth: sql<number>`coalesce((select sum(i.qty) from product_sale_items i
+        join product_sales s on s.id = i.sale_id
+        where i.product_id = products.id and s.status = 'paid'
+        and s.paid_at >= ${from.toISOString()}::timestamptz and s.paid_at < ${to.toISOString()}::timestamptz), 0)::int`,
     })
     .from(products)
     .leftJoin(stockMoves, eq(stockMoves.productId, products.id))
@@ -164,7 +165,13 @@ export async function archiveProduct(tx: Tx, id: string): Promise<boolean> {
 /** Sem movimentos apaga de vez; com movimentos arquiva, porque o extrato é só inserção e aponta para o produto. */
 export async function deleteProduct(tx: Tx, id: string): Promise<"deleted" | "archived"> {
   const [used] = await tx.select({ id: stockMoves.id }).from(stockMoves).where(eq(stockMoves.productId, id)).limit(1);
-  if (used) {
+  // Venda aguardando pagamento ainda não baixou o estoque, mas já aponta para o produto
+  const [sold] = await tx
+    .select({ id: productSaleItems.id })
+    .from(productSaleItems)
+    .where(eq(productSaleItems.productId, id))
+    .limit(1);
+  if (used || sold) {
     await archiveProduct(tx, id);
     return "archived";
   }
@@ -190,6 +197,10 @@ export type StockMoveInput = {
   /** Horário que gerou a baixa (consumo no atendimento) */
   appointmentId?: string | null;
   occurredAt?: Date;
+  /** Item da venda que baixou (único por venda) */
+  tabLineRef?: string;
+  /** Anulação de outro movimento (devolução) */
+  reversesId?: string;
 };
 
 /** Grava um movimento no extrato. Contagem igual ao sistema não grava nada (moveId null). */
@@ -249,6 +260,8 @@ export async function addStockMove(
       reason: input.reason ?? null,
       createdBy: input.createdBy ?? null,
       appointmentId: input.appointmentId ?? null,
+      tabLineRef: input.tabLineRef ?? null,
+      reversesId: input.reversesId ?? null,
       occurredAt,
     })
     .returning({ id: stockMoves.id });

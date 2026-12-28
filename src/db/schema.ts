@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { ChangeAuthor } from "./author";
+import type { SaleMethod, SaleStatus } from "@/features/sales/rules";
 import type { InviteChannel } from "@/features/team/invite";
 import type { OfferStage } from "@/features/waitlist/answer-rules";
 import {
@@ -912,6 +913,8 @@ export const clientLedger = pgTable(
     /** Taxa do cartão gravada no pagamento (0116); a anulação copia o valor negativo */
     feeCents: integer("fee_cents").notNull().default(0),
     clientPackageId: uuid("client_package_id"),
+    /** Venda de produtos que gerou o lançamento da parte do serviço (0177) */
+    saleId: uuid("sale_id"),
     /** Quem ficou com o dinheiro (0140): "professional" só em atendimento de quem aluga */
     payee: text("payee").$type<"salon" | "professional">().notNull().default("salon"),
     createdBy: text("created_by"),
@@ -925,6 +928,41 @@ export const clientLedger = pgTable(
       .where(sql`${t.kind} = 'payment'`),
   ],
 );
+
+/** Venda de produtos (0177), avulsa ou junto do que falta de um atendimento. Regras em features/sales. */
+export const productSales = pgTable("product_sales", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  clientId: uuid("client_id"),
+  appointmentId: uuid("appointment_id"),
+  status: text("status").notNull().$type<SaleStatus>(),
+  method: text("method").notNull().$type<SaleMethod>(),
+  productsCents: integer("products_cents").notNull(),
+  discountCents: integer("discount_cents").notNull().default(0),
+  serviceCents: integer("service_cents").notNull().default(0),
+  totalCents: integer("total_cents").notNull(),
+  feeCents: integer("fee_cents").notNull().default(0),
+  requestKey: uuid("request_key").notNull(),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  paidAt: timestamp("paid_at", { withTimezone: true }),
+  cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+});
+
+export const productSaleItems = pgTable("product_sale_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id")
+    .notNull()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  saleId: uuid("sale_id").notNull(),
+  productId: uuid("product_id").notNull(),
+  name: text("name").notNull(),
+  qty: integer("qty").notNull(),
+  unitCents: integer("unit_cents").notNull(),
+  unitCostCents: integer("unit_cost_cents"),
+});
 
 /** Produto do salão (0092): revenda, uso no salão ou os dois. Estoque = soma de `stockMoves.qty`. */
 export const products = pgTable("products", {
@@ -1353,7 +1391,7 @@ export const paymentAccounts = pgTable("payment_accounts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export type ChargeKind = "deposit" | "balance" | "package" | "package_balance";
+export type ChargeKind = "deposit" | "balance" | "package" | "package_balance" | "sale";
 export type ChargeStatus = "open" | "paid" | "expired" | "mismatch" | "refunded" | "cancelled";
 
 /** Cobrança de sinal pelo Mercado Pago (0085). O link da cliente guarda só o hash do token. */
@@ -1367,7 +1405,10 @@ export const paymentsOnline = pgTable(
     /** Nulo quando a cobrança é de um pacote (0128); exatamente um de appointmentId/clientPackageId */
     appointmentId: uuid("appointment_id"),
     clientPackageId: uuid("client_package_id").references(() => clientPackages.id),
-    clientId: uuid("client_id").notNull(),
+    /** Nulo só na cobrança de venda (0177): o cliente fica na venda */
+    clientId: uuid("client_id"),
+    /** Venda de produtos cobrada por QR (0177) */
+    saleId: uuid("sale_id"),
     amountCents: integer("amount_cents").notNull(),
     /** 'deposit' = sinal; 'balance' = restante enviado pelo botão "Enviar link do restante" (0091); 'package' = venda de pacote por link (0128); 'package_balance' = restante do pacote (0133) */
     kind: text("kind").$type<ChargeKind>().notNull().default("deposit"),
@@ -1384,7 +1425,7 @@ export const paymentsOnline = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    check("payments_online_target_chk", sql`(${t.appointmentId} is null) <> (${t.clientPackageId} is null)`),
+    check("payments_online_target_chk", sql`num_nonnulls(${t.appointmentId}, ${t.clientPackageId}, ${t.saleId}) = 1`),
     index("payments_online_package")
       .on(t.clientPackageId)
       .where(sql`${t.clientPackageId} is not null`),

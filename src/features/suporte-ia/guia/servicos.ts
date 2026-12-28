@@ -50,4 +50,25 @@ export const servicos: readonly Ficha[] = [
     ],
     fonte: "produtos.md",
   },
+  {
+    id: "vender-cobrar",
+    titulo: "Vender ou cobrar",
+    resumo: "Vender um produto, sozinho ou junto do atendimento, e receber com QR Code, dinheiro, cartão ou Pix.",
+    quem: "dono",
+    plano: "todos",
+    link: "/produtos?vender=1",
+    telas: ["/produtos"],
+    busca: ["vender"],
+    passos: [
+      "Toque em “Vender” na tela Produtos, em “Vender produto” no atendimento ou em “Vender ou cobrar” no menu.",
+      "Escolha de quem é, os produtos e a forma de receber. Se o atendimento ainda tem valor em aberto, escolha “Tudo junto”, “Só produtos” ou “Só serviço”.",
+      "Toque em “Conferir”, veja o resumo e confirme.",
+      "No QR Code, mostre a tela ao cliente. Com a sua chave Pix, toque em “Já caiu na conta” depois de conferir no banco.",
+    ],
+    duvidas: [
+      { p: "Quando o estoque baixa?", r: "Só quando o pagamento vale: na hora em dinheiro, cartão ou Pix, e no QR Code quando o Pix cai." },
+      { p: "Errei uma venda.", r: "Em Produtos, aba “Vendas”, abra a venda e toque em “Cancelar venda”. O estoque volta, e o dinheiro você devolve ao cliente." },
+    ],
+    fonte: "produtos.md",
+  },
 ];
