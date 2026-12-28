@@ -96,3 +96,9 @@ export const canAs = (actor: Actor, action: Action, targetProfessionalId?: strin
  */
 export const ownAgendaId = (actor: Actor): string | undefined =>
   actor.role === "professional" ? (actor.professionalId ?? undefined) : undefined;
+
+/**
+ * Agenda do Ajustes › Expediente: a ligada ao login, qualquer que seja o papel. Sem agenda (gerente que não atende),
+ * undefined segue a profissional padrão do salão.
+ */
+export const hoursAgendaId = (actor: Actor): string | undefined => actor.professionalId ?? undefined;

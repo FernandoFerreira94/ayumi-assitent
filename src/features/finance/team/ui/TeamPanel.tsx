@@ -147,7 +147,7 @@ export function TeamDetails({ view, pro }: Props) {
           <Link href="/gestao" className="flex min-h-11 items-center">
             Ocupação e faltas na Gestão →
           </Link>
-          <Link href="/pagamentos" className="flex min-h-11 items-center">
+          <Link href="/pagamentos?aba=equipe" className="flex min-h-11 items-center">
             Pagar a equipe em Pagamentos →
           </Link>
         </p>
