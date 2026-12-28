@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { AI } from "@/db/author";
 import { withTenant, type Tx } from "@/db/client";
 import { aiConversations, aiGuestMessages, appointments, clients } from "@/db/schema";
