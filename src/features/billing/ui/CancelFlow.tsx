@@ -273,7 +273,7 @@ export function CancelFlow({
               disabled={busy !== null}
             />
           </div>
-          <Botao type="button" onClick={finish} disabled={busy !== null} className={main}>
+          <Botao data-ajuda="" type="button" onClick={finish} disabled={busy !== null} className={main}>
             {busy === "send" ? (
               <>
                 <Spinner /> Enviando…

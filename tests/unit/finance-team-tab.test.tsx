@@ -81,7 +81,7 @@ describe("aba Equipe", () => {
     expect(screen.getByText("▲ 12% sobre novembro")).toBeInTheDocument();
     expect(screen.getByText("Parte da equipe")).toBeInTheDocument();
     expect(row(/Você/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Pagar a equipe em Pagamentos/ })).toHaveAttribute("href", "/pagamentos");
+    expect(screen.getByRole("link", { name: /Pagar a equipe em Pagamentos/ })).toHaveAttribute("href", "/pagamentos?aba=equipe");
   });
 
   it("escolher a profissional troca o painel, guarda na URL e Voltar limpa", () => {

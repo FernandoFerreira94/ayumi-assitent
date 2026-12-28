@@ -74,6 +74,7 @@ function MoreMenu({ first, gestao, onDeactivate }: { first: string; gestao: bool
             </Link>
           ) : null}
           <button
+            data-ajuda="desativar-profissional"
             type="button"
             role="menuitem"
             className={`${item} text-fail`}

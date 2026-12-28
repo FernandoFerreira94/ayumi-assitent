@@ -60,7 +60,7 @@ export function MonthPicker({ date, today, base = "/calendario" }: { date: strin
         if (o) setYear(selYear);
       }}
     >
-      <Drawer.Trigger className="-ml-2 flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-bold text-primary-text">
+      <Drawer.Trigger data-ajuda="" className="-ml-2 flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm font-bold text-primary-text">
         <svg
           viewBox="0 0 24 24"
           className="size-4"

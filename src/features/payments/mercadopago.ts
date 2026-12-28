@@ -212,5 +212,10 @@ export function createMercadoPago(
       if (!ORDER_ID.test(id)) throw new MpApiError(400);
       return readOrder(await call(`/v1/orders/${id}`, { method: "GET", token }));
     },
+
+    async cancelOrder(token, id) {
+      if (!ORDER_ID.test(id)) throw new MpApiError(400);
+      return readOrder(await call(`/v1/orders/${id}/cancel`, { method: "POST", token, idempotency: `${id}:cancel` }));
+    },
   };
 }

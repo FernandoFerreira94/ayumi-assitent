@@ -57,6 +57,7 @@ export function ProductSheet({
   categories,
   onClose,
   onMove,
+  onSell,
 }: {
   product: ProductRow | null;
   creating: boolean;
@@ -64,6 +65,7 @@ export function ProductSheet({
   categories: string[];
   onClose: () => void;
   onMove: (productId: string, kind: SheetKind) => void;
+  onSell?: (productId: string) => void;
 }) {
   const side = useSheetSide();
   const open = creating || product !== null;
@@ -113,6 +115,16 @@ export function ProductSheet({
               </Drawer.Description>
             </div>
             <div className={SHEET_SCROLL}>
+              {product && onSell && product.useKind !== "internal" && product.priceCents !== null ? (
+                <Botao
+                  type="button"
+                  onClick={() => onSell(product.id)}
+                  className="btn-tint mb-2 inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-2xl px-3 text-base font-bold"
+                >
+                  <Icon name="coins" size={18} />
+                  Vender
+                </Botao>
+              ) : null}
               {product ? (
                 <div className="mb-4 grid grid-cols-2 gap-2">
                   <Botao

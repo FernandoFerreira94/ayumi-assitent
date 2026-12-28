@@ -13,11 +13,6 @@ const h = vi.hoisted(() => ({
   patch: vi.fn(),
   turnOn: vi.fn(),
   toggle: vi.fn(),
-  mode: vi.fn(),
-  card: vi.fn(),
-  off: vi.fn(),
-  pixKey: vi.fn(),
-  pct: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: h.replace, push: h.push, refresh: vi.fn() }) }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { success: h.success, problem: h.problem, error: h.problem } }));
@@ -28,20 +23,13 @@ vi.mock("@/features/public-booking/actions", () => ({
   turnOnPublicBookingAction: h.turnOn,
   togglePublicBookingAction: h.toggle,
 }));
-vi.mock("@/features/payments/actions", () => ({
-  setDepositModeAction: h.mode,
-  setAcceptCardAction: h.card,
-  disconnectMercadoPagoAction: h.off,
-  savePixKeyAction: h.pixKey,
-  setDepositPctAction: h.pct,
-}));
 
 beforeAll(() => {
   window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never;
 });
 beforeEach(() => {
   for (const f of Object.values(h)) f.mockReset();
-  for (const f of [h.patch, h.turnOn, h.toggle, h.mode, h.card, h.off, h.pixKey, h.pct]) f.mockResolvedValue({ ok: true });
+  for (const f of [h.patch, h.turnOn, h.toggle]) f.mockResolvedValue({ ok: true });
 });
 afterEach(() => cleanup());
 
@@ -75,32 +63,35 @@ const show = (over: Partial<OnlineView> = {}, flash: "ok" | null = null) =>
 const receive = () => screen.getByRole("region", { name: "Como você recebe" });
 
 describe("tela nova de Agendamento online", () => {
-  it("só um meio aparece Em uso", () => {
-    show();
-    expect(within(receive()).getAllByText("Em uso")).toHaveLength(1);
-    expect(within(receive()).getByRole("button", { name: /^Mercado Pago\. Em uso/ })).toBeInTheDocument();
-    expect(within(receive()).getByRole("button", { name: "Usar" })).toBeInTheDocument();
+  const href = "/pagamentos?aba=configurar&de=link";
+  const change = (name: RegExp) => within(receive()).getByRole("link", { name });
+
+  it("mostra o meio em uso e leva a Pagamentos para mudar, sem editar aqui", () => {
+    show({ deposit: true });
+    expect(change(/^Mudar como você recebe: Mercado Pago/)).toHaveAttribute("href", href);
+    for (const name of ["Usar", "Conectar", "Cadastrar", "Mudar o valor do sinal"])
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Sinal de 30%" })).toBeChecked();
   });
 
-  it("conexão caída com chave: Reconectar e Meu Pix em uso", () => {
+  it("conexão caída com chave: avisa e mostra o Pix em uso", () => {
     show({ account: { ...active, status: "revoked" }, inUse: "pix" });
-    expect(screen.getByText("A conexão caiu. Usando o seu Pix.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reconectar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Meu Pix\. Em uso/ })).toBeInTheDocument();
-    expect(within(receive()).getAllByText("Em uso")).toHaveLength(1);
+    expect(screen.getByText("A conexão do Mercado Pago caiu. Usando o seu Pix.")).toBeInTheDocument();
+    expect(change(/^Mudar como você recebe: Meu Pix/)).toHaveAttribute("href", href);
   });
 
   it("conexão caída sem chave: nada em uso e não há o que cobrar", () => {
     show({ account: { ...active, status: "revoked" }, inUse: null, pixMasked: null });
     expect(screen.getByText("A conexão caiu. O link não consegue cobrar.")).toBeInTheDocument();
-    expect(screen.queryByText("Em uso")).not.toBeInTheDocument();
     expect(screen.queryByText("Cobrar ao agendar")).not.toBeInTheDocument();
+    expect(change(/^Escolher como você recebe/)).toHaveAttribute("href", href);
     expect(screen.getByText("Enquanto isso, você pode usar o seu Pix.")).toBeInTheDocument();
   });
 
   it("sem meio de receber, 'Cobrar ao agendar' não aparece", () => {
     show({ account: null, inUse: null, pixMasked: null });
     expect(screen.queryByText("Cobrar ao agendar")).not.toBeInTheDocument();
+    expect(change(/^Escolher como você recebe/)).toHaveAttribute("href", href);
     expect(screen.getByText("Sem isso, o cliente paga no atendimento.")).toBeInTheDocument();
   });
 

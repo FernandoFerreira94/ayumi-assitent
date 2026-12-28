@@ -157,6 +157,7 @@ async function reverseMoves(
       reason,
       reversesId: m.id,
       payee: m.payee,
+      saleId: m.saleId,
       createdBy: createdBy ?? null,
     })),
   );
@@ -172,6 +173,23 @@ export async function reversePayment(tx: Tx, ledgerId: string, createdBy: string
   const live = await livePayments(tx, row.appointmentId, eq(clientLedger.id, ledgerId));
   await reverseMoves(tx, live, UNDO_PAYMENT_REASON, createdBy);
   return live.length > 0;
+}
+
+/** Anula tudo o que uma venda gravou no extrato, com ou sem atendimento (o excedente vira crédito sem horário). */
+export async function reverseSalePayments(tx: Tx, saleId: string, createdBy: string | null, reason: string) {
+  const rev = alias(clientLedger, "rev");
+  const live = await tx
+    .select()
+    .from(clientLedger)
+    .where(
+      and(
+        eq(clientLedger.saleId, saleId),
+        eq(clientLedger.kind, "payment"),
+        isNull(clientLedger.reversesId),
+        notExists(tx.select({ id: rev.id }).from(rev).where(eq(rev.reversesId, clientLedger.id))),
+      ),
+    );
+  await reverseMoves(tx, live, reason, createdBy);
 }
 
 /** Soma dos pagamentos valendo do atendimento. */
@@ -229,6 +247,8 @@ export async function recordPayment(
     occurredAt?: Date;
     reason?: string | null;
     externalId?: string;
+    /** Venda de produtos que gerou o pagamento (0177) */
+    saleId?: string;
     /** Sem isso vale `defaultPayee`. "professional" só em atendimento de quem aluga. */
     payee?: Payee;
   },
@@ -254,6 +274,7 @@ export async function recordPayment(
       createdBy: input.createdBy ?? null,
       occurredAt: input.occurredAt ?? new Date(),
       externalId: input.externalId ?? null,
+      saleId: input.saleId ?? null,
       payee,
     })
     .onConflictDoNothing({ target: clientLedger.externalId })
@@ -448,11 +469,3 @@ export const saveWalletSettings = (tx: Tx, tenantId: string, s: WalletSettings) 
       cardFeeBps: s.cardFeeBps,
     })
     .where(eq(tenants.id, tenantId));
-
-/** Só a chave Pix (tela de Agendamento online), sem reenviar as regras de Pagamentos. */
-export const savePixKey = (tx: Tx, tenantId: string, pixKey: string) =>
-  tx.update(tenants).set({ pixKey }).where(eq(tenants.id, tenantId));
-
-/** Só o percentual do sinal. O banco aceita de 5 a 100. */
-export const saveDepositPct = (tx: Tx, tenantId: string, depositPct: number) =>
-  tx.update(tenants).set({ depositPct }).where(eq(tenants.id, tenantId));

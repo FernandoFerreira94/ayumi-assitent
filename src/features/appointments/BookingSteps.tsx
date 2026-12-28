@@ -16,6 +16,7 @@ import { notify } from "@/components/feedback/toast";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { groupByLetter } from "@/lib/groupByLetter";
+import { matchesPicker } from "@/lib/match-picker";
 import { addDays, formatBRL, isDateStr, toInstant, todayStr } from "@/lib/dates";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { maskMoney } from "@/lib/money";
@@ -1201,9 +1202,9 @@ function ClientStep({
   onNewClient?: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const q = query.trim().toLocaleLowerCase("pt-BR");
+  const q = query.trim();
   const groups = useMemo(
-    () => groupByLetter(q ? clients.filter((o) => o.label.toLocaleLowerCase("pt-BR").includes(q)) : clients),
+    () => groupByLetter(q ? clients.filter((o) => matchesPicker(o, q)) : clients),
     [clients, q],
   );
   const recents = q
@@ -1216,11 +1217,11 @@ function ClientStep({
 
   return (
     <div>
-      <Heading headRef={headRef} title="Para quem?" hint="Toque no cliente ou busque pelo nome" />
+      <Heading headRef={headRef} title="Para quem?" hint="Toque no cliente ou busque por nome ou número" />
       <CampoBusca
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Buscar cliente"
+        placeholder="Nome ou número"
         aria-label="Buscar cliente"
         className={field}
       />
@@ -1364,6 +1365,7 @@ export function ServiceStep({
           return (
             <li key={s.id} className={`min-w-0 ${offer && badges ? "relative mt-2" : ""}`}>
               <button
+                data-ajuda=""
                 type="button"
                 aria-pressed={on}
                 disabled={!on && full}

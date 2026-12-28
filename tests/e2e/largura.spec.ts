@@ -50,6 +50,7 @@ test("? abre a lista de atalhos do teclado", async ({ page }) => {
 
 test("a coluna não fica presa nos 520 px do celular", async ({ page }) => {
   await page.goto("/ajustes");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   // boundingBox não espera: sem isto, pegar o <main> no meio da troca do loading dá null
   const main = page.locator("main").first();
   await expect(main).toBeVisible();
@@ -178,16 +179,18 @@ test("Serviços no desktop vira tabela com o mês", async ({ page }) => {
 
 test("Ajustes no desktop: a lista sozinha; cada seção abre sozinha com seta de voltar", async ({ page }) => {
   await page.goto("/ajustes");
-  await expect(page.getByRole("heading", { name: "Este aparelho", exact: true })).toBeVisible();
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
+  await expect(page.getByRole("tab", { name: "Conexões" })).toBeVisible();
   // Conexões abrem em acordeão também no desktop
   await page.locator("#ajuste-whatsapp").click();
   await expect(page.locator("#ajuste-whatsapp")).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("tab", { name: "Atendimento" }).click();
   await page.getByRole("link", { name: /Mensagens para o cliente/ }).click();
   await expect(page).toHaveURL(/\/ajustes\/mensagens$/);
   // A lista não fica ao lado: só a seção aberta
   await expect(page.getByRole("link", { name: /Expediente/ })).toHaveCount(0);
   await page.getByRole("link", { name: "Voltar" }).click();
-  await expect(page).toHaveURL(/\/ajustes$/);
+  await expect(page).toHaveURL(/\/ajustes\?aba=atendimento$/);
 });
 
 test("Pacotes no menu lateral (Gestão): números lado a lado e as três abas", async ({ page }, info) => {
@@ -275,8 +278,7 @@ test("Produtos: 4 números e tabela no desktop, sem rolagem horizontal", async (
   await expect(linha).toContainText(/R\$\s45,00/);
   await expect(linha).toContainText("60%");
   await expect(page.getByRole("group", { name: "Valor em estoque (custo)" })).toContainText(/R\$\s90,00/);
-  // "Vender" só chega com as vendas (Parte 2)
-  await expect(page.getByRole("button", { name: /Vender/ })).toHaveCount(0);
+  await expect(tabela.getByRole("button", { name: "Vender Pomada" })).toBeVisible();
 
   // A tabela tem rolagem própria por segurança, mas no tablet deitado e no desktop ela cabe inteira
   const sobra = await page.evaluate(() => {

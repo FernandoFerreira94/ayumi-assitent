@@ -1,8 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setGlassPreview } from "@/features/glass/useGlass";
-
 const push = vi.fn();
 const search = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -86,16 +84,11 @@ describe("lupa em vidro", () => {
     expect(screen.getByRole("link", { name: "Pedir ao suporte" })).toHaveAttribute("href", "/ajustes/suporte?texto=nota%20fiscal");
   });
 
-  it.each([
-    [true, "curioso", "lupa"],
-    [false, "thinking", undefined],
-  ])("sem resultado, o mascote procura (prévia: %s)", async (previa, humor, objeto) => {
-    act(() => setGlassPreview(previa));
+  it("sem resultado, o mascote procura", async () => {
     search.mockResolvedValue({ ok: true, data: { clients: [], services: [] } });
     await type("nota fiscal");
-    expect(screen.getByTestId("mascote").dataset.humor).toBe(humor);
-    expect(screen.getByTestId("mascote").dataset.objeto).toBe(objeto);
-    act(() => setGlassPreview(false));
+    expect(screen.getByTestId("mascote").dataset.humor).toBe("curioso");
+    expect(screen.getByTestId("mascote").dataset.objeto).toBe("lupa");
   });
 
   it("servidor fora: diz que não deu, e não que não existe", async () => {

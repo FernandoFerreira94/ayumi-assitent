@@ -205,6 +205,7 @@ function Step({
       className={`overflow-hidden rounded-[1.4rem] border ${done ? "border-ok/25 bg-ok-bg/40" : "border-line bg-white"}`}
     >
       <button
+        data-ajuda=""
         type="button"
         onClick={onToggle}
         aria-expanded={open}

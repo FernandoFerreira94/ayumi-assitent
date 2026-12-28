@@ -25,6 +25,7 @@ import { messageFor, type ActionResult } from "@/lib/errors";
 import { firstName } from "@/lib/names";
 import { orOffline } from "@/lib/or-offline";
 import { confirmIdentity } from "@/features/native/lock";
+import { openSell } from "@/features/sales/ui/open";
 import { updateStatus } from "./actions";
 import { useGlass } from "@/features/glass/useGlass";
 import { Vidro } from "@/components/ui/Vidro";
@@ -531,6 +532,7 @@ export function AppointmentCard({
       {/* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */}
       {action === "confirm" ? (
         <Botao
+          data-ajuda="confirmar-horario"
           type="button"
           disabled={pending}
           aria-haspopup="dialog"
@@ -552,6 +554,7 @@ export function AppointmentCard({
         </Botao>
       ) : action === "cancel" ? (
         <Botao
+          data-ajuda="cancelar-horario"
           type="button"
           disabled={pending}
           aria-haspopup="dialog"
@@ -563,6 +566,7 @@ export function AppointmentCard({
         </Botao>
       ) : action === "conclude" ? (
         <Botao
+          data-ajuda="concluir-horario"
           type="button"
           disabled={pending}
           onClick={() => change("done", status)}
@@ -585,6 +589,13 @@ export function AppointmentCard({
           <Icon name="box" size={18} />
           Concluir com produtos usados
         </ConcludeWithProductsSheet>
+      ) : null}
+      {/* Botão simples (sem vidro); no pedido de remarcar não entra: ali a decisão é o horário */}
+      {status !== "cancelled" && status !== "no_show" && !pedidoVidro ? (
+        <button type="button" onClick={() => openSell({ appointmentId: id })} className={`${btn} btn-glass w-full`}>
+          <Icon name="coins" size={18} />
+          Vender produto
+        </button>
       ) : null}
       {glass && status === "done" && startMs > now ? reabrir : null}
       {grupoVidro ? (
@@ -628,6 +639,7 @@ export function AppointmentCard({
               {busy === "no_show" ? "Salvando…" : "Faltou"}
             </button>
             <button
+              data-ajuda="cancelar-horario"
               type="button"
               disabled={pending}
               aria-haspopup="dialog"
@@ -716,6 +728,7 @@ export function AppointmentCard({
               {busy === "no_show" ? "Salvando…" : "Faltou"}
             </Botao>
             <Botao
+              data-ajuda="cancelar-horario"
               type="button"
               disabled={pending}
               aria-haspopup="dialog"

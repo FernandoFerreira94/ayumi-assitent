@@ -20,7 +20,6 @@ d("agendamento online: ajustes que salvam sozinhos (Postgres real)", () => {
   let admin: ReturnType<typeof postgres>;
   let A: string, B: string, s1: string, s2: string, sB: string;
   let actions: typeof import("@/features/public-booking/actions");
-  let pay: typeof import("@/features/payments/actions");
   let view: typeof import("@/features/public-booking/online-view");
   let withTenant: typeof import("@/db/client").withTenant;
 
@@ -34,7 +33,6 @@ d("agendamento online: ajustes que salvam sozinhos (Postgres real)", () => {
   beforeAll(async () => {
     ({ withTenant } = await import("@/db/client"));
     actions = await import("@/features/public-booking/actions");
-    pay = await import("@/features/payments/actions");
     view = await import("@/features/public-booking/online-view");
     admin = postgres(url!, { max: 2 });
   });
@@ -90,29 +88,11 @@ d("agendamento online: ajustes que salvam sozinhos (Postgres real)", () => {
     expect(await tenant()).toMatchObject({ on: true, slug: "studio-da-maria" });
   });
 
-  it("chave Pix: inválida não mexe no modo; válida grava e passa a ser o meio em uso", async () => {
-    await admin`update tenants set deposit_mode = 'mercadopago' where id = ${A}`;
-    expect(await pay.savePixKeyAction("abc")).toMatchObject({ ok: false, code: "VALIDATION" });
-    expect(await tenant()).toMatchObject({ mode: "mercadopago", pix_key: null });
-    expect(await pay.savePixKeyAction(" maria@studio.com ")).toMatchObject({ ok: true });
-    expect(await tenant()).toMatchObject({ mode: "pix_key", pix_key: "maria@studio.com" });
-    expect(await load()).toMatchObject({ inUse: "pix", pixMasked: "m•••@studio.com" });
-  });
-
-  it("valor do sinal: inteiro dentro do que o banco aceita (5 a 100)", async () => {
-    expect(await pay.setDepositPctAction(40)).toMatchObject({ ok: true });
-    expect((await tenant()).pct).toBe(40);
-    for (const bad of [0, 4, 101, 30.5]) expect(await pay.setDepositPctAction(bad)).toMatchObject({ ok: false, code: "VALIDATION" });
-    expect((await tenant()).pct).toBe(40);
-  });
-
   it("sem permissão nada muda", async () => {
     h.role = "professional";
     for (const res of [
       await actions.updatePublicSettingsAction({ needsOk: true }),
       await actions.turnOnPublicBookingAction("studio-x"),
-      await pay.savePixKeyAction("maria@studio.com"),
-      await pay.setDepositPctAction(50),
     ])
       expect(res).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect(await tenant()).toMatchObject({ needs_ok: false, slug: null, pix_key: null, pct: 30 });

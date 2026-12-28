@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import { owedCentsSql } from "@/features/wallet/core";
 import { getDb, withTenant } from "@/db/client";
-import { appointments, clientPackages, clients, paymentsOnline, services } from "@/db/schema";
+import { appointments, clientPackages, clients, paymentsOnline, productSales, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { depositWord, isFullRequest } from "@/features/appointments/reservation";
 import { sendDueDepositNotices } from "@/features/messaging/deposit-send";
@@ -81,6 +81,7 @@ export type Outcome = { applied: Applied; chargeId: string; amountCents: number 
  * (não lançado: conferir no Mercado Pago). Chamar depois do commit. Nunca lança.
  */
 export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new Date()): Promise<void> {
+  if (await notifySale(tenantId, o)) return;
   if (
     o.applied !== "refunded" &&
     o.applied !== "late_credit" &&
@@ -181,5 +182,60 @@ export async function notifyOwnerOutcome(tenantId: string, o: Outcome, now = new
     });
   } catch (e) {
     log("warn", "deposit_outcome_push_failed", errCode(e));
+  }
+}
+
+/** Avisos da venda por QR. true = a cobrança é de venda (tratada aqui, avisando ou não). */
+async function notifySale(tenantId: string, o: Outcome): Promise<boolean> {
+  try {
+    const sale = await withTenant(tenantId, async (tx) => {
+      const [r] = await tx
+        .select({
+          id: productSales.id,
+          productsCents: productSales.productsCents,
+          totalCents: productSales.totalCents,
+          professionalId: appointments.professionalId,
+        })
+        .from(paymentsOnline)
+        .innerJoin(productSales, eq(productSales.id, paymentsOnline.saleId))
+        .leftJoin(appointments, eq(appointments.id, productSales.appointmentId))
+        .where(eq(paymentsOnline.id, o.chargeId));
+      return r;
+    });
+    if (!sale) return false;
+    const value = formatBRL(o.amountCents);
+    const onlyService = sale.productsCents === 0;
+    const msg =
+      o.applied === "sale_paid"
+        ? onlyService
+          ? { title: "Atendimento pago", body: `${value} caiu pelo QR Code.` }
+          : { title: "Venda paga", body: `${value} caiu pelo QR Code. Estoque atualizado.` }
+        : o.applied === "sale_review" || o.applied === "mismatch"
+          ? { title: "Confira uma venda", body: `${value} caiu fora do esperado. Escolha se a venda vale.` }
+          : o.applied === "sale_double"
+            ? { title: "Venda paga duas vezes", body: `Devolva ${value} pelo Mercado Pago.` }
+            : o.applied === "sale_refunded"
+              ? { title: "Venda devolvida", body: `${value} voltou pelo Mercado Pago e saiu do Financeiro.` }
+              : null;
+    const push = pushFromEnv();
+    if (!msg || !push) return true;
+    // Fora da transação do estabelecimento (getDb não roda dentro de withTenant)
+    const members = await membersOf(tenantId).catch(() => null);
+    await withTenant(tenantId, (tx) =>
+      sendToAll(
+        tx,
+        push,
+        {
+          ...msg,
+          url: onlyService ? "/pagamentos" : `/produtos?aba=vendas&venda=${sale.id}`,
+          tag: `venda-${o.applied}`,
+        },
+        members?.length ? appointmentRecipients(members, sale.professionalId) : undefined,
+      ),
+    );
+    return true;
+  } catch (e) {
+    log("warn", "sale_outcome_push_failed", errCode(e));
+    return false;
   }
 }

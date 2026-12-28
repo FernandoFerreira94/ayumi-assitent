@@ -4,6 +4,7 @@ import { appointmentRatings, appointments, clientLedger, clientPackages, clients
 import { serviceLabel } from "@/features/appointments/core";
 import type { Status } from "@/features/appointments/schema";
 import { clientMoves, paidCentsSql } from "@/features/wallet/core";
+import { paidSales, payMethodOf } from "@/features/sales/core";
 import { clientPackageList } from "@/features/wallet/packages";
 import { walletBalance } from "@/features/wallet/rules";
 import { HISTORY_PAGE, MONEY_KINDS, mergePage, type Cursor, type HistoryFilter, type MoneyKind } from "./history-rules";
@@ -54,7 +55,9 @@ export type MoneyEvent = {
   appointmentAt: Date | null;
   packageName: string | null;
 };
-export type HistoryEvent = VisitEvent | PackageEvent | MoneyEvent;
+/** Venda de produtos (só a parte dos produtos; a do serviço aparece no atendimento). */
+export type SaleEvent = { type: "sale"; id: string; at: Date; summary: string; amountCents: number; method: "pix" | "dinheiro" | "cartao" };
+export type HistoryEvent = VisitEvent | PackageEvent | MoneyEvent | SaleEvent;
 
 /**
  * Quem olha o histórico. `professionalId`: só os atendimentos com ela (profissional). `salonMoney` false (gerente e
@@ -195,6 +198,14 @@ function money(tx: Tx, clientId: string, standaloneOnly: boolean, c: Cursor | nu
     .then((rows) => rows.map((x): MoneyEvent => ({ type: "money", ...x, kind: x.kind as MoneyKind })));
 }
 
+async function sales(tx: Tx, clientId: string, c: Cursor | null, limit: number): Promise<SaleEvent[]> {
+  const rows = await paidSales(tx, [new Date(0), c ? new Date(c.at.getTime() + 1) : new Date("9999-01-01")], { clientId });
+  return rows
+    .filter((r) => !c || r.paidAt < c.at || (r.paidAt.getTime() === c.at.getTime() && r.id < c.id))
+    .slice(0, limit)
+    .map((r) => ({ type: "sale", id: r.id, at: r.paidAt, summary: r.summary, amountCents: r.cents, method: payMethodOf(r.method) }));
+}
+
 /** Uma página da linha do tempo da cliente, do mais novo ao mais velho. */
 export async function clientHistoryPage(
   tx: Tx,
@@ -210,6 +221,7 @@ export async function clientHistoryPage(
   if (view.salonMoney && (filter === "all" || filter === "plans")) lists.push(packages(tx, clientId, cursor, limit));
   if (seesVisitMoney(view) && (filter === "all" || filter === "payments"))
     lists.push(money(tx, clientId, filter === "all", cursor, limit, view));
+  if (view.salonMoney && (filter === "all" || filter === "payments")) lists.push(sales(tx, clientId, cursor, limit));
   return mergePage(await Promise.all(lists), size);
 }
 

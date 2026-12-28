@@ -19,6 +19,12 @@ Atualizado em 07/12/2026 (main em #384).
 - **Usa:** appointments (status e valores com desconto), services.
 - **Usado por:** Produtos — compra com "Lançar como despesa" vira uma Despesa na categoria padrão **Produtos** (`products/core.addStockMove` → `expenses.insertExpense`, nota "Compra: <produto>"; ver [produtos.md](produtos.md)). Meu perfil > Baixar meus dados monta o demonstrativo de gastos e lucro no `despesas.csv` (receita = concluídos; ver [perfil-ajustes.md](perfil-ajustes.md)).
 
+## Cartão Saldo do mês
+- `BalancePie.tsx` + regra pura `balance-pie.ts`: anel com quanto dos ganhos sobrou e quanto virou despesa; cores em `chart-colors.ts` (as mesmas de `MonthlyBars`). Tocar na fatia ou na legenda mostra a porcentagem.
+- Estados: **divide** (sobra e despesa), **passou** (despesa maior que o ganho, anel vermelho e aviso) e **vazio**. "Sobrou" é o saldo **bruto** (ganhos − despesas).
+- O anel se desenha ao abrir e ao trocar de mês (`.pie-draw` no `globals.css`, `key={ym}`); com movimento reduzido aparece pronto.
+- Teste: `tests/unit/finance-balance-pie.test.tsx`.
+
 ## Tablet/desktop (18/11)
 - `PageShell wide`; no `lg` duas colunas. Coluna nova (só `md+`): **Últimos 6 meses** (`MonthlyBars.tsx`, recebido x gastos, um eixo, hover com saldo, clique abre o mês, tabela sr-only), **Quem mais trouxe no mês** (top 5 concluídos) e **Faltas no mês** (% sobre concluído + faltou, valor perdido). Regras puras em `insights.ts` (`monthsUpTo`, `byMonth`, `topClients`, `noShows`; testes em `tests/unit/finance-insights.test.ts`). Ganhos mostra "mês anterior" no `md+`.
 - Celular igual (as caixas novas ficam `hidden md:grid`).
@@ -70,3 +76,6 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Tour da página (16/12)
 - `PageTourGate id="financeiro"`: alvos `data-tour="fin-resumo"` (seção Resumo) e `fin-despesa` (botão de lançar). Não abre com `?abrir=` nem na aba Equipe. E2e: `tour-paginas.spec.ts`.
+
+## Vendas de produtos (28/12)
+- Ganhos = serviços + produtos das vendas pagas (`withSales`, `paidSales`); a taxa de cartão da venda soma em "Taxas". O dinheiro do serviço cobrado na venda já está no extrato do cliente, sem somar duas vezes. Ver [vendas.md](vendas.md).

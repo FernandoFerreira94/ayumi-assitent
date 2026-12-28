@@ -56,6 +56,23 @@ export const comecar: readonly Ficha[] = [
     fonte: "plataforma.md",
   },
   {
+    id: "o-que-faz-o-botao",
+    titulo: "Saber o que um botão faz",
+    resumo: "Segurar um botão de ação mostra a explicação dele.",
+    quem: "todos",
+    plano: "todos",
+    link: "/agenda",
+    telas: [],
+    busca: [],
+    passos: [
+      "Aperte o botão e segure por meio segundo, sem mexer o dedo.",
+      "Leia a explicação e toque em Entendi. A ação não é feita.",
+      "Para fazer a ação, toque no botão normalmente.",
+    ],
+    duvidas: [{ p: "Segurei e o botão executou.", r: "Os botões que dizem Segure para excluir ou cancelar executam ao segurar, de propósito." }],
+    fonte: "marca-ui.md",
+  },
+  {
     id: "instalar-app",
     titulo: "Instalar o app no celular",
     resumo: APP_STORE_LIVE

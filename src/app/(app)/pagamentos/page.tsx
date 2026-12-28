@@ -51,10 +51,11 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export default async function PagamentosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string; aba?: string; mp?: string }>;
+  searchParams: Promise<{ m?: string; aba?: string; mp?: string; de?: string }>;
 }) {
   await connection(); // o mês padrão e "aguardando x vencido" dependem de agora
-  const { m, aba, mp } = await searchParams;
+  const { m, aba, mp, de } = await searchParams;
+  const fromLink = de === "link";
   const now = new Date();
   const today = todayStr(now);
   const ym = isMonth(m) ? m : today.slice(0, 7);
@@ -102,6 +103,7 @@ export default async function PagamentosPage({
           account={deposit.account}
           mpPaid={deposit.mpPaid}
           flash={isMpFlash(mp) ? mp : null}
+          fromLink={fromLink}
         />
       ) : null}
       <PaymentRules settings={settings} />
@@ -112,7 +114,7 @@ export default async function PagamentosPage({
   );
 
   return (
-    <PageShell back wide title="Pagamentos" subtitle={label}>
+    <PageShell back backDesktop={fromLink} backHref={fromLink ? "/ajustes/agendamento" : undefined} wide title="Pagamentos" subtitle={label}>
       {hasTeam ? <SalonTeamSwitch current="salao" /> : null}
       <nav
         aria-label="Mês"

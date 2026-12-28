@@ -9,18 +9,19 @@ const rule = async (page: import("@playwright/test").Page, name: RegExp) => {
 };
 
 test("Pagamentos: Ajustes leva à página nova, regras salvam nas folhas e continuam salvas", async ({ page }) => {
-  await page.goto("/ajustes");
+  await page.goto("/ajustes?aba=atendimento");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   await expect(page.getByRole("link", { name: /^Pagamentos/ })).toContainText("Sinal 30%");
   await page.getByRole("link", { name: /^Pagamentos/ }).click();
   await expect(page).toHaveURL(/\/pagamentos\?aba=configurar/);
   await expect(page.getByRole("heading", { level: 1, name: "Pagamentos" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Configurar" })).toHaveAttribute("aria-selected", "true");
 
-  // Padrões: sinal 30%, 24 h, pacote 90 dias
+  // Padrões: sinal 30%, 24 h (a validade dos pacotes mora em Pacotes)
   const regras = page.getByRole("list", { name: "Regras de pagamento" });
   await expect(regras).toContainText("30%");
   await expect(regras).toContainText("24 h");
-  await expect(regras).toContainText("90 dias");
+  await expect(regras).not.toContainText("Validade dos pacotes");
 
   let folha = await rule(page, /Sinal sugerido/);
   await expect(folha.getByLabel("Sinal sugerido")).toHaveValue("30");

@@ -1,8 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setGlassPreview } from "@/features/glass/useGlass";
-
 const push = vi.fn();
 const openNewAppointment = vi.fn();
 const openRecentActions = vi.fn();
@@ -97,18 +95,13 @@ describe("SearchHost", () => {
     );
   });
 
-  it.each([
-    [true, "curioso", "lupa"],
-    [false, "thinking", undefined],
-  ])("sem resultado, o mascote procura (prévia: %s)", (previa, humor, objeto) => {
-    act(() => setGlassPreview(previa));
+  it("sem resultado, o mascote procura", () => {
     const box = openBox();
     fireEvent.change(box, { target: { value: "nota fiscal" } });
     const vazio = screen.getByText(/Ainda não tem/).parentElement!;
     const mascote = vazio.querySelector<HTMLElement>('[data-testid="bolha"]')!;
-    expect(mascote.dataset.humor).toBe(humor);
-    expect(mascote.dataset.objeto).toBe(objeto);
-    act(() => setGlassPreview(false));
+    expect(mascote.dataset.humor).toBe("curioso");
+    expect(mascote.dataset.objeto).toBe("lupa");
   });
 
   it("Novo agendamento chama a folha e não navega", () => {

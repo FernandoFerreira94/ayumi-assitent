@@ -99,7 +99,7 @@ export function ApproveSheet({
           titulo={info ? `${info.client} quer marcar` : "Pedido pelo link"}
           rodape={
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-2">
-              <LinkButton glass="min-h-13" disabled={busy} onClick={recusar}>
+              <LinkButton data-ajuda="recusar-pedido" glass="min-h-13" disabled={busy} onClick={recusar}>
                 Recusar
               </LinkButton>
               <LinkButton tone="primary" glass="min-h-13" disabled={!canApprove} aria-busy={busy} onClick={() => void approve()}>
@@ -264,6 +264,7 @@ export function ApproveSheet({
           </div>
           <div className="flex gap-2 px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 md:px-0">
             <Botao
+              data-ajuda="recusar-pedido"
               type="button"
               disabled={busy}
               onClick={() => {
