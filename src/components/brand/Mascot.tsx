@@ -2,11 +2,10 @@
 
 import { useId, useSyncExternalStore } from "react";
 import { todayStr } from "@/lib/dates";
-import { useGlassPreview } from "@/features/glass/useGlass";
 import { seasonOn, type Season } from "./season";
 import { mascotBody } from "./MascotBodies";
-import { MASCOTS, NOVOS, type MascotKind } from "./mascots";
-import { HUMOR_ATUAL, OBJETO, rostoReceita, type Objeto } from "./Receitas";
+import { MASCOTS, type MascotKind } from "./mascots";
+import { OBJETO, rostoReceita, type Objeto } from "./Receitas";
 import { seasonLayers } from "./SeasonAccessory";
 import { rosto } from "./Rostos";
 import { useMascotKind } from "./useMascotKind";
@@ -127,7 +126,7 @@ export function Mascot({
   season?: Season | null;
   /** Qual mascote desenhar; sem a prop, o que a pessoa escolheu em Meu perfil. */
   kind?: MascotKind;
-  /** O que ele segura ou veste (café, lupa, cobertor...). Só na prévia e a partir de 40 px. */
+  /** O que ele segura ou veste (café, lupa, cobertor...). Só a partir de 40 px. */
   objeto?: Objeto;
   size?: number;
   /** Sem filtros SVG (só degradês): leve para listas e toasts. Sem a prop, vale quando `size < 40`. */
@@ -152,10 +151,7 @@ export function Mascot({
   const extra = season ? seasonLayers(season, id) : null;
   const chosen = useMascotKind();
   const kind = kindProp ?? chosen;
-  // Receita (rostos, expressões e objetos de 28/12): conta da prévia e os mascotes que só existem nela
-  const receita = useGlassPreview() || NOVOS.includes(kind);
-  const humor = receita ? mood : (HUMOR_ATUAL[mood] ?? mood);
-  const proprio = rosto(kind, humor, id) ?? (receita ? rostoReceita(kind, humor, id) : null);
+  const proprio = rosto(kind, mood, id) ?? rostoReceita(kind, mood, id);
   // Masculinos não têm bochecha; Capivara e Papagaio desenham a deles
   const blush = kind !== "capivara" && kind !== "papagaio" && MASCOTS.find((m) => m.id === kind)?.group !== "masculino";
   const body = kind === "bolha" ? null : mascotBody(kind, id);
@@ -184,7 +180,7 @@ export function Mascot({
   );
   const stroke = { fill: "none", stroke: EYE, strokeLinecap: "round" } as const;
   let face: React.ReactNode;
-  switch (humor) {
+  switch (mood) {
     case "happy":
       face = <path d={`${HAPPY_L}${HAPPY_R}`} {...stroke} strokeWidth="11" />;
       break;
@@ -275,11 +271,11 @@ export function Mascot({
   const mouth =
     weather === "hot"
       ? null // a língua de fora vem na roupa do calor
-      : humor === "worried"
+      : mood === "worried"
         ? "M230.29 298.95A12 12 0 0 1 249.71 298.95"
-        : humor === "focused"
+        : mood === "focused"
           ? "M236 291Q246 294 256 290"
-          : humor === "shy" || humor === "thinking" || humor === "alert" || humor === "sad"
+          : mood === "shy" || mood === "thinking" || mood === "alert" || mood === "sad"
             ? null
             : SMILE;
 
@@ -452,7 +448,7 @@ export function Mascot({
       {weather ? OUTFIT[weather] : null}
       {hatMid ? null : hat}
       {extra?.front ? <g transform={shift}>{extra.front}</g> : null}
-      {objeto && receita && size >= 40 ? OBJETO[objeto] : null}
+      {objeto && size >= 40 ? OBJETO[objeto] : null}
       {children}
     </svg>
   );
