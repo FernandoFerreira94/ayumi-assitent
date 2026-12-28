@@ -308,6 +308,7 @@ export function EndFixedSheet({
           </label>
         ) : null}
         <button
+          data-ajuda="encerrar-fixo"
           type="button"
           onClick={end}
           disabled={pending}

@@ -255,10 +255,3 @@ export const OBJETO: Record<Objeto, React.ReactNode> = {
   festa: <g className="mascot-x-confete">{[[372, 196, 20, "#FF6F9A"], [404, 250, 50, "#4C9BFF"], [98, 214, -20, "#3FC48C"], [70, 268, 35, "#FFC93C"], [388, 306, 10, "#3FC48C"], [104, 146, 60, "#4C9BFF"]].map(([x, y, a, c]) => <rect key={`${x}`} x={+x - 8} y={+y - 6} width="16" height="12" rx="3" transform={`rotate(${a} ${x} ${y})`} fill={c as string} />)}<circle cx="408" cy="200" r="8" fill="#FFC93C" /><circle cx="78" cy="176" r="8" fill="#FF6F9A" /><path d="M396 146Q412 136 420 152M58 312Q74 300 82 316" fill="none" stroke="#FF8A3D" strokeWidth="7" strokeLinecap="round" /></g>,
   cobertor: <g><path d="M104 74A34 34 0 1 0 130 122A27 27 0 0 1 104 74Z" fill="#FFD75E" /><path d="M94 338Q168 316 240 330T386 338Q398 404 372 414Q240 430 108 414Q82 404 94 338Z" fill="var(--m-rim-0,#6D4AFF)" /><path d="M94 338Q168 316 240 330T386 338L388 360Q312 344 240 352T92 360Z" fill="#fff" /><g fill="#fff" opacity="0.35"><circle cx="146" cy="386" r="7" /><circle cx="206" cy="394" r="7" /><circle cx="270" cy="384" r="7" /><circle cx="332" cy="392" r="7" /></g></g>,
 };
-
-/** Para quem ainda não vê a receita, cada humor novo vira o atual mais parecido. */
-export const HUMOR_ATUAL: Partial<Record<MascotMood, MascotMood>> = {
-  estrela: "happy", amor: "happy", riso: "happy",
-  orgulho: "neutral", relax: "neutral", sono: "neutral", dormindo: "neutral", curioso: "neutral",
-  tonto: "worried",
-};

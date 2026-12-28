@@ -337,6 +337,7 @@ function EditRecurringSheet({
                     {shown.status === "paused" ? "Retomar" : "Pausar"}
                   </Botao>
                   <Botao
+                    data-ajuda="encerrar-despesa"
                     type="button"
                     onClick={() => status("ended")}
                     disabled={busy}

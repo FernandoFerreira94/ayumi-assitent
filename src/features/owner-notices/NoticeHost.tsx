@@ -128,7 +128,7 @@ export function NoticeHost() {
             >
               Abrir no WhatsApp
             </Botao>
-            <Botao type="button" onClick={copy} className="btn-glass min-h-12 rounded-full px-4 font-bold">
+            <Botao data-ajuda="copiar-mensagem" type="button" onClick={copy} className="btn-glass min-h-12 rounded-full px-4 font-bold">
               Copiar mensagem
             </Botao>
           </div>

@@ -27,7 +27,7 @@ export function AgentBar({ clientId, attending, onChanged }: { clientId: string;
         <span role="status" className="min-w-0 flex-1 text-sm font-bold">
           {byAi ? "IA atendendo" : "Você está atendendo"}
         </span>
-        <Botao type="button" onClick={() => void swap()} disabled={busy} aria-busy={busy} className="btn-tint min-h-11 shrink-0 rounded-xl px-3 text-sm font-bold">
+        <Botao data-ajuda={byAi ? "assumir-conversa" : "devolver-ia"} type="button" onClick={() => void swap()} disabled={busy} aria-busy={busy} className="btn-tint min-h-11 shrink-0 rounded-xl px-3 text-sm font-bold">
           {byAi ? "Assumir conversa" : "Devolver para a IA"}
         </Botao>
       </div>

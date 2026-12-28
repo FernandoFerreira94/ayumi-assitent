@@ -48,6 +48,7 @@ export function DayTrail({
             <li key={`free-${e.gap.start}`} className="is-free">
               <time>{hhmm(e.gap.start)}</time>
               <button
+                data-ajuda="agendar"
                 type="button"
                 className="next-free"
                 onClick={() => openNewAppointment({ date, time: hhmm(e.gap.start), professionalId })}

@@ -38,7 +38,7 @@ export function ClientMenu({ onHistory, onEdit, onDelete }: { onHistory: () => v
           <Icon name="pencil" size={18} />
           Editar
         </GlassMenuItem>
-        <GlassMenuItem onClick={onDelete} className="text-fail">
+        <GlassMenuItem data-ajuda="excluir-cliente" onClick={onDelete} className="text-fail">
           <Icon name="trash" size={18} />
           Excluir
         </GlassMenuItem>

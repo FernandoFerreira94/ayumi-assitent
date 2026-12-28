@@ -137,7 +137,7 @@ export function GlassActions({
                     Ver na Gestão
                   </GlassMenuItem>
                 ) : null}
-                <GlassMenuItem onClick={onDeactivate} className="text-fail">
+                <GlassMenuItem data-ajuda="desativar-profissional" onClick={onDeactivate} className="text-fail">
                   <Icon name="userX" size={18} />
                   Desativar {first}
                 </GlassMenuItem>

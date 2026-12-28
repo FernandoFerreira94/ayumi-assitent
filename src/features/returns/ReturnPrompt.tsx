@@ -118,7 +118,7 @@ export function ReturnPrompt() {
               <p className="flex items-center gap-1.5 pb-2 text-sm font-semibold text-ok">
                 <Icon name="checkCircle" size={16} />
                 Atendimento concluído
-                <button type="button" onClick={undo} className="ml-auto min-h-11 px-2 font-bold text-primary-text">
+                <button data-ajuda="desfazer-retorno" type="button" onClick={undo} className="ml-auto min-h-11 px-2 font-bold text-primary-text">
                   Desfazer
                 </button>
               </p>
