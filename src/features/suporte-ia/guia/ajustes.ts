@@ -129,7 +129,7 @@ export const ajustes: readonly Ficha[] = [
       "Toque na lupa no alto de qualquer tela (“Buscar no Bubbly”). No computador, também vale Ctrl K.",
       "Escreva o que procura, como “taxa do cartão” ou “gasto”. Os resultados são botões que abrem a tela certa.",
       "Se nada servir, toque em “Pedir ao suporte” para mandar o pedido à equipe.",
-      "Para ver todas as configurações, abra o menu e toque em “Ajustes”: cada linha mostra o estado, como Conectado ou Desligada.",
+      "Para ver todas as configurações, abra o menu e toque em “Ajustes”: há três abas (Conexões, Atendimento e Conta) e cada linha mostra o estado, como Conectado ou Desligada.",
     ],
     duvidas: [
       { p: "A busca acha clientes ou agendamentos?", r: "Não. Ela só busca telas e funções. Para achar uma cliente, use a busca da tela de “Clientes”." },
