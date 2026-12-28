@@ -1,9 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMascot } from "@/components/brand/applyMascot";
 import { setBond } from "@/components/brand/bond-store";
 import { notify } from "@/components/feedback/toast";
 import { MascotPicker } from "@/features/salon/MascotPicker";
+import { MascotChooser } from "@/features/salon/MascotChooser";
+import { setGlassPreview } from "@/features/glass/useGlass";
+import type { MascotKind } from "@/components/brand/mascots";
 import { saveMascotFormal } from "@/features/salon/mascot-actions";
 
 vi.mock("@/features/salon/mascot-actions", () => ({ saveMascot: vi.fn(), saveMascotFormal: vi.fn() }));
@@ -49,5 +52,25 @@ describe("intimidade em Meu perfil", () => {
     await act(async () => void fireEvent.click(screen.getByRole("switch", { name: "Mais formal" })));
     expect(screen.getByRole("switch", { name: "Mais formal" })).toHaveAttribute("aria-checked", "true");
     expect(notify.error).toHaveBeenCalledWith("UNKNOWN");
+  });
+});
+
+describe("mascotes novos no seletor", () => {
+  afterEach(() => setGlassPreview(false));
+  const abre = (current: MascotKind = "bolha") => {
+    render(<MascotChooser current={current} onPick={() => {}} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Feminino" }));
+  };
+
+  it("Flor só aparece com a prévia", () => {
+    abre();
+    expect(screen.queryByRole("button", { name: /Flor/ })).toBeNull();
+    act(() => setGlassPreview(true));
+    expect(screen.getByRole("button", { name: /Flor/ })).toBeInTheDocument();
+  });
+
+  it("quem já escolheu a Flor continua vendo", () => {
+    abre("flor");
+    expect(screen.getByRole("button", { name: /Flor/ })).toHaveAttribute("aria-pressed", "true");
   });
 });

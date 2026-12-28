@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
-import { MASCOT_GROUPS, MASCOTS, type MascotKind } from "@/components/brand/mascots";
+import { MASCOT_GROUPS, MASCOTS, NOVOS, type MascotKind } from "@/components/brand/mascots";
+import { useGlassPreview } from "@/features/glass/useGlass";
 import type { Segment } from "./schema";
 import { suggestedTab } from "./mascot-suggest";
 import { Aba, Abas } from "@/components/ui/Abas";
@@ -25,7 +26,8 @@ export function MascotChooser({
   segments?: readonly Segment[];
 }) {
   const [tab, setTab] = useState<Tab>(() => suggestedTab(current, segments));
-  const shown = MASCOTS.filter((m) => m.group === tab);
+  const previa = useGlassPreview();
+  const shown = MASCOTS.filter((m) => m.group === tab && (previa || m.id === current || !NOVOS.includes(m.id)));
   return (
     <div className="w-full">
       <MascotOption m={DEFAULT} current={current} onPick={onPick} wide />

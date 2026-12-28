@@ -624,6 +624,107 @@ export function mascotBody(kind: Exclude<MascotKind, "bolha">, id: string): Body
         gloss: gloss(156, 270, -70, 4, 30, 0.45),
       };
     }
+    // Pessoas novas (prancha de 28/12)
+    case "careca":
+      return {
+        top: 130, dy: 40,
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: <path d="M126 246Q122 222 134 200L146 206Q138 226 140 246ZM354 246Q358 222 346 200L334 206Q342 226 340 246Z" fill={v("x")} opacity="0.28" />,
+        front: (<g fill={v("x")}>
+          <path d="M240 276Q216 268 200 284Q190 300 194 332Q202 366 240 372Q278 366 286 332Q290 300 280 284Q264 268 240 276ZM240 288Q256 284 266 292Q274 306 270 322Q256 332 240 332Q224 332 210 322Q206 306 214 292Q224 284 240 288Z" fillRule="evenodd" />
+        </g>),
+        gloss: gloss(182, 184, -40, 40, -18, 0.95),
+      };
+    case "bigode":
+      return {
+        top: 112, dy: 40,
+        shapes: (<><circle cx="240" cy="268" r="120" /></>),
+        detail: (<>
+          <path d="M122 250Q112 140 236 134Q352 130 358 250Q348 214 322 200Q262 196 214 170Q196 204 150 208Q130 222 122 250Z" fill={v("x")} />
+          <path d="M150 190Q168 158 206 150M236 160Q282 178 326 180" fill="none" stroke="#fff" strokeOpacity="0.5" strokeWidth="7" strokeLinecap="round" />
+        </>),
+        front: <path d="M240 284Q222 268 200 280Q180 292 164 284Q170 314 204 314Q228 314 240 300Q252 314 276 314Q310 314 316 284Q300 292 280 280Q258 268 240 284Z" fill={v("x")} />,
+        gloss: gloss(152, 262, -70, 4, 30, 0.5),
+      };
+    case "dreads": {
+      const cor = (d: string, k: string) => (<g key={k}><path d={d} fill="none" stroke={v("eye")} strokeWidth="31" strokeLinecap="round" /><path d={d} fill="none" stroke={v("x")} strokeWidth="25" strokeLinecap="round" /></g>);
+      const lado = (d: string) => [cor(d, d), <g key={`${d}e`} transform="matrix(-1 0 0 1 480 0)">{cor(d, d)}</g>];
+      return {
+        top: 96, dy: 40, hatLayer: "mid",
+        back: <>{lado("M196 150Q92 176 92 330")}{lado("M190 160Q112 200 116 368")}</>,
+        shapes: <circle cx="240" cy="268" r="118" />,
+        detail: (<>
+          <path d="M124 240Q128 150 240 144Q352 150 356 240Q330 206 290 202Q240 196 190 202Q150 206 124 240Z" fill={v("x")} />
+          {lado("M232 146Q160 150 138 236")}{lado("M236 142Q196 152 180 206")}
+          {cor("M240 138V196", "m")}
+          <path d="M156 166Q240 112 324 166" fill="none" stroke={v("rim-2")} strokeWidth="18" strokeLinecap="round" />
+        </>),
+        front: <g fill={v("rim-2")}><rect x="78" y="296" width="28" height="13" rx="6" /><rect x="374" y="296" width="28" height="13" rx="6" /><rect x="102" y="340" width="28" height="13" rx="6" /><rect x="350" y="340" width="28" height="13" rx="6" /></g>,
+        gloss: gloss(160, 268, -70, 4, 28, 0.45),
+      };
+    }
+    case "black":
+      return {
+        top: 62, dy: 34, hatLayer: "mid",
+        back: (<>
+          <g fill={v("x")}>{ring(240, 208, 92, 14, 170, 15.4, 40)}<circle cx="240" cy="200" r="104" /></g>
+          <g transform="translate(322 104) rotate(34)"><path d="M-16 -30H16V-16H-16Z" fill={v("rim-2")} /><path d="M-13 -18V24M-4 -18V28M5 -18V28M13 -18V24" stroke={v("rim-2")} strokeWidth="5" strokeLinecap="round" /></g>
+          <path d="M150 132Q176 96 218 86" fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth="10" strokeLinecap="round" />
+        </>),
+        shapes: <circle cx="240" cy="276" r="112" />,
+        detail: <path d="M120 250Q110 144 240 140Q370 144 360 250Q334 206 290 206Q240 196 190 206Q146 206 120 250Z" fill={v("x")} />,
+        gloss: gloss(156, 272, -70, 4, 30, 0.5),
+      };
+    case "ondas":
+      return {
+        top: 118, dy: 40, hatLayer: "mid",
+        back: (<path d="M240 126Q100 126 100 256Q84 280 100 306Q82 332 102 356Q96 384 132 392Q176 396 170 356L172 260H308L310 356Q304 396 348 392Q384 384 378 356Q398 332 380 306Q396 280 380 256Q380 126 240 126Z" fill={v("x")} />),
+        shapes: <circle cx="240" cy="268" r="116" />,
+        detail: (<>
+          <path d="M124 252Q124 150 240 146Q356 150 356 252Q348 214 306 200Q262 188 214 160Q206 206 160 212Q132 222 124 252Z" fill={v("x")} />
+          <path d="M150 196Q166 170 198 162M240 164Q284 178 318 188" fill="none" stroke="#fff" strokeOpacity="0.32" strokeWidth="7" strokeLinecap="round" />
+        </>),
+        front: (<g fill={v("x")}><path d="M124 236Q104 262 122 290Q104 316 122 340Q108 366 134 384Q160 372 146 344Q158 318 140 296Q154 266 134 236Z" /><path d="M356 236Q376 262 358 290Q376 316 358 340Q372 366 346 384Q320 372 334 344Q322 318 340 296Q326 266 346 236Z" /></g>),
+        gloss: gloss(166, 238, -60, 4, 26, 0.45),
+      };
+    case "flor":
+      return {
+        top: 66, dy: 34, hatLayer: "mid",
+        back: (<g fill={v("x")}>{ring(240, 226, 106, 18, 150, 14, 36)}<circle cx="240" cy="206" r="108" /></g>),
+        shapes: <circle cx="240" cy="276" r="112" />,
+        detail: (<>
+          <path d="M120 254Q110 144 240 140Q370 144 360 254Q330 214 290 212Q240 204 190 212Q150 214 120 254Z" fill={v("x")} />
+          <g transform="translate(330 148)">{[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cx="0" cy="-23" rx="17" ry="21" transform={`rotate(${a})`} fill="#FFC36B" />)}<circle r="12" fill="#F2603C" /></g>
+          <path d="M150 140Q176 108 216 100" fill="none" stroke="#fff" strokeOpacity="0.25" strokeWidth="10" strokeLinecap="round" />
+        </>),
+        front: <g fill="none" stroke="#FFC36B" strokeWidth="6"><circle cx="128" cy="326" r="15" /><circle cx="352" cy="326" r="15" /></g>,
+        gloss: gloss(156, 276, -70, 4, 30, 0.5),
+      };
+    case "perola":
+      return {
+        top: 108, dy: 40, hatLayer: "mid",
+        back: <path d="M240 118Q98 118 98 260Q98 316 142 326L150 250H330L338 326Q382 316 382 260Q382 118 240 118Z" fill={v("x")} />,
+        shapes: <circle cx="240" cy="270" r="118" />,
+        detail: (<>
+          <path d="M120 262Q112 152 232 138Q364 142 360 262Q354 222 326 204Q274 208 226 176Q196 214 150 214Q128 230 120 262Z" fill={v("x")} />
+          <path d="M146 200Q164 166 206 154M244 160Q290 182 330 182M232 152Q286 154 322 164" fill="none" stroke="#fff" strokeOpacity="0.7" strokeWidth="6" strokeLinecap="round" />
+        </>),
+        front: (<>{[122, 358].map((x) => <g key={x}><circle cx={x} cy="322" r="14" fill="#FFFDF5" stroke="#D9CDB4" strokeWidth="4" /><circle cx={x - 4} cy="317" r="4" fill="#fff" /></g>)}</>),
+        gloss: gloss(156, 260, -70, 4, 30, 0.5),
+      };
+    case "pompom":
+      return {
+        top: 88, dy: 40, hatLayer: "mid",
+        back: (<g fill={v("x")}><circle cx="140" cy="154" r="46" /><circle cx="340" cy="154" r="46" /></g>),
+        shapes: <circle cx="240" cy="268" r="120" />,
+        detail: (<>
+          <path d="M124 240Q126 152 240 146Q354 152 356 240Q340 208 304 206Q270 204 240 180Q210 204 176 206Q140 208 124 240Z" fill={v("x")} />
+          <path d="M240 148V182" stroke={v("body-1")} strokeWidth="4" strokeLinecap="round" />
+          <path d="M116 140Q124 122 144 120M316 140Q324 122 344 120M168 184Q186 168 210 164" fill="none" stroke="#fff" strokeOpacity="0.35" strokeWidth="7" strokeLinecap="round" />
+          <g fill={v("rim-2")}><circle cx="168" cy="186" r="11" /><circle cx="312" cy="186" r="11" /></g>
+        </>),
+        gloss: gloss(152, 262, -70, 4, 30, 0.5),
+      };
     // Bichos de 02/12
     case "dino":
       return {

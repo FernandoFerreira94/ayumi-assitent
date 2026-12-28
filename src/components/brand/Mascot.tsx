@@ -2,9 +2,11 @@
 
 import { useId, useSyncExternalStore } from "react";
 import { todayStr } from "@/lib/dates";
+import { useGlassPreview } from "@/features/glass/useGlass";
 import { seasonOn, type Season } from "./season";
 import { mascotBody } from "./MascotBodies";
-import { MASCOTS, type MascotKind } from "./mascots";
+import { MASCOTS, NOVOS, type MascotKind } from "./mascots";
+import { HUMOR_ATUAL, OBJETO, rostoReceita, type Objeto } from "./Receitas";
 import { seasonLayers } from "./SeasonAccessory";
 import { rosto } from "./Rostos";
 import { useMascotKind } from "./useMascotKind";
@@ -34,7 +36,8 @@ const SMILE = "M249.7 293.05A12 12 0 0 1 230.3 293.05";
  * boca para baixo e uma lágrima (erro no toast; traços grossos para ler em 30 px).
  */
 export type MascotMood =
-  "neutral" | "happy" | "shy" | "peek" | "thinking" | "worried" | "wink" | "focused" | "alert" | "sad";
+  "neutral" | "happy" | "shy" | "peek" | "thinking" | "worried" | "wink" | "focused" | "alert" | "sad"
+  | "sono" | "dormindo" | "estrela" | "amor" | "riso" | "tonto" | "orgulho" | "relax" | "curioso";
 
 /** Roupa do clima da prancha "Humores do Mimo", por cima de qualquer humor. */
 export type MascotWeather = "rain" | "cold" | "hot" | "sun";
@@ -110,6 +113,7 @@ export function Mascot({
   weather: weatherProp,
   season: seasonProp,
   kind: kindProp,
+  objeto,
   flat = false,
   children,
 }: {
@@ -123,6 +127,8 @@ export function Mascot({
   season?: Season | null;
   /** Qual mascote desenhar; sem a prop, o que a pessoa escolheu em Meu perfil. */
   kind?: MascotKind;
+  /** O que ele segura ou veste (café, lupa, cobertor...). Só na prévia e a partir de 40 px. */
+  objeto?: Objeto;
   size?: number;
   /** Sem filtros SVG (só degradês): leve para listas e toasts. Sem a prop, vale quando `size < 40`. */
   flat?: boolean;
@@ -146,7 +152,10 @@ export function Mascot({
   const extra = season ? seasonLayers(season, id) : null;
   const chosen = useMascotKind();
   const kind = kindProp ?? chosen;
-  const proprio = rosto(kind, mood, id);
+  // Receita (rostos, expressões e objetos de 28/12): conta da prévia e os mascotes que só existem nela
+  const receita = useGlassPreview() || NOVOS.includes(kind);
+  const humor = receita ? mood : (HUMOR_ATUAL[mood] ?? mood);
+  const proprio = rosto(kind, humor, id) ?? (receita ? rostoReceita(kind, humor, id) : null);
   // Masculinos não têm bochecha; Capivara e Papagaio desenham a deles
   const blush = kind !== "capivara" && kind !== "papagaio" && MASCOTS.find((m) => m.id === kind)?.group !== "masculino";
   const body = kind === "bolha" ? null : mascotBody(kind, id);
@@ -175,7 +184,7 @@ export function Mascot({
   );
   const stroke = { fill: "none", stroke: EYE, strokeLinecap: "round" } as const;
   let face: React.ReactNode;
-  switch (mood) {
+  switch (humor) {
     case "happy":
       face = <path d={`${HAPPY_L}${HAPPY_R}`} {...stroke} strokeWidth="11" />;
       break;
@@ -266,11 +275,11 @@ export function Mascot({
   const mouth =
     weather === "hot"
       ? null // a língua de fora vem na roupa do calor
-      : mood === "worried"
+      : humor === "worried"
         ? "M230.29 298.95A12 12 0 0 1 249.71 298.95"
-        : mood === "focused"
+        : humor === "focused"
           ? "M236 291Q246 294 256 290"
-          : mood === "shy" || mood === "thinking" || mood === "alert" || mood === "sad"
+          : humor === "shy" || humor === "thinking" || humor === "alert" || humor === "sad"
             ? null
             : SMILE;
 
@@ -443,6 +452,7 @@ export function Mascot({
       {weather ? OUTFIT[weather] : null}
       {hatMid ? null : hat}
       {extra?.front ? <g transform={shift}>{extra.front}</g> : null}
+      {objeto && receita && size >= 40 ? OBJETO[objeto] : null}
       {children}
     </svg>
   );

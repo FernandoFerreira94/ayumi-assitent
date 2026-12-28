@@ -60,7 +60,7 @@ describe("bochecha", () => {
 
   it("masculinos sem bochecha", () => {
     const masc = MASCOTS.filter((m) => m.group === "masculino");
-    expect(masc).toHaveLength(6);
+    expect(masc).toHaveLength(10);
     for (const m of masc) expect(cheeks(m.id), m.id).toBe(false);
   });
 

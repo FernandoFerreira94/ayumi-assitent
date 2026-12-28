@@ -1,7 +1,8 @@
 /**
  * Mascotes do Bubbly (a Bolha é o padrão de todo mundo; login e ícone da tela de início são sempre dela):
  * cada um troca as cores do app (mascot-themes.css), o corpo da Bolha (MascotBodies.tsx) e a abertura.
- * O rosto é o mesmo em todos, menos nos 6 de Rostos.tsx; humores, reações e acessórios de data valem para todos.
+ * Cada um tem o próprio rosto (Rostos.tsx para os 6 primeiros, Receitas.tsx para os demais); humores, reações e
+ * acessórios de data valem para todos.
  * Pranchas: "Temas do Mimo" (bichos de 10/11) e "Mascotes masculinos" (pessoas e bichos de 02/12).
  * Cada pessoa escolhe o seu em Meu perfil (memberships.mascot), separado por categoria (group).
  */
@@ -13,12 +14,20 @@ export const MASCOTS = [
   { id: "coque", name: "Coque", tag: "Coque no alto, terracota", primary: "#A3441F", group: "masculino" },
   { id: "fone", name: "Fone", tag: "Fone de ouvido, azul-petróleo", primary: "#0E7490", group: "masculino" },
   { id: "oculos", name: "Óculos", tag: "Óculos mostarda, grafite", primary: "#374151", group: "masculino" },
+  { id: "careca", name: "Careca", tag: "Careca com cavanhaque, esmeralda", primary: "#047857", group: "masculino" },
+  { id: "bigode", name: "Bigode", tag: "Grisalho de bigode, vinho", primary: "#8A2340", group: "masculino" },
+  { id: "dreads", name: "Dreads", tag: "Dreads presos, verde-petróleo", primary: "#115E59", group: "masculino" },
+  { id: "black", name: "Black", tag: "Black power com pente, índigo", primary: "#4338CA", group: "masculino" },
   { id: "cachos", name: "Cachos", tag: "Cabelo cacheado, coral", primary: "#B83A36", group: "feminino" },
   { id: "franja", name: "Franja", tag: "Chanel com franja, ameixa", primary: "#7E3A8C", group: "feminino" },
   { id: "rabo", name: "Rabo", tag: "Rabo de cavalo, turquesa", primary: "#0B7F72", group: "feminino" },
   { id: "trancas", name: "Tranças", tag: "Tranças com miçanga, cobre", primary: "#9A4E1F", group: "feminino" },
   { id: "gatinho", name: "Gatinho", tag: "Coque e óculos gatinho, azul-royal", primary: "#3554D1", group: "feminino" },
   { id: "lenco", name: "Lenço", tag: "Lenço com laço, mostarda", primary: "#8C6A0C", group: "feminino" },
+  { id: "ondas", name: "Ondas", tag: "Cabelo longo ondulado, telha", primary: "#C2410C", group: "feminino" },
+  { id: "flor", name: "Flor", tag: "Black power com flor, fúcsia", primary: "#A21CAF", group: "feminino" },
+  { id: "perola", name: "Pérola", tag: "Grisalha de brinco de pérola, azul-lagoa", primary: "#1F6F8B", group: "feminino" },
+  { id: "pompom", name: "Pompom", tag: "Dois coquinhos, rosa-choque", primary: "#C81E6B", group: "feminino" },
   { id: "mia", name: "Mia", tag: "Gatinha em menta", primary: "#0A7A67", group: "animais" },
   { id: "caramelo", name: "Caramelo", tag: "Vira-lata caramelo", primary: "#9C5714", group: "animais" },
   { id: "lulu", name: "Lulu", tag: "Coelhinha rosa", primary: "#C2346B", group: "animais" },
@@ -73,6 +82,14 @@ export const MASCOT_EMOJI: Record<MascotKind, string> = {
   gorila: "🦍",
   capivara: "🦫",
   papagaio: "🦜",
+  careca: "✨",
+  bigode: "🥸",
+  dreads: "🌿",
+  black: "✊",
+  ondas: "🌊",
+  flor: "🌺",
+  perola: "🦪",
+  pompom: "🎀",
 };
 
 /**
@@ -94,3 +111,6 @@ export const MASCOT_STORAGE = "mimo-mascot";
 
 /** Script do <head>: aplica o tema salvo no aparelho antes da primeira pintura. O login é sempre da Bolha. */
 export const mascotGate = `try{var m=localStorage.getItem("${MASCOT_STORAGE}");if(location.pathname.indexOf("/login")!==0&&m&&/^[a-z]+$/.test(m)&&m!=="${DEFAULT_MASCOT}")document.documentElement.dataset.mascot=m}catch(e){}`;
+
+/** Prancha de 28/12: entram no seletor só na conta da prévia; quem já tiver um deles salvo é desenhado igual. */
+export const NOVOS: readonly MascotKind[] = ["careca", "bigode", "dreads", "black", "ondas", "flor", "perola", "pompom"];
