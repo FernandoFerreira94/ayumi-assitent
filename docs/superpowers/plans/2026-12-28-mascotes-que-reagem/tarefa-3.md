@@ -12,8 +12,8 @@ O agendar já mostra o mascote anotando com a folhinha (`MascotProgress`, `focus
 - [ ] **1. Testes que falham** em `moods-reacao.test.tsx`: com um sink falso (`setToastSink`), `notify.undoable("Pago", fn, undefined, "success", "recebeu")` entrega `kind: "success"` e `mood: "recebeu"`; sem o argumento, `mood` é `undefined`. `FEEDBACK_MOOD.error` continua `"sad"` e `.warning` `"alert"`. Nas duas buscas, sem resultado: o mascote recebe `mood="curioso"` e `objeto="lupa"` com a prévia, `thinking` sem ela.
 - [ ] **2.** `pnpm vitest run tests/unit/moods-reacao.test.tsx tests/unit/busca-vidro.test.tsx tests/unit/search-host.test.tsx`: falha.
 - [ ] **3.** Implementar. Avisos que passam `mood`:
-  - `recebeu`: `PaymentSheet` (linha ~115, só quando marca como pago, não quando desfaz) e `AppointmentCard` ao concluir com recebimento.
-  - `cancelou`: `AppointmentCard` ao cancelar e `RecentRow` "Agendamento cancelado". "Faltou" segue como hoje.
+  - `recebeu`: só `PaymentSheet` (linha ~115), quando `pick.choice` é `full` ou `deposit`; "Voltou para a pagar" fica sem. Concluir atendimento continua `success`: concluir não prova que o dinheiro entrou.
+  - `cancelou`: `AppointmentCard` com `next === "cancelled"` (linha ~216) e `RecentRow` "Agendamento cancelado". "Faltou" segue como hoje.
 - [ ] **4.** Rodar o passo 2: passa.
 - [ ] **5.** Verificação final, uma vez, com a saída em arquivo: `pnpm typecheck`, `pnpm lint`, `pnpm test`; e2e `painel.spec.ts` e `perfil` em 390 e 1280.
 - [ ] **6.** Prints do Painel em 390 e 1280 com a prévia ligada (9h, 23h, toque, dia concluído) para o PR.
