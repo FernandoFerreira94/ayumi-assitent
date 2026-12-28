@@ -14,7 +14,7 @@ import { Dica } from "@/components/ui/Dica";
 import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { seguirVidro } from "@/components/ui/seguirVidro";
-import { useGlass, useGlassPreview } from "@/features/glass/useGlass";
+import { useGlass } from "@/features/glass/useGlass";
 import { setValuesHidden, useValuesHidden } from "@/features/finance/hide-values";
 import { formatBRL, todayStr } from "@/lib/dates";
 import { nowLine, outfitFor, weatherLine } from "@/features/owner-notices/weather";
@@ -84,12 +84,9 @@ export function DayHero({
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(false);
   const [hop, setHop] = useState(0);
-  // Piscada só no balão que a pessoa pediu; a fala automática fica neutra
-  const [tapped, setTapped] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Só a prévia reage à hora, ao dia e ao dinheiro; fora dela fica a piscada de sempre
-  const previa = useGlassPreview();
+  // O mascote reage à hora, ao dia, ao toque e ao dinheiro
   const hora = useHora();
   const [toques, setToques] = useState(0);
   useEffect(() => {
@@ -109,14 +106,12 @@ export function DayHero({
     const fim = setTimeout(() => setMoeda(0), MOEDA_MS);
     return () => clearTimeout(fim);
   }, [moeda]);
-  const humor = !previa
-    ? { mood: tapped && shown ? ("wink" as const) : ("neutral" as const), objeto: undefined }
-    : humorAgora({
-        recebeu: moeda > 0,
-        toques,
-        dia: isToday ? diaDe(briefing, facts?.freeToday) : "normal",
-        hora: isToday ? hora : null,
-      });
+  const humor = humorAgora({
+    recebeu: moeda > 0,
+    toques,
+    dia: isToday ? diaDe(briefing, facts?.freeToday) : "normal",
+    hora: isToday ? hora : null,
+  });
   const dormindo = humor.mood === "dormindo";
   const roupa = isToday && weather && !dormindo ? outfitFor(weather.now) : undefined;
   // Fantasiado ou agasalhado, não sobra mão: só o cobertor e a moeda aparecem por cima
@@ -128,7 +123,6 @@ export function DayHero({
     clearTimeout(timer.current);
     timer.current = setTimeout(
       () => {
-        setTapped(false);
         if (shown) setShown(false);
         else {
           setI((n) => n + 1);
@@ -151,15 +145,14 @@ export function DayHero({
         setHop((n) => n + 1);
         setI((n) => n + 1);
         setShown(true);
-        setTapped(true);
         setToques((n) => (n % 4) + 1);
       }}
       className="grid size-21 shrink-0 place-items-center rounded-full"
     >
       {/* key muda a cada toque: remonta e a animação de pulo roda de novo */}
       <span key={hop} className={hop ? "mascot-hop" : "mascot-float"}>
-        <span key={previa ? humor.mood : ""} className={previa ? "mascot-troca" : undefined}>
-          <Mascot size={80} mood={humor.mood} objeto={objeto} weather={roupa} idle={!previa || humor.mood === "neutral"} />
+        <span key={humor.mood} className="mascot-troca">
+          <Mascot size={80} mood={humor.mood} objeto={objeto} weather={roupa} idle={humor.mood === "neutral"} />
         </span>
       </span>
     </button>

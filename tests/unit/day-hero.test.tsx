@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMascot } from "@/components/brand/applyMascot";
 import { setBond } from "@/components/brand/bond-store";
-import { setGlassPreview } from "@/features/glass/useGlass";
 
 vi.mock("@/components/brand/useWeather", () => ({ useWeather: () => null }));
 vi.mock("@/components/brand/Mascot", () => ({
@@ -46,7 +45,6 @@ describe("mascote que reage", () => {
     vi.setSystemTime(new Date("2026-03-10T14:00:00-03:00"));
   });
   afterEach(() => {
-    act(() => setGlassPreview(false));
     vi.useRealTimers();
   });
 
@@ -56,14 +54,11 @@ describe("mascote que reage", () => {
   const hero = (over: Partial<React.ComponentProps<typeof DayHero>> = {}) => (
     <DayHero briefing={{ ...briefing, active: 2 }} isToday receivedCents={5000} forecastCents={12000} {...over} />
   );
-  const comPrevia = (over: Partial<React.ComponentProps<typeof DayHero>> = {}) => {
-    setGlassPreview(true);
-    return render(hero(over));
-  };
+  const abre = (over: Partial<React.ComponentProps<typeof DayHero>> = {}) => render(hero(over));
   const bolha = () => screen.getByTestId("mascote").closest("button")!;
 
   it("cada toque muda a cara e 3,2 s depois volta", async () => {
-    comPrevia();
+    abre();
     const caras: (string | undefined)[] = [];
     for (let n = 0; n < 5; n++) {
       fireEvent.click(bolha());
@@ -76,7 +71,7 @@ describe("mascote que reage", () => {
 
   it("dorme na virada das 23h sem recarregar", async () => {
     vi.setSystemTime(new Date("2026-03-10T22:59:00-03:00"));
-    comPrevia();
+    abre();
     expect(humor()).toBe("sono");
     await passa(60_000);
     expect(humor()).toBe("dormindo");
@@ -84,7 +79,7 @@ describe("mascote que reage", () => {
   });
 
   it("dinheiro que entrou hoje: estrela e moeda por 4 s", async () => {
-    const { rerender } = comPrevia();
+    const { rerender } = abre();
     expect(humor()).toBe("neutral");
     rerender(hero({ receivedCents: 9000 }));
     expect(humor()).toBe("estrela");
@@ -94,7 +89,7 @@ describe("mascote que reage", () => {
   });
 
   it("não comemora valor menor, troca de dia nem quem não vê valores", () => {
-    const { rerender } = comPrevia();
+    const { rerender } = abre();
     rerender(hero({ receivedCents: 3000 }));
     expect(objeto()).toBeUndefined();
     rerender(hero({ isToday: false, receivedCents: 1000 }));
@@ -107,17 +102,8 @@ describe("mascote que reage", () => {
 
   it("outro dia na tela: neutro e sem objeto", () => {
     vi.setSystemTime(new Date("2026-03-10T09:00:00-03:00"));
-    comPrevia({ isToday: false });
+    abre({ isToday: false });
     expect(humor()).toBe("neutral");
-    expect(objeto()).toBeUndefined();
-  });
-
-  it("sem a prévia fica como hoje: neutro e piscada no toque", () => {
-    vi.setSystemTime(new Date("2026-03-10T23:30:00-03:00"));
-    render(hero());
-    expect(humor()).toBe("neutral");
-    fireEvent.click(bolha());
-    expect(humor()).toBe("wink");
     expect(objeto()).toBeUndefined();
   });
 });
