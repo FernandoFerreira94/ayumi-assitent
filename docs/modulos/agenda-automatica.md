@@ -25,3 +25,6 @@ O que a IA grava na agenda sai pela fila de 1 min de mudanças da agenda (`appoi
 
 ## Guarda dos dados
 `retention/run.ts`: conversa sem cadastro sai 30 dias depois da última mensagem; `ai_runs` (sem texto) com 365 dias. Excluir o cliente apaga a conversa dele e a do mesmo telefone. "Baixar meus dados" traz ajustes e mensagens da IA, sem `ai_runs`. Texto público em `site/public/privacidade.html`.
+
+## Recuo e promessa (QA 28/12)
+Mensagem com recuo ("não cancela ainda", "espera": `yes.hasHesitation`) derruba a proposta: o modelo não a recebe, `aceitar_proposta` é recusado e ela sai do banco, então um "ok" depois não grava. `guard.promisesToCheck` barra "vou verificar": volta ao modelo uma vez (`consulte_agora`); repetiu, é falha.

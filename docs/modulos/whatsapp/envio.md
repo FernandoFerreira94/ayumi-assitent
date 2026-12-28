@@ -63,3 +63,6 @@ Número de WhatsApp **da própria Bubbly**, separado dos salões, para quem cheg
 - **Áudio do cliente** (prancha 12): `AudioBalao.tsx` toca o áudio recebido. O app **não guarda** o arquivo: `api/conversas/audio/[id]` confere o dono da mensagem e baixa da Evolution na hora, em MP4 por causa do iPhone (`messaging/audio.ts`, `store.playableAudio`). Só mensagem recebida, só número na Evolution; no oficial (Meta/Gupshup) continua "[áudio]". Áudio que o WhatsApp já apagou mostra "Tentar baixar de novo". Precisa de `media-src blob:` na CSP (`next.config.ts`).
 - Desconectar pergunta em `ui/Pergunta`; as mensagens do mês (`UsageCard`) usam `ui/Tubo`.
 - Conversa (`ChatSheet`): `.campo-preso` + `ui/CorpoConversa`, a conversa passa por trás. Aviso "sem telefone" e envio pelo app (`AppHandoff`) seguem fora da rolagem.
+
+## Confirmação com o WhatsApp desconectado (QA 28/12)
+`booking-send` marca `booking_retry_at` também em `WHATSAPP_OFFLINE`: o worker tenta a cada 5 min por até 1 h desde o agendamento. Depois disso não envia.
