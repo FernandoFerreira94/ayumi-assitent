@@ -1364,6 +1364,7 @@ export function ServiceStep({
           return (
             <li key={s.id} className={`min-w-0 ${offer && badges ? "relative mt-2" : ""}`}>
               <button
+                data-ajuda=""
                 type="button"
                 aria-pressed={on}
                 disabled={!on && full}

@@ -123,7 +123,7 @@ export function RepriceSheet({
                     Deslize para aplicar
                   </Deslize>
                 ) : (
-                  <SubmitButton type="button" pending={pending} pendingLabel="Aplicando…" className="rounded-full" onClick={confirm}>
+                  <SubmitButton data-ajuda="salvar" type="button" pending={pending} pendingLabel="Aplicando…" className="rounded-full" onClick={confirm}>
                     Confirmar
                   </SubmitButton>
                 )}

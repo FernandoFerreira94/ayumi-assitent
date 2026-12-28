@@ -195,6 +195,7 @@ export function WhatsAppCard({
             Cancelar
           </Botao>
           <button
+            data-ajuda="desconectar-whatsapp"
             type="button"
             className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
             onClick={disconnect}

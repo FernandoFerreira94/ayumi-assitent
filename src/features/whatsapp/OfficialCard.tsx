@@ -185,7 +185,7 @@ export function OfficialCard({
           <p className="text-muted">Abra o WhatsApp no celular toda semana para o número não desconectar.</p>
         )}
         {retry}
-        <button type="button" className={DANGER} onClick={() => setSheet("disconnect")}>
+        <button data-ajuda="desconectar-whatsapp" type="button" className={DANGER} onClick={() => setSheet("disconnect")}>
           Desconectar
         </button>
       </>
@@ -213,6 +213,7 @@ export function OfficialCard({
         actions={
           <>
             <button
+              data-ajuda="desconectar-whatsapp"
               type="button"
               className="min-h-13 rounded-full bg-fail px-5 font-bold text-white disabled:opacity-60"
               disabled={pending}

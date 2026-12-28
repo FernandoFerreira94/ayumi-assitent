@@ -122,6 +122,7 @@ export function WhatsAppWarning({
 
   const review = (
     <BotaoLink
+      data-ajuda="revisar-mensagens"
       href="/ajustes/mensagens"
       onClick={markReviewed}
       className="btn-tint flex min-h-13 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 font-bold"

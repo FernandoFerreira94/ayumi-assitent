@@ -21,6 +21,7 @@ import { TabBarSlot } from "@/components/nav/TabBarSlot";
 import { iosStoreRequest } from "@/features/install/server";
 import { entryPending } from "@/features/onboarding/server";
 import { needsSetup } from "@/features/team/core";
+import { AjudaAoSegurar } from "@/features/ajuda-acoes/AjudaAoSegurar";
 import { QuickBook } from "@/features/appointments/QuickBook";
 import { RecentActionsHost } from "@/features/recent-actions/RecentActionsHost";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
@@ -184,6 +185,8 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <ProofHost />
       {/* Cliente pediu para remarcar/cancelar por mensagem solta: alerta até a profissional tratar o pedido */}
       <LooseRequestHost />
+      {/* Segurar um botão de ação explica o que ela faz, por cima de qualquer tela ou folha */}
+      <AjudaAoSegurar />
     </>
   );
 }

@@ -33,7 +33,7 @@ export function MyReceiptsCard({ receipts }: { receipts: MyReceipts }) {
         <p className="text-sm font-semibold text-muted">Só você vê</p>
       </div>
       <div className="glass divide-y divide-line rounded-[1.75rem] px-5">
-        <button type="button" onClick={() => setEditing(true)} className={row}>
+        <button data-ajuda="" type="button" onClick={() => setEditing(true)} className={row}>
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ok-bg text-ok">
             <Icon name="pix" size={20} />
           </span>

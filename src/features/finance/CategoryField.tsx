@@ -298,6 +298,7 @@ function ManageSheet({
                         }}
                       />
                       <button
+                        data-ajuda="excluir-categoria"
                         type="button"
                         disabled={busy}
                         onClick={() => void askDelete(c)}
@@ -375,6 +376,7 @@ function ManageSheet({
                     Voltar
                   </Botao>
                   <button
+                    data-ajuda="excluir-categoria"
                     type="button"
                     disabled={busy}
                     onClick={() => void confirmDelete()}

@@ -90,6 +90,7 @@ export function StoreUpdateNotice() {
             </Drawer.Description>
             <div className="grid gap-2">
               <Botao
+                data-ajuda="atualizar-loja"
                 como="a"
                 acao
                 href={PLAY_STORE_URL}
