@@ -1,4 +1,4 @@
-import { addDays, todayStr } from "@/lib/dates";
+import { addDays, todayStr, toInstant } from "@/lib/dates";
 
 const WEEKDAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
@@ -20,3 +20,6 @@ export function hourLabel(time: string): string {
 
 /** "amanhã, 15h". */
 export const slotLabel = (date: string, time: string, now: Date) => `${dayLabel(date, now)}, ${hourLabel(time)}`;
+
+/** O horário ainda vai acontecer (só então há o que avisar ao cliente). */
+export const isFuture = (date: string, time: string) => toInstant(date, time).getTime() > Date.now();

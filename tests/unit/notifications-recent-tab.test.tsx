@@ -14,7 +14,7 @@ vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: vi.fn(
 vi.mock("@/features/appointments/actions", () => ({ updateStatus: vi.fn() }));
 vi.mock("@/features/appointments/EditDetailsSheet", () => ({ EditDetailsSheet: () => null }));
 vi.mock("@/features/appointments/EditAppointmentSheet", () => ({ EditAppointmentSheet: () => null }));
-vi.mock("@/features/messaging/ConversationHost", () => ({ OPEN_CONVERSATION: "abrir", openConversation: vi.fn() }));
+vi.mock("@/features/messaging/ConversationHost", () => ({ OPEN_CONVERSATION: "abrir", CONVERSATION_CLOSED: "fechou", openConversation: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));

@@ -1,33 +1,28 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Aba, Abas } from "@/components/ui/Abas";
 import { Dica } from "@/components/ui/Dica";
 import { Botao } from "@/components/ui/Botao";
 import { BotaoTopo } from "@/components/ui/GrupoTopo";
 import { notify } from "@/components/feedback/toast";
-import { initials } from "@/components/nav/AppMenu";
-import { Icon, IconTile, type Tint } from "@/components/ui/Icon";
 import { RecentTab } from "@/features/recent-actions/RecentTab";
 import { markAllAvisosRead, markClientAvisoRead } from "./actions";
-import { avatarColor, type Aviso, type AvisoTone } from "./core";
+import { AvisoCard, type FolhaDoSino, type Resolvido } from "./AvisoCard";
+import type { Aviso } from "./core";
+import type { Desfazer } from "./Remarcar";
+import { useSinoPausa } from "./useSinoPausa";
+import type { ErrorCode } from "@/lib/errors";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
-import { openConversation } from "@/features/messaging/ConversationHost";
+import { CONVERSATION_CLOSED, openConversation } from "@/features/messaging/ConversationHost";
 import { OfferSheet } from "@/features/waitlist/OfferSheet";
 import { OPEN_STAGES } from "@/features/waitlist/answer-rules";
 import { refusePublicBookingAction } from "@/features/public-booking/actions";
 import { ApproveSheet } from "@/features/public-booking/ApproveSheet";
 
 const READ_KEY = "mimo:avisos-lidos";
-/** Quanto arrastar para o lado (px) para o aviso contar como visto. */
-const SWIPE_DONE = 90;
-
-/** Quadradinho do aviso, como nos Ajustes: vermelho parou, laranja pede ação, verde deu certo, azul é rotina. */
-const TONE_TINT: Record<AvisoTone, Tint> = { danger: "red", warning: "orange", success: "green", info: "blue" };
-
 const TAB_CLASS =
   "flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full px-3 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 const TABS = [
@@ -53,8 +48,9 @@ function writeSeen(keys: string[]) {
 }
 
 /**
- * Sino em vidro que abre os avisos num diálogo no meio da tela. Cada aviso é só um aviso: tocar abre o que
- * ele pede, deslizar para o lado marca como visto, e "Marcar todas como lidas" limpa a lista.
+ * Sino em vidro que abre os avisos num diálogo no meio da tela. Tocar num aviso abre o card ali mesmo, com as
+ * informações e as ações; abrir não marca como visto. Resolver, deslizar para o lado, "Marcar como vista" ou
+ * "Marcar todas como lidas" é que tiram da lista.
  * Aviso de mensagem de cliente é gravado no servidor (some em todos os aparelhos); os outros (WhatsApp,
  * Google, pendências) são estados do app e ficam escondidos neste aparelho até a situação mudar.
  */
@@ -65,8 +61,18 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
   const [seen, setSeen] = useState<string[]>([]);
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  // Aprovar/Recusar do link em andamento: `<appointmentId>:approve|refuse`
-  const [deciding, setDeciding] = useState<string | null>(null);
+  const { pausar, voltar, pausado } = useSinoPausa(ref);
+  /** Card aberto (um por vez) */
+  const [openId, setOpenId] = useState<Aviso["id"] | null>(null);
+  /** Resolvidos nesta abertura: viram linha verde e ficam até fechar o sino */
+  const [resolved, setResolved] = useState<ReadonlyMap<Aviso["id"], Resolvido>>(new Map());
+  /** Cards que abriram uma folha: ficam na lista mesmo que a recarga não os traga mais */
+  const [held, setHeld] = useState<ReadonlyMap<Aviso["id"], { aviso: Aviso; index: number }>>(new Map());
+  /** Sobe ao voltar de uma folha, para os cards buscarem o detalhe de novo */
+  const [version, setVersion] = useState(0);
+  /** Cada abertura do sino começa com os cards zerados */
+  const [session, setSession] = useState(0);
+  const [refuseError, setRefuseError] = useState<{ id: Aviso["id"]; code: ErrorCode } | null>(null);
   // Folha do Aprovar (escolhe sinal, total ou nada): fica fora do diálogo do sino, que a fecha ao abrir
   const [approving, setApproving] = useState<Aviso | null>(null);
   const [approveOpen, setApproveOpen] = useState(false);
@@ -86,12 +92,82 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
 
   // O aviso vem sempre do `avisos` atual: depois do router.refresh a folha enxerga a oferta e a fila novas
   const offering = avisos.find((a) => a.id === offeringId) ?? null;
-  const shown = avisos.filter((a) => !gone.has(a.id) && !seen.includes(keyOf(a)));
+  const shown = avisos.filter((a) => !gone.has(a.id) && !seen.includes(keyOf(a)) && !resolved.has(a.id));
   const count = shown.length;
   const close = () => ref.current?.close();
+  // A lista na tela: os de agora, mais os resolvidos e os que abriram folha, no lugar em que estavam
+  const list: Aviso[] = avisos.filter((a) => shown.includes(a) || resolved.has(a.id));
+  const stays = [...resolved.values(), ...[...held.values()].filter((h) => !resolved.has(h.aviso.id))];
+  for (const { aviso, index } of stays.sort((a, b) => a.index - b.index)) {
+    if (!list.some((a) => a.id === aviso.id)) list.splice(index, 0, aviso);
+  }
+
+  const back = useCallback(() => {
+    voltar();
+    setVersion((v) => v + 1);
+  }, [voltar]);
+  useEffect(() => {
+    const onClosed = () => {
+      if (pausado.current) back();
+    };
+    window.addEventListener(CONVERSATION_CLOSED, onClosed);
+    return () => window.removeEventListener(CONVERSATION_CLOSED, onClosed);
+  }, [back, pausado]);
+
+  /** Esconde o sino para a folha abrir, guardando o card onde a pessoa estava. */
+  function pause(a: Aviso) {
+    const index = Math.max(0, list.findIndex((x) => x.id === a.id));
+    setHeld((h) => new Map(h).set(a.id, { aviso: a, index }));
+    pausar();
+  }
+
+  function resolve(a: Aviso, texto: string, desfaz?: Desfazer) {
+    const index = Math.max(0, list.findIndex((x) => x.id === a.id));
+    setResolved((r) => new Map(r).set(a.id, { aviso: a, texto, desfaz, index }));
+  }
+
+  function undone(a: Aviso) {
+    const index = resolved.get(a.id)?.index ?? 0;
+    setHeld((h) => new Map(h).set(a.id, { aviso: a, index }));
+    setResolved((r) => {
+      const n = new Map(r);
+      n.delete(a.id);
+      return n;
+    });
+  }
+
+  /** Fechou de verdade: o resolvido sai da lista (mensagem, no servidor; o resto, neste aparelho). */
+  function reset() {
+    const done = [...resolved.values()].map((r) => r.aviso);
+    const local = done.filter((a) => !a.id.startsWith("message-")).map(keyOf);
+    if (local.length) {
+      const next = [...seen, ...local];
+      setSeen(next);
+      writeSeen(next);
+    }
+    const sent = done.filter((a) => a.id.startsWith("message-"));
+    if (sent.length) {
+      setGone((g) => new Set([...g, ...sent.map((a) => a.id)]));
+      void Promise.all(sent.map((a) => markClientAvisoRead(a.id.slice("message-".length)).catch(() => null))).then(() =>
+        router.refresh(),
+      );
+    }
+    setTab("avisos");
+    setRecentOpened(false);
+    setOpenId(null);
+    setResolved(new Map());
+    setHeld(new Map());
+    setRefuseError(null);
+    setSession((s) => s + 1);
+  }
 
   async function markRead(a: Aviso) {
     setGone((g) => new Set(g).add(a.id));
+    setHeld((h) => {
+      const n = new Map(h);
+      n.delete(a.id);
+      return n;
+    });
     if (a.id.startsWith("message-")) {
       const res = await markClientAvisoRead(a.id.slice("message-".length)).catch(() => null);
       if (!res || !res.ok) {
@@ -110,29 +186,48 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
     }
   }
 
-  /** "Espera meu ok" do link: Aprovar abre a folha (sem pagamento, sinal ou total); Recusar cancela e libera o horário. */
-  async function decide(a: Aviso, kind: "approve" | "refuse") {
-    if (deciding || !a.approval) return;
-    if (kind === "approve") {
-      setApproving(a);
-      setApproveOpen(true);
-      close();
-      return;
-    }
-    setDeciding(`${a.approval.appointmentId}:refuse`);
-    const refused = await refusePublicBookingAction(a.approval.appointmentId).catch(() => null);
-    setDeciding(null);
-    if (!refused || !refused.ok) return notify.error(refused && !refused.ok ? refused.code : "NETWORK", () => void decide(a, kind));
-    setGone((g) => new Set(g).add(a.id));
-    notify.success("Agendamento recusado", "O horário voltou a ficar livre.");
+  /** Recusar pela folha do Aprovar: cancela e libera o horário. */
+  async function refuse(a: Aviso) {
+    if (!a.approval) return;
+    setRefuseError(null);
+    const res = await refusePublicBookingAction(a.approval.appointmentId).catch(() => null);
+    if (!res || !res.ok) return setRefuseError({ id: a.id, code: res && !res.ok ? res.code : "NETWORK" });
+    resolve(a, "Pedido recusado, horário livre");
     router.refresh();
   }
 
   function approved(a: Aviso, messaged: boolean) {
-    setGone((g) => new Set(g).add(a.id));
-    if (messaged) notify.success("Agendamento aprovado", "O cliente recebeu a confirmação.");
-    else notify.warning("Agendamento aprovado", "O cliente não recebeu mensagem (sem WhatsApp ou pediu para parar).");
+    resolve(a, messaged ? "Pedido aprovado" : "Pedido aprovado, o cliente não recebeu mensagem");
     router.refresh();
+  }
+
+  function folha(a: Aviso, kind: FolhaDoSino) {
+    if (kind === "aprovar") {
+      setApproving(a);
+      setApproveOpen(true);
+      pause(a);
+    } else if (kind === "oferecer") {
+      setOfferingId(a.id);
+      setOfferOpen(true);
+      pause(a);
+    } else if (kind === "whatsapp" && a.client) {
+      pause(a);
+      openConversation(a.client.id, "");
+    } else if (kind === "agendar" && a.waitlist) {
+      void markRead(a);
+      close();
+      const w = a.waitlist;
+      openNewAppointment({
+        clientId: w.clientId,
+        date: w.date,
+        time: w.time,
+        serviceIds: w.serviceIds,
+        waitlistEntryId: w.entryId,
+      });
+    } else if (kind === "ir") {
+      close();
+      router.push(a.href);
+    }
   }
 
   async function markAll() {
@@ -193,10 +288,9 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
           if (e.target === e.currentTarget) close();
         }}
         className="notif-dialog"
-        // Na próxima abertura o sino começa nos avisos e a lista é buscada de novo
+        // Na próxima abertura o sino começa nos avisos e a lista é buscada de novo. Pausado = uma folha por cima
         onClose={() => {
-          setTab("avisos");
-          setRecentOpened(false);
+          if (!pausado.current) reset();
         }}
       >
         <div className="status-fill" aria-hidden="true" />
@@ -255,28 +349,26 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
                 </div>
               ) : null}
               <div hidden={tab !== "avisos"}>
-              {count === 0 ? (
+              {list.length === 0 ? (
                 <p className="rounded-2xl bg-white/60 px-4 py-3 text-sm font-semibold text-muted">
                   Nenhum atendimento pendente, WhatsApp e Google Agenda conectados.
                 </p>
               ) : (
                 <ul className="grid gap-2">
-                  {shown.map((a) => (
-                    <AvisoRow
-                      key={a.id}
+                  {list.map((a) => (
+                    <AvisoCard
+                      key={`${session}-${a.id}`}
                       aviso={a}
-                      onOpen={() => {
-                        void markRead(a);
-                        close();
-                      }}
+                      open={openId === a.id}
+                      resolved={resolved.get(a.id)}
+                      versao={version}
+                      erro={refuseError?.id === a.id ? refuseError.code : null}
+                      onToggle={() => setOpenId((id) => (id === a.id ? null : a.id))}
                       onRead={() => void markRead(a)}
-                      onOffer={() => {
-                        setOfferingId(a.id);
-                        setOfferOpen(true);
-                        close();
-                      }}
-                      deciding={deciding?.startsWith(`${a.approval?.appointmentId}:`) ? (deciding.split(":")[1] as "approve" | "refuse") : null}
-                      onDecide={(kind) => void decide(a, kind)}
+                      onFolha={(kind) => folha(a, kind)}
+                      onPausar={(open) => (open ? pause(a) : back())}
+                      onResolved={(texto, desfaz) => resolve(a, texto, desfaz)}
+                      onUndone={() => undone(a)}
                     />
                   ))}
                 </ul>
@@ -302,7 +394,10 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
         <OfferSheet
           key={`${offering.id}|${offering.waitlist.offer?.stage ?? ""}|${offering.waitlist.offer?.at ?? ""}`}
           open={offerOpen}
-          onOpenChange={setOfferOpen}
+          onOpenChange={(next) => {
+            setOfferOpen(next);
+            if (!next) back();
+          }}
           entries={offering.waitlist.entries}
           date={offering.waitlist.date}
           time={offering.waitlist.time}
@@ -317,221 +412,13 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
       <ApproveSheet
         appointmentId={approving?.approval?.appointmentId ?? null}
         open={approveOpen}
-        onOpenChange={setApproveOpen}
+        onOpenChange={(next) => {
+          setApproveOpen(next);
+          if (!next) back();
+        }}
         onApproved={(messaged) => approving && approved(approving, messaged)}
-        onRefuse={() => approving && void decide(approving, "refuse")}
+        onRefuse={() => approving && void refuse(approving)}
       />
     </>
-  );
-}
-
-/** Aviso que acompanha o dedo para o lado; passou do ponto ao soltar, sai da lista como visto. */
-function AvisoRow({
-  aviso,
-  onOpen,
-  onRead,
-  onOffer,
-  deciding,
-  onDecide,
-}: {
-  aviso: Aviso;
-  onOpen: () => void;
-  onRead: () => void;
-  onOffer: () => void;
-  deciding: "approve" | "refuse" | null;
-  onDecide: (kind: "approve" | "refuse") => void;
-}) {
-  const [x, setX] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const drag = useRef<{ id: number; sx: number; sy: number; live: boolean } | null>(null);
-  const moved = useRef(false);
-  const xRef = useRef(0);
-
-  const move = (v: number) => {
-    xRef.current = v;
-    setX(v);
-  };
-
-  function down(e: React.PointerEvent) {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    drag.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, live: false };
-    moved.current = false;
-  }
-  function onMove(e: React.PointerEvent) {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.sx;
-    const dy = e.clientY - d.sy;
-    if (!d.live) {
-      // Só vira gesto quando é claramente horizontal: a lista continua rolando na vertical
-      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
-      d.live = true;
-      moved.current = true;
-      setDragging(true);
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    }
-    move(dx);
-  }
-  function end(e: React.PointerEvent) {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    drag.current = null;
-    if (!d.live) return;
-    setDragging(false);
-    if (Math.abs(xRef.current) > SWIPE_DONE) {
-      // Termina de sair para o lado antes de sumir da lista
-      move(Math.sign(xRef.current) * 420);
-      setTimeout(onRead, 180);
-    } else move(0);
-  }
-
-  const body = (
-    <>
-      {aviso.client ? (
-        <ClientAvatar client={aviso.client} icon={aviso.icon} tint={TONE_TINT[aviso.tone]} />
-      ) : (
-        <IconTile name={aviso.icon} tint={TONE_TINT[aviso.tone]} />
-      )}
-      <span className="min-w-0">
-        <span className="block font-bold">{aviso.title}</span>
-        <span className="block text-sm font-semibold text-muted">{aviso.hint}</span>
-      </span>
-    </>
-  );
-
-  return (
-    <li
-      style={{
-        transform: `translateX(${x}px)`,
-        opacity: Math.max(0.2, 1 - Math.abs(x) / 320),
-        transition: dragging ? "none" : "transform 0.3s var(--spring), opacity 0.3s",
-        touchAction: "pan-y",
-      }}
-      onPointerDown={down}
-      onPointerMove={onMove}
-      onPointerUp={end}
-      onPointerCancel={end}
-      data-tone={aviso.tone}
-      className="aviso-row flex items-center gap-1 rounded-2xl pr-1"
-    >
-      {aviso.approval ? (
-        <div className="min-w-0 flex-1 py-3 pl-3 pr-2">
-          <Link
-            href={aviso.href}
-            draggable={false}
-            onClick={(e) => {
-              if (moved.current) return e.preventDefault();
-              onOpen();
-            }}
-            className="flex items-start gap-3"
-          >
-            {body}
-          </Link>
-          <div className="flex gap-2 pt-3">
-            <Botao
-              data-ajuda="recusar-pedido"
-              type="button"
-              onClick={() => onDecide("refuse")}
-              disabled={!!deciding}
-              aria-busy={deciding === "refuse"}
-              className="btn-glass flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold disabled:opacity-60"
-            >
-              {deciding === "refuse" ? <span className="spin" aria-hidden="true" /> : null}
-              {deciding === "refuse" ? "Recusando…" : "Recusar"}
-            </Botao>
-            <Botao
-              type="button"
-              onClick={() => onDecide("approve")}
-              disabled={!!deciding}
-              aria-busy={deciding === "approve"}
-              className="btn-tint flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold disabled:opacity-60"
-            >
-              {deciding === "approve" ? <span className="spin" aria-hidden="true" /> : null}
-              {deciding === "approve" ? "Aprovando…" : "Aprovar"}
-            </Botao>
-          </div>
-        </div>
-      ) : aviso.waitlist ? (
-        <div className="min-w-0 flex-1 py-3 pl-3 pr-2">
-          <div className="flex items-start gap-3">{body}</div>
-          <div className="flex gap-2 pt-3">
-            <Botao
-              type="button"
-              onClick={() => {
-                onOpen();
-                const w = aviso.waitlist!;
-                openNewAppointment({
-                  clientId: w.clientId,
-                  date: w.date,
-                  time: w.time,
-                  serviceIds: w.serviceIds,
-                  waitlistEntryId: w.entryId,
-                });
-              }}
-              className="btn-tint min-h-11 flex-1 rounded-full px-4 text-sm font-bold"
-            >
-              Agendar
-            </Botao>
-            <button
-              type="button"
-              onClick={onOffer}
-              className="min-h-11 flex-[1.4] rounded-full bg-primary px-4 text-sm font-bold text-on-primary"
-            >
-              {aviso.waitlist.offer && OPEN_STAGES.includes(aviso.waitlist.offer.stage) ? "Ver oferta" : "Oferecer"}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <Link
-          href={aviso.href}
-          draggable={false}
-          onClick={(e) => {
-            // Arrastou: não é toque
-            if (moved.current) return e.preventDefault();
-            onOpen();
-          }}
-          className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-3 pr-2"
-        >
-          {body}
-        </Link>
-      )}
-      <button
-        type="button"
-        onClick={onRead}
-        aria-label={`Marcar como vista: ${aviso.title}`}
-        className="grid size-11 shrink-0 place-content-center rounded-full text-muted"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M5 12.5l4.5 4.5L19 7.5" />
-        </svg>
-      </button>
-    </li>
-  );
-}
-
-/** Iniciais da cliente (nome + sobrenome) na cor fixa dela, com o selo do tipo de aviso no canto. */
-function ClientAvatar({ client, icon, tint }: { client: { id: string; name: string }; icon: Aviso["icon"]; tint: Tint }) {
-  const c = avatarColor(client.id);
-  return (
-    <span aria-hidden="true" className="relative grid size-9 shrink-0">
-      <span
-        className="grid size-9 place-content-center rounded-full text-sm font-bold"
-        style={{ background: `var(--svc-${c}-soft)`, color: `var(--svc-${c}-ink)`, boxShadow: `0 0 0 1px var(--svc-${c}) inset` }}
-      >
-        {initials(client.name)}
-      </span>
-      <span className={`aviso-badge aviso-badge-${tint} absolute -bottom-1 -right-1 grid size-[18px] place-content-center rounded-full text-white ring-2 ring-white`}>
-        <Icon name={icon} size={11} />
-      </span>
-    </span>
   );
 }

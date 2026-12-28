@@ -62,7 +62,7 @@ function ago(at: Date): string {
 
 const HEAD = "flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left";
 const TONE = { plain: "bg-soft text-primary-text", ok: "bg-ok-bg text-ok", fail: "bg-fail-bg text-fail" };
-const PILL: Record<StatusTone, string> = {
+export const STATUS_PILL: Record<StatusTone, string> = {
   ok: "bg-ok-bg text-ok",
   wait: "bg-wait-bg text-wait",
   fail: "bg-fail-bg text-fail",
@@ -307,7 +307,7 @@ export function RecentRow({
       {open && appointment ? (
         <div className="grid gap-2 px-3 pb-3">
           <div className="flex flex-wrap gap-1.5">
-            <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold ${PILL[appointment.statusTone]}`}>
+            <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold ${STATUS_PILL[appointment.statusTone]}`}>
               {appointment.statusText}
             </span>
             {appointment.dueCents > 0 ? (

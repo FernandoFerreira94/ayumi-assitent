@@ -56,6 +56,8 @@ export function EditAppointmentSheet({
   noPhone = false,
   optedOut = false,
   onSaved,
+  onOpenChange: tellOpen,
+  label = "Remarcar",
 }: {
   id: string;
   clientName: string;
@@ -78,12 +80,20 @@ export function EditAppointmentSheet({
   optedOut?: boolean;
   /** Chamado quando salva */
   onSaved?: () => void;
+  /** Chamado em toda abertura e fechamento, salvar incluso */
+  onOpenChange?: (open: boolean) => void;
+  /** Nome do botão que abre */
+  label?: string;
 }) {
   const side = useSheetSide();
   const glass = useGlass();
   // Em vidro o dia abre um calendário: dentro de um <label>, tocar nele reabriria o campo
   const Rotulo = glass ? "div" : "label";
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    tellOpen?.(next);
+  };
   const [services, setServices] = useState<(PickerOption & Partial<ServiceOption>)[] | null>(null);
   const [week, setWeek] = useState<Day[] | null>(null);
   const [pick, setPick] = useState({ date, time: start, serviceId: "" });
@@ -221,7 +231,7 @@ export function EditAppointmentSheet({
     <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
       <Gatilho className={triggerClassName}>
         <Icon name="reschedule" size={18} />
-        Remarcar
+        {label}
       </Gatilho>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
