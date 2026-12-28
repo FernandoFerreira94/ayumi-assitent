@@ -59,6 +59,7 @@ export function bellChangeFor(viewer: Member, rows: readonly EventRow[]): NetCha
   const start = news.findIndex(
     (r) =>
       r.authorKind === "staff" ||
+      r.authorKind === "ai" ||
       r.authorKind === "client_whatsapp" ||
       (r.authorKind === "client_link" && r.kind !== "created"),
   );
@@ -67,8 +68,8 @@ export function bellChangeFor(viewer: Member, rows: readonly EventRow[]): NetCha
   const last = cut[cut.length - 1];
   if (last.authorKind === "system") return null;
 
-  // Mudança feita pela cliente: dona e gerente também precisam saber
-  const byClient = last.authorKind === "client_whatsapp" || last.authorKind === "client_link";
+  // Mudança feita pela cliente (ou pela IA, a pedido dela): dona e gerente também precisam saber
+  const byClient = last.authorKind === "ai" || last.authorKind === "client_whatsapp" || last.authorKind === "client_link";
   if (byClient && (viewer.role === "owner" || viewer.role === "admin")) {
     return netChangeFor(null, cut);
   }
@@ -76,7 +77,7 @@ export function bellChangeFor(viewer: Member, rows: readonly EventRow[]): NetCha
 }
 
 /**
- * Horários com novidade para quem olha. `withOwnRow`: horários que já têm linha própria no sino (marcados pelo link,
+ * Horários com novidade para quem olha. `withOwnRow`: horários que já têm linha própria no sino (marcados pelo link ou pela IA,
  * que mostra o horário atual); a mudança que a cliente fez neles pelo link não vira uma segunda linha.
  */
 export function bellItems(
@@ -86,7 +87,8 @@ export function bellItems(
 ): { group: ChangeGroup; net: NetChange }[] {
   return groups.flatMap((group) => {
     const net = bellChangeFor(viewer, group.rows);
-    if (!net || (net.last.authorKind === "client_link" && withOwnRow.has(group.appointmentId))) return [];
+    const ownRow = net?.last.authorKind === "client_link" || net?.last.authorKind === "ai";
+    if (!net || (ownRow && withOwnRow.has(group.appointmentId))) return [];
     return [{ group, net }];
   });
 }

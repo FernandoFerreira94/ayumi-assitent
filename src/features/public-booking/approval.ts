@@ -1,5 +1,5 @@
 import { receiverForAppointment } from "@/features/payments/receiver";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, paymentAccounts, tenants } from "@/db/schema";
 import { setStatus } from "@/features/appointments/core";
@@ -14,7 +14,7 @@ export type ApprovePay = { kind: "none" } | { kind: "deposit"; cents: number } |
  * "Espera meu ok": a dona aprova o agendamento do link. Sem pagamento vira `confirmed` (o mesmo estado de um horário que
  * a dona confirma no app). Com sinal ou valor total o horário continua `pending_confirmation` com `deposit_requested_cents`
  * (a confirmação à cliente leva o link ou a chave Pix, e o pagamento confirma). Em todos os casos a marca `awaiting_owner`
- * sai; só a partir daí a cliente pode receber mensagem. Só vale para agendamento do link que ainda espera o ok.
+ * sai; só a partir daí a cliente pode receber mensagem. Só vale para agendamento do link ou da Agenda automática que ainda espera o ok.
  * Cobrar sem forma de receber (sem chave Pix, ou Mercado Pago desconectado) → `PAY_NO_WAY`.
  */
 export async function approvePublicBooking(
@@ -24,7 +24,7 @@ export async function approvePublicBooking(
 ): Promise<ActionResult> {
   const waiting = and(
     eq(appointments.id, appointmentId),
-    eq(appointments.bookedVia, "public"),
+    inArray(appointments.bookedVia, ["public", "ai"]),
     eq(appointments.awaitingOwner, true),
     eq(appointments.status, "pending_confirmation"),
   );
@@ -76,7 +76,7 @@ export async function refusePublicBooking(
     .where(
       and(
         eq(appointments.id, appointmentId),
-        eq(appointments.bookedVia, "public"),
+        inArray(appointments.bookedVia, ["public", "ai"]),
         eq(appointments.awaitingOwner, true),
         eq(appointments.status, "pending_confirmation"),
       ),

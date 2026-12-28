@@ -3,19 +3,19 @@ import type { Tx } from "@/db/client";
 import { appointments, clients } from "@/db/schema";
 
 /**
- * Agendamentos que a cliente fez pelo link e ainda vão acontecer, dos últimos `days` dias (mesmo horizonte do sino).
+ * Agendamentos que a cliente fez pelo link (ou pela Agenda automática) e ainda vão acontecer, dos últimos `days` dias (mesmo horizonte do sino).
  * `holdUntil` = reserva do pagar-agora ainda esperando o pagamento (vira aviso "Aguardando pagamento"; vencida, o worker cancela e a linha sai).
  * Com `professionalId`, só a agenda dela.
  * Cancelado, concluído ou que já passou saem sozinhos da lista. `awaitingOwner` = espera o Aprovar/Recusar da dona.
  */
 export async function listRecentPublicBookings(tx: Tx, now: Date, days: number, professionalId?: string) {
   return tx
-    .select({ id: appointments.id, clientId: clients.id, clientName: clients.name, startsAt: appointments.startsAt, awaitingOwner: appointments.awaitingOwner, holdUntil: appointments.publicHoldUntil })
+    .select({ id: appointments.id, clientId: clients.id, clientName: clients.name, startsAt: appointments.startsAt, awaitingOwner: appointments.awaitingOwner, holdUntil: appointments.publicHoldUntil, via: appointments.bookedVia })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .where(
       and(
-        eq(appointments.bookedVia, "public"),
+        inArray(appointments.bookedVia, ["public", "ai"]),
         inArray(appointments.status, ["pending_confirmation", "confirmed"]),
         gt(appointments.startsAt, now),
         professionalId ? eq(appointments.professionalId, professionalId) : undefined,

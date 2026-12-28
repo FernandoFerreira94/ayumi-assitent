@@ -8,7 +8,7 @@ import { lockTenant } from "@/features/blocks/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { recordMessage } from "@/features/messaging/store";
 import { Abort, bookInCore, clientFor, linkServices, slotFor } from "@/features/public-booking/book-core";
-import { notifyBooked } from "@/features/public-booking/book";
+import { confirmBooked } from "@/features/public-booking/book";
 import { announce, realChangeDeps, type Change, type ChangeDeps } from "@/features/public-booking/change";
 import { moveInCore, requestInCore, slotsFor, stillSeen } from "@/features/public-booking/change-core";
 import { clientActions } from "@/features/public-booking/change-rules";
@@ -32,7 +32,7 @@ export type ActDeps = {
   afterBooked: (tenantId: string, appointmentId: string, now: Date) => Promise<void>;
   change: () => ChangeDeps;
 };
-const realDeps: ActDeps = { afterBooked: notifyBooked, change: realChangeDeps };
+const realDeps: ActDeps = { afterBooked: confirmBooked, change: realChangeDeps };
 
 /** O que precisa sair depois do commit. */
 type After = { booked: string } | { change: Change } | { calendar: string } | null;
@@ -249,7 +249,11 @@ async function afterwards(tenantId: string, after: After, now: Date, deps: ActDe
   if (!after) return;
   try {
     if ("booked" in after) await deps.afterBooked(tenantId, after.booked, now);
-    else if ("change" in after) await announce(tenantId, after.change, now, deps.change());
+    else if ("change" in after) {
+      const change = deps.change();
+      // Remarcação feita: o push sai pela fila de mudanças da agenda, que respeita o silêncio. Pedido toca aqui
+      await announce(tenantId, after.change, now, after.change.kind === "moved" ? { ...change, push: null } : change);
+    }
     else await syncAppointmentSafe(tenantId, after.calendar);
   } catch (e) {
     log("warn", "agenda_ai_after_failed", errCode(e));

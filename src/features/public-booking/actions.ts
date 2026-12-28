@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { staffAuthor } from "@/db/author";
 import { appointments, clients, services, tenants } from "@/db/schema";
@@ -172,7 +172,7 @@ export async function approveInfoAction(id: string): Promise<ApproveInfo | null>
         .innerJoin(clients, eq(clients.id, appointments.clientId))
         .innerJoin(services, eq(services.id, appointments.serviceId))
         .innerJoin(tenants, eq(tenants.id, appointments.tenantId))
-        .where(and(eq(appointments.id, parsed.data), eq(appointments.bookedVia, "public"), eq(appointments.awaitingOwner, true)));
+        .where(and(eq(appointments.id, parsed.data), inArray(appointments.bookedVia, ["public", "ai"]), eq(appointments.awaitingOwner, true)));
       if (!r) return null;
       const when = WHEN.format(r.startsAt).replace("-feira", "").replace(",", "");
       return {
