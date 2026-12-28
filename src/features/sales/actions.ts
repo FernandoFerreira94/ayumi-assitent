@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { withTenant, type Tx } from "@/db/client";
-import { paymentsOnline, productSales } from "@/db/schema";
+import { paymentsOnline, productSales, tenants } from "@/db/schema";
 import { activeAccount } from "@/features/payments/accounts";
 import { MpApiError, MpAuthError } from "@/features/payments/gateway";
 import { mayAskProvider } from "@/features/payments/ask-throttle";
@@ -76,10 +76,21 @@ async function write<T>(run: (tx: Tx, me: Me) => Promise<T>): Promise<ActionResu
   }
 }
 
-export async function sellOptionsAction(): Promise<ActionResult<core.SellOptions>> {
-  return read((tx, me) => {
+/** "mp": QR do Mercado Pago, confirma sozinho; "pix_key": chave própria; "none": falta cadastrar a chave. */
+export type SellData = core.SellOptions & { qr: "mp" | "pix_key" | "none" };
+
+export async function sellOptionsAction(appointmentId?: string): Promise<ActionResult<SellData>> {
+  if (appointmentId && !uuid.safeParse(appointmentId).success) return fail("VALIDATION");
+  return read(async (tx, me) => {
     if (!canAs(me, "payment.register", me.professionalId)) throw new Forbidden();
-    return core.sellOptions(tx, me);
+    const [t] = await tx
+      .select({ mode: tenants.depositMode, key: tenants.pixKey })
+      .from(tenants)
+      .where(eq(tenants.id, me.tenantId));
+    const mp =
+      saleQrEnabled() && t?.mode === "mercadopago" && !!(await activeAccount(tx, me.tenantId, createMercadoPago()));
+    const data = await core.sellOptions(tx, me, new Date(), appointmentId);
+    return { ...data, qr: mp ? "mp" : t?.key ? "pix_key" : "none" };
   });
 }
 

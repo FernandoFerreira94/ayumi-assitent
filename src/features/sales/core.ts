@@ -63,7 +63,7 @@ export type SalePreview = SaleTotals & {
 
 export type SellOptions = {
   products: { id: string; name: string; priceCents: number; stock: number; sold: number }[];
-  today: { id: string; time: string; client: string; service: string; dueCents: number; now: boolean; rent: boolean }[];
+  today: { id: string; time: string; client: string; service: string; dueCents: number; now: boolean; rent: boolean; day?: string }[];
   open: { saleId: string; summary: string; totalCents: number }[];
 };
 
@@ -79,7 +79,9 @@ export type SaleRow = {
 };
 
 export type SaleDetail = SaleRow & {
-  items: { name: string; qty: number; unitCents: number; unitCostCents: number | null }[];
+  items: { productId: string; name: string; qty: number; unitCents: number; unitCostCents: number | null }[];
+  appointmentId: string | null;
+  clientId: string | null;
   productsCents: number;
   discountCents: number;
   serviceCents: number;
@@ -203,12 +205,15 @@ export async function previewSale(tx: Tx, d: SaleDraft): Promise<SalePreview> {
   };
 }
 
+const dayFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit" });
 const timeFmt = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
 
 export async function sellOptions(
   tx: Tx,
   me: Actor & { userId?: string },
   now = new Date(),
+  /** Horário aberto pelo cartão: entra na lista mesmo que não seja de hoje. */
+  includeId?: string,
 ): Promise<SellOptions> {
   const [from, to] = monthRange(todayStr(now).slice(0, 7)).range;
   const list = await tx
@@ -247,8 +252,10 @@ export async function sellOptions(
           .leftJoin(services, eq(services.id, appointments.serviceId))
           .where(
             and(
-              gte(appointments.startsAt, dayFrom),
-              lt(appointments.startsAt, dayTo),
+              or(
+                and(gte(appointments.startsAt, dayFrom), lt(appointments.startsAt, dayTo)),
+                includeId ? eq(appointments.id, includeId) : undefined,
+              ),
               notInArray(appointments.status, ["cancelled", "no_show"]),
               own ? eq(appointments.professionalId, me.professionalId!) : undefined,
             ),
@@ -259,6 +266,7 @@ export async function sellOptions(
     today.push({
       id: r.id,
       time: timeFmt.format(r.startsAt),
+      ...(r.startsAt < dayFrom || r.startsAt >= dayTo ? { day: dayFmt.format(r.startsAt) } : {}),
       client: r.client,
       service: r.service,
       dueCents: await dueOf(tx, r.id, r),
@@ -574,6 +582,7 @@ export async function saleDetail(tx: Tx, saleId: string): Promise<SaleDetail | n
       createdBy: productSales.createdBy,
       seller: sql<string | null>`stock_author_name(${productSales.createdBy})`,
       appointmentId: productSales.appointmentId,
+      clientId: productSales.clientId,
     })
     .from(productSales)
     .leftJoin(clients, eq(clients.id, productSales.clientId))
@@ -595,11 +604,10 @@ export async function saleDetail(tx: Tx, saleId: string): Promise<SaleDetail | n
       .limit(1);
     stockReturned = returned.length > 0;
   }
-  const { appointmentId: _appointment, ...row } = r;
   return {
-    ...row,
+    ...r,
     summary: summaryOf(items),
-    items: items.map((i) => ({ name: i.name, qty: i.qty, unitCents: i.unitCents, unitCostCents: i.unitCostCents })),
+    items: items.map((i) => ({ productId: i.productId, name: i.name, qty: i.qty, unitCents: i.unitCents, unitCostCents: i.unitCostCents })),
     service: a?.service ?? null,
     stockReturned,
   };

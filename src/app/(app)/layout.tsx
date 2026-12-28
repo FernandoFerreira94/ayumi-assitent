@@ -22,6 +22,7 @@ import { iosStoreRequest } from "@/features/install/server";
 import { entryPending } from "@/features/onboarding/server";
 import { needsSetup } from "@/features/team/core";
 import { QuickBook } from "@/features/appointments/QuickBook";
+import { SellHost } from "@/features/sales/ui/SellHost";
 import { RecentActionsHost } from "@/features/recent-actions/RecentActionsHost";
 import { ReturnPrompt } from "@/features/returns/ReturnPrompt";
 import { ConversationHost } from "@/features/messaging/ConversationHost";
@@ -159,6 +160,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       </Suspense>
       <Suspense fallback={null}>
         <QuickBook />
+        <SellHost />
       </Suspense>
       {/* "Últimas ações": o que a própria pessoa fez, com Desfazer, por cima de qualquer tela */}
       <Suspense fallback={null}>

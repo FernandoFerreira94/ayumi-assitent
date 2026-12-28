@@ -16,11 +16,13 @@ export function ProductsTable({
   tintOf,
   onOpen,
   onPurchase,
+  onSell,
 }: {
   products: ProductRow[];
   tintOf: (name: string) => Tint;
   onOpen: (id: string) => void;
   onPurchase: (id: string) => void;
+  onSell?: (id: string) => void;
 }) {
   return (
     <div data-tabela-produtos className="glass overflow-x-auto rounded-[1.75rem]">
@@ -100,7 +102,17 @@ export function ProductsTable({
                 <td className="hidden px-3 py-3 text-right font-semibold tabular-nums xl:table-cell xl:px-4">
                   {p.soldThisMonth}
                 </td>
-                <td className="px-3 py-3 xl:px-4 text-right">
+                <td className="whitespace-nowrap px-3 py-3 xl:px-4 text-right">
+                  {onSell && p.useKind !== "internal" && p.priceCents !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => onSell(p.id)}
+                      aria-label={`Vender ${p.name}`}
+                      className="mr-2 min-h-11 rounded-full bg-soft px-4 text-base font-bold text-primary-text"
+                    >
+                      Vender
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => onPurchase(p.id)}
