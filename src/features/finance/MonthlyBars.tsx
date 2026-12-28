@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatBRL } from "@/lib/dates";
+import { EXPENSE, INCOME } from "./chart-colors";
 import type { MonthPoint } from "./insights";
 
-// Mesmas famílias do ServicePie (ganhos x despesas); validadas no tema claro (scripts do dataviz).
-const INCOME = "#6250d6";
-const EXPENSE = "#b3402f";
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const short = (ym: string) => MONTHS[Number(ym.slice(5, 7)) - 1];
 
