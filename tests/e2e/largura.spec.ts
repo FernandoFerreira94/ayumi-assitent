@@ -50,6 +50,7 @@ test("? abre a lista de atalhos do teclado", async ({ page }) => {
 
 test("a coluna não fica presa nos 520 px do celular", async ({ page }) => {
   await page.goto("/ajustes");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   // boundingBox não espera: sem isto, pegar o <main> no meio da troca do loading dá null
   const main = page.locator("main").first();
   await expect(main).toBeVisible();
@@ -178,6 +179,7 @@ test("Serviços no desktop vira tabela com o mês", async ({ page }) => {
 
 test("Ajustes no desktop: a lista sozinha; cada seção abre sozinha com seta de voltar", async ({ page }) => {
   await page.goto("/ajustes");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   await expect(page.getByRole("tab", { name: "Conexões" })).toBeVisible();
   // Conexões abrem em acordeão também no desktop
   await page.locator("#ajuste-whatsapp").click();

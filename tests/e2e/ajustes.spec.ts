@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures";
 
 test("Ajustes em abas: cada linha abre a sua seção e a seta volta para a mesma aba", async ({ page }) => {
   await page.goto("/ajustes");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   for (const [aba, query, row, title] of [
     ["Atendimento", "atendimento", "Mensagens para o cliente", "Mensagens"],
     ["Atendimento", "atendimento", "Expediente", "Expediente"],
@@ -20,6 +21,7 @@ test("Ajustes em abas: cada linha abre a sua seção e a seta volta para a mesma
 
 test("Conexões abrem em acordeão ali mesmo, um por vez, com o estado na linha", async ({ page }) => {
   await page.goto("/ajustes");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   await expect(page.getByRole("tab", { name: "Conexões" })).toHaveAttribute("aria-selected", "true");
   const whatsapp = page.locator("#ajuste-whatsapp");
   const calendarios = page.locator("#ajuste-calendarios");
@@ -44,6 +46,7 @@ test("Conexões abrem em acordeão ali mesmo, um por vez, com o estado na linha"
 
 test("Notificações em acordeão: liga a localização e o selo acompanha", async ({ page }) => {
   await page.goto("/ajustes");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   const notif = page.locator("#ajuste-notificacoes");
   await expect(notif.locator("[data-tone]")).toBeVisible();
   await notif.click();
@@ -67,6 +70,7 @@ test("Notificação sem texto longo nem aviso de teste; Ajustes sem histórico d
   await expect(page.getByRole("heading", { name: "Notificação" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Enviar aviso de teste" })).toHaveCount(0);
   await page.goto("/ajustes?aba=conta");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   await expect(page.getByRole("button", { name: "Verificar atualização" })).toBeVisible();
   await expect(page.getByText("O que mudou")).toHaveCount(0);
 });
@@ -107,6 +111,7 @@ test("Meu perfil mostra o e-mail da conta para a dona e para a gerente", async (
 
 test("Ajustes tem os links de Política de privacidade e Termos do site público", async ({ page }) => {
   await page.goto("/ajustes?aba=conta");
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
   const legal = page.getByRole("navigation", { name: "Documentos legais" });
   await expect(legal.getByRole("link", { name: "Política de privacidade" })).toHaveAttribute(
     "href",
