@@ -8,6 +8,9 @@ vi.mock("@/lib/writable", () => ({
   writableOrReadOnly: async () => ({ ok: true, tenantId: h.tenantId, userId: "u1", userName: "Ana", role: h.role, professionalId: null }),
 }));
 
+const applyReservedGrant = vi.hoisted(() => vi.fn());
+vi.mock("@/features/billing/trial-grant", () => ({ applyReservedGrant }));
+
 const url = process.env.DATABASE_URL;
 const d = url ? describe : describe.skip;
 
@@ -56,5 +59,12 @@ d("Meu perfil e Estabelecimento salvam sem apagar um ao outro (Postgres real)", 
     const fd = form([["name", "Outro"], ["segments", "barbeiro"]]);
     expect(await actions.saveEstablishment(null, fd)).toMatchObject({ ok: false, code: "FORBIDDEN" });
     expect(await row()).toMatchObject({ name: "Studio", owner_name: "Ana" });
+  });
+
+  it("telefone salvo no Estabelecimento aplica os dias reservados", async () => {
+    applyReservedGrant.mockClear();
+    const fd = form([["name", "Studio"], ["businessPhone", "(11) 98765-4321"], ["segments", "colorista"]]);
+    expect(await actions.saveEstablishment(null, fd)).toMatchObject({ ok: true });
+    expect(applyReservedGrant).toHaveBeenCalledWith(A);
   });
 });

@@ -12,6 +12,7 @@ import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { syncHolidaysSafe } from "@/features/holidays/run";
 import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
+import { applyReservedGrant } from "@/features/billing/trial-grant";
 import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, establishmentInput, personInput } from "./schema";
@@ -51,7 +52,10 @@ export async function saveEstablishment(_prev: ActionResult | null, form: FormDa
     segments: form.getAll("segments"),
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
-  return updateTenant(me.tenantId, p.data);
+  const res = await updateTenant(me.tenantId, p.data);
+  // Dias grátis reservados pelo dono do produto para este telefone
+  if (res.ok && p.data.businessPhone) await applyReservedGrant(me.tenantId);
+  return res;
 }
 
 async function updateTenant(tenantId: string, set: Partial<typeof tenants.$inferInsert>): Promise<ActionResult> {
@@ -109,6 +113,9 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
       .where(eq(tenants.id, tenantId));
     if (addr.address) await syncHolidaysSafe(tenantId);
     revalidatePath("/", "layout");
+    revalidatePath("/perfil");
+    // Dias grátis reservados pelo dono do produto, pelo telefone ou pelo e-mail desta conta
+    await applyReservedGrant(tenantId);
     if (firstTime && p.data.businessPhone) {
       const phone = p.data.businessPhone;
       const first = person.data.firstName;

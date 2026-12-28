@@ -19,6 +19,7 @@
     "eval:suporte": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-suporte-ia.ts",
     "eval:chamados": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-chamados-ia.ts",
     "eval:frases": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-frases.ts",
+    "eval:dono": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/eval-comandos-dono.ts",
     "icons": "tsx --require ./scripts/ignore-css.cjs scripts/icons.tsx",
     "icons:app": "tsx --require ./scripts/ignore-css.cjs scripts/app-icons.tsx",
     "site:3d": "node scripts/site-3d.mjs",

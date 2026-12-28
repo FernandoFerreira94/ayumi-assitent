@@ -5,7 +5,7 @@ import ts from "typescript";
 
 /** Fora: página do cliente, login, entrada, /admin e peças da biblioteca. */
 const FORA =
-  /\/admin|liquid-glass|app\/(s|p|c|login|convite|entrar|redefinir-senha|sem-acesso|assinar|primeiro-acesso|boas-vindas|mapa|\(print\))\/|global-error|not-found|features\/onboarding|team\/setup|AdminTicketSheet|SuggestionCard|NoticeComposer|SupportPhoneForm|suporte-ia|PayClient|PayPage|features\/ajuda-acoes/;
+  /\/admin|liquid-glass|app\/(s|p|c|login|convite|entrar|redefinir-senha|sem-acesso|assinar|primeiro-acesso|boas-vindas|mapa|\(print\))\/|global-error|not-found|features\/onboarding|team\/setup|AdminTicketSheet|SuggestionCard|NoticeComposer|SupportPhoneForm|suporte-ia|comandos-dono\/ui|PayClient|PayPage|features\/ajuda-acoes/;
 const TAG = /^(button|\w*(Button|Botao|Trigger|Btn)\w*|Gatilho|GlassMenuItem)$/;
 
 export type BotaoDoCodigo = { onde: string; nomes: string[]; ajuda: string | null };
