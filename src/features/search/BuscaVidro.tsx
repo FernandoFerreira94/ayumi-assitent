@@ -6,6 +6,7 @@ import "@/components/ui/vidro-motor";
 import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from "@/components/liquid-glass/glass-search";
 import { BotaoLink } from "@/components/ui/Botao";
 import { Mascot } from "@/components/brand/Mascot";
+import { useGlassPreview } from "@/features/glass/useGlass";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { CLEAR } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
@@ -45,6 +46,7 @@ export function BuscaVidro({
 }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
+  const previa = useGlassPreview();
   const [query, setQuery] = useState("");
   const [layer, setLayer] = useState<string | null>(null);
   const { ask, failed } = useData();
@@ -125,7 +127,7 @@ export function BuscaVidro({
         className="busca-vidro w-full! shrink-0"
         empty={
           <span className="grid justify-items-center gap-3">
-            <Mascot mood="thinking" size={64} season={null} />
+            <Mascot mood={previa ? "curioso" : "thinking"} objeto={previa ? "lupa" : undefined} size={64} season={null} />
             {typed ? (
               <>
                 <b className="text-base">{failed ? "Nenhuma tela" : "Nada"} com &ldquo;{typed}&rdquo;</b>

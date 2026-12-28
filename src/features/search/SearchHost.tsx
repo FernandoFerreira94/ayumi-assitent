@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { lazy, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { Mascot } from "@/components/brand/Mascot";
+import { useGlassPreview } from "@/features/glass/useGlass";
 import { BotaoLink } from "@/components/ui/Botao";
 import { CampoBusca } from "@/components/ui/CampoBusca";
 import { FecharVidro, SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
@@ -172,6 +173,7 @@ function ScreenSearch({
 }: PanelProps & { baixo?: boolean; comDados?: boolean }) {
   const pick = usePick(onClose);
   const listId = useId();
+  const previa = useGlassPreview();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [filtro, setFiltro] = useState<Filtro | null>(null);
@@ -309,7 +311,7 @@ function ScreenSearch({
         <div className="grid shrink-0 justify-items-center gap-3 px-2 py-4 text-center">
           {/* Com o teclado aberto a arte sai, para o texto e o botão caberem */}
           <span className={baixo ? "[html[data-kb]_&]:hidden" : undefined}>
-            <Mascot mood="thinking" size={72} season={null} />
+            <Mascot mood={previa ? "curioso" : "thinking"} objeto={previa ? "lupa" : undefined} size={72} season={null} />
           </span>
           <p className="text-lg font-bold">
             {term ? <>Ainda não tem &ldquo;{term}&rdquo;</> : "Nada por aqui ainda"}

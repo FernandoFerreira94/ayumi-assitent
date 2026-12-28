@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
-import { FEEDBACK_MOOD, type FeedbackKind } from "@/components/brand/moods";
+import { FEEDBACK_MOOD, type FeedbackMood } from "@/components/brand/moods";
 import {
   createToaster,
   GlassToast,
@@ -14,7 +14,7 @@ import {
 } from "@/components/liquid-glass/glass-toast";
 import { setToastSink } from "./toast-sink";
 
-type Data = { mood: FeedbackKind };
+type Data = { mood: FeedbackMood };
 
 /** Os mesmos avisos do notify, na pilha de vidro. Só existe para a conta com a chave. */
 export function GlassToasts() {

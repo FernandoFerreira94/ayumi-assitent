@@ -115,6 +115,10 @@ export function PaymentSheet({
       notify.undoable(
         pick.choice === "full" ? "Pagamento marcado" : pick.choice === "deposit" ? "Sinal marcado" : "Voltou para a pagar",
         undo,
+        undefined,
+        "success",
+        // Só dinheiro que entrou comemora; "voltou para a pagar" não
+        pick.choice === "full" || pick.choice === "deposit" ? "recebeu" : undefined,
       );
     });
   }

@@ -1,4 +1,4 @@
-import type { FeedbackKind } from "@/components/brand/moods";
+import type { FeedbackKind, FeedbackMood } from "@/components/brand/moods";
 
 export type ToastPayload = {
   kind: FeedbackKind;
@@ -8,8 +8,8 @@ export type ToastPayload = {
   action?: { label: string; onClick: () => void };
   cancel?: { label: string; onClick: () => void };
   id?: string | number;
-  /** Expressão da Bolha quando difere do tipo (convite). */
-  mood?: FeedbackKind;
+  /** Expressão da Bolha quando difere do tipo (convite, pagamento, cancelamento). */
+  mood?: FeedbackMood;
 };
 
 /** Quem mostra os avisos no lugar do Sonner (hoje, a pilha em vidro). */
