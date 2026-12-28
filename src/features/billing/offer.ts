@@ -1,16 +1,13 @@
 /**
- * Proposta de quem vai cancelar: 7 dias grátis e 15% em uma mensalidade. Só tipos vêm do banco: a tela também usa
+ * Proposta de quem vai cancelar: 20% em uma mensalidade, sem mudar a data e sem pausar. Só tipos vêm do banco: a tela também usa
  * as constantes daqui.
  */
 import type { billingSubscriptions, PendingPlanChange } from "@/db/schema";
 import { autoAgendaPriceCents } from "./plans";
 
-export const OFFER_DAYS = 7;
-export const OFFER_PERCENT = 15;
-/** O Mercado Pago cancela a assinatura pausada há 90 dias: a nova cobrança fica a no máximo isto de agora. */
-export const OFFER_MAX_AHEAD_DAYS = 85;
-
-const DAY_MS = 86_400_000;
+export const OFFER_PERCENT = 20;
+/** O Mercado Pago só aplica o valor novo em cobrança ainda não gerada: a troca é feita antes do dia dela. */
+export const OFFER_MIN_AHEAD_MS = 86_400_000;
 
 export type OfferSub = Pick<
   typeof billingSubscriptions.$inferSelect,
@@ -55,8 +52,7 @@ export function offerFor(
 ): { fullCents: number; discountedCents: number } | null {
   if (c.usedBefore || c.inCourtesy) return null;
   if (s.interval !== "month" || s.status !== "active" || s.cancelAtPeriodEnd) return null;
-  const anchor = s.nextPaymentAt ?? s.currentPeriodEnd ?? now;
-  const charge = Math.max(anchor.getTime(), now.getTime()) + OFFER_DAYS * DAY_MS;
-  if (charge - now.getTime() > OFFER_MAX_AHEAD_DAYS * DAY_MS) return null;
+  const charge = s.nextPaymentAt ?? s.currentPeriodEnd;
+  if (!charge || charge.getTime() - now.getTime() <= OFFER_MIN_AHEAD_MS) return null;
   return { fullCents: s.amountCents, discountedCents: discountedCents(s) };
 }

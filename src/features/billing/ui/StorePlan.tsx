@@ -6,7 +6,7 @@ import { BotaoLink } from "@/components/ui/Botao";
 import { DeleteAccountSheet } from "@/features/salon/DeleteAccountSheet";
 import { ExportDataButton } from "@/features/salon/ExportDataButton";
 import type { PlanView } from "../view";
-import { OFFER_DAYS } from "../offer";
+import { OFFER_PERCENT } from "../offer";
 import { CancelFlow } from "./CancelFlow";
 import { Includes, INCLUDES } from "./PlanDetailSheet";
 import { fmtPlanDate, storePlanBadge } from "./status-line";
@@ -94,7 +94,7 @@ export function StorePlan({ view, android = false }: { view: PlanView; android?:
         offer={view.offer}
         store={android ? "android" : "ios"}
         // O fluxo já atualiza a tela; o cartão "Que bom que você ficou" mostra preço e fica de fora
-        onStayed={() => notify.success(`Seus ${OFFER_DAYS} dias grátis já começaram`)}
+        onStayed={() => notify.success(`Seu desconto de ${OFFER_PERCENT}% já está valendo`)}
       />
     </div>
   );
