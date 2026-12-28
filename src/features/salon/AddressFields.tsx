@@ -20,7 +20,7 @@ export const ADDRESS_FIELD_ERRORS: Record<string, string> = {
 };
 
 /**
- * Campos do endereço com a busca de CEP: servem ao sheet de Meu perfil e à tela aberta do primeiro acesso.
+ * Campos do endereço com a busca de CEP: servem ao sheet de Ajustes > Estabelecimento e à tela aberta do primeiro acesso.
  * `error` é o nome do campo com problema (cep, street, number...); a mensagem sai daqui.
  */
 export function AddressFields({

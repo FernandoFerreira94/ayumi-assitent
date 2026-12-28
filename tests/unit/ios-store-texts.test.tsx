@@ -2,7 +2,6 @@ import { setGlass } from "@/features/glass/useGlass";
 import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PlanView } from "@/features/billing/view";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/features/billing/actions", () => ({ restartAccountAction: vi.fn() }));
@@ -10,7 +9,6 @@ vi.mock("@/features/salon/actions", () => ({ saveFeatures: vi.fn() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { success: vi.fn(), error: vi.fn(), problem: vi.fn() } }));
 
 import { AccountClosed } from "@/features/billing/ui/AccountClosed";
-import { ProfilePlanCard } from "@/features/billing/ui/ProfilePlanCard";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { TopBanner } from "@/features/shell/TopBanner";
 import { SeatUpgradeSheet } from "@/features/team/SeatUpgradeSheet";
@@ -29,24 +27,6 @@ const safari = () => device(SAFARI);
 const text = () => document.body.textContent;
 afterEach(() => vi.restoreAllMocks());
 
-const view = (state: PlanView["state"]): PlanView => ({
-  accountPlan: "individual",
-  state,
-  planId: null,
-  interval: null,
-  amountCents: null,
-  nextPaymentAt: null,
-  currentPeriodEnd: null,
-  autoAgenda: false,
-  courtesyUntil: null,
-  offer: null,
-  discountFullCents: null,
-  readOnlyUntil: null,
-  trialEndsAt: "2027-01-07T12:00:00.000Z",
-  readOnlyReason: null,
-  cancelAtPeriodEnd: false,
-  defaultPayerEmail: "dona@exemplo.test",
-});
 
 const seat = (limit: number, billingOn: boolean, canManage = true) => (
   <SeatUpgradeSheet open onOpenChange={() => {}} limit={limit} billingOn={billingOn} canManage={canManage} />
@@ -111,16 +91,6 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
     expect(html).not.toMatch(/Assinar|\/assinar/);
   });
 
-  for (const [state, badge] of [["off", "Ativo"], ["none", "Ativo"], ["trial", "Em teste até 07/01"]] as const) {
-    it(`Meu perfil (${state}): ${badge} e Ver meu plano`, () => {
-      iosApp();
-      render(<ProfilePlanCard view={view(state)} />);
-      expect(screen.getByText(badge)).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Ver meu plano" })).toBeInTheDocument();
-      expect(text()).not.toMatch(FORBIDDEN);
-    });
-  }
-
   it("aviso de lançamento não aparece", () => {
     iosApp();
     const { container } = render(<LaunchNotice />);
@@ -131,7 +101,6 @@ describe("app do iPhone: telas sem preço nem convite a assinar", () => {
     const html = [
       <LaunchNotice key="1" iosStore />,
       <TopBanner key="2" text="Conta só para consulta." cta="Reativar" iosStore />,
-      <ProfilePlanCard key="3" view={view("off")} iosStore />,
       <AccountClosed key="5" closedAt={null} planName="Individual" amountCents={3990} interval="month" iosStore />,
     ]
       .map((el) => renderToString(el))
@@ -148,19 +117,17 @@ describe("Safari no iPhone e PWA: igual a antes", () => {
     expect(text()).toMatch(/R\$/);
   });
 
-  it("conta encerrada, faixa, perfil e aviso", () => {
+  it("conta encerrada, faixa e aviso", () => {
     safari();
     render(
       <>
         {closed}
         <TopBanner text="x" cta="Assinar" />
-        <ProfilePlanCard view={view("off")} />
         <LaunchNotice />
       </>,
     );
     expect(screen.getByText("Bubbly Individual")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
-    expect(screen.getAllByRole("link", { name: "Ver planos" })).toHaveLength(1);
     expect(screen.getByRole("note")).toHaveTextContent("Grátis até 31/12");
   });
 
