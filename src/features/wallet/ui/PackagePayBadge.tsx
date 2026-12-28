@@ -186,7 +186,7 @@ export function PackagePayBadge({
               <Botao type="button" disabled={pending} onClick={back} className={btnGlass}>
                 Voltar
               </Botao>
-              <Botao type="button" disabled={pending || !method} onClick={received} className={btnTint}>
+              <Botao data-ajuda="confirmar-recebido" type="button" disabled={pending || !method} onClick={received} className={btnTint}>
                 {pending ? "Salvando…" : "Confirmar"}
               </Botao>
             </div>

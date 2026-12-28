@@ -12,6 +12,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | agenda-ia | ai, billing, bolha, messaging, public-booking, team | admin, settings | ai_agent_config, ai_agent_levels, ai_conversations, ai_guest_messages, ai_runs, ai_usage, platform_ai_agent, tenants |
 | ai | — | agenda-ia, suporte-ia | — |
 | appointment-history | notifications, push, reminders, team, waitlist | appointments, notifications, recent-actions, worker | appointment_events, appointments, clients, professionals, tenants |
+| ajuda-acoes | native | — (só o layout do app) | — |
 | appointments | appointment-history, blocks, calendar, calendar-feed, clients, conferencia, consumption, fichas, finance, fixed-slots, google, hours, management, messaging, owner-notices, payments, reminders, reschedule-offers, returns, services, team, waitlist, wallet, whatsapp | atalhos, blocks, calendar, calendar-feed, clients, conferencia, consumption, dashboard, deposit-proofs, finance, fixed-slots, google, hours, messaging, notifications, payments, public-booking, push, recent-actions, reminders, reschedule-offers, returns, salon, search, services, shell, siri, team, waitlist, wallet, worker | appointment_services, appointments, client_ledger, clients, fixed_slots, messages, payments_online, professionals, reschedule_offers, services, tenants |
 | atalhos | appointments, team | api, siri, widget | api_tokens |
 | auth | welcome | welcome | — |

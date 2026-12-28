@@ -167,6 +167,7 @@ export function MercadoPagoSheet({
               Cancelar
             </LinkButton>
             <button
+              data-ajuda="desconectar-mp"
               type="button"
               className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
               disabled={busy}
@@ -178,7 +179,7 @@ export function MercadoPagoSheet({
           </div>
         </div>
       ) : (
-        <button type="button" className="ao-texto text-fail" onClick={() => setConfirming(true)}>
+        <button data-ajuda="desconectar-mp" type="button" className="ao-texto text-fail" onClick={() => setConfirming(true)}>
           Desconectar
         </button>
       )}

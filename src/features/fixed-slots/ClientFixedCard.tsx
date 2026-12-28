@@ -158,6 +158,7 @@ export function ClientFixedCard({
       {slot.misses.length ? (
         <>
           <button
+            data-ajuda=""
             type="button"
             aria-expanded={showMisses}
             onClick={() => setShowMisses((v) => !v)}

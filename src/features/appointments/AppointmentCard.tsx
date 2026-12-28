@@ -531,6 +531,7 @@ export function AppointmentCard({
       {/* Ação principal grande; abaixo, todas as outras à vista (sem "Mais") */}
       {action === "confirm" ? (
         <Botao
+          data-ajuda="confirmar-horario"
           type="button"
           disabled={pending}
           aria-haspopup="dialog"
@@ -552,6 +553,7 @@ export function AppointmentCard({
         </Botao>
       ) : action === "cancel" ? (
         <Botao
+          data-ajuda="cancelar-horario"
           type="button"
           disabled={pending}
           aria-haspopup="dialog"
@@ -563,6 +565,7 @@ export function AppointmentCard({
         </Botao>
       ) : action === "conclude" ? (
         <Botao
+          data-ajuda="concluir-horario"
           type="button"
           disabled={pending}
           onClick={() => change("done", status)}
@@ -628,6 +631,7 @@ export function AppointmentCard({
               {busy === "no_show" ? "Salvando…" : "Faltou"}
             </button>
             <button
+              data-ajuda="cancelar-horario"
               type="button"
               disabled={pending}
               aria-haspopup="dialog"
@@ -716,6 +720,7 @@ export function AppointmentCard({
               {busy === "no_show" ? "Salvando…" : "Faltou"}
             </Botao>
             <Botao
+              data-ajuda="cancelar-horario"
               type="button"
               disabled={pending}
               aria-haspopup="dialog"

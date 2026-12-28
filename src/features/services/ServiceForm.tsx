@@ -450,6 +450,7 @@ export function ServiceForm({
             Duplicar
           </Botao>
           <Botao
+            data-ajuda="excluir-servico"
             type="button"
             onClick={() => (askDelete ? onDelete(service) : setAskDelete(true))}
             className="btn-glass min-h-12 rounded-full px-3 text-sm font-bold text-fail"

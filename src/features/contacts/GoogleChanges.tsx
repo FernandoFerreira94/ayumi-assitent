@@ -110,6 +110,7 @@ export function GoogleChanges() {
                 ) : null}
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <button
+                    data-ajuda="atualizar-contato"
                     type="button"
                     disabled={pending}
                     onClick={() => resolve([w], true)}

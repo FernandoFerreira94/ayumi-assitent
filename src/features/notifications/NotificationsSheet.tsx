@@ -429,6 +429,7 @@ function AvisoRow({
           </Link>
           <div className="flex gap-2 pt-3">
             <Botao
+              data-ajuda="recusar-pedido"
               type="button"
               onClick={() => onDecide("refuse")}
               disabled={!!deciding}

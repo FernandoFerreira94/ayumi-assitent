@@ -62,7 +62,7 @@ export function BringClientsCard({
       </ul>
       <div className="grid gap-1">
         <PrimaryButton onClick={onPick}>Escolher contatos</PrimaryButton>
-        <LinkButton onClick={onSkip}>{mode === "entry" ? "Agora não" : "Recusar"}</LinkButton>
+        <LinkButton data-ajuda="" onClick={onSkip}>{mode === "entry" ? "Agora não" : "Recusar"}</LinkButton>
         {mode === "entry" ? <Fine>Os clientes que você trouxer passam a fazer parte do cadastro do salão.</Fine> : null}
       </div>
     </div>

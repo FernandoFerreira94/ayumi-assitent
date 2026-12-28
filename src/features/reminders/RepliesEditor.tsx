@@ -153,6 +153,7 @@ export function RepliesEditor({
         <div onMouseDown={keepFocus} className={`grid items-center gap-2 pt-1 ${panel ? "grid-cols-[1fr_1.7fr]" : ""}`}>
           {panel ? (
             <Botao
+              data-ajuda="desfazer-texto"
               type="button"
               onClick={onClose}
               disabled={!dirty}

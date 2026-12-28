@@ -226,6 +226,7 @@ export function DepositModeCard({
                   Cancelar
                 </Botao>
                 <button
+                  data-ajuda="desconectar-mp"
                   type="button"
                   className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
                   disabled={busy === "off"}
@@ -238,6 +239,7 @@ export function DepositModeCard({
             </div>
           ) : (
             <Botao
+              data-ajuda="desconectar-mp"
               type="button"
               className="btn-glass min-h-11 rounded-full px-4 text-sm font-bold"
               onClick={() => setConfirming(true)}

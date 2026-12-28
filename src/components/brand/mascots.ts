@@ -111,6 +111,3 @@ export const MASCOT_STORAGE = "mimo-mascot";
 
 /** Script do <head>: aplica o tema salvo no aparelho antes da primeira pintura. O login é sempre da Bolha. */
 export const mascotGate = `try{var m=localStorage.getItem("${MASCOT_STORAGE}");if(location.pathname.indexOf("/login")!==0&&m&&/^[a-z]+$/.test(m)&&m!=="${DEFAULT_MASCOT}")document.documentElement.dataset.mascot=m}catch(e){}`;
-
-/** Prancha de 28/12: entram no seletor só na conta da prévia; quem já tiver um deles salvo é desenhado igual. */
-export const NOVOS: readonly MascotKind[] = ["careca", "bigode", "dreads", "black", "ondas", "flor", "perola", "pompom"];

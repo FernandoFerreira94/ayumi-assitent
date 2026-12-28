@@ -250,6 +250,7 @@ export function ClientRow({
           Editar
         </button>
         <button
+          data-ajuda="excluir-cliente"
           type="button"
           tabIndex={x > 0 ? 0 : -1}
           onClick={() => {
@@ -273,6 +274,7 @@ export function ClientRow({
         style={{ width: Math.max(-x, 0), transition: dragging ? "none" : "width 0.32s var(--spring)" }}
       >
         <button
+          data-ajuda="excluir-cliente"
           type="button"
           tabIndex={x < 0 ? 0 : -1}
           onClick={() => {
@@ -883,7 +885,7 @@ export function ClientCardContent({
           <Botao type="button" onClick={onEdit} className={`btn-glass ${action}`}>
             Editar
           </Botao>
-          <Botao type="button" onClick={onDelete} className={`btn-glass ${action} text-fail`}>
+          <Botao data-ajuda="excluir-cliente" type="button" onClick={onDelete} className={`btn-glass ${action} text-fail`}>
             Excluir
           </Botao>
         </div>
