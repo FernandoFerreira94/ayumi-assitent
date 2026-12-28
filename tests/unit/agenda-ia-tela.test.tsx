@@ -33,9 +33,9 @@ describe("Ajustes > Agenda automática", () => {
   it("escolher o jeito de falar grava e muda o exemplo", async () => {
     render(<AgentScreen view={view()} />);
     await userEvent.click(screen.getByRole("button", { name: /Jeito de falar/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "Fofinha" }));
-    expect(save).toHaveBeenCalledWith({ tone: "fofinha" });
-    expect(screen.getByText(/horarinho/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Delicada" }));
+    expect(save).toHaveBeenCalledWith({ tone: "delicada" });
+    expect(screen.getByText(/Claro, com prazer/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Nenhum" }));
     expect(save).toHaveBeenCalledWith({ emoji: "nenhum" });
   });

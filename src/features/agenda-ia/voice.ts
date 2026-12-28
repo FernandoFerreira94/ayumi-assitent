@@ -1,17 +1,17 @@
 // Jeito de falar da Bubbly (puro, usado na tela e no pedido ao modelo). Muda o tom, nunca o que ela pode fazer.
-export const TONES = ["acolhedora", "fofinha", "animada", "direta", "formal"] as const;
+export const TONES = ["acolhedora", "delicada", "animada", "direta", "formal"] as const;
 export type Tone = (typeof TONES)[number];
 export const EMOJIS = ["nenhum", "poucos", "bastante"] as const;
 export type Emoji = (typeof EMOJIS)[number];
 export type Voice = { tone: Tone; emoji: Emoji };
 export const DEFAULT_VOICE: Voice = { tone: "acolhedora", emoji: "poucos" };
 
-export const TONE_LABEL: Record<Tone, string> = { acolhedora: "Acolhedora", fofinha: "Fofinha", animada: "Animada", direta: "Direta", formal: "Formal" };
+export const TONE_LABEL: Record<Tone, string> = { acolhedora: "Acolhedora", delicada: "Delicada", animada: "Animada", direta: "Direta", formal: "Formal" };
 export const EMOJI_LABEL: Record<Emoji, string> = { nenhum: "Nenhum", poucos: "Poucos", bastante: "Bastante" };
 
 const TONE_PROMPT: Record<Tone, string> = {
   acolhedora: "acolhedor, gentil e simples",
-  fofinha: "carinhoso e delicado, pode usar diminutivos (horarinho, rapidinho), sem exagero",
+  delicada: "delicado e atencioso, palavras suaves, sempre profissional, sem apelidos nem diminutivos",
   animada: "animado e positivo, frases vivas",
   direta: "direto e educado, o mínimo de palavras",
   formal: "formal, trate por senhor ou senhora, sem gírias",
@@ -25,7 +25,7 @@ export const voiceLine = (v: Voice) => `Jeito de falar: ${TONE_PROMPT[v.tone]}. 
 
 const SAMPLE: Record<Tone, string> = {
   acolhedora: "Claro! Tenho quarta às 9h ou às 10h. Qual fica melhor para você?",
-  fofinha: "Claro, amore! Tenho um horarinho quarta às 9h ou às 10h. Qual você prefere?",
+  delicada: "Claro, com prazer. Posso reservar quarta às 9h ou às 10h. Qual horário fica melhor para você?",
   animada: "Oba! Quarta tem 9h ou 10h. Qual vai ser?",
   direta: "Quarta: 9h ou 10h. Qual?",
   formal: "Pois não. Há horário na quarta às 9h ou às 10h. Qual o senhor ou a senhora prefere?",

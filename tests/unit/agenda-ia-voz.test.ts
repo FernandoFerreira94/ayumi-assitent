@@ -29,7 +29,7 @@ describe("jeito de falar da Bubbly", () => {
     expect(preview({ tone: "direta", emoji: "nenhum" })).not.toMatch(/\p{Extended_Pictographic}/u);
   });
   it("a tela grava só valores da lista", () => {
-    expect(agentPatchSchema.safeParse({ tone: "fofinha", emoji: "bastante", rulesOn: false }).success).toBe(true);
+    expect(agentPatchSchema.safeParse({ tone: "delicada", emoji: "bastante", rulesOn: false }).success).toBe(true);
     expect(agentPatchSchema.safeParse({ tone: "brava" }).success).toBe(false);
     expect(agentPatchSchema.safeParse({ emoji: "muitos" }).success).toBe(false);
   });

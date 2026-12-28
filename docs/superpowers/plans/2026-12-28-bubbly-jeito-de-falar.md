@@ -11,7 +11,7 @@
 **Spec:** docs/superpowers/specs/2026-12-28-bubbly-jeito-de-falar-design.md
 
 ## Global Constraints
-- Tons: `acolhedora` (padrão) | `fofinha` | `animada` | `direta` | `formal`. Emojis: `nenhum` | `poucos` (padrão) | `bastante`.
+- Tons: `acolhedora` (padrão) | `delicada` | `animada` | `direta` | `formal`. Emojis: `nenhum` | `poucos` (padrão) | `bastante`.
 - `rules_on` nasce `true` (quem já tem recado continua igual).
 - Migration só acrescenta colunas; merge só com ok do usuário.
 
@@ -33,8 +33,8 @@
 ### Task 2: tela
 **Files:** Create `agenda-ia/ui/VoiceSheet.tsx`; Modify `ui/AgentScreen.tsx`, `ajuda-acoes/catalogo/conta.ts`; Test `tests/unit/agenda-ia-tela.test.tsx`.
 **Interfaces (Consumes):** `preview`, `TONE_LABEL`, `EMOJI_LABEL`, `saveAgentAction`.
-- [ ] Teste: tocar em "Fofinha" grava `{ tone: "fofinha" }` e muda o exemplo; desligar "Minhas regras" grava `{ rulesOn: false }`; o botão "Minhas regras" abre o texto.
+- [ ] Teste: tocar em "Delicada" grava `{ tone: "delicada" }` e muda o exemplo; desligar "Minhas regras" grava `{ rulesOn: false }`; o botão "Minhas regras" abre o texto.
 - [ ] Ver falhar, implementar, ver passar, commit.
 
 ### Task 3: IA real e docs
-- [ ] `scripts/agenda-humana.ts` aceita `jeitoDaBubbly` no caso; dois casos novos (fofinha, formal). Ficha `docs/modulos/agenda-automatica.md`, `graphify update .`, push dispara a bateria; PR novo.
+- [ ] `scripts/agenda-humana.ts` aceita `jeitoDaBubbly` no caso; dois casos novos (delicada, formal). Ficha `docs/modulos/agenda-automatica.md`, `graphify update .`, push dispara a bateria; PR novo.

@@ -73,9 +73,9 @@ d("Agenda automática: acesso, configuração e limites (Postgres real)", () => 
   it("grava o jeito de falar sem mexer no resto; conta sem linha lê os padrões", async () => {
     expect(await inA((tx) => config.loadAgentConfig(tx, A))).toMatchObject({ tone: "acolhedora", emoji: "poucos", rulesOn: true });
     await inA((tx) => config.saveAgentConfig(tx, A, ADMIN, { guestsOn: true, levels: { book: "off" } }));
-    await inA((tx) => config.saveAgentConfig(tx, A, ADMIN, { tone: "fofinha" }));
+    await inA((tx) => config.saveAgentConfig(tx, A, ADMIN, { tone: "delicada" }));
     await inA((tx) => config.saveAgentConfig(tx, A, ADMIN, { rulesOn: false }));
-    expect(await inA((tx) => config.loadAgentConfig(tx, A))).toMatchObject({ tone: "fofinha", emoji: "poucos", rulesOn: false, guestsOn: true, levels: { book: "off" } });
+    expect(await inA((tx) => config.loadAgentConfig(tx, A))).toMatchObject({ tone: "delicada", emoji: "poucos", rulesOn: false, guestsOn: true, levels: { book: "off" } });
     await expect(db`update ai_agent_config set tone = 'brava' where tenant_id = ${A}`).rejects.toThrow();
   });
 
