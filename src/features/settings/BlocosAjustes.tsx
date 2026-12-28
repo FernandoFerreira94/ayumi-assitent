@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { GlassFill } from "@/components/ui/GlassFill";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { useGlass } from "@/features/glass/useGlass";
 
@@ -36,39 +34,5 @@ export function BlocoMiolo({
         {selo}
       </span>
     </>
-  );
-}
-
-/** Linha de Ajustes que é um link; `children` é o miolo de linha, usado sem o vidro. */
-export function LinhaAjuste({
-  id,
-  href,
-  bloco,
-  children,
-}: {
-  id: string;
-  href: string;
-  bloco: ReactNode;
-  children: ReactNode;
-}) {
-  const glass = useGlass();
-  return (
-    <li className={glass ? "contents" : undefined}>
-      <Link
-        id={id}
-        href={href}
-        data-glass-host={glass ? "" : undefined}
-        className={glass ? "bloco-chave" : "flex min-h-16 items-center gap-3 px-4 py-3 active:bg-soft"}
-      >
-        {glass ? (
-          <>
-            <GlassFill kind="clear" parado />
-            {bloco}
-          </>
-        ) : (
-          children
-        )}
-      </Link>
-    </li>
   );
 }

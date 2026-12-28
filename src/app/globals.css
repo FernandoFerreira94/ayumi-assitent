@@ -159,6 +159,37 @@ body::before {
   backdrop-filter: none;
 }
 
+/* Ajustes em abas: linhas soltas, sem cartão em volta, com um fio a partir do texto */
+.linha-solta {
+  display: flex;
+  width: 100%;
+  min-height: 80px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 4px;
+  text-align: left;
+  transition: opacity 0.15s;
+}
+.linha-solta:active {
+  opacity: 0.55;
+}
+.linhas-soltas > :is(li, .linha-solta) + :is(li, .linha-solta) {
+  position: relative;
+}
+.linhas-soltas > :is(li, .linha-solta) + :is(li, .linha-solta)::before,
+.linhas-soltas.is-aparelho::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 4px;
+  left: 68px;
+  height: 1px;
+  background: var(--line);
+}
+.linhas-soltas.is-aparelho {
+  position: relative;
+}
+
 /* Botões de vidro: .btn-tint é a ação principal (vidro lavanda, como o +), .btn-glass as demais */
 .btn-tint,
 .btn-glass {

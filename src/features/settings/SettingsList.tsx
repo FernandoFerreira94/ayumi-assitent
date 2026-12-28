@@ -1,5 +1,7 @@
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
-import { BlocoMiolo, GrupoAjustes, LinhaAjuste } from "./BlocosAjustes";
+import Link from "next/link";
+import { GrupoAjustes } from "./BlocosAjustes";
+import type { Tone } from "./connection-status";
 import { SECTIONS, type SectionKey } from "./sections";
 
 /** Grupo da lista de Ajustes: título pequeno em cima e as linhas num cartão de vidro, como no iPhone. */
@@ -13,27 +15,17 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
 }
 
 /**
- * Linha que abre uma seção. `status` resume o estado ("Conectado"); `todo` mostra o selo de pendência, para a
- * dona ver de longe o que ainda falta configurar. `id` é o alvo do tour.
+ * Linha solta que abre uma seção. `status` resume o estado ("Conectado"); `todo` escreve a pendência no lugar dele,
+ * em âmbar. `id` é o alvo do tour.
  */
 export function SettingsRow({ section, status, todo }: { section: SectionKey; status: string; todo?: string }) {
   const s = SECTIONS[section];
   return (
-    <LinhaAjuste
-      id={`ajuste-${section}`}
-      href={s.href}
-      bloco={
-        <BlocoMiolo
-          icon={s.icon}
-          tint={s.tint}
-          title={s.title}
-          status={status}
-          selo={todo ? <span className="mt-1 rounded-full bg-wait-bg px-2 py-0.5 text-xs font-bold text-wait">{todo}</span> : null}
-        />
-      }
-    >
-      <RowContent icon={s.icon} tint={s.tint} title={s.title} status={status} todo={todo} />
-    </LinhaAjuste>
+    <li>
+      <Link id={`ajuste-${section}`} href={s.href} className="linha-solta">
+        <RowContent grande icon={s.icon} tint={s.tint} title={s.title} status={todo ?? status} tone={todo ? "warn" : undefined} />
+      </Link>
+    </li>
   );
 }
 
@@ -49,6 +41,9 @@ export function RowContent({
   todo,
   chevron = true,
   wrapStatus = false,
+  grande = false,
+  tone,
+  aberta,
 }: {
   icon: IconName;
   tint: Tint;
@@ -57,13 +52,24 @@ export function RowContent({
   todo?: string;
   chevron?: boolean;
   wrapStatus?: boolean;
+  /** Linha solta das abas: ícone e nome maiores, texto inteiro. */
+  grande?: boolean;
+  /** "warn" pinta o estado de âmbar; `data-tone` diz o estado para os testes. */
+  tone?: Tone;
+  /** Linha que abre ali mesmo: a seta gira. */
+  aberta?: boolean;
 }) {
   return (
     <>
-      <IconTile name={icon} tint={tint} />
+      <IconTile name={icon} tint={tint} size={grande ? "lg" : "md"} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold leading-tight">{title}</span>
-        <span className={`block text-sm font-semibold text-muted ${wrapStatus ? "text-pretty" : "truncate"}`}>{status}</span>
+        <span className={`block font-bold leading-tight ${grande ? "text-[17px]" : "truncate"}`}>{title}</span>
+        <span
+          data-tone={tone}
+          className={`block text-sm font-semibold ${tone === "warn" ? "text-wait" : "text-muted"} ${grande ? "" : wrapStatus ? "text-pretty" : "truncate"}`}
+        >
+          {status}
+        </span>
       </span>
       {todo ? (
         <span className="shrink-0 rounded-full bg-wait-bg px-2.5 py-1 text-xs font-bold text-wait">{todo}</span>
@@ -71,7 +77,7 @@ export function RowContent({
       {chevron ? (
         <svg
           viewBox="0 0 24 24"
-          className="size-4 shrink-0 text-muted"
+          className={`size-4 shrink-0 text-muted transition-transform duration-300 ease-out motion-reduce:transition-none ${aberta ? "rotate-90" : ""}`}
           fill="none"
           stroke="currentColor"
           strokeWidth="2.6"

@@ -43,3 +43,5 @@ Recepção (quarto papel): ver [equipe/permissoes.md](equipe/permissoes.md#recep
 | Equipe | tudo, com papel, vínculo e mês | nome, cor, horários, convite de profissional | não abre |
 | Financeiro, Planos, Pagamentos, WhatsApp, Mensagens | sim | não | não |
 | Recursos do salão | sim | não | não |
+
+- Filtro por profissional (`team/ProfessionalFilter`: Painel, Calendário e Vagas): até 3 profissionais são abas (`ui/Abas`); com mais, pílulas que rolam de lado.
