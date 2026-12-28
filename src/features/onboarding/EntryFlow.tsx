@@ -19,12 +19,13 @@ import type { Day } from "@/features/hours/slots";
 import { AppStoreBadge } from "@/features/install/AppStoreBadge";
 import { InstallSheet } from "@/features/install/InstallGuide";
 import { PlayBadge } from "@/features/install/PlayBadge";
-import { storeFor } from "@/features/install/store";
 import { useInstall } from "@/features/install/useInstall";
-import { detectPlatform, isInAppBrowser } from "@/features/install/platform";
+import { detectPlatform } from "@/features/install/platform";
 import { isNativeShell } from "@/features/install/platform";
 import { nativePushPlatform } from "@/features/native/push";
 import { lockPlugin, type LockStatus } from "@/features/native/lock";
+import { useHasWidget } from "@/features/native/use-has-widget";
+import { WIDGET_PITCH, WIDGET_STEPS, WIDGET_TITLE } from "@/features/native/widget-hint";
 import { LockScreen } from "./LockScreen";
 import { locationGranted } from "@/features/owner-notices/device-location";
 import { enableDeviceLocation } from "@/features/owner-notices/enable-location";
@@ -43,6 +44,7 @@ import type { Segment } from "@/features/salon/schema";
 import { firstName } from "@/lib/names";
 import {
   CONTACTS_DOTS,
+  installHowFor,
   nextStep,
   prevStep,
   resolveStep,
@@ -68,17 +70,12 @@ function usePushFact(publicKey: string | null): PushFact {
   return !native && !publicKey ? "none" : "ask";
 }
 
-/** Como instalar o app neste aparelho (null: já instalado, app da loja ou computador). */
+/** O que ensinar na tela final sobre ter o Bubbly na tela do celular (null: nada). */
 function useInstallHow(): InstallHow | null {
   const install = useInstall();
+  const hasWidget = useHasWidget();
   const ua = useSyncExternalStore(noop, () => navigator.userAgent, () => "");
-  if (!install) return null;
-  // Com loja baixa por ela, também no navegador do Instagram (o selo abre a loja)
-  const store = storeFor(install.platform);
-  if (store) return store === "google" ? "android" : "app-store";
-  if (isInAppBrowser(ua)) return "in-app";
-  if (install.platform === "ios") return "safari-ios";
-  return null;
+  return installHowFor({ hasWidget, platform: install?.platform ?? null, ua });
 }
 
 /** "iPhone" no iPhone, "celular" no resto: é onde a pessoa liga a permissão depois. */
@@ -531,7 +528,9 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   const inApp = how === "in-app";
   const android = how === "android";
   const appStore = how === "app-store";
-  const steps: [string, "external" | "plus" | "phone"][] = [
+  const widget = how === "widget";
+  const widgetIcons = ["phone", "plus", "calendar"] as const;
+  const steps: [string, IconName][] = widget ? WIDGET_STEPS.map((label, i) => [label, widgetIcons[i]!]) : [
     ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
     ["Escolha “Abrir no navegador”", "external"],
     ["Entre de novo e instale pelo navegador", "phone"],
@@ -548,13 +547,15 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
     <EntryScreen
       step="install"
       title={
-        inApp
+        widget
+          ? WIDGET_TITLE
+          : inApp
           ? "Abra no navegador para instalar"
           : android
             ? "Baixe o Bubbly na Play Store"
             : appStore
               ? "Baixe o Bubbly na App Store"
-              : "Instale o Bubbly no celular"
+              : WIDGET_TITLE
       }
       how={
         inApp ? (
@@ -565,7 +566,9 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
       onBack={onBack}
       skipLabel="Fazer depois"
       actions={
-        inApp ? (
+        widget ? (
+          <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
+        ) : inApp ? (
           <>
             <PrimaryButton onClick={() => void copyLink()}>{copied ? "Link copiado" : "Copiar o link do Bubbly"}</PrimaryButton>
             <LinkButton onClick={onDone}>Continuar</LinkButton>
@@ -583,7 +586,7 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
         )
       }
     >
-      {inApp ? (
+      {inApp || widget ? (
         <ol className="grid w-full gap-2.5">
           {steps.map(([label, icon], i) => (
             <li key={label} className="glass flex items-center gap-3 rounded-[1.5rem] px-4 py-3 text-sm font-bold">
@@ -594,7 +597,10 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
           ))}
         </ol>
       ) : (
-        <Mascot size={120} mood="happy" idle />
+        <>
+          <Mascot size={120} mood="happy" idle />
+          {android ? <p className="text-center text-sm font-semibold text-muted">{WIDGET_PITCH}</p> : null}
+        </>
       )}
       {install ? <InstallSheet install={install} open={sheet} onOpenChange={setSheet} /> : null}
     </EntryScreen>
