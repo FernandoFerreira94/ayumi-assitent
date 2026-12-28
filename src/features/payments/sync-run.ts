@@ -2,7 +2,8 @@ import "server-only";
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { formatBRL } from "@/lib/dates";
 import { getDb, withTenant } from "@/db/client";
-import { clientPackages, clients, paymentsOnline, tenants } from "@/db/schema";
+import { clientPackages, clients, paymentsOnline, productSales, tenants } from "@/db/schema";
+import { lockSale } from "@/features/sales/core";
 import { sendToAll } from "@/features/push/core";
 import type { PushPort } from "@/features/push/port";
 import { activeAccount } from "./accounts";
@@ -28,6 +29,7 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push
       clientId: paymentsOnline.clientId,
       kind: paymentsOnline.kind,
       amountCents: paymentsOnline.amountCents,
+      saleId: paymentsOnline.saleId,
     })
     .from(paymentsOnline)
     .where(
@@ -61,11 +63,14 @@ export async function runPaymentsSync(gw: PaymentGateway, now = new Date(), push
             const r = await applyProviderPayment(tx, p, a, now);
             if (r === "confirmed") paidTenants.add(c.tenantId);
             else outcomes.push({ tenantId: c.tenantId, o: { applied: r, chargeId: c.id, amountCents: p.amountCents } });
-            if (r === "confirmed" || r === "late_credit" || r === "package_paid" || r === "package_credit")
+            if (["confirmed", "late_credit", "package_paid", "package_credit", "sale_paid", "sale_review"].includes(r))
               return void confirmed++;
           }
         }
         if (c.expiresAt <= now) {
+          // QR de venda vencido: trava a venda antes da cobrança e encerra as duas
+          if (c.saleId && (await lockSale(tx, c.saleId))?.status === "awaiting")
+            await tx.update(productSales).set({ status: "expired" }).where(eq(productSales.id, c.saleId));
           const done = await tx
             .update(paymentsOnline)
             .set({ status: "expired" })

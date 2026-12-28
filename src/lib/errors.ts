@@ -55,6 +55,8 @@ export const ERROR_MESSAGES = {
   DEPOSIT_ALREADY_REQUESTED: "Este horário já tem sinal pedido. Use Cobrar sinal para mandar de novo.",
   PAY_NO_WAY:
     "Não deu para gerar a cobrança e não há chave Pix para mandar no lugar. Cadastre a chave Pix em Pagamentos e tente de novo.",
+  SALE_QR_BUSY: "Muitas tentativas seguidas. Espere um minuto e tente de novo.",
+  SALE_QR_UNAVAILABLE: "O Mercado Pago não respondeu. Tente de novo em instantes.",
   SALE_CHANGED: "O valor mudou. Confira o novo total antes de continuar.",
   SALE_CLOSED: "Essa venda já foi fechada. Atualize a tela.",
   SALE_OPEN: "Já existe um QR Code aberto para esse atendimento.",

@@ -13,6 +13,7 @@ import { inviteUrl } from "@/features/calendar-feed/invite-token";
 import { mapLinkUrl } from "@/features/salon/map-link";
 import { rejectReason, type RejectReason } from "./reject-reason";
 import { activeAccount } from "./accounts";
+import { mayAskProvider } from "./ask-throttle";
 import { applyProviderPayment, hashLinkToken, payCharge, type Applied } from "./charges";
 import type { PaymentGateway } from "./gateway";
 import { notifyOwnerOutcome, sendDepositNoticesNow } from "./notify";
@@ -372,10 +373,6 @@ export async function payByLink(
 }
 
 /** Situação para a página perguntar enquanto o Pix não cai (sem dado pessoal). */
-// Última consulta ao Mercado Pago por cobrança (por instância): a página pergunta a cada 5 s, a API no máximo a cada 15 s
-const lastAsk = new Map<string, number>();
-const ASK_EVERY_MS = 15_000;
-
 /**
  * Estado para a página que espera o pagamento. Com Pix ou cartão em análise já gerados, também pergunta ao
  * Mercado Pago (no máximo a cada 15 s): a tela confirma mesmo se o aviso (webhook) atrasar ou não chegar.
@@ -401,10 +398,7 @@ export async function payStatusDetail(
   const tenantId = await tenantOf(linkToken);
   if (!tenantId) return { state: v.state };
   const hash = hashLinkToken(linkToken);
-  const last = lastAsk.get(hash) ?? 0;
-  if (now.getTime() - last < ASK_EVERY_MS) return { state: v.state };
-  lastAsk.set(hash, now.getTime());
-  if (lastAsk.size > 5_000) lastAsk.clear();
+  if (!mayAskProvider(hash, now)) return { state: v.state };
   // Falha ao perguntar (Mercado Pago fora, token a renovar): a página segue esperando; o aviso e o worker cobrem
   const asked = await withTenant(
     tenantId,
