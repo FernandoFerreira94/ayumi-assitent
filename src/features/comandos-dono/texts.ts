@@ -8,6 +8,7 @@ import type { GrantRefusal } from "@/features/billing/trial-grant";
 const SIGNUP = "https://app.bubbly.app.br/login";
 const APP = "https://app.bubbly.app.br";
 
+export const CONFIRM_END = "Posso fazer?";
 export const CANCELED = "Tudo bem, não fiz nada.";
 export const EXPIRED = "Esse pedido passou do tempo. Me manda de novo?";
 export const NOT_UNDERSTOOD = "Não consegui entender agora. Me manda de novo?";
@@ -34,7 +35,7 @@ export function confirmText(o: Order, endsAt: Date | null): string {
   if (o.days !== null)
     lines.push(`• ${o.days} dias grátis${endsAt ? `: o teste vai até ${formatDateBR(endsAt)}` : ", contados do cadastro"}`);
   if (o.welcome) lines.push("• Mandar as boas-vindas com o link agora");
-  lines.push("Posso fazer?");
+  lines.push(CONFIRM_END);
   return lines.join("\n");
 }
 

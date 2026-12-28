@@ -9,6 +9,7 @@ import {
   alertText,
   CANCELED,
   CANT_DO,
+  CONFIRM_END,
   confirmText,
   CONFLICT,
   doneText,
@@ -87,6 +88,11 @@ export async function handleOwner(
   const yes = isYes(i.text);
   if (yes) {
     if (open?.status === "pending") {
+      // O "sim" só vale logo depois da confirmação: se veio outra conversa no meio, ele responde a ela
+      if (!i.history.findLast((h) => h.role === "out")?.text.includes(CONFIRM_END)) {
+        await deps.requests.close(open.id, "canceled");
+        return null;
+      }
       const { order, tenantId } = open.payload;
       return fixed(await run(deps, open.id, order!, tenantId ?? null, now));
     }

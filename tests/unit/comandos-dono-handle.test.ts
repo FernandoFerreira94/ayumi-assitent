@@ -61,7 +61,8 @@ function setup(reads: (Read | null)[] = [pedido()]) {
     if (r) history.push({ role: "out", text: r.text });
     return r?.text ?? null;
   };
-  return { deps, say, execute, welcome, later: (ms: number) => (now = new Date(NOW.getTime() + ms)) };
+  const other = (text: string) => history.push({ role: "out", text });
+  return { deps, say, other, execute, welcome, later: (ms: number) => (now = new Date(NOW.getTime() + ms)) };
 }
 
 const CONFIRM = `Confere pra mim? 🫧
@@ -183,6 +184,16 @@ describe("comandos do dono", () => {
     await s.say(MSG);
     expect(await s.say("sim")).toBe("Não consegui fazer agora. Confira no Admin e me manda de novo.");
     expect(s.welcome).not.toHaveBeenCalled();
+  });
+
+  it("sim que responde a outra conversa não executa o pedido aberto", async () => {
+    const s = setup([pedido(), { tipo: "outro" }]);
+    await s.say(MSG);
+    await s.say("como funciona a agenda?");
+    s.other("É assim. Quer ver um vídeo?");
+    expect(await s.say("sim")).toBeNull();
+    expect(await s.say("sim")).toBeNull();
+    expect(s.execute).not.toHaveBeenCalled();
   });
 
   it("tetos do dia", async () => {
