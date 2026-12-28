@@ -1598,6 +1598,20 @@ export const billingEvents = pgTable("billing_events", {
   processedAt: timestamp("processed_at", { withTimezone: true }),
 });
 
+/**
+ * O que falta fazer no Mercado Pago depois da conta excluída (0181): cancelar a assinatura ou devolver um pagamento.
+ * Sem `tenant_id` e sem policy nem grant: o estabelecimento já não existe e só o dono do banco usa.
+ */
+export const billingExitTasks = pgTable("billing_exit_tasks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  mpPreapprovalId: text("mp_preapproval_id").unique(),
+  refundSince: timestamp("refund_since", { withTimezone: true }),
+  mpPaymentId: text("mp_payment_id").unique(),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  doneAt: timestamp("done_at", { withTimezone: true }),
+});
+
 /** bytea do Postgres como Buffer (comprovante do sinal). */
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
