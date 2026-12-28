@@ -97,9 +97,12 @@ test("mensagens: texto padrão na edição e custo antes de ligar o aniversário
   await sql`update clients set birth_month = ${proximo}, birth_day = 10 where id = ${id}`;
 
   await page.goto("/ajustes/mensagens");
-  await page.getByRole("button", { name: "Editar 1º aviso" }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("region", { name: "Texto padrão" })).toBeVisible();
+  // O toque pode chegar antes de a página responder
+  await expect(async () => {
+    if (!(await sheet.isVisible())) await page.getByRole("button", { name: "Editar 1º aviso" }).click({ timeout: 1000 });
+    await expect(sheet.getByRole("region", { name: "Texto padrão" })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await expect(sheet.getByText("Sai quando o cliente falou com você nas últimas 24h.")).toBeVisible();
   await page.keyboard.press("Escape");
 
