@@ -9,6 +9,8 @@ export type ModelRequest = {
   system: Anthropic.TextBlockParam[];
   messages: Anthropic.MessageParam[];
   tools: Anthropic.Tool[];
+  /** Obriga o modelo a chamar uma ferramenta; sem ele, ele escolhe. */
+  toolChoice?: Anthropic.ToolChoice;
   /** JSON garantido pela API na resposta final; sem ele, texto livre. */
   format?: Anthropic.JSONOutputFormat;
   /** Teto da resposta; sem ele, `MAX_TOKENS`. */
@@ -56,6 +58,7 @@ export function haikuModel(injected?: Pick<Anthropic, "messages">): (req: ModelR
       system: req.system,
       messages: req.messages,
       tools: req.tools,
+      ...(req.toolChoice && { tool_choice: req.toolChoice }),
       ...(req.format && { output_config: { format: req.format } }),
     });
     return {

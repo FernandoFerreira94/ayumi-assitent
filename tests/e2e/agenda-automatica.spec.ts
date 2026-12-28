@@ -8,7 +8,11 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 // Individual é o único plano que tem a Agenda automática nesta fase
 test.use({ plano: "individual" });
 
-const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+// Em paralelo, o mesmo processo pode voltar a este arquivo depois do afterAll: a conexão abre a cada grupo
+let sql: postgres.Sql;
+test.beforeAll(() => {
+  sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+});
 test.afterAll(async () => {
   await sql.end();
 });

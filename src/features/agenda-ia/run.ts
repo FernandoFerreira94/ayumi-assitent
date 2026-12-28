@@ -136,7 +136,7 @@ async function answer(c: Claimed, deps: RunDeps, now: Date): Promise<boolean> {
 
   const context = data.context;
   const { output, run } = await runAgendaAgent(
-    { ...context, history: history.slice(0, history.length - fresh.length), text: said },
+    { ...context, pendingProposal: stale ? null : proposal, history: history.slice(0, history.length - fresh.length), text: said },
     { callModel: deps.callModel, tools: agendaTools(c.tenantId, convo, data, now), now: () => now },
   );
   await logRun(c.tenantId, convo.id, run);

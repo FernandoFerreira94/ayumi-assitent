@@ -17,6 +17,11 @@ describe("guarda do texto da IA", () => {
     expect(guardReply("Custa R$ 45,00", new Set())).toBeNull();
     expect(guardReply("Faço por 30 reais", prices)).toBeNull();
   });
+  it("dizer qual é o horário já marcado passa", () => {
+    expect(guardReply("Seu horário marcado é quinta às 14:00.", prices)).not.toBeNull();
+    expect(guardReply("Seu horário foi marcado para quinta.", prices)).toBeNull();
+    expect(guardReply("Seu horário marcado foi cancelado.", prices)).toBeNull();
+  });
   it("resposta normal passa", () => {
     expect(guardReply("Tenho sexta às 15h ou 16h. Qual fica melhor?", prices)).not.toBeNull();
   });

@@ -16,7 +16,7 @@ const INPUT_MAX = 1_000;
 export type HandoffReason = "pediu_pessoa" | "reclamacao" | "dinheiro" | "saude" | "nao_sei" | "nao_faz";
 const REASONS: ReadonlySet<string> = new Set<HandoffReason>(["pediu_pessoa", "reclamacao", "dinheiro", "saude", "nao_sei", "nao_faz"]);
 
-export type AgentInput = AgentContext & { history: HistoryItem[]; text: string };
+export type AgentInput = AgentContext & { history: HistoryItem[]; text: string; pendingProposal?: Proposal | null };
 
 export type AgentOutput =
   | { kind: "reply"; text: string }
@@ -75,7 +75,14 @@ function indexes(v: unknown, size: number): number[] | null {
 
 type Step = { end: AgentOutput } | { result: ToolResult };
 const bad = (data: string): Step => ({ result: { ok: false, data } });
-const proposed = (r: ProposeResult): Step => (r.ok ? { end: { kind: "proposal", proposal: r.proposal } } : bad(r.reason));
+const keyOf = (p: Proposal) =>
+  p.kind === "book" ? `book ${[...p.serviceIds].sort().join()} ${p.date} ${p.time}` : p.kind === "move" ? `move ${p.appointmentId} ${p.date} ${p.time}` : `cancel ${p.appointmentId}`;
+/** Repetir a mesma pergunta prendia a conversa: a pessoa dizia "sim, mas…" e o modelo propunha de novo até o limite. */
+const proposed = (r: ProposeResult, pending?: Proposal | null): Step => {
+  if (!r.ok) return bad(r.reason);
+  if (pending && keyOf(pending) === keyOf(r.proposal)) return bad("proposta_ja_perguntada: se a pessoa aceitou, use aceitar_proposta; se perguntou algo, use responder");
+  return { end: { kind: "proposal", proposal: r.proposal } };
+};
 
 async function runTool(call: Call, input: AgentInput, tools: AgendaTools): Promise<Step> {
   const a = (call.input ?? {}) as Record<string, unknown>;
@@ -104,19 +111,19 @@ async function runTool(call: Call, input: AgentInput, tools: AgendaTools): Promi
       if (!isDay(a.data) || !isHour(a.hora)) return bad("data_ou_hora_invalida");
       const name = typeof a.nome === "string" ? a.nome.trim().slice(0, 80) : "";
       if (!input.client.known && !name) return bad("pergunte_o_nome");
-      return proposed(await tools.proposeBook({ services: s, date: a.data, time: a.hora, name: name || undefined }));
+      return proposed(await tools.proposeBook({ services: s, date: a.data, time: a.hora, name: name || undefined }), input.pendingProposal);
     }
     case "propor_remarcacao": {
       if (input.levels.reschedule === "off") return notDoing;
       const i = appointment(a.horario);
       if (i === null) return bad("horario_invalido");
       if (!isDay(a.data) || !isHour(a.hora)) return bad("data_ou_hora_invalida");
-      return proposed(await tools.proposeMove({ upcoming: i, date: a.data, time: a.hora }));
+      return proposed(await tools.proposeMove({ upcoming: i, date: a.data, time: a.hora }), input.pendingProposal);
     }
     case "propor_cancelamento": {
       if (input.levels.cancel === "off") return notDoing;
       const i = appointment(a.horario);
-      return i === null ? bad("horario_invalido") : proposed(await tools.proposeCancel({ upcoming: i }));
+      return i === null ? bad("horario_invalido") : proposed(await tools.proposeCancel({ upcoming: i }), input.pendingProposal);
     }
     case "aceitar_proposta":
       return input.pending ? { end: { kind: "accept" } } : bad("nao_ha_proposta");
@@ -133,7 +140,7 @@ async function runTool(call: Call, input: AgentInput, tools: AgendaTools): Promi
   }
 }
 
-/** Saída final em JSON; texto livre fora do formato é falha (nunca vai para a pessoa). */
+/** Saída final (ferramenta `responder`, ou o mesmo JSON em texto); texto livre é falha (nunca vai para a pessoa). */
 function parseOutput(raw: string, allowedCents: ReadonlySet<number>): AgentOutput | null {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
@@ -145,8 +152,8 @@ function parseOutput(raw: string, allowedCents: ReadonlySet<number>): AgentOutpu
     return null;
   }
   if (v.kind === "silent") return { kind: "silent" };
-  if (v.kind === "handoff" && typeof v.reason === "string" && REASONS.has(v.reason))
-    return { kind: "handoff", reason: v.reason as HandoffReason };
+  // Pedir uma pessoa nunca é falha: motivo fora da lista vira "não sei"
+  if (v.kind === "handoff") return { kind: "handoff", reason: REASONS.has(v.reason as string) ? (v.reason as HandoffReason) : "nao_sei" };
   if ((v.kind === "reply" || v.kind === "misunderstood") && typeof v.text === "string") {
     const text = guardReply(v.text, allowedCents);
     return text ? { kind: v.kind, text } : null;
@@ -171,6 +178,8 @@ export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promis
         messages,
         tools: AGENDA_TOOL_DEFS,
         maxTokens: MAX_TOKENS,
+        // Sem obrigar, o Haiku escrevia "vou verificar" em texto solto e não consultava a agenda
+        toolChoice: used.length < MAX_TOOL_CALLS ? { type: "any" } : { type: "tool", name: "responder" },
       });
       usage.input += res.usage.input_tokens;
       usage.output += res.usage.output_tokens;
@@ -181,10 +190,18 @@ export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promis
         output = parseOutput(res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""), allowed) ?? { kind: "failed" };
         break;
       }
-      if (used.length + calls.length > MAX_TOOL_CALLS) break;
-      messages.push({ role: "assistant", content: calls.map((c) => ({ ...c, input: c.input ?? {} })) as Anthropic.ToolUseBlockParam[] });
+      const said = calls.find((c) => c.name === "responder");
+      // Junto com uma consulta, a resposta veio antes do resultado: vale a consulta
+      if (said && calls.length === 1) {
+        used.push(said.name);
+        output = parseOutput(JSON.stringify(said.input ?? {}), allowed) ?? { kind: "failed" };
+        break;
+      }
+      const work = calls.filter((c) => c.name !== "responder");
+      if (used.length + work.length > MAX_TOOL_CALLS) break;
+      messages.push({ role: "assistant", content: work.map((c) => ({ ...c, input: c.input ?? {} })) as Anthropic.ToolUseBlockParam[] });
       const results: Anthropic.ToolResultBlockParam[] = [];
-      for (const c of calls) {
+      for (const c of work) {
         used.push(c.name);
         const step = await runTool(c, input, deps.tools);
         if ("end" in step) {

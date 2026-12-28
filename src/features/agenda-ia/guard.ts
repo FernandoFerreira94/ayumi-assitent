@@ -1,7 +1,7 @@
 // O texto livre do modelo passa por aqui antes de sair. Só o sistema afirma que algo foi marcado.
 const MAX = 500;
 const CLAIM =
-  /\b(prontinho|marquei|agendei|remarquei|desmarquei|cancelei|confirmei|reservei)\b|\b(foi|est[áa]|ficou|deixei|seu hor[áa]rio)\s+(\S+\s+)?(marcad|agendad|remarcad|desmarcad|cancelad|confirmad|reservad)/i;
+  /\b(prontinho|marquei|agendei|remarquei|desmarquei|cancelei|confirmei|reservei)\b|\b(foi|est[áa]|ficou|deixei|seu hor[áa]rio(?!\s+marcado\s+é\s))\s+(\S+\s+)?(marcad|agendad|remarcad|desmarcad|cancelad|confirmad|reservad)/i;
 const LINK = /https?:|www\.|[a-z0-9-]\.(?:com|br|net|org|app|io|me|ly)\b/i;
 const PHONE = /(?:\d[\s().-]*){8}/;
 const centsIn = (text: string) =>

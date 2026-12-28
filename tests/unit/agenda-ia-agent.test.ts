@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { slotsData } from "@/features/agenda-ia/tools";
 import { describe, expect, it, vi } from "vitest";
 import { runAgendaAgent, type AgentInput } from "@/features/agenda-ia/agent";
 import type { AgendaTools } from "@/features/agenda-ia/tools";
@@ -72,5 +73,47 @@ describe("agente da agenda", () => {
     expect(body).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(body).not.toMatch(/\+55\d{10}/);
     expect(r.run.costMicros).toBeGreaterThan(0);
+  });
+
+  it("obriga o modelo a decidir por ferramenta e aceita a resposta pela 'responder'", async () => {
+    const r = await run([call("responder", { kind: "reply", text: "Temos quarta, sim." })]);
+    expect(r.sent[0]!.toolChoice).toEqual({ type: "any" });
+    expect(r.sent[0]!.tools.map((t) => t.name)).toContain("responder");
+    expect(r.output).toEqual({ kind: "reply", text: "Temos quarta, sim." });
+    expect((await run([call("responder", { kind: "reply", text: "Marquei para você!" })])).output.kind).toBe("failed");
+  });
+
+  it("não pergunta de novo a mesma proposta: devolve ao modelo para aceitar ou responder", async () => {
+    const same = { kind: "cancel" as const, appointmentId: "x", from: "y" };
+    const r = await run([call("propor_agendamento", { servicos: [1], data: "2030-05-15", hora: "10:00" }), call("aceitar_proposta")], {
+      pending: "Posso confirmar?",
+      pendingProposal: same,
+    });
+    expect(JSON.stringify(r.sent[1]!.messages)).toContain("ja_perguntada");
+    expect(r.output.kind).toBe("accept");
+  });
+
+  it("motivo que não existe vira 'não sei' em vez de falha", async () => {
+    const r = await run([call("responder", { kind: "handoff", reason: "desconto" })]);
+    expect(r.output).toEqual({ kind: "handoff", reason: "nao_sei" });
+  });
+
+  it("depois de 3 consultas, só deixa responder", async () => {
+    const c = () => call("ver_horarios", { servicos: [1] });
+    const r = await run([c(), c(), c(), call("responder", { kind: "handoff", reason: "nao_sei" })]);
+    expect(r.sent[3]!.toolChoice).toEqual({ type: "tool", name: "responder" });
+    expect(r.output).toEqual({ kind: "handoff", reason: "nao_sei" });
+  });
+
+  it("manda os horários livres por dia, todos, com o dia da semana", () => {
+    expect(slotsData([{ date: "2030-05-15", times: ["09:00", "16:00"] }, { date: "2030-05-16", times: [] }])).toEqual({
+      horarios: ["quarta 15/05 (2030-05-15): 09:00 16:00"],
+    });
+    expect(slotsData([])).toBe("sem_horario");
+  });
+
+  it("diz ao modelo que dia é cada dia da semana que vem", async () => {
+    const r = await run([say({ kind: "silent" })]);
+    expect(r.sent[0]!.system[1]!.text).toContain("quarta 2030-05-15, quinta 2030-05-16");
   });
 });
