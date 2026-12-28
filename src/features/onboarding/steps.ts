@@ -3,6 +3,9 @@
  * Bloqueio do app (só no app da loja) → O que o Bubbly faz → Tudo pronto. O WhatsApp não é conectado aqui (a pessoa conhece o produto antes; fica em
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
+import { isInAppBrowser, type InstallPlatform } from "@/features/install/platform";
+import { storeFor } from "@/features/install/store";
+
 export type EntryStep =
   "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "lock" | "intro" | "install" | "done";
 
@@ -50,9 +53,21 @@ export type DotStep = (typeof DOT_STEPS)[number] | "contacts";
 /**
  * Como este aparelho instala o app (só quando ainda não está instalado): `safari-ios` Compartilhar › Tela de Início,
  * `in-app` navegador interno do Instagram/Facebook/TikTok etc. (precisa abrir no navegador externo antes),
- * `android` Play Store, `app-store` App Store (quando o app do iPhone está na loja). Sem valor: já instalado, app da loja ou computador.
+ * `android` Play Store, `app-store` App Store (quando o app do iPhone está na loja), `widget` app Android com o widget
+ * "Próximo horário" (o iPhone não tem widget). Sem valor: já instalado, app sem widget ou computador.
  */
-export type InstallHow = "safari-ios" | "in-app" | "android" | "app-store";
+export type InstallHow = "safari-ios" | "in-app" | "android" | "app-store" | "widget";
+
+/** `platform` null: já instalado (ícone ou app da loja). */
+export function installHowFor(d: { hasWidget: boolean; platform: InstallPlatform | null; ua: string }): InstallHow | null {
+  if (d.hasWidget) return "widget";
+  if (!d.platform) return null;
+  // Com loja baixa por ela, também no navegador do Instagram (o selo abre a loja)
+  const store = storeFor(d.platform);
+  if (store) return store === "google" ? "android" : "app-store";
+  if (isInAppBrowser(d.ua)) return "in-app";
+  return d.platform === "ios" ? "safari-ios" : null;
+}
 
 export type PushFact = "checking" | "on" | "ask" | "denied" | "install" | "none";
 
