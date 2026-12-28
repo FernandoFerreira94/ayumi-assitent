@@ -126,4 +126,12 @@ describe("agente da agenda", () => {
     const b = await run([call("propor_cancelamento", { horario: 1 })], { pending: "Posso confirmar?", pendingProposal: same, upcoming: [{ label: "sexta às 15:00", services: "Corte" }], text }, t);
     expect(b.output.kind).toBe("proposal");
   });
+
+  it("'vou verificar' não sai: volta ao modelo uma vez; repetiu, falha", async () => {
+    const wait = () => call("responder", { kind: "reply", text: "Só um instante, vou verificar o horário das 16h." });
+    const a = await run([wait(), call("responder", { kind: "reply", text: "Às 16h está livre." })]);
+    expect(a.output).toEqual({ kind: "reply", text: "Às 16h está livre." });
+    expect(JSON.stringify(a.sent[1]!.messages)).toContain("consulte_agora");
+    expect((await run([wait(), wait()])).output.kind).toBe("failed");
+  });
 });
