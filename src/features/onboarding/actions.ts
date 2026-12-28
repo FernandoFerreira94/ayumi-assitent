@@ -1,7 +1,6 @@
 "use server";
 
 import { sql } from "drizzle-orm";
-import { after } from "next/server";
 import { getDb } from "@/db/client";
 import { applyReservedGrant } from "@/features/billing/trial-grant";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -16,7 +15,7 @@ export async function finishOnboarding(): Promise<ActionResult> {
           returning tenant_id`,
     );
     // Quem pulou o telefone ainda recebe os dias reservados para o e-mail
-    for (const { tenant_id } of rows) after(() => applyReservedGrant(tenant_id));
+    for (const { tenant_id } of rows) await applyReservedGrant(tenant_id);
     return ok();
   } catch {
     return fail("UNKNOWN");

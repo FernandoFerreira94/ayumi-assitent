@@ -50,7 +50,7 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
       })
       .where(eq(tenants.id, tenantId));
     revalidatePath("/", "layout");
-    if (p.data.businessPhone) after(() => applyReservedGrant(tenantId));
+    if (p.data.businessPhone) await applyReservedGrant(tenantId);
     return ok();
   } catch {
     return fail("UNKNOWN");
@@ -103,7 +103,7 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
     // Dias grátis reservados pelo dono do produto, pelo telefone ou pelo e-mail desta conta
-    after(() => applyReservedGrant(tenantId));
+    await applyReservedGrant(tenantId);
     if (firstTime && p.data.businessPhone) {
       const phone = p.data.businessPhone;
       const first = person.data.firstName;
