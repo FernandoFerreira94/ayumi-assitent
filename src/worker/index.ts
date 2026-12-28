@@ -48,6 +48,7 @@ import { runPaymentsSync } from "@/features/payments/sync-run";
 import { createMercadoPago } from "@/features/payments/mercadopago";
 import { mpEnabled } from "@/features/payments/accounts";
 import { runBillingSync } from "@/features/billing/sync-run";
+import { runExitTasks } from "@/features/billing/exit";
 import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
 import { billingEnabled, checkoutOpen } from "@/features/billing/flags";
 import { realClosureDeps, runAccountClosure } from "@/features/billing/closure-run";
@@ -232,6 +233,9 @@ async function main() {
   await boss.createQueue(BILLING_QUEUE);
   await boss.schedule(BILLING_QUEUE, "*/15 * * * *");
   await boss.work(BILLING_QUEUE, async () => {
+    // Conta excluída: cancelar e devolver não depende de o cadastro seguir aberto
+    const exit = await runExitTasks(createMercadoPagoBilling());
+    if (exit.done || exit.failed) log({ level: exit.failed ? "warn" : "info", msg: "billing_exit_run", ...exit });
     if (!checkoutOpen()) return;
     const r = await runBillingSync(createMercadoPagoBilling());
     if (r.checked) log({ level: r.failed ? "warn" : "info", msg: "billing_sync_run", ...r });

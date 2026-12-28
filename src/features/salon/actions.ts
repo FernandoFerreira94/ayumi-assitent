@@ -15,13 +15,17 @@ import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
 import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, establishmentInput, personInput } from "./schema";
+import { exitPlan, type ExitPlan } from "@/features/billing/exit-rules";
+import { loadExit, runExitTasks } from "@/features/billing/exit";
+import { createMercadoPagoBilling } from "@/features/billing/mercadopago-billing";
 import { disconnectTenantWa } from "@/features/messaging/provider";
 import { revokeAppleOfUser } from "@/features/auth/apple";
 import { revokeGoogleOfUser } from "@/features/google/server";
-import { DELETE_CONFIRM, deleteAccountData } from "./delete-account";
+import { DELETE_CONFIRM, deleteAccountData, ownedTenantIds } from "./delete-account";
 import { exportTenantData, type ExportFiles } from "./export-data";
 import { PAYROLL_PERIODS } from "@/features/payroll/period";
 import { todayStr } from "@/lib/dates";
+import { errCode, log } from "@/lib/log";
 import { markFeaturesSeen, setFeatures, setPayrollConfig, type Features } from "./features";
 
 export type { ExportFiles };
@@ -138,19 +142,59 @@ export async function saveAiSettings(_prev: ActionResult | null, form: FormData)
   }
 }
 
-/** Excluir minha conta (Meu perfil). Só com o texto de confirmação; depois a tela volta ao login. */
-export async function deleteAccount(confirm: string): Promise<ActionResult> {
+/** Quanto a exclusão espera o Mercado Pago; passou disso, o worker termina. */
+const EXIT_WAIT_MS = 8_000;
+
+const planToLose = async (userId: string): Promise<ExitPlan | null> => {
+  const { subs, packs } = await loadExit(getDb(), await ownedTenantIds(userId));
+  return exitPlan(subs, packs, new Date());
+};
+
+/** O plano que se perde ao excluir a conta, para avisar antes; null = nada a avisar. */
+export async function loadDeletionPlan(): Promise<ActionResult<ExitPlan | null>> {
+  const me = await requireTenant();
+  if (!canAs(me, "salon.delete")) return fail("FORBIDDEN");
+  try {
+    return ok(await planToLose(me.userId));
+  } catch (e) {
+    log("error", "delete_plan_failed", errCode(e));
+    return fail("UNKNOWN");
+  }
+}
+
+/** Cancela e devolve na hora, sem segurar a pessoa: a conta já foi excluída e a fila garante o resto. */
+async function settleBilling(tasks: string[]): Promise<"none" | "done" | "pending"> {
+  if (!tasks.length) return "none";
+  const run = runExitTasks(createMercadoPagoBilling(), new Date(), tasks)
+    .then((r) => (r.done === tasks.length ? ("done" as const) : ("pending" as const)))
+    .catch(() => "pending" as const);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"pending">((resolve) => {
+    timer = setTimeout(() => resolve("pending"), EXIT_WAIT_MS);
+  });
+  return Promise.race([run, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Excluir minha conta (Meu perfil). Só com o texto de confirmação; depois a tela volta ao login.
+ * `sawPlan`: a tela mostrou o que se perde do plano. Sem isso, conta com plano não é excluída.
+ */
+export async function deleteAccount(
+  confirm: string,
+  sawPlan = false,
+): Promise<ActionResult<{ billing: "none" | "done" | "pending" }>> {
   const me = await requireTenant();
   if (!canAs(me, "salon.delete")) return fail("FORBIDDEN");
   const { userId } = me;
   if (String(confirm ?? "").trim().toUpperCase() !== DELETE_CONFIRM) return fail("VALIDATION", "confirm");
   try {
-    await deleteAccountData(userId, {
+    if (sawPlan !== true && (await planToLose(userId))) return fail("DELETE_PLAN_ACTIVE");
+    const tasks = await deleteAccountData(userId, {
       revokeGoogle: revokeGoogleOfUser,
       revokeApple: revokeAppleOfUser,
       disconnect: disconnectTenantWa,
     });
-    return ok();
+    return ok({ billing: await settleBilling(tasks) });
   } catch (e) {
     console.error(JSON.stringify({ level: "error", msg: "delete_account_failed", err: e instanceof Error ? e.name : "unknown" }));
     return fail("UNKNOWN");

@@ -129,3 +129,5 @@ Não ligar a chave nem mergear sem o ok do Fernando (cada merge passa por card d
 ## Pós-cancelamento
 
 Ver [regras e transições](assinatura/regras-e-transicoes.md).
+
+Excluir a conta com plano (`0181`): [regras](assinatura/regras-e-transicoes.md#excluir-a-conta-com-plano-0181).

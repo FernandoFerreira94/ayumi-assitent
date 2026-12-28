@@ -243,6 +243,12 @@ export function createMercadoPagoBilling(
       return readPayment(await call(`/v1/payments/${id}`, { method: "GET" }));
     },
 
+    async refundPayment(id) {
+      checkId(id);
+      // Sem corpo = valor inteiro
+      await call(`/v1/payments/${id}/refunds`, { method: "POST", idempotency: `refund-${id}` });
+    },
+
     async findPayments(externalReference) {
       const ref = encodeURIComponent(externalReference);
       const j = await call(`/v1/payments/search?external_reference=${ref}&sort=date_created&criteria=desc`, {
