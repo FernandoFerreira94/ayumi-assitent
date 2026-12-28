@@ -141,7 +141,7 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(await act.syncMySubscriptionAction()).toMatchObject({ ok: true });
     });
 
-    it("a oferta de 7 dias funciona", async () => {
+    it("a proposta de desconto funciona", async () => {
       await live();
       expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: true });
     });
@@ -889,16 +889,16 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       expect(await cancel()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
     });
 
-    it("aceitar a oferta duas vezes seguidas: uma cortesia e uma pausa no MP", async () => {
+    it("aceitar a oferta duas vezes seguidas: um registro e uma troca de valor no MP", async () => {
       await live();
       const first = await act.acceptRetentionOfferAction();
-      expect(first).toEqual({ ok: true, data: { nextPaymentAt: "2027-01-14T12:00:00.000Z" } });
+      expect(first).toEqual({ ok: true, data: { nextPaymentAt: "2027-01-07T12:00:00.000Z" } });
       expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false, code: "BILLING_OFFER_USED" });
       expect(await grants()).toHaveLength(1);
-      expect(gw.pausePreapproval).toHaveBeenCalledTimes(1);
-      expect(gw.pausePreapproval).toHaveBeenCalledWith("pre-live");
+      expect(gw.updatePreapprovalAmount).toHaveBeenCalledExactlyOnceWith("pre-live", 3192);
+      expect(gw.pausePreapproval).not.toHaveBeenCalled();
       const pv = await view.loadPlanView(T, session.userEmail, { BILLING_ENABLED: "true" });
-      expect(pv).toMatchObject({ offer: null, amountCents: 3391, discountFullCents: 3990, courtesyUntil: "2027-01-14T12:00:00.000Z" });
+      expect(pv).toMatchObject({ offer: null, amountCents: 3192, discountFullCents: 3990, courtesyUntil: null });
     });
 
     it("duplo clique em paralelo: ainda uma só cortesia", async () => {
@@ -906,12 +906,12 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       const rs = await Promise.all([act.acceptRetentionOfferAction(), act.acceptRetentionOfferAction()]);
       expect(rs.filter((r) => r.ok)).toHaveLength(1);
       expect(await grants()).toHaveLength(1);
-      expect(gw.pausePreapproval).toHaveBeenCalledTimes(1);
+      expect(gw.updatePreapprovalAmount).toHaveBeenCalledTimes(1);
     });
 
-    it("MP falha ao pausar: BILLING_UNAVAILABLE e nada é gravado (dá para tentar de novo)", async () => {
+    it("MP falha ao baixar o valor: BILLING_UNAVAILABLE e nada é gravado (dá para tentar de novo)", async () => {
       await live();
-      gw.pausePreapproval.mockRejectedValueOnce(new MpApiError(500));
+      gw.updatePreapprovalAmount.mockRejectedValueOnce(new MpApiError(500));
       expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: false, code: "BILLING_UNAVAILABLE" });
       expect(await grants()).toHaveLength(0);
       expect(await act.acceptRetentionOfferAction()).toMatchObject({ ok: true });

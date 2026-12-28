@@ -19,17 +19,17 @@ const free = { usedBefore: false, inCourtesy: false };
 
 describe("desconto da proposta", () => {
   it.each([
-    ["individual", 3990, 3391],
-    ["empresa_2_3", 12990, 11041],
-    ["empresa_4_6", 21990, 18691],
-    ["empresa_7_10", 35990, 30591],
-  ] as const)("%s: 15%% para baixo", (planId, full, off) => {
+    ["individual", 3990, 3192],
+    ["empresa_2_3", 12990, 10392],
+    ["empresa_4_6", 21990, 17592],
+    ["empresa_7_10", 35990, 28792],
+  ] as const)("%s: 20%% para baixo", (planId, full, off) => {
     expect(discountedCents({ planId, interval: "month", autoAgenda: false, amountCents: full })).toBe(off);
   });
 
   it("não desconta a Agenda automática", () => {
     const add = autoAgendaPriceCents("individual", "month");
-    expect(discountedCents({ planId: "individual", interval: "month", autoAgenda: true, amountCents: 3990 + add })).toBe(3391 + add);
+    expect(discountedCents({ planId: "individual", interval: "month", autoAgenda: true, amountCents: 3990 + add })).toBe(3192 + add);
   });
 
   it("descida agendada continua, com a marca da proposta", () => {
@@ -54,13 +54,13 @@ describe("desconto da proposta", () => {
 
   it("valor cheio: o da proposta enquanto há desconto, senão o cobrado", () => {
     expect(fullCents(sub)).toBe(3990);
-    expect(fullCents({ amountCents: 3391, pendingChange: offerPendingChange(sub, now) })).toBe(3990);
+    expect(fullCents({ amountCents: 3192, pendingChange: offerPendingChange(sub, now) })).toBe(3990);
   });
 });
 
 describe("quem vê a proposta", () => {
   it("mensal em dia, sem uso: valores cheio e com desconto", () => {
-    expect(offerFor(sub, free, now)).toEqual({ fullCents: 3990, discountedCents: 3391 });
+    expect(offerFor(sub, free, now)).toEqual({ fullCents: 3990, discountedCents: 3192 });
   });
 
   it.each([
@@ -73,10 +73,10 @@ describe("quem vê a proposta", () => {
     expect(offerFor({ ...sub, ...patch } as OfferSub, c, now)).toBeNull();
   });
 
-  it("nova cobrança a até 85 dias; com 86, não", () => {
-    // Nova cobrança = próxima + 7 dias
-    const at = (days: number) => ({ ...sub, nextPaymentAt: new Date(now.getTime() + (days - 7) * DAY) });
-    expect(offerFor(at(85), free, now)).not.toBeNull();
-    expect(offerFor(at(86), free, now)).toBeNull();
+  it("a cobrança precisa estar a mais de um dia; sem data, sem proposta", () => {
+    const at = (ms: number) => ({ ...sub, nextPaymentAt: new Date(now.getTime() + ms) });
+    expect(offerFor(at(DAY + 60_000), free, now)).not.toBeNull();
+    expect(offerFor(at(DAY), free, now)).toBeNull();
+    expect(offerFor({ ...sub, nextPaymentAt: null, currentPeriodEnd: null }, free, now)).toBeNull();
   });
 });
