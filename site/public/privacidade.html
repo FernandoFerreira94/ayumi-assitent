@@ -31,7 +31,7 @@
 
 <main class="lg gut">
   <h1>Política de Privacidade do Bubbly</h1>
-  <p class="upd">Atualizada em 27 de dezembro de 2026</p>
+  <p class="upd">Atualizada em 28 de dezembro de 2026</p>
   <div class="intro">
     <p>O <strong>Bubbly</strong> é um aplicativo de gestão para salões, barbearias, estúdios e profissionais autônomos que atendem com hora marcada. Ele organiza a agenda, os clientes, os serviços e o financeiro, envia confirmações e lembretes pelo WhatsApp do próprio estabelecimento e, se o responsável quiser, sincroniza os agendamentos com o Google Agenda.</p>
     <p>Esta política explica, em linguagem simples, quais dados o Bubbly coleta, para que usa, com quem compartilha, por quanto tempo guarda, como protege e quais são os seus direitos pela Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018). A seção 5 trata só dos dados recebidos do Google.</p>
@@ -89,6 +89,7 @@
       <li>Montar a agenda, os horários livres, a ficha dos clientes e o resumo financeiro.</li>
       <li>Enviar pelo WhatsApp a confirmação do agendamento e os lembretes para os clientes.</li>
       <li>Entender a resposta do cliente no WhatsApp (confirmou, pediu para remarcar ou cancelar) e avisar você.</li>
+      <li>Responder ao cliente e agendar, remarcar ou cancelar pelo WhatsApp, só se o estabelecimento ligar a Agenda automática. As respostas são escritas por inteligência artificial, que se apresenta como assistente virtual, e o estabelecimento pode assumir a conversa a qualquer momento.</li>
       <li>Melhorar esse entendimento: quando uma resposta curta do cliente a um lembrete não é entendida, guardamos só o texto por 90 dias para a equipe analisar e ensinar o sistema com exemplos. Esse texto não treina modelos de inteligência artificial.</li>
       <li>Sincronizar os agendamentos com o seu Google Agenda e importar contatos, quando você pedir.</li>
       <li>Mandar avisos no seu celular (confirmações, pedidos dos clientes, resumo do dia).</li>
@@ -149,7 +150,7 @@
     <ul>
       <li><strong>Railway:</strong> hospedagem do app, do banco de dados e das cópias de segurança.</li>
       <li><strong>WhatsApp (via Evolution API):</strong> envio e recebimento das mensagens pelo número que você conectar.</li>
-      <li><strong>Anthropic (Claude):</strong> inteligência artificial que lê o texto da resposta do cliente no WhatsApp para entender o pedido e escreve avisos curtos para você. Recebe só esse texto, as regras que você escrever para a IA nos Ajustes e números da agenda (por exemplo, quantas clientes há em cada dia), nunca o telefone do cliente nem dados recebidos do Google. O texto não é usado para treinar o modelo.</li>
+      <li><strong>Anthropic (Claude):</strong> inteligência artificial que lê o texto da resposta do cliente no WhatsApp para entender o pedido e escreve avisos curtos para você. Recebe só esse texto, as regras que você escrever para a IA nos Ajustes e números da agenda (por exemplo, quantas clientes há em cada dia), nunca o telefone do cliente nem dados recebidos do Google. Com a Agenda automática ligada, recebe também as mensagens das últimas 24 horas daquela conversa, o primeiro nome e os próximos horários do cliente, e os serviços, preços, endereço e horários livres do estabelecimento. O texto não é usado para treinar o modelo.</li>
       <li><strong>Google:</strong> login, Agenda e Contatos, só se você conectar (seção 5).</li>
       <li><strong>Apple:</strong> login, só se você entrar com ela.</li>
       <li><strong>Open-Meteo e BigDataCloud:</strong> recebem só a localização aproximada, sem nome nem e-mail, para a previsão do tempo e o nome da cidade, se você ligar essa função.</li>
@@ -167,6 +168,7 @@
     <ul>
       <li>Dados da conta, dos clientes e da agenda: enquanto a conta estiver ativa.</li>
       <li>Mensagens do WhatsApp: 12 meses. Depois são apagadas automaticamente; o agendamento continua no histórico.</li>
+      <li>Conversa da Agenda automática com quem ainda não é cliente: apagada 30 dias depois da última mensagem.</li>
       <li>Cliente excluída: sai da lista na hora. Se tiver atendimentos no histórico, nome, telefone, e-mail, observações e mensagens são apagados, e o atendimento fica sem identificação, só para o seu financeiro.</li>
       <li>Eventos do Google importados como horário ocupado: atualizados a cada sincronização e apagados ao desconectar o Google ou excluir a conta.</li>
       <li>Respostas a lembretes que o sistema não entendeu: 90 dias. Saem antes se você excluir o cliente ou a conta.</li>
