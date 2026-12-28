@@ -314,6 +314,7 @@ export function ProductsPage({
                           type="button"
                           onClick={() => sell(p.id)}
                           aria-label={`Vender ${p.name}`}
+                          data-ajuda="vender-produto"
                           className="min-h-11 shrink-0 rounded-full bg-soft px-4 text-base font-bold text-primary-text"
                         >
                           Vender

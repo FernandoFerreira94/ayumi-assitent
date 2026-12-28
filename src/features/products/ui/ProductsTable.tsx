@@ -110,6 +110,7 @@ export function ProductsTable({
                         type="button"
                         onClick={() => onSell(p.id)}
                         aria-label={`Vender ${p.name}`}
+                        data-ajuda="vender-produto"
                         className="min-h-11 whitespace-nowrap rounded-full bg-soft px-4 text-base font-bold text-primary-text"
                       >
                         Vender

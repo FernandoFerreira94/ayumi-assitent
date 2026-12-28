@@ -15,6 +15,9 @@ export const SEM_AJUDA: readonly string[] = [
   "Mostrar menos", "Recolher", "Ver", "Ver todos", "Ver todas (", "Ver concluídos", "Ver período", "Ver horários",
   "Ver avisos", "Ver compras", "Anteriores (", "Esconder encerrados", "Mais", "Corrigir", "Ajustar", "Mudar", "Trocar",
   "Trocar serviços", "Trocar para a", "Trocar para",
+  // Venda de produtos: abrir o QR, o detalhe ou o resumo, e escolher de quem é
+  "Ver a venda", "Mostrar QR Code", "Venda avulsa", "Conferir", "Mais opções", "Deixar para depois", "QR Code de",
+  "· agora", "Pago", "aguardando", ". Toque para mostrar de novo",
   // Escolher um valor
   "Escolher", "Escolher outro", "Escolha os dias", "Hoje", "Ontem", "Amanhã", "Outro dia", "Outra data", "Sem data",
   "Escolher dia", "Agora", "toque para mudar", "Sem link", "Link", "Opcional", "Sem", "Sem retorno", "dias", "Dia",

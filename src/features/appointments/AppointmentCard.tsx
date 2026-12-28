@@ -590,11 +590,12 @@ export function AppointmentCard({
           Concluir com produtos usados
         </ConcludeWithProductsSheet>
       ) : null}
-      {status !== "cancelled" && status !== "no_show" ? (
-        <Botao type="button" onClick={() => openSell({ appointmentId: id })} className={`${btn} btn-glass w-full`}>
+      {/* Botão simples (sem vidro); no pedido de remarcar não entra: ali a decisão é o horário */}
+      {status !== "cancelled" && status !== "no_show" && !pedidoVidro ? (
+        <button type="button" onClick={() => openSell({ appointmentId: id })} className={`${btn} btn-glass w-full`}>
           <Icon name="coins" size={18} />
           Vender produto
-        </Botao>
+        </button>
       ) : null}
       {glass && status === "done" && startMs > now ? reabrir : null}
       {grupoVidro ? (
