@@ -28,6 +28,7 @@ export const CONTA = [
   a("deu-certo", "checkCircle", "green", "Deu certo", "Encerra o chamado: o problema foi resolvido.", "Deu certo"),
   a("preciso-ajuda", "alert", "orange", "Ainda preciso de ajuda", "O chamado continua aberto para o suporte responder.", "Ainda preciso de ajuda"),
   a("como-funciona", "help", "lavender", "Como funciona", "Explica esta parte do app. Só leitura.", "Como funciona", "Passo a passo e dúvidas*", "Como configurar o Mercado Pago*"),
-  a("ia-recado", "sparkles", "pink", "Recado para a IA", "Escreve uma orientação que a IA segue ao responder os clientes.", "Recado para a IA", "Nenhum recado"),
+  a("ia-recado", "message", "orange", "Minhas regras", "Escreve orientações que a IA segue ao responder os clientes.", "Minhas regras*", "Toque para escrever"),
+  a("ia-jeito", "sparkles", "pink", "Jeito de falar", "Escolhe a personalidade e os emojis da IA.", "Jeito de falar*"),
   a("atualizar-loja", "refresh", "blue", "Atualizar o app", "Abre a loja para instalar a versão nova. Seus dados continuam.", "Atualizar o app"),
 ];

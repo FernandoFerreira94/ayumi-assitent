@@ -93,7 +93,8 @@ export async function loadContext(tx: Tx, tenantId: string, convo: Convo, pendin
     upcoming,
     windowDays: t!.windowDays,
     context: {
-      salon: { name: t!.name, address: t!.address, hours, rules: config.rules },
+      salon: { name: t!.name, address: t!.address, hours, rules: config.rulesOn ? config.rules : "" },
+      voice: { tone: config.tone, emoji: config.emoji },
       services: list,
       upcoming: upcoming.map((u) => ({ label: slotLabel(u.startsAt, now), services: u.service })),
       client: { firstName: client ? firstName(client.name) : null, known },

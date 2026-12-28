@@ -35,6 +35,7 @@ const gw = vi.hoisted(() => ({
   updatePreapprovalAmount: vi.fn(),
   pausePreapproval: vi.fn(),
   resumePreapproval: vi.fn(),
+  refundPayment: vi.fn(),
 }));
 vi.mock("@/features/billing/mercadopago-billing", () => ({ createMercadoPagoBilling: () => gw }));
 const notifyOwner = vi.hoisted(() => vi.fn());

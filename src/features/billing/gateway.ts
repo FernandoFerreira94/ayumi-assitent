@@ -84,6 +84,8 @@ export interface BillingGateway {
     expiresAt: Date;
   }): Promise<{ url: string }>;
   getPayment(id: string): Promise<MpPackPayment>;
+  /** Devolve o pagamento inteiro. Repetir com o mesmo id não devolve duas vezes. */
+  refundPayment(id: string): Promise<void>;
   /** Pagamentos de uma referência externa, do mais novo para o mais antigo. */
   findPayments(externalReference: string): Promise<MpPackPayment[]>;
 }

@@ -2,6 +2,7 @@ import { asc, eq, isNull, sql } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { aiConversations, aiGuestMessages, appointments, clients, expenseCategories, expenses, messages, professionals, services, tenants } from "@/db/schema";
 import { loadAgentConfig } from "@/features/agenda-ia/config";
+import { EMOJI_LABEL, TONE_LABEL } from "@/features/agenda-ia/voice";
 import { LEVEL_LABEL } from "@/features/agenda-ia/config-rules";
 import { receivedCents, serviceLabel } from "@/features/appointments/core";
 import { PAYOUT_LABEL } from "@/features/team/payout";
@@ -143,7 +144,10 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
             ["Agendar", LEVEL_LABEL[ia.levels.book]],
             ["Remarcar", LEVEL_LABEL[ia.levels.reschedule]],
             ["Cancelar", LEVEL_LABEL[ia.levels.cancel]],
-            ["Recado para a IA", ia.rules],
+            ["Jeito de falar", TONE_LABEL[ia.tone]],
+            ["Emojis", EMOJI_LABEL[ia.emoji]],
+            ["Minhas regras", ia.rules],
+            ["Regras ligadas", ia.rulesOn ? "Sim" : "Não"],
             [],
             ["quando", "contato", "quem", "mensagem"],
             ...iaMsgs.map((m) => [m.em.toISOString(), m.contato, m.quem, m.texto]),

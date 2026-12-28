@@ -111,6 +111,7 @@ export const ERROR_MESSAGES = {
   BILLING_COURTESY: "Sua conta está em cortesia: não há nada para assinar.",
   BILLING_ALREADY_ACTIVE: "Você já tem uma assinatura ativa. Veja os detalhes em Ajustes > Plano.",
   BILLING_PLAN_UNAVAILABLE: "Esse plano ainda não está disponível para assinar.",
+  DELETE_PLAN_ACTIVE: "Sua conta tem um plano ativo. Veja o que acontece com ele e confirme de novo.",
   BILLING_OFFER_USED: "Você já usou essa oferta.",
   BILLING_OFFER_ACTIVE: "Seu desconto está valendo. Dá para subir de plano depois da próxima cobrança.",
   ADMIN_PLAN_TEAM: "Essa conta tem mais de uma pessoa ativa na equipe. Desative as outras antes de voltar ao Individual.",

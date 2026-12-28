@@ -27,3 +27,12 @@ Pagamento único no Checkout Pro, na conta das assinaturas. `buyPackAction` (só
 ## Aviso de mudança de plano (`0180`)
 
 Ao entrar depois de uma troca, a responsável vê um diálogo com o plano novo e o que ganhou ou perdeu (`ui/PlanNoticeDialog.tsx`, montado no layout do app; não aparece em só consulta). `rememberPlan` (`plan-before.ts`) grava em `tenants.plan_before` a chave de antes (`PlanKey`); **todo ponto novo que troque o plano ou a faixa chama `rememberPlan` antes da escrita** (hoje: admin, ativação, subida e descida agendada). `planNotice` (`plan-change.ts`, puro) compara com a chave atual e tem os textos: recurso novo de um plano entra nessas listas, sem preço e sem citar o Mercado Pago (vale nos apps das lojas). "Entendi" limpa a coluna.
+
+## Excluir a conta com plano (`0181`)
+
+- A exclusão apaga as linhas de `billing_*` por cascata. Por isso `salon/delete-account.ts` grava antes, na mesma transação e com o `billingLock`, o que falta no Mercado Pago em `billing_exit_tasks` (só ids e datas, sem `tenant_id`; RLS sem policy).
+- `exit-rules.ts` (puro): `exitPlan` (o que a folha avisa) e `exitTasks` (o que cancelar e devolver). Sem reembolso, menos no arrependimento (CDC, art. 49): 7 dias de calendário do primeiro pagamento da assinatura, ou da compra do pacote, devolvem o valor inteiro. Cobrança que sair depois da exclusão sempre volta.
+- `exit.ts#runExitTasks`: roda na exclusão (a action espera até 8 s) e no `billing-sync` a cada 15 min, mesmo com o cadastro fechado. **Falha do MP nunca impede excluir a conta**: a tarefa fica aberta e, falhando há mais de 1 h, avisa o admin (`billing_exit_failed`).
+- `deleteAccount` recusa conta com plano (`DELETE_PLAN_ACTIVE`) se a tela não mostrou o aviso.
+- Fora daqui: desistir em 7 dias sem excluir a conta, e pacote com link aberto pago depois da exclusão (suporte).
+- Pendência: conferir a devolução e o cancelamento no sandbox do MP antes de ligar a cobrança.

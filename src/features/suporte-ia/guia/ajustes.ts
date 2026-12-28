@@ -22,7 +22,7 @@ export const ajustes: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "Quero baixar os meus dados.", r: "Em “Meu perfil”, em “Seus dados”, toque para baixar planilhas com clientes, agendamentos, despesas e equipe." },
-      { p: "Quero excluir a minha conta.", r: "Em “Meu perfil”. Só o responsável vê “Excluir conta”: apaga o estabelecimento, os clientes, a agenda, as conversas e o financeiro, e desconecta o WhatsApp e o Google. Não dá para desfazer." },
+      { p: "Quero excluir a minha conta.", r: "Em “Meu perfil”. Só o responsável vê “Excluir conta”: apaga o estabelecimento, os clientes, a agenda, as conversas e o financeiro, e desconecta o WhatsApp e o Google. Com plano ativo, a cobrança é cancelada junto e os dias já pagos se perdem, sem reembolso, a não ser nos 7 dias depois do primeiro pagamento. Não dá para desfazer." },
     ],
     fonte: "perfil-ajustes.md",
   },

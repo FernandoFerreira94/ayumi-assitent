@@ -389,3 +389,15 @@ describe("getPayment e findPayments", () => {
     ]);
   });
 });
+
+describe("refundPayment", () => {
+  it("devolve o valor inteiro, com chave de idempotência do pagamento", async () => {
+    const { fetchFn, gw } = setup(json({ id: 1 }));
+    await gw.refundPayment("123456");
+    const call = lastCall(fetchFn);
+    expect(call.url).toBe("https://api.mercadopago.com/v1/payments/123456/refunds");
+    expect(call.init.method).toBe("POST");
+    expect(call.init.body).toBeUndefined();
+    expect(call.init.headers).toMatchObject({ "X-Idempotency-Key": "refund-123456" });
+  });
+});
