@@ -21,7 +21,10 @@ export function TestSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView?.({ block: "end" }), [lines, busy, error]);
+  useEffect(() => {
+    // Com chaves: em navegador novo scrollIntoView devolve uma Promise, e o React a chamaria como limpeza
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [lines, busy, error]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();

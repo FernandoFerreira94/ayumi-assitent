@@ -31,6 +31,16 @@ describe("barra da conversa", () => {
 describe("folha de teste", () => {
   const field = () => screen.getByRole("textbox", { name: "Mensagem de teste" });
 
+  it("scrollIntoView que devolve Promise não derruba a folha", async () => {
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = (() => Promise.resolve()) as never;
+    h.ask.mockResolvedValue({ ok: true, data: { text: "Oi!", pending: null } });
+    render(<TestSheet open onClose={() => {}} />);
+    await userEvent.type(field(), "oi{Enter}");
+    expect(await screen.findByText("Oi!")).toBeInTheDocument();
+    Element.prototype.scrollIntoView = before;
+  });
+
   it("mostra a faixa, conversa e devolve a proposta na mensagem seguinte", async () => {
     const pending = { kind: "book" };
     h.ask.mockResolvedValueOnce({ ok: true, data: { text: "Posso confirmar?", pending } }).mockResolvedValueOnce({ ok: true, data: { text: "Seria marcado.", pending: null } });
