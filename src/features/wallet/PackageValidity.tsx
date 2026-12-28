@@ -10,7 +10,7 @@ export function PackageValidity({ settings }: { settings: WalletSettings }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="glass flex min-h-15 w-full items-center gap-3 rounded-[1.75rem] px-4 py-3 text-left">
+      <button data-ajuda="validade-pacotes" type="button" onClick={() => setOpen(true)} className="glass flex min-h-15 w-full items-center gap-3 rounded-[1.75rem] px-4 py-3 text-left">
         <IconTile name="ticket" tint="lavender" />
         <span className="min-w-0 flex-1 text-[17px] font-bold">Validade dos pacotes</span>
         <span className="shrink-0 text-base font-semibold text-muted">{settings.packageValidDays} dias</span>
