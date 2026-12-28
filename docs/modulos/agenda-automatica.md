@@ -12,7 +12,7 @@ IA que vai **agendar, remarcar e cancelar** pelo WhatsApp no plano Individual. P
 
 Mudou `prompt.ts`, `tools.ts` ou o modelo: rode `pnpm eval:agenda` (casos fixos) e `pnpm eval:agenda:humana` (cliente simulado com erros e imprevistos, notas e custo). As duas rodam no GitHub (`.github/workflows/eval-agenda.yml`) quando esses arquivos mudam numa branch `claude/**`, com o segredo `ANTHROPIC_API_KEY` do repositório.
 
-A resposta final sai em JSON garantido pela API (`output_config`), e `ver_horarios` devolve todos os horários livres de até 3 dias (`slotsData`): com amostra, o modelo dizia que horário livre estava ocupado.
+O modelo é obrigado a usar ferramenta (`tool_choice`) e só fala pela `responder`, e `ver_horarios` devolve todos os horários livres de até 3 dias (`slotsData`): com amostra, o modelo dizia que horário livre estava ocupado.
 
 ## Avisos à pessoa
 O que a IA grava na agenda sai pela fila de 1 min de mudanças da agenda (`appointment-history/push-run.ts`, autor `ai`), que respeita o silêncio da noite; reserva esperando o sinal só avisa depois de paga. Pedido de remarcar ou cancelar toca na hora, como no link. `notify.ts` avisa uma vez quando a IA chama a pessoa e aos 80% e 100% das conversas do mês. Sino e Aprovar/Recusar aceitam `booked_via = 'ai'`; Pendências mostra o selo "Pela IA".

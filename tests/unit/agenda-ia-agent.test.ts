@@ -75,9 +75,19 @@ describe("agente da agenda", () => {
     expect(r.run.costMicros).toBeGreaterThan(0);
   });
 
-  it("pede a resposta final em JSON garantido pela API", async () => {
-    const r = await run([say({ kind: "silent" })]);
-    expect(r.sent[0]!.format).toMatchObject({ type: "json_schema", schema: { required: ["kind"], additionalProperties: false } });
+  it("obriga o modelo a decidir por ferramenta e aceita a resposta pela 'responder'", async () => {
+    const r = await run([call("responder", { kind: "reply", text: "Temos quarta, sim." })]);
+    expect(r.sent[0]!.toolChoice).toEqual({ type: "any" });
+    expect(r.sent[0]!.tools.map((t) => t.name)).toContain("responder");
+    expect(r.output).toEqual({ kind: "reply", text: "Temos quarta, sim." });
+    expect((await run([call("responder", { kind: "reply", text: "Marquei para você!" })])).output.kind).toBe("failed");
+  });
+
+  it("depois de 3 consultas, só deixa responder", async () => {
+    const c = () => call("ver_horarios", { servicos: [1] });
+    const r = await run([c(), c(), c(), call("responder", { kind: "handoff", reason: "nao_sei" })]);
+    expect(r.sent[3]!.toolChoice).toEqual({ type: "tool", name: "responder" });
+    expect(r.output).toEqual({ kind: "handoff", reason: "nao_sei" });
   });
 
   it("manda os horários livres por dia, todos, com o dia da semana", () => {

@@ -133,17 +133,7 @@ async function runTool(call: Call, input: AgentInput, tools: AgendaTools): Promi
   }
 }
 
-const FORMAT: Anthropic.JSONOutputFormat = {
-  type: "json_schema",
-  schema: {
-    type: "object",
-    properties: { kind: { type: "string", enum: ["reply", "handoff", "silent", "misunderstood"] }, text: { type: "string" }, reason: { type: "string", enum: [...REASONS] } },
-    required: ["kind"],
-    additionalProperties: false,
-  },
-};
-
-/** Saída final em JSON; texto livre fora do formato é falha (nunca vai para a pessoa). */
+/** Saída final (ferramenta `responder`, ou o mesmo JSON em texto); texto livre é falha (nunca vai para a pessoa). */
 function parseOutput(raw: string, allowedCents: ReadonlySet<number>): AgentOutput | null {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
@@ -181,7 +171,8 @@ export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promis
         messages,
         tools: AGENDA_TOOL_DEFS,
         maxTokens: MAX_TOKENS,
-        format: FORMAT,
+        // Sem obrigar, o Haiku escrevia "vou verificar" em texto solto e não consultava a agenda
+        toolChoice: used.length < MAX_TOOL_CALLS ? { type: "any" } : { type: "tool", name: "responder" },
       });
       usage.input += res.usage.input_tokens;
       usage.output += res.usage.output_tokens;
@@ -192,10 +183,18 @@ export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promis
         output = parseOutput(res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""), allowed) ?? { kind: "failed" };
         break;
       }
-      if (used.length + calls.length > MAX_TOOL_CALLS) break;
-      messages.push({ role: "assistant", content: calls.map((c) => ({ ...c, input: c.input ?? {} })) as Anthropic.ToolUseBlockParam[] });
+      const said = calls.find((c) => c.name === "responder");
+      // Junto com uma consulta, a resposta veio antes do resultado: vale a consulta
+      if (said && calls.length === 1) {
+        used.push(said.name);
+        output = parseOutput(JSON.stringify(said.input ?? {}), allowed) ?? { kind: "failed" };
+        break;
+      }
+      const work = calls.filter((c) => c.name !== "responder");
+      if (used.length + work.length > MAX_TOOL_CALLS) break;
+      messages.push({ role: "assistant", content: work.map((c) => ({ ...c, input: c.input ?? {} })) as Anthropic.ToolUseBlockParam[] });
       const results: Anthropic.ToolResultBlockParam[] = [];
-      for (const c of calls) {
+      for (const c of work) {
         used.push(c.name);
         const step = await runTool(c, input, deps.tools);
         if ("end" in step) {
