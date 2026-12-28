@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant, type Tx } from "@/db/client";
+import { ownerNotices } from "@/db/schema";
 import { canAs } from "@/features/team/permissions";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import { writableOrReadOnly } from "@/lib/writable";
@@ -35,4 +37,18 @@ export async function saveHolidayOpen(date: string, open: boolean): Promise<Acti
   const p = z.object({ date: z.iso.date(), open: z.boolean() }).safeParse({ date, open });
   if (!p.success) return fail("VALIDATION");
   return change((tx, tenantId) => setHolidayOpen(tx, tenantId, p.data.date, p.data.open));
+}
+
+/** A resposta ao aviso de 7 dias: manter a folga ou abrir. */
+export async function answerHoliday(noticeId: string, open: boolean): Promise<ActionResult> {
+  const p = z.object({ noticeId: z.uuid(), open: z.boolean() }).safeParse({ noticeId, open });
+  if (!p.success) return fail("VALIDATION");
+  return change(async (tx, tenantId) => {
+    const where = and(eq(ownerNotices.id, p.data.noticeId), eq(ownerNotices.kind, "holiday_off"));
+    const [notice] = await tx.select({ day: ownerNotices.day }).from(ownerNotices).where(where);
+    if (!notice) return fail("NOT_FOUND");
+    const res = await setHolidayOpen(tx, tenantId, notice.day, p.data.open);
+    if (res.ok) await tx.update(ownerNotices).set({ answeredAt: new Date() }).where(where);
+    return res;
+  });
 }

@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { appointments, blocks, clients, messages, ownerNotices, pushSubscriptions } from "@/db/schema";
 import { listBirthdays } from "@/features/clients/birthday";
 import { listClashes } from "@/features/blocks/core";
+import { holidayAskInfo } from "@/features/holidays/core";
 import { getHours, getHoursOfEach } from "@/features/hours/core";
 import { listProfessionals } from "@/features/team/core";
 import { sendToAll, type PushRun } from "@/features/push/core";
@@ -542,9 +543,12 @@ export async function loadNotice(tx: Tx, id: string) {
       title: ownerNotices.title,
       body: ownerNotices.body,
       detail: ownerNotices.detail,
+      day: ownerNotices.day,
     })
     .from(ownerNotices)
     .where(eq(ownerNotices.id, id))
     .limit(1);
-  return r ?? null;
+  if (!r) return null;
+  const { day, ...notice } = r;
+  return { ...notice, holiday: r.kind === "holiday_off" ? await holidayAskInfo(tx, day) : null };
 }

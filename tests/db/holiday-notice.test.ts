@@ -99,4 +99,19 @@ d("aviso de folga de feriado (Postgres real)", () => {
     const res = await run(at("2027-03-19", "09:30"));
     expect(res.kinds).toContain("morning");
   });
+
+  it("o sino guarda a pergunta até abrir ou o dia chegar; outro estabelecimento não lê", async () => {
+    await run(at("2027-03-12", "10:00"));
+    const bell = (now: Date) => withTenant(T, (tx) => holidays.pendingAsks(tx, now));
+    expect((await bell(at("2027-03-13", "10:00"))).map((r) => r.date)).toEqual(["2027-03-19"]);
+    expect(await bell(at("2027-03-19", "08:00"))).toEqual([]);
+    const [row] = await asked();
+    const loaded = await withTenant(T, (tx) => core.loadNotice(tx, row!.id));
+    expect(loaded?.holiday).toMatchObject({ date: "2027-03-19", clients: 0 });
+    const [{ id: other }] = await admin`insert into tenants (name) values ('Outro aviso') returning id`;
+    expect(await withTenant(other as string, (tx) => core.loadNotice(tx, row!.id))).toBeNull();
+    await admin`delete from tenants where id = ${other}`;
+    await withTenant(T, (tx) => holidays.setHolidayOpen(tx, T, "2027-03-19", true, at("2027-03-13", "10:00")));
+    expect(await bell(at("2027-03-13", "10:00"))).toEqual([]);
+  });
 });

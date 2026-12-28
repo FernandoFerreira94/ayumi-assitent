@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { blocks, fixedSlotMisses, tenants } from "@/db/schema";
+import { blocks, fixedSlotMisses, ownerNotices, tenants } from "@/db/schema";
 import { listClashes, lockTenant } from "@/features/blocks/core";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
 import { fail, ok, type ActionResult } from "@/lib/errors";
@@ -147,4 +147,31 @@ export async function listHolidays(tx: Tx, now = new Date()): Promise<HolidayRow
     });
   }
   return out;
+}
+
+/** O que o diálogo do aviso precisa saber do feriado perguntado. */
+export type HolidayAskInfo = { date: string; name: string; clients: number; state: "off" | "open" | "past" };
+
+export async function holidayAskInfo(tx: Tx, date: string, now = new Date()): Promise<HolidayAskInfo> {
+  const [row] = await tx
+    .select({ name: blocks.reason, openedAt: blocks.convertedAt })
+    .from(blocks)
+    .where(and(eq(blocks.source, "holiday"), eq(blocks.externalUid, date)));
+  const clients = (await listClashes(tx, { date, endDate: date }, null, now)).length;
+  // Sem a linha, a opção foi desligada ou a cidade mudou: o dia está aberto
+  const state = date < todayStr(now) ? "past" : !row || row.openedAt ? "open" : "off";
+  return { date, name: row?.name ?? "Feriado", clients, state };
+}
+
+/** Sino: perguntas sem resposta, de feriado que ainda não chegou e continua como folga. */
+export function pendingAsks(tx: Tx, now = new Date()) {
+  return tx
+    .select({ noticeId: ownerNotices.id, date: ownerNotices.day })
+    .from(ownerNotices)
+    .innerJoin(
+      blocks,
+      and(eq(blocks.source, "holiday"), eq(blocks.externalUid, sql`${ownerNotices.day}::text`), isNull(blocks.convertedAt)),
+    )
+    .where(and(eq(ownerNotices.kind, "holiday_off"), isNull(ownerNotices.answeredAt), gt(ownerNotices.day, todayStr(now))))
+    .orderBy(asc(ownerNotices.day));
 }
