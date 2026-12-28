@@ -16,7 +16,7 @@ const WRITES: Record<string, string[]> = {
   "features/recent-actions/undo": ["undoAction"],
 };
 
-const AUTHOR = /staffAuthor\(|CLIENT_LINK|CLIENT_WHATSAPP|SYSTEM/;
+const AUTHOR = /staffAuthor\(|CLIENT_LINK|CLIENT_WHATSAPP|SYSTEM|\bAI\b/;
 
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
