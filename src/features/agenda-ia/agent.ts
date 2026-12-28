@@ -133,6 +133,16 @@ async function runTool(call: Call, input: AgentInput, tools: AgendaTools): Promi
   }
 }
 
+const FORMAT: Anthropic.JSONOutputFormat = {
+  type: "json_schema",
+  schema: {
+    type: "object",
+    properties: { kind: { type: "string", enum: ["reply", "handoff", "silent", "misunderstood"] }, text: { type: "string" }, reason: { type: "string", enum: [...REASONS] } },
+    required: ["kind"],
+    additionalProperties: false,
+  },
+};
+
 /** Saída final em JSON; texto livre fora do formato é falha (nunca vai para a pessoa). */
 function parseOutput(raw: string, allowedCents: ReadonlySet<number>): AgentOutput | null {
   const start = raw.indexOf("{");
@@ -171,6 +181,7 @@ export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promis
         messages,
         tools: AGENDA_TOOL_DEFS,
         maxTokens: MAX_TOKENS,
+        format: FORMAT,
       });
       usage.input += res.usage.input_tokens;
       usage.output += res.usage.output_tokens;

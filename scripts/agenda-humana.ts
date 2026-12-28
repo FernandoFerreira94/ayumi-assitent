@@ -6,7 +6,7 @@
 import { runAgendaAgent, type AgentInput } from "@/features/agenda-ia/agent";
 import { AGENT_LIMITS } from "@/features/agenda-ia/limits";
 import { proposalText, type Proposal } from "@/features/agenda-ia/proposal";
-import type { AgendaTools, ProposeResult } from "@/features/agenda-ia/tools";
+import { slotsData, type AgendaTools, type ProposeResult } from "@/features/agenda-ia/tools";
 import * as text from "@/features/agenda-ia/texts";
 import { isPlainYes } from "@/features/agenda-ia/yes";
 import type { ModelRequest, ModelResponse } from "@/features/ai/haiku";
@@ -59,9 +59,7 @@ function agenda(c: HumanCase): AgendaTools {
       const from = i.from && i.from > "2030-05-13" ? i.from : "2030-05-13";
       const [min, max] = i.period ? PERIOD[i.period] : ["00:00", "24:00"];
       const days = Array.from({ length: 7 }, (_, k) => addDays(from, k));
-      const found = days.map((d) => HOURS.filter((h) => free(d, h) && h >= min && h < max).map((h) => `${d} ${h}`)).filter((d) => d.length).slice(0, 3);
-      const list = [0, 1, 2, 3].flatMap((k) => found.map((d) => d[k])).filter((s): s is string => !!s).slice(0, 4).sort();
-      return { ok: true, data: list.length ? { horarios: list } : "sem_horario" };
+      return { ok: true, data: slotsData(days.map((d) => ({ date: d, times: HOURS.filter((h) => free(d, h) && h >= min && h < max) }))) };
     },
     proposeBook: async (i) =>
       slot(i.date, i.time, {

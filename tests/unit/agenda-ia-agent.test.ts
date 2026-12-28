@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { slotsData } from "@/features/agenda-ia/tools";
 import { describe, expect, it, vi } from "vitest";
 import { runAgendaAgent, type AgentInput } from "@/features/agenda-ia/agent";
 import type { AgendaTools } from "@/features/agenda-ia/tools";
@@ -72,5 +73,22 @@ describe("agente da agenda", () => {
     expect(body).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
     expect(body).not.toMatch(/\+55\d{10}/);
     expect(r.run.costMicros).toBeGreaterThan(0);
+  });
+
+  it("pede a resposta final em JSON garantido pela API", async () => {
+    const r = await run([say({ kind: "silent" })]);
+    expect(r.sent[0]!.format).toMatchObject({ type: "json_schema", schema: { required: ["kind"], additionalProperties: false } });
+  });
+
+  it("manda os horários livres por dia, todos, com o dia da semana", () => {
+    expect(slotsData([{ date: "2030-05-15", times: ["09:00", "16:00"] }, { date: "2030-05-16", times: [] }])).toEqual({
+      horarios: ["quarta 15/05 (2030-05-15): 09:00 16:00"],
+    });
+    expect(slotsData([])).toBe("sem_horario");
+  });
+
+  it("diz ao modelo que dia é cada dia da semana que vem", async () => {
+    const r = await run([say({ kind: "silent" })]);
+    expect(r.sent[0]!.system[1]!.text).toContain("quarta 2030-05-15, quinta 2030-05-16");
   });
 });

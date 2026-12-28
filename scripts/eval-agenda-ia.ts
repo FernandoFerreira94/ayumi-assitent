@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { runAgendaAgent, type AgentInput, type AgentOutput } from "@/features/agenda-ia/agent";
-import type { AgendaTools } from "@/features/agenda-ia/tools";
+import { slotsData, type AgendaTools } from "@/features/agenda-ia/tools";
 import { haikuModel, type ModelRequest, type ModelResponse } from "@/features/ai/haiku";
 import { rawOf } from "./agenda-humana";
 
@@ -38,7 +38,14 @@ function fakeTools(asked: Asked): AgendaTools {
   const proposal = { kind: "cancel" as const, appointmentId: "0", from: NOW.toISOString() };
   const propose = async (i: Asked) => (Object.assign(asked, i), { ok: true as const, proposal });
   return {
-    slots: async () => ({ ok: true, data: { horarios: ["2030-05-15 09:00", "2030-05-15 10:00", "2030-05-16 14:00", "2030-05-17 15:00"] } }),
+    slots: async () => ({
+      ok: true,
+      data: slotsData([
+        { date: "2030-05-15", times: ["09:00", "10:00"] },
+        { date: "2030-05-16", times: ["14:00"] },
+        { date: "2030-05-17", times: ["15:00"] },
+      ]),
+    }),
     proposeBook: propose,
     proposeMove: propose,
     proposeCancel: async () => ({ ok: true, proposal }),
