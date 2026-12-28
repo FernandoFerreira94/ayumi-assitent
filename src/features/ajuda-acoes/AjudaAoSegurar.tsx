@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Botao } from "@/components/ui/Botao";
+import { IconTile } from "@/components/ui/Icon";
 import { useDespedida } from "@/components/ui/despedida";
 import { VidroDialogo } from "@/components/ui/Pergunta";
 import { haptic } from "@/features/native/haptics";
@@ -160,7 +161,8 @@ function Explica({ ajuda, onClose }: { ajuda: Ajuda; onClose: () => void }) {
       <div data-glass-host="" className="notif-panel relative w-[min(92vw,360px)] rounded-[34px]">
         <VidroDialogo />
         <div className="relative z-10 grid gap-5 p-3 pt-6">
-          <div className="grid gap-1.5 px-3">
+          <div className="grid justify-items-center gap-2 px-3 text-center">
+            <IconTile name={ajuda.icone} tint={ajuda.cor} size="lg" />
             <h2 id="ajuda-acao-titulo" className="text-xl font-bold">
               {ajuda.titulo}
             </h2>
