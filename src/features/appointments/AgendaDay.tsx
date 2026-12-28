@@ -1283,7 +1283,7 @@ function ExternalEventCard({ block, past, onConvert }: { block: AgendaBlock; pas
           type="button"
           onClick={onConvert}
           className={`flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold ${
-            g ? "bg-primary text-on-primary" : "btn-glass"
+            g ? "btn-tint" : "btn-glass"
           }`}
         >
           <Icon name="calendar" size={18} />

@@ -5,6 +5,7 @@ import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { CampoBusca } from "@/components/ui/CampoBusca";
 import { groupByLetter } from "@/lib/groupByLetter";
+import { matchesPicker } from "@/lib/match-picker";
 
 export type PickerOption = { id: string; label: string; hint?: string };
 
@@ -45,8 +46,8 @@ export function LetterPicker({
 
   // A busca abre o teclado: a folha encolhe acima dele para a lista filtrada continuar à vista
   const groups = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("pt-BR");
-    return groupByLetter(q ? options.filter((o) => o.label.toLocaleLowerCase("pt-BR").includes(q)) : options);
+    const q = query.trim();
+    return groupByLetter(q ? options.filter((o) => matchesPicker(o, q)) : options);
   }, [options, query]);
   const anchor = (letter: string) => `${name}-${letter === "#" ? "num" : letter}`;
 
@@ -107,7 +108,7 @@ export function LetterPicker({
               <CampoBusca
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar pelo nome"
+                placeholder={options.some((o) => o.hint?.startsWith("(")) ? "Nome ou número" : "Buscar pelo nome"}
                 aria-label={`Buscar ${label.toLowerCase()}`}
                 className="mb-2 min-h-12 w-full rounded-2xl border px-4 text-base font-semibold"
               />
