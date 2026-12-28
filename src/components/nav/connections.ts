@@ -28,14 +28,12 @@ export type ConnectionInput = {
   calendar: boolean;
   push: PushState;
   location: boolean;
-  /** Endereço do estabelecimento cadastrado; sem ele o ícone de localização pede atenção e leva ao cadastro. */
-  hasAddress: boolean;
   /** Bloqueio do app; vazio/null = não há o que ativar neste aparelho (o item não existe). */
   lock?: boolean | null;
 };
 
 /** Função pura (testável): estado das 4 conexões. WhatsApp só conta como ligado quando está aberto. */
-export function connectionItems({ whatsapp, calendar, push, location, hasAddress, lock }: ConnectionInput): ConnectionItem[] {
+export function connectionItems({ whatsapp, calendar, push, location, lock }: ConnectionInput): ConnectionItem[] {
   const items: ConnectionItem[] = [
 
     { key: "whatsapp", label: "WhatsApp", icon: "chat", tint: "green", ok: whatsapp === "open", href: SECTIONS.whatsapp.href },
@@ -53,8 +51,8 @@ export function connectionItems({ whatsapp, calendar, push, location, hasAddress
       label: "Localização",
       icon: "map",
       tint: "lavender",
-      ok: hasAddress && location,
-      href: hasAddress ? `${SECTIONS.notificacoes.href}#localizacao` : "/perfil#endereco",
+      ok: location,
+      href: `${SECTIONS.notificacoes.href}#localizacao`,
     },
   ];
   if (lock != null) items.push({ key: "bloqueio", label: "Bloqueio", icon: "lock", tint: "lavender", ok: lock, href: "/ajustes" });
@@ -80,7 +78,6 @@ export function useConnections(initial: {
   whatsapp: WhatsAppState;
   calendar: boolean;
   locationOn: boolean;
-  hasAddress: boolean;
 }) {
   const push = usePushState();
   const lock = useLockStatus();
@@ -95,7 +92,6 @@ export function useConnections(initial: {
     calendar: initial.calendar,
     push,
     location: location ?? initial.locationOn,
-    hasAddress: initial.hasAddress,
     lock: lock?.available ? lock.open || lock.actions : null,
   });
   return { items, down: connectionsDown(items) };

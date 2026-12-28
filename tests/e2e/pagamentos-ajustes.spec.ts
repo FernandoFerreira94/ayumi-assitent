@@ -16,11 +16,11 @@ test("Pagamentos: Ajustes leva à página nova, regras salvam nas folhas e conti
   await expect(page.getByRole("heading", { level: 1, name: "Pagamentos" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Configurar" })).toHaveAttribute("aria-selected", "true");
 
-  // Padrões: sinal 30%, 24 h, pacote 90 dias
+  // Padrões: sinal 30%, 24 h (a validade dos pacotes mora em Pacotes)
   const regras = page.getByRole("list", { name: "Regras de pagamento" });
   await expect(regras).toContainText("30%");
   await expect(regras).toContainText("24 h");
-  await expect(regras).toContainText("90 dias");
+  await expect(regras).not.toContainText("Validade dos pacotes");
 
   let folha = await rule(page, /Sinal sugerido/);
   await expect(folha.getByLabel("Sinal sugerido")).toHaveValue("30");

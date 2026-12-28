@@ -66,7 +66,7 @@ export const dinheiro: readonly Ficha[] = [
       "Abra o menu e toque em “Pagamentos” (grupo Gestão).",
       "No alto, o mês mostra o que foi recebido, o que está “Aguardando” e os “Estornos”. As setas trocam o mês.",
       "A aba “Movimentos” lista os pagamentos e devoluções do mês. Toque num item para ver o horário ou a ficha da cliente.",
-      "A aba “Configurar” traz as regras de pagamento: “Sinal sugerido”, “Chave Pix”, “Taxa do cartão”, “Cancelamento e falta” e “Validade dos pacotes”.",
+      "A aba “Configurar” traz as regras de pagamento: “Sinal sugerido”, “Chave Pix”, “Taxa do cartão” e “Cancelamento e falta”.",
     ],
     duvidas: [
       { p: "Tem equipe. Quanto pago a cada profissional?", r: "Quando a comissão está ligada, a página Pagamentos tem a visão “Equipe”, com o que o estabelecimento paga a cada profissional." },
@@ -90,7 +90,7 @@ export const dinheiro: readonly Ficha[] = [
       "A aba “Clientes” mostra quem tem pacote, com as sessões usadas e o que falta. As sessões são usadas sozinhas ao agendar.",
     ],
     duvidas: [
-      { p: "Quanto tempo vale o pacote?", r: "A validade padrão é definida em Pagamentos > Configurar > “Validade dos pacotes”. Vale para os pacotes vendidos daí em diante. Crédito não vence." },
+      { p: "Quanto tempo vale o pacote?", r: "A validade padrão é definida em Pacotes, na aba “Pacotes”, em “Validade dos pacotes”. Vale para os pacotes vendidos daí em diante. Crédito não vence." },
       { p: "Quero parar de vender um pacote.", r: "Desative o pacote. Ele sai da venda e quem já comprou continua com as sessões." },
       { p: "A cliente faltou com pacote.", r: "Depende da regra “Faltou com pacote: perde a sessão”, em Pagamentos > Configurar > “Cancelamento e falta”." },
     ],

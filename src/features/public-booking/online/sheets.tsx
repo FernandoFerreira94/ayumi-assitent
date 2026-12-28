@@ -4,12 +4,10 @@ import { useState, type ReactNode } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Switch } from "@/components/ui/Switch";
-import { normalizePixKey } from "@/features/wallet/pix-brcode";
 import { formatBRL } from "@/lib/dates";
 import { ERROR_MESSAGES, type ErrorCode } from "@/lib/errors";
-import { Choice, LinkButton, LinkField } from "../LinkGlass";
+import { LinkButton, LinkField } from "../LinkGlass";
 import type { OnlineView } from "../online-view";
-import { payAmount } from "../pay-rules";
 import { normalizeSlug, slugProblem } from "../slug";
 
 export const Cartao = ({ children, label }: { children: ReactNode; label: string }) => (
@@ -66,176 +64,6 @@ function Principal({ children, busy, disabled, onClick }: { children: ReactNode;
       {busy ? <span className="spin" aria-hidden /> : null}
       <span>{children}</span>
     </LinkButton>
-  );
-}
-
-const PASSOS = [
-  ["Entre na sua conta", "Você sai um instante e volta para esta tela."],
-  ["Autorize a Bubbly", "Só para criar as cobranças. O dinheiro cai direto na sua conta."],
-  ["Pronto", "O link passa a cobrar por Pix e cartão."],
-];
-
-export function ConectarSheet({
-  aberta,
-  fecha,
-  reconectar,
-  indo,
-  onContinuar,
-  onGuia,
-}: {
-  aberta: boolean;
-  fecha: () => void;
-  reconectar: boolean;
-  indo: boolean;
-  onContinuar: () => void;
-  onGuia: () => void;
-}) {
-  return (
-    <Folha
-      aberta={aberta}
-      fecha={fecha}
-      titulo={reconectar ? "Reconectar o Mercado Pago" : "Conectar o Mercado Pago"}
-      rodape={
-        <Principal busy={indo} onClick={onContinuar}>
-          {indo ? "Abrindo o Mercado Pago…" : "Continuar no Mercado Pago"}
-        </Principal>
-      }
-    >
-      <ol className="grid gap-3">
-        {PASSOS.map(([t, d], i) => (
-          <li key={t} className="flex gap-3">
-            <span className="ao-num">{i + 1}</span>
-            <span className="min-w-0">
-              <b className="block">{t}</b>
-              <span className="text-sm font-semibold text-muted">{d}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <button type="button" className="ao-texto" onClick={onGuia}>
-        Ainda não tenho conta
-      </button>
-    </Folha>
-  );
-}
-
-export function MercadoPagoSheet({
-  aberta,
-  fecha,
-  view,
-  busy,
-  onCard,
-  onUse,
-  onDisconnect,
-}: {
-  aberta: boolean;
-  fecha: () => void;
-  view: OnlineView;
-  busy: boolean;
-  onCard: (on: boolean) => void;
-  onUse: (way: "mercadopago" | "pix") => void;
-  onDisconnect: () => void;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const close = () => {
-    setConfirming(false);
-    fecha();
-  };
-  return (
-    <Folha aberta={aberta} fecha={close} titulo="Mercado Pago" desc={view.account?.liveMode === false ? "Conectado · modo teste" : "Conectado"}>
-      <div className="flex items-center justify-between gap-3">
-        <b>Aceitar cartão</b>
-        <Switch checked={view.acceptCard} onChange={onCard} label="Aceitar cartão" />
-      </div>
-      {view.inUse !== "mercadopago" ? (
-        <Principal busy={busy} onClick={() => onUse("mercadopago")}>
-          Usar no meu link
-        </Principal>
-      ) : view.pixMasked ? (
-        <LinkButton glass="min-h-12 w-full" onClick={() => onUse("pix")} disabled={busy}>
-          Trocar para o meu Pix
-        </LinkButton>
-      ) : null}
-      {confirming ? (
-        <div role="alertdialog" aria-label="Desconectar o Mercado Pago?" className="grid gap-3 rounded-2xl bg-soft p-4">
-          <p className="text-sm font-semibold">
-            <b className="block text-base">Desconectar o Mercado Pago?</b>O sinal volta para o Pix próprio. Links já enviados deixam de
-            funcionar.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <LinkButton glass="min-h-11" onClick={() => setConfirming(false)} disabled={busy}>
-              Cancelar
-            </LinkButton>
-            <button
-              type="button"
-              className="min-h-11 rounded-full bg-fail px-4 text-sm font-bold text-white disabled:opacity-60"
-              disabled={busy}
-              aria-busy={busy}
-              onClick={onDisconnect}
-            >
-              {busy ? "Desconectando…" : "Desconectar"}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button type="button" className="ao-texto text-fail" onClick={() => setConfirming(true)}>
-          Desconectar
-        </button>
-      )}
-    </Folha>
-  );
-}
-
-export function PixSheet({
-  aberta,
-  fecha,
-  atual,
-  busy,
-  onSave,
-}: {
-  aberta: boolean;
-  fecha: () => void;
-  atual: string | null;
-  busy: boolean;
-  onSave: (key: string) => void;
-}) {
-  const [chave, setChave] = useState("");
-  const ok = !!normalizePixKey(chave);
-  const bad = !ok && chave.trim().length >= 5;
-  return (
-    <Folha
-      aberta={aberta}
-      fecha={() => {
-        setChave("");
-        fecha();
-      }}
-      titulo="Meu Pix"
-      desc={atual ? `Chave atual: ${atual}` : "O cliente paga nesta chave e manda o comprovante no WhatsApp."}
-      rodape={
-        <Principal busy={busy} disabled={!ok} onClick={() => onSave(chave)}>
-          {busy ? "Salvando…" : "Salvar e usar"}
-        </Principal>
-      }
-    >
-      <label className="grid grid-cols-[minmax(0,1fr)] gap-1.5 font-bold">
-        {atual ? "Nova chave" : "Chave Pix"}
-        <LinkField
-          value={chave}
-          onChange={(e) => setChave(e.target.value)}
-          placeholder="CPF, celular, e-mail ou aleatória"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          maxLength={140}
-          aria-invalid={bad}
-        />
-      </label>
-      {bad ? (
-        <p role="alert" className="text-sm font-semibold text-fail">
-          Essa chave Pix não foi reconhecida. Confira os números ou o e-mail.
-        </p>
-      ) : null}
-    </Folha>
   );
 }
 
@@ -341,26 +169,6 @@ export function ServicosSheet({
       ) : (
         <p className="text-sm font-semibold text-muted">Nenhum serviço à venda. Cadastre um em Serviços.</p>
       )}
-    </Folha>
-  );
-}
-
-const EXEMPLO = 15000;
-
-export function SinalSheet({ aberta, fecha, pct, onPick }: { aberta: boolean; fecha: () => void; pct: number; onPick: (pct: number) => void }) {
-  // Quem escolheu outro valor em Pagamentos vê o dele entre as opções
-  const options = [...new Set([20, 30, 40, 50, pct])].sort((a, b) => a - b);
-  return (
-    <Folha aberta={aberta} fecha={fecha} titulo="Valor do sinal" desc="Parte do preço do serviço, paga ao agendar.">
-      <Choice
-        label="Valor do sinal"
-        value={String(pct)}
-        onPick={(v) => Number(v) !== pct && onPick(Number(v))}
-        options={options.map((v) => ({ value: String(v), label: `${v}%` }))}
-      />
-      <p className="ao-aviso">
-        Num serviço de {formatBRL(EXEMPLO)}, o cliente paga <b>{formatBRL(payAmount("deposit", EXEMPLO, pct))}</b> agora.
-      </p>
     </Folha>
   );
 }

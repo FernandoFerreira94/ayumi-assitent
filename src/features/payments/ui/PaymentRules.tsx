@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import type { WalletSettings } from "@/features/wallet/core";
@@ -49,14 +48,6 @@ export function PaymentRules({ settings }: { settings: WalletSettings }) {
       tint: "orange",
       parts: ["cancel"],
     },
-    {
-      id: "package",
-      title: "Validade dos pacotes",
-      value: `${settings.packageValidDays} dias`,
-      icon: "ticket",
-      tint: "lavender",
-      parts: ["package"],
-    },
   ];
 
   return (
@@ -76,14 +67,6 @@ export function PaymentRules({ settings }: { settings: WalletSettings }) {
             </button>
           </li>
         ))}
-        <li>
-          <Link href="/planos" className="flex min-h-15 w-full items-center gap-3 py-3">
-            <IconTile name="percent" tint="pink" />
-            <span className="min-w-0 flex-1 text-[17px] font-bold">Pacotes e promoções</span>
-            <span className="shrink-0 text-base font-semibold text-muted">Planos</span>
-            <Icon name="arrowRight" size={16} className="text-muted/60" />
-          </Link>
-        </li>
       </ul>
 
       <WalletSheet settings={settings} open={open} onClose={() => setOpen(null)} />

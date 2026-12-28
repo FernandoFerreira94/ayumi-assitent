@@ -34,8 +34,11 @@ export function DepositModeCard({
   mpPaid,
   flash,
   settings,
+  fromLink = false,
 }: {
   settings: WalletSettings;
+  /** Veio do Agendamento online: depois de conectar o Mercado Pago, volta para lá */
+  fromLink?: boolean;
   mode: Mode;
   acceptCard: boolean;
   account: MpAccountView;
@@ -44,6 +47,7 @@ export function DepositModeCard({
   flash: MpFlash | null;
 }) {
   const router = useRouter();
+  const connectHref = fromLink ? `${CONNECT}?de=link` : CONNECT;
   const [mode, setMode] = useState(initialMode);
   const [card, setCard] = useState(initialCard);
   const [busy, setBusy] = useState<null | "mode" | "card" | "off">(null);
@@ -88,7 +92,7 @@ export function DepositModeCard({
   // Rota de API que redireciona para o Mercado Pago: navegação completa, não do router
   const connect = () => {
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = CONNECT;
+    window.location.href = connectHref;
   };
 
   const choose = (next: Mode) => {

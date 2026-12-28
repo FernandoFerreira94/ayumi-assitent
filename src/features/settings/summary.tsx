@@ -115,7 +115,7 @@ export const loadSettingsSummary = cache(async (
   userId = "",
   iosStore = false,
 ): Promise<SettingsGroupData[]> => {
-  const ownAgenda = role === "professional" ? (professionalId ?? undefined) : undefined;
+  const ownAgenda = professionalId ?? undefined;
   const [{ whatsapp, google }, { week, reminders, replies, wallet, icloud, online }, [salon], link] = await Promise.all([
     shellStatus(tenantId, professionalId),
     withTenant(tenantId, async (tx) => ({

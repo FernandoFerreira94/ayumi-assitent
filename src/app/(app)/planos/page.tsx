@@ -14,6 +14,7 @@ import { listSoldPackages, listTemplates } from "@/features/wallet/packages";
 import { groupSold, planTotals } from "@/features/wallet/plan-views";
 import { PlansSetup } from "@/features/wallet/PlansSetup";
 import { PlansTabs, type PlansTab } from "@/features/wallet/PlansTabs";
+import { PackageValidity } from "@/features/wallet/PackageValidity";
 import { offerActorOf } from "@/features/wallet/offer-actor";
 import { listPromotions } from "@/features/wallet/promotions";
 import { walletGuide } from "@/features/wallet/rules";
@@ -183,7 +184,8 @@ export default async function PlanosPage({ searchParams }: PageProps<"/planos">)
               />
             </div>
           ) : (
-            <section id="pacotes" aria-label="Pacotes à venda">
+            <section id="pacotes" aria-label="Pacotes à venda" className="grid gap-3">
+              <PackageValidity settings={data.settings} />
               <PackageTemplates
                 templates={templates}
                 services={data.svcs}
