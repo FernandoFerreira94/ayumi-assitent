@@ -790,6 +790,7 @@ export function IphoneCalendarCard({
                         </p>
                       ) : null}
                       <Botao
+                        data-ajuda="iphone-ligar-icloud"
                         acao
                         type="submit"
                         disabled={icloudBusy !== null || !icloudUrl.trim()}

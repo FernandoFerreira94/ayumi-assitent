@@ -50,6 +50,7 @@ export function TeamSetupCard({
   return (
     <Cartao aria-labelledby="team-setup-title" className="glass mb-4 grid gap-3 rounded-[1.75rem] p-5">
       <button
+        data-ajuda=""
         type="button"
         aria-expanded={open}
         aria-controls="team-setup-steps"
