@@ -3,6 +3,11 @@ import { canEditServices, canOpenPath, canOpenYearView, canEditSalon, canOpenPla
 import { withQuery } from "@/lib/query";
 
 describe("telas por papel", () => {
+  it("Estabelecimento é só do responsável", () => {
+    expect(canOpenPath("owner", "/ajustes/estabelecimento")).toBe(true);
+    for (const r of ["admin", "professional", "reception"] as const)
+      expect(canOpenPath(r, "/ajustes/estabelecimento"), r).toBe(false);
+  });
   it("dona abre tudo", () => {
     for (const p of ["/financeiro", "/ajustes/whatsapp", "/equipe", "/servicos", "/planos", "/agendamentos", "/vagas", "/gestao"])
       expect(canOpenPath("owner", p)).toBe(true);

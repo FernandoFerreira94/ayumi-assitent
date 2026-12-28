@@ -1241,4 +1241,27 @@ describe("handleBolha com chamados", () => {
       expect(s.notifyHuman.mock.calls).toEqual(ownerTalking ? [] : [[PHONE, "alô?", "esperando"]]);
     });
   });
+
+  it("número do dono: o comando é atendido antes de PARAR e atendimento humano; os outros seguem normal", async () => {
+    const s = setup();
+    await warm(s);
+    const run = vi.fn().mockResolvedValue({ text: "Feito!", ai: false });
+    s.deps.owner = { matches: async (d) => d === PHONE.slice(1), run };
+    await s.store.setOptOut(PHONE, NOW);
+    await s.store.setHumanUntil(PHONE, new Date(NOW.getTime() + 3600_000));
+    expect(await handleBolha(inbound("salva a Ana"), s.deps)).toEqual({ handled: true, reason: "owner" });
+    expect(s.sent()).toEqual(["Feito!"]);
+    run.mockClear();
+    await handleBolha(inbound("salva a Ana", { phoneDigits: "5521999990000" }), s.deps);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("sem comando (null) ou com falha ao conferir o número, cai no caminho normal", async () => {
+    const s = setup();
+    await warm(s);
+    s.deps.owner = { matches: async () => true, run: vi.fn().mockResolvedValue(null) };
+    expect((await handleBolha(inbound("oi de novo"), s.deps)).reason).toBe("ai");
+    s.deps.owner = { matches: async () => Promise.reject(new Error("x")), run: vi.fn() };
+    expect((await handleBolha(inbound("e aí"), s.deps)).reason).toBe("ai");
+  });
 });

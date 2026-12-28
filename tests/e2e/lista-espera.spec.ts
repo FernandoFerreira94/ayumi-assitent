@@ -41,6 +41,7 @@ test("lista de espera: aviso no sino, Agendar, salvar e a linha some da ficha", 
     await expect(sino).toBeVisible({ timeout: 1000 });
   }).toPass();
   await expect(sino.getByText(/^Abriu /).first()).toBeVisible();
+  await sino.getByRole("button", { name: /^Abriu / }).first().click();
   await sino.getByRole("button", { name: "Agendar" }).first().click();
 
   // Cliente, serviço e horário já vêm do aviso: cai direto no "Tudo certo?"

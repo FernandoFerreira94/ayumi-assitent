@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/features/salon/actions", () => ({ saveSalon: vi.fn() }));
+vi.mock("@/features/salon/actions", () => ({ savePerson: vi.fn() }));
 
 vi.mock("@/features/google/actions", () => ({ createPassword: vi.fn() }));
 vi.mock("@/components/ui/AdaptiveSheet", () => ({
@@ -11,13 +11,11 @@ vi.mock("@/components/ui/AdaptiveSheet", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-import { SalonForm } from "@/features/salon/SalonForm";
-
-const initial = { name: "Estúdio Lua", ownerName: "Yumi", businessPhone: "", phoneFromWhatsapp: false, segments: [] };
+import { PersonForm } from "@/features/salon/PersonForm";
 
 describe("E-mail da conta em Meu perfil", () => {
   it("aparece no cartão Você, só para leitura", () => {
-    const { container } = render(<SalonForm email="yumi@lua.test" hasPassword initial={initial} />);
+    const { container } = render(<PersonForm email="yumi@lua.test" hasPassword ownerName="Yumi" />);
     const you = within(screen.getByRole("region", { name: "Você" }));
     expect(you.getByText("E-mail cadastrado")).toBeInTheDocument();
     expect(you.getByText("yumi@lua.test")).toBeInTheDocument();

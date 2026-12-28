@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
-import { Conferencia } from "@/components/ui/Conferencia";
+import { Botao } from "@/components/ui/Botao";
+import { Conferencia, ConferenciaNoLugar } from "@/components/ui/Conferencia";
 import { Icon } from "@/components/ui/Icon";
 import { Vidro } from "@/components/ui/Vidro";
 import { slotText } from "@/features/appointment-history/text";
@@ -15,15 +16,16 @@ import { warnSync } from "@/features/appointments/sync-warning";
 import { useConferencia } from "@/features/conferencia/useConferencia";
 import { useGlass } from "@/features/glass/useGlass";
 import { openConversation } from "@/features/messaging/ConversationHost";
+import { hourLabel, slotLabel } from "@/features/notifications/dia";
 import { confirmIdentity } from "@/features/native/lock";
 import { rescheduleNoticeToast, type RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { walletNote } from "@/features/wallet/rules";
-import { formatBRL, todayStr, toInstant } from "@/lib/dates";
-import { messageFor } from "@/lib/errors";
+import { formatBRL, formatTime, todayStr, toInstant } from "@/lib/dates";
+import { messageFor, type ErrorCode } from "@/lib/errors";
 import { orOffline } from "@/lib/or-offline";
 import { previewRecent, undoRecent } from "./actions";
 import { conferenciaDoDesfazer } from "./conferencia-texto";
-import type { RecentAction } from "./rules";
+import { reasonSentence, type RecentAction } from "./rules";
 
 /** O resultado de um Desfazer ou Refazer, mostrado na própria linha. */
 export type Outcome = {
@@ -62,7 +64,7 @@ function ago(at: Date): string {
 
 const HEAD = "flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left";
 const TONE = { plain: "bg-soft text-primary-text", ok: "bg-ok-bg text-ok", fail: "bg-fail-bg text-fail" };
-const PILL: Record<StatusTone, string> = {
+export const STATUS_PILL: Record<StatusTone, string> = {
   ok: "bg-ok-bg text-ok",
   wait: "bg-wait-bg text-wait",
   fail: "bg-fail-bg text-fail",
@@ -77,11 +79,11 @@ export function RecentRow({
   appointment,
   readOnly,
   open,
-  expandable,
+  lugar,
   onToggle,
   onSettled,
   onChanged,
-  onAsk,
+  onFolha,
   autoAsk = false,
 }: {
   source: RecentAction;
@@ -94,12 +96,13 @@ export function RecentRow({
   appointment: RecentAction["appointment"];
   readOnly: boolean;
   open: boolean;
-  expandable: boolean;
+  /** No sino a linha abre no lugar, com tudo dentro do card; na folha é a lista de sempre */
+  lugar: "folha" | "sino";
   onToggle: () => void;
   onSettled: (outcome: Outcome) => void;
   onChanged: () => void;
-  /** Na aba do sino o resumo não abre aqui: o diálogo modal cobriria a folha */
-  onAsk?: () => void;
+  /** Só no sino: uma folha abriu (esconder o sino) ou fechou (voltar) */
+  onFolha?: (aberta: boolean) => void;
   /** A folha abriu para desfazer esta linha: o resumo já vem na tela */
   autoAsk?: boolean;
 }) {
@@ -108,6 +111,10 @@ export function RecentRow({
   const [asking, setAsking] = useState<"undo" | "cancel" | null>(
     autoAsk && !readOnly && !source.blocked ? "undo" : null,
   );
+  const sino = lugar === "sino";
+  /** No sino o erro fica no card: o aviso flutuante ficaria atrás dele */
+  const [failed, setFailed] = useState<ErrorCode | null>(null);
+  const fail = (code: ErrorCode) => (sino ? setFailed(code) : notify.error(code));
   /** O horário mudou entre o resumo e o toque */
   const [changed, setChanged] = useState<string>();
   /** Decidido ao tocar em Cancelar: sem telefone ou depois do horário não há o que avisar */
@@ -117,6 +124,12 @@ export function RecentRow({
   const undoRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const headRef = useRef<HTMLButtonElement>(null);
+  const itemRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!sino || !open) return;
+    const t = setTimeout(() => itemRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 320);
+    return () => clearTimeout(t);
+  }, [sino, open]);
   /**
    * Pedido de devolver o foco, que vale uma vez. `until` = a lista que estava na tela ao agir: o botão focado ainda
    * pode sumir quando a recarregada chegar, então o pedido espera por ela
@@ -144,12 +157,13 @@ export function RecentRow({
   const cancels = next ? next.cancels : outcome ? outcome.redoCancels : source.cancels;
   const title = outcome?.message ?? source.title;
   const second = outcome ? (outcome.redone ? "refeito agora" : "desfeito agora") : source.detail || source.appointment?.serviceName;
-  const third = outcome ? null : [source.slot, ago(new Date(source.at))].filter(Boolean).join(" · ");
+  const third = outcome ? null : [source.slot, sino ? "" : ago(new Date(source.at))].filter(Boolean).join(" · ");
 
   async function run<T>(kind: "undo" | "cancel", call: () => Promise<T>) {
     if (lock.current) return;
     lock.current = true;
     setBusy(kind);
+    setFailed(null);
     if (kind === "cancel") setAsking(null);
     try {
       await call();
@@ -178,7 +192,7 @@ export function RecentRow({
           return resumo.recarregar();
         }
         setAsking(null);
-        notify.error(res.code);
+        fail(res.code);
         return onChanged();
       }
       setAsking(null);
@@ -199,15 +213,36 @@ export function RecentRow({
     await run("cancel", async () => {
       refocus.current = { target: cancelRef, until: list };
       const res = await orOffline(updateStatus(id, "cancelled", notifyClient));
-      if (!res.ok) notify.error(res.code);
+      if (!res.ok) fail(res.code);
       else {
         warnSync(res.data.sync);
         const told = res.data.told ? ". O cliente recebe o aviso no WhatsApp" : "";
-        notify.success(`Agendamento cancelado${walletNote(res.data.wallet)}${told}`, undefined, undefined, "cancelou");
+        if (!sino) notify.success(`Agendamento cancelado${walletNote(res.data.wallet)}${told}`, undefined, undefined, "cancelou");
       }
       onChanged();
     });
   }
+
+  async function confirm(id: string) {
+    await run("cancel", async () => {
+      const res = await orOffline(updateStatus(id, "confirmed", false));
+      if (!res.ok) fail(res.code);
+      else warnSync(res.data.sync);
+      onChanged();
+    });
+  }
+
+  const askUndo = () => {
+    setChanged(undefined);
+    setFailed(null);
+    setAsking("undo");
+  };
+
+  const askCancel = () => {
+    if (!appointment) return;
+    setCanTell(appointment.hasPhone && toInstant(appointment.date, appointment.start).getTime() > Date.now());
+    setAsking("cancel");
+  };
 
   const closeAsk = () => {
     refocus.current = { target: asking === "cancel" ? cancelRef : undoRef };
@@ -232,15 +267,160 @@ export function RecentRow({
     </>
   );
 
+  // As mesmas regiões nos dois lugares: resultado anunciado pelo leitor de tela e o aviso de mensagem que não saiu
+  const result = (
+    // Sempre montado: o leitor de tela só anuncia o que muda dentro de uma região que já existia
+    <div role="status">
+      {outcome ? <span className="sr-only">{`${outcome.message}, ${second}.`}</span> : null}
+      {outcome?.warning ? (
+        <p className="mx-3 mb-3 flex items-center gap-2 rounded-xl bg-wait-bg px-3 py-2 text-sm font-semibold text-wait">
+          <Icon name="alert" size={18} />
+          {outcome.warning}
+        </p>
+      ) : null}
+    </div>
+  );
+  const conference = {
+    titulo: label === "Refazer" ? "Refazer esta ação?" : "Desfazer esta ação?",
+    estado: resumo.estado,
+    erro: resumo.erro,
+    aviso: changed,
+    linhas: texto ? [{ label: "Ação", value: source.title }, ...texto.linhas] : [],
+    efeitos: texto?.efeitos ?? [],
+    caixa: texto?.caixa,
+    confirmar: label,
+    ocupado: busy === "undo",
+    ocupadoLabel: label === "Refazer" ? "Refazendo…" : "Desfazendo…",
+    danger: cancels,
+    onConfirm: (tell: boolean) => undoId && resumo.dados && void undo(undoId, tell, resumo.dados.selo),
+    onBack: closeAsk,
+    onRetry: resumo.recarregar,
+  };
+  const pills = appointment ? (
+    <div className="flex flex-wrap gap-1.5">
+      <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold ${STATUS_PILL[appointment.statusTone]}`}>
+        {appointment.statusText}
+      </span>
+      {appointment.dueCents > 0 && !sino ? (
+        <span className="rounded-full bg-soft px-2.5 py-1 text-[13px] font-bold text-primary-text">
+          {formatBRL(appointment.dueCents)} a receber
+        </span>
+      ) : null}
+    </div>
+  ) : null;
+  const ask =
+    appointment && asking === "cancel" ? (
+      <NotifyAsk
+        danger
+        title={`Cancelar o horário de ${appointment.clientName} às ${appointment.start}?`}
+        confirmLabel="Cancelar horário"
+        checkboxLabel={canTell ? undefined : null}
+        onConfirm={(tell) => void cancel(appointment.id, tell)}
+        onBack={closeAsk}
+      />
+    ) : null;
+  const actions = appointment ? (
+    <Actions
+      appointment={appointment}
+      busy={busy}
+      sino={sino}
+      cancelRef={cancelRef}
+      onCancel={askCancel}
+      onChanged={onChanged}
+      onFolha={onFolha}
+    />
+  ) : null;
+
+  if (sino) {
+    const facts = appointment ? sinoFacts(appointment, source) : [];
+    const primary =
+      !readOnly && !action.blocked && undoId
+        ? { text: busy === "undo" ? (label === "Refazer" ? "Refazendo…" : "Desfazendo…") : label, icon: "undo" as const, confirm: false }
+        : !readOnly && appointment?.status === "pending_confirmation"
+          ? { text: "Confirmar horário", icon: "check" as const, confirm: true }
+          : null;
+    return (
+      <li ref={itemRef} className="glass min-w-0 rounded-2xl">
+        <div className="flex items-center p-3">
+          <button
+            ref={headRef}
+            data-ajuda=""
+            type="button"
+            aria-expanded={open}
+            disabled={!!busy}
+            onClick={() => {
+              setAsking(null);
+              setFailed(null);
+              onToggle();
+            }}
+            className={HEAD}
+          >
+            {texts}
+            <span className={`nt-seta ${open ? "is-aberta" : ""}`} aria-hidden="true">
+              <Icon name="chevronRight" size={18} />
+            </span>
+          </button>
+        </div>
+        {result}
+        <div className="nt-gaveta" data-aberta={open || undefined} inert={!open}>
+          <div>
+            {open ? (
+              <div className="nt-corpo">
+                {failed ? (
+                  <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
+                    {messageFor(failed)}
+                  </p>
+                ) : null}
+                {asking === "undo" ? (
+                  <ConferenciaNoLugar {...conference} />
+                ) : asking === "cancel" ? (
+                  ask
+                ) : (
+                  <>
+                    {pills}
+                    {facts.length ? (
+                      <dl className="nt-fatos">
+                        {facts.map((f) => (
+                          <div key={f.label}>
+                            <dt>{f.label}</dt>
+                            <dd>{f.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                    {primary ? (
+                      <Botao
+                        type="button"
+                        data-ajuda={primary.confirm ? "confirmar-no-sino" : ""}
+                        disabled={!!busy}
+                        onClick={() => (primary.confirm ? void confirm(appointment!.id) : askUndo())}
+                        className="btn-tint flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-5 font-bold disabled:opacity-60"
+                      >
+                        <Icon name={primary.icon} size={18} />
+                        {primary.text}
+                      </Botao>
+                    ) : null}
+                    {readOnly ? null : actions}
+                    {action.blocked && !readOnly ? <p className="nt-trava">{reasonSentence(action.blocked)}</p> : null}
+                  </>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li className="glass min-w-0 rounded-2xl">
       <div className="flex items-center gap-2 p-3">
-        {/* Linha de lote não abre nada: só é botão onde o toque faz algo (na aba do sino ele abre a folha) */}
-        {source.appointment || !expandable ? (
+        {/* Linha de lote não abre nada: só é botão onde o toque faz algo */}
+        {source.appointment ? (
           <button
             ref={headRef}
             type="button"
-            aria-expanded={expandable && source.appointment ? open && !!appointment : undefined}
+            aria-expanded={open && !!appointment}
             disabled={!!busy}
             onClick={() => {
               setAsking(null);
@@ -262,11 +442,7 @@ export function RecentRow({
             disabled={!!busy}
             aria-describedby={titleId}
             aria-haspopup="dialog"
-            onClick={() => {
-              if (onAsk) return onAsk();
-              setChanged(undefined);
-              setAsking("undo");
-            }}
+            onClick={askUndo}
             className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-soft px-3 text-sm font-bold text-primary-text disabled:opacity-60"
           >
             <Icon name="undo" size={17} />
@@ -274,88 +450,47 @@ export function RecentRow({
           </button>
         ) : null}
       </div>
-      {/* Sempre montado: o leitor de tela só anuncia o que muda dentro de uma região que já existia */}
-      <div role="status">
-        {outcome ? <span className="sr-only">{`${outcome.message}, ${second}.`}</span> : null}
-        {outcome?.warning ? (
-          <p className="mx-3 mb-3 flex items-center gap-2 rounded-xl bg-wait-bg px-3 py-2 text-sm font-semibold text-wait">
-            <Icon name="alert" size={18} />
-            {outcome.warning}
-          </p>
-        ) : null}
-      </div>
-      {onAsk ? null : (
-        <Conferencia
-          open={asking === "undo"}
-          nested
-          titulo={label === "Refazer" ? "Refazer esta ação?" : "Desfazer esta ação?"}
-          estado={resumo.estado}
-          erro={resumo.erro}
-          aviso={changed}
-          linhas={texto ? [{ label: "Ação", value: source.title }, ...texto.linhas] : []}
-          efeitos={texto?.efeitos ?? []}
-          caixa={texto?.caixa}
-          confirmar={label}
-          ocupado={busy === "undo"}
-          ocupadoLabel={label === "Refazer" ? "Refazendo…" : "Desfazendo…"}
-          danger={cancels}
-          onConfirm={(tell) => undoId && resumo.dados && void undo(undoId, tell, resumo.dados.selo)}
-          onBack={closeAsk}
-          onRetry={resumo.recarregar}
-        />
-      )}
+      {result}
+      <Conferencia open={asking === "undo"} nested {...conference} />
       {open && appointment ? (
         <div className="grid gap-2 px-3 pb-3">
-          <div className="flex flex-wrap gap-1.5">
-            <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold ${PILL[appointment.statusTone]}`}>
-              {appointment.statusText}
-            </span>
-            {appointment.dueCents > 0 ? (
-              <span className="rounded-full bg-soft px-2.5 py-1 text-[13px] font-bold text-primary-text">
-                {formatBRL(appointment.dueCents)} a receber
-              </span>
-            ) : null}
-          </div>
-          {readOnly ? null : asking === "cancel" ? (
-            <NotifyAsk
-              danger
-              title={`Cancelar o horário de ${appointment.clientName} às ${appointment.start}?`}
-              confirmLabel="Cancelar horário"
-              checkboxLabel={canTell ? undefined : null}
-              onConfirm={(tell) => void cancel(appointment.id, tell)}
-              onBack={closeAsk}
-            />
-          ) : (
-            <Actions
-              appointment={appointment}
-              busy={busy}
-              cancelRef={cancelRef}
-              onCancel={() => {
-                setCanTell(appointment.hasPhone && toInstant(appointment.date, appointment.start).getTime() > Date.now());
-                setAsking("cancel");
-              }}
-              onChanged={onChanged}
-            />
-          )}
+          {pills}
+          {readOnly ? null : (ask ?? actions)}
         </div>
       ) : null}
     </li>
   );
 }
 
+/** Serviço, horário, valor e quando a pessoa fez: o que o card do sino mostra ao abrir. */
+function sinoFacts(a: NonNullable<RecentAction["appointment"]>, source: RecentAction) {
+  const now = new Date();
+  const end = formatTime(new Date(toInstant(a.date, a.start).getTime() + a.minutes * 60_000));
+  return [
+    { label: "Serviço", value: a.serviceName },
+    { label: "Horário", value: `${slotLabel(a.date, a.start, now)} às ${hourLabel(end)}` },
+    ...(a.dueCents > 0 ? [{ label: "Valor", value: `${formatBRL(a.dueCents)} a receber` }] : []),
+    { label: "Você marcou", value: ago(new Date(source.at)) },
+  ];
+}
+
 /** Editar, Remarcar, WhatsApp e Cancelar conforme a situação; em vidro viram um corpo só, como no cartão. */
 function Actions({
   appointment: a,
   busy,
+  sino,
   cancelRef,
   onCancel,
   onChanged,
+  onFolha,
 }: {
   appointment: NonNullable<RecentAction["appointment"]>;
   busy: "undo" | "cancel" | null;
+  sino: boolean;
   cancelRef: React.RefObject<HTMLButtonElement | null>;
   onCancel: () => void;
   onChanged: () => void;
+  onFolha?: (aberta: boolean) => void;
 }) {
   const glass = useGlass();
   const live = a.status === "pending_confirmation" || a.status === "confirmed" || a.status === "reschedule_requested";
@@ -373,9 +508,10 @@ function Actions({
           clientName={a.clientName}
           date={a.date}
           start={a.start}
-          nested
+          nested={!sino}
           triggerClassName={tile}
           onSaved={onChanged}
+          onOpenChange={onFolha}
         />
       ) : null}
       {live ? (
@@ -387,14 +523,22 @@ function Actions({
           date={a.date}
           start={a.start}
           minutes={a.minutes}
-          nested
+          nested={!sino}
+          onOpenChange={onFolha}
           noPhone={!a.hasPhone}
           triggerClassName={a.status === "reschedule_requested" ? `${tile} is-highlight` : tile}
           onSaved={onChanged}
         />
       ) : null}
       {a.hasPhone ? (
-        <button type="button" onClick={() => openConversation(a.clientId, "")} className={`${tile} is-chat`}>
+        <button
+          type="button"
+          onClick={() => {
+            onFolha?.(true);
+            openConversation(a.clientId, "");
+          }}
+          className={`${tile} is-chat`}
+        >
           <Icon name="chat" size={18} />
           WhatsApp
         </button>

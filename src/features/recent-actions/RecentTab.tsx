@@ -5,15 +5,15 @@ import { Botao } from "@/components/ui/Botao";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { orOffline } from "@/lib/or-offline";
 import { loadRecent } from "./actions";
-import { openRecentActions } from "./RecentActionsHost";
 import { RecentList } from "./RecentList";
 import type { RecentAction } from "./rules";
 
 /**
- * A aba "O que eu fiz" do sino: busca ao entrar na tela. Tocar numa linha ou em Desfazer chama `onOpenRow` (o
- * sino fecha: o diálogo modal cobriria a folha) e abre a lista naquela linha; no Desfazer, já com o resumo.
+ * A aba "O que eu fiz" do sino: busca ao entrar na tela. A linha abre ali mesmo, com as informações e as ações;
+ * `onFolha` esconde e traz o sino de volta quando uma folha precisa abrir, e `versao` sobe nessa volta.
  */
-export function RecentTab({ onOpenRow }: { onOpenRow: () => void }) {
+export function RecentTab({ onFolha, versao }: { onFolha: (aberta: boolean) => void; versao: number }) {
+  const [openId, setOpenId] = useState<string | null>(null);
   const [view, setView] = useState<{ items: RecentAction[]; readOnly: boolean } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   /** Só a busca mais nova vale: uma resposta atrasada não volta a lista no tempo */
@@ -29,7 +29,7 @@ export function RecentTab({ onOpenRow }: { onOpenRow: () => void }) {
 
   useEffect(() => {
     void Promise.resolve().then(load);
-  }, [load]);
+  }, [load, versao]);
 
   return (
     <div className="grid gap-2">
@@ -45,17 +45,11 @@ export function RecentTab({ onOpenRow }: { onOpenRow: () => void }) {
         <RecentList
           items={view.items}
           readOnly={view.readOnly}
-          openId={null}
-          onOpenRow={(id) => {
-            onOpenRow();
-            openRecentActions(id);
-          }}
+          openId={openId}
+          onOpenRow={(id) => setOpenId((open) => (open === id ? null : id))}
           onChanged={() => void load()}
-          onAsk={(id) => {
-            onOpenRow();
-            openRecentActions(id, true);
-          }}
-          expandable={false}
+          lugar="sino"
+          onFolha={onFolha}
         />
       ) : error ? null : (
         <div className="grid gap-2" aria-busy="true" aria-label="Carregando as últimas ações">

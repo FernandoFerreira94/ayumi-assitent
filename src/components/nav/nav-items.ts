@@ -202,6 +202,9 @@ export const isNavActive = (pathname: string, href: string) =>
   under(pathname, href) &&
   !NAV_ITEMS.some((i) => i.href.length > href.length && under(i.href, href) && under(pathname, i.href));
 
+/** Ajuda no menu do celular (grupo Conta). No menu lateral ela mora no cartão do avatar. */
+export const HELP_NAV_ITEM = { href: "/ajustes/suporte", label: "Ajuda e suporte", icon: "ajuda", group: "conta" } as const;
+
 /**
  * Atalho do painel do dono (no fim da categoria Conta): só aparece quando o servidor diz `isAdmin` (lista ADMIN_USER_IDS, nunca enviada ao
  * cliente). Esconder aqui é só conforto: quem barra é o `requireAdmin` do /admin (404 para quem não é o dono).

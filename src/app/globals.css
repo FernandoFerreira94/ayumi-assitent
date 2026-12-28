@@ -6716,3 +6716,34 @@ svg[data-chapeu] .g-fruta {
     animation: pie-draw 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
 }
+
+/* Sino: o card abre no lugar (docs/superpowers/specs/2026-12-28-notificacoes-abre-e-resolve-design.md) */
+.nt-card { min-width: 0; border-radius: 22px; }
+.nt-card.is-feito { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--ok-bg) 55%, white); }
+.nt-topo { display: flex; align-items: center; }
+.nt-abre { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; min-height: 64px; padding: 12px 14px; text-align: left; }
+.nt-ico { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; }
+.nt-tit { display: block; font-size: 1rem; line-height: 1.25; font-weight: 700; }
+.nt-dica { display: block; font-size: 0.875rem; line-height: 1.35; font-weight: 600; color: var(--muted); text-wrap: pretty; }
+.nt-seta { display: grid; flex: none; color: var(--muted); transition: rotate 0.25s var(--ease); }
+.nt-seta.is-aberta { rotate: 90deg; }
+.nt-pilula { display: inline-flex; align-items: center; flex: none; min-height: 44px; padding-inline: 14px; border-radius: 99px; background: var(--soft); color: var(--primary-text); font-size: 0.875rem; font-weight: 700; }
+.nt-gaveta { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.3s var(--ease); }
+.nt-gaveta[data-aberta] { grid-template-rows: 1fr; }
+.nt-gaveta > div { min-height: 0; overflow: hidden; }
+.nt-corpo, .nt-pergunta { display: grid; grid-template-columns: minmax(0, 1fr); }
+.nt-corpo { gap: 12px; padding: 2px 11px 14px; }
+.nt-pergunta { gap: 10px; }
+.nt-fatos { display: grid; gap: 7px; }
+.nt-fatos > div { display: flex; justify-content: space-between; gap: 14px; }
+.nt-fatos dt { flex: none; font-size: 0.875rem; font-weight: 600; color: var(--muted); }
+.nt-fatos dd { min-width: 0; font-size: 0.9375rem; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.nt-efeito, .nt-trava { font-size: 0.875rem; font-weight: 600; color: var(--muted); }
+.nt-vista { min-height: 44px; margin-block: -6px; font-size: 0.875rem; font-weight: 700; color: var(--muted); }
+.nt-caixa { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: 0.9375rem; font-weight: 600; }
+.nt-vagas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.nt-vagas button { min-height: 46px; border-radius: 99px; background: #fff; box-shadow: inset 0 0 0 1px #17142b22; font-size: 0.9375rem; font-weight: 700; }
+.nt-vagas button[aria-checked="true"] { background: var(--primary); color: var(--on-primary); }
+.nt-corpo .grupo-vidro { padding-inline: 0; }
+.nt-corpo .grupo-vidro button { min-width: 0; font-size: 0.78125rem; line-height: 1.15; letter-spacing: -0.015em; }
+@media (prefers-reduced-motion: reduce) { .nt-gaveta, .nt-seta { transition: none; } }

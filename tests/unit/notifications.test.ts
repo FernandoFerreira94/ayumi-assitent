@@ -67,11 +67,13 @@ describe("mensagens novas no sino", () => {
     expect(avisos.map((a) => a.title)).toEqual(["Maria confirmou o horário", "Ana quer remarcar"]);
     expect(avisos[0]).toMatchObject({ id: "message-c1", href: "?conversa=c1" });
     expect(avisos[1].hint).toContain("2 mensagens novas");
+    expect(avisos.map((a) => a.intent)).toEqual(["confirm", "reschedule"]);
   });
   it("quem não respondeu aparece com o horário", () => {
-    const [a] = noReplyAvisos([{ id: "a1", clientId: "c9", clientName: "Bia Souza", time: "14:30" }]);
+    const [a] = noReplyAvisos([{ id: "a1", clientId: "c9", clientName: "Bia Souza", time: "14:30", startsAt: new Date("2026-12-28T14:30:00-03:00") }]);
     expect(a).toMatchObject({ id: "noreply-a1", title: "Bia não respondeu", href: "?conversa=c9" });
     expect(a.hint).toContain("14:30");
+    expect(a.appointmentId).toBe("a1");
   });
 });
 
@@ -100,7 +102,7 @@ describe("ícone e cor dos avisos", () => {
 
 describe("avatar da cliente", () => {
   it("aviso de cliente leva nome e id para as iniciais", () => {
-    const [a] = noReplyAvisos([{ id: "a1", clientId: "c9", clientName: "Bia Souza", time: "14:30" }]);
+    const [a] = noReplyAvisos([{ id: "a1", clientId: "c9", clientName: "Bia Souza", time: "14:30", startsAt: new Date("2026-12-28T14:30:00-03:00") }]);
     expect(a.client).toEqual({ id: "c9", name: "Bia Souza" });
     expect(buildAvisos({ whatsapp: "other", google: true })[0].client).toBeUndefined();
   });
@@ -118,7 +120,7 @@ describe("avatar da cliente", () => {
 
   it("agendamento pelo link: aviso de sucesso com id estável", () => {
     const [a] = publicBookingAvisos([{ id: "p1", clientId: "c1", clientName: "Ana Souza", startsAt: new Date("2030-05-16T14:00:00-03:00") }]);
-    expect(a).toMatchObject({ id: "public-p1", tone: "success", title: "Novo agendamento pelo link: Ana, quinta 14h", hint: "Marcou pelo link. Toque para ver na agenda." });
+    expect(a).toMatchObject({ id: "public-p1", tone: "success", title: "Novo agendamento pelo link: Ana, quinta 14h", hint: "Marcou pelo link.", appointmentId: "p1" });
     expect(a.approval).toBeUndefined();
   });
 

@@ -68,7 +68,7 @@ export async function saveAddress(_prev: ActionResult | null, form: FormData): P
       .set(addressColumns(a))
       .where(eq(tenants.id, tenantId));
     await syncHolidaysSafe(tenantId);
-    revalidatePath("/perfil");
+    revalidatePath("/ajustes", "layout");
     revalidatePath("/", "layout");
     return ok();
   } catch {
