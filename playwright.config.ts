@@ -35,7 +35,7 @@ export default defineConfig({
     {
       name: "desktop",
       // A página pública /s/<nome> (agendamento-online, link-acoes) também roda em tela larga
-      testMatch: /(largura|agendamento-online|link-acoes|tour-paginas|historico-horario|vidro|vidro-painel|vidro-atendimento|vidro-clientes|vidro-agendar|vidro-ajustes|vidro-agendamento|vidro-padrao)\.spec\.ts/,
+      testMatch: /(largura|agendamento-online|link-acoes|tour-paginas|historico-horario|vidro|vidro-painel|vidro-atendimento|vidro-clientes|vidro-agendar|vidro-ajustes|vidro-agendamento|vidro-padrao|feriados)\.spec\.ts/,
       use: {
         browserName: "chromium",
         viewport: { width: 1440, height: 900 },

@@ -1,4 +1,4 @@
-import { easter } from "@/features/owner-notices/holidays";
+import { easter } from "@/features/holidays/easter";
 
 /**
  * Datas comemorativas da Bolha: nos 4 dias até cada uma (o dia e os 3 antes) ela ganha um acessório, sozinha.

@@ -10,7 +10,7 @@
 | clientes, agenda, calendários e avisos por profissional | [por profissional](equipe/por-profissional.md) |
 | convite, código, cadastro, primeiro acesso | [convite e acesso](equipe/convite-e-acesso.md) |
 | vínculo, comissão, como recebe, fechamento, ofertas | [comissão e recebimento](equipe/comissao-e-recebimento.md) |
-| telas Equipe e Recursos, folha, tour | [recursos e telas](equipe/recursos-e-telas.md) |
+| tela Equipe, regras, folha, tour | [recursos e telas](equipe/recursos-e-telas.md) |
 | e2e, textos neutros, merges antigos | [histórico](equipe/historico.md) |
 
 ## Regras que não podem quebrar
@@ -38,10 +38,10 @@ Recepção (quarto papel): ver [equipe/permissoes.md](equipe/permissoes.md#recep
 | | Dona | Gerente | Profissional |
 |---|---|---|---|
 | Agenda | todas | todas | só a dela |
-| Clientes | todas | todas | as dela (atendeu ou cadastrou); todas com Recursos > "Profissional vê todos os clientes" |
+| Clientes | todas | todas | as dela (atendeu ou cadastrou); todas com Regras da equipe > "Profissional vê todos os clientes" |
 | Serviços | edita, com receita | edita, sem receita (decisão a da prancha) | "Meus serviços": Aluguel edita os próprios; CLT/Parceria só vê |
 | Equipe | tudo, com papel, vínculo e mês | nome, cor, horários, convite de profissional | não abre |
 | Financeiro, Planos, Pagamentos, WhatsApp, Mensagens | sim | não | não |
-| Recursos do salão | sim | não | não |
+| Regras da equipe | sim | não | não |
 
 - Filtro por profissional (`team/ProfessionalFilter`: Painel, Calendário e Vagas): até 3 profissionais são abas (`ui/Abas`); com mais, pílulas que rolam de lado.

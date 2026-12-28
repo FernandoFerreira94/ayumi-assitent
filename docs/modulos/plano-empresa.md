@@ -46,14 +46,14 @@ O salão vira Empresa sozinho quando passa a ter 2 ou mais profissionais ativas;
 | Clientes | todos | todos | os que atendeu ou cadastrou; todos se a dona ligar "Profissional vê todos os clientes" |
 | Serviços | edita, vê receita | edita, sem receita | "Meus serviços" (Aluguel edita os próprios) |
 | Equipe | tudo | nome, cor, horários e convite de profissional | não abre |
-| Dinheiro do estabelecimento (Financeiro, Planos, Pagamentos, WhatsApp, Mensagens, Recursos) | sim | não | não |
+| Dinheiro do estabelecimento (Financeiro, Planos, Pagamentos, WhatsApp, Mensagens, Regras da equipe) | sim | não | não |
 | Vínculo, comissão, "como recebe" | sim | não | só a própria parte |
 | Gestão | sim, com R$ | sim, sem nenhum R$ | vai para Meus números |
 | Exportar | sim | não | não |
 
 Detalhes úteis:
 - A gerente nunca recebe valores em reais do servidor, nem com a comissão ligada. No Painel não vê ganhos do dia, "recebido no mês" nem receita de serviços; nas clientes vê pacotes (nome, sessões, validade) mas nunca preço.
-- A profissional vê só os números dela; não abre Financeiro, Planos, Agendamentos, Serviços (só consulta), Vagas, Equipe, Recursos nem Gestão.
+- A profissional vê só os números dela; não abre Financeiro, Planos, Agendamentos, Serviços (só consulta), Vagas, Equipe nem Gestão.
 - A dona pode trocar o papel de quem já entrou (gerente para profissional e o contrário). O papel da dona nunca muda.
 - Gerente "recepção" (sem agenda própria) aparece como "Recepção · não atende".
 - As permissões são checadas no servidor, não só escondidas na tela.
@@ -80,7 +80,7 @@ Regras que valem para os três:
 - Quem já existia fica como "funcionária, sem comissão, dinheiro no estabelecimento".
 - Trocar o vínculo recalcula o mês inteiro (não guarda histórico de vínculo) e a tela avisa.
 - O resultado vira "a pagar" ou "a receber" por profissional: no CLT e na parceria o estabelecimento paga a parte dela; no aluguel ela é quem paga.
-- O cálculo só roda com **Comissão automática** ligada em Recursos.
+- O cálculo só roda com **Comissão automática** ligada em Regras da equipe.
 
 Fora do que existe (não inventar em vídeo): comissão de produto, repasse da taxa da maquininha na comissão e maquininha padrão por profissional estão como proposta ou decisão, sem código. (planejado, não está no código)
 
@@ -91,18 +91,14 @@ Fora do que existe (não inventar em vídeo): comissão de produto, repasse da t
 ### Como recebe
 - Cada profissional tem "Como recebe": **Pix, dinheiro, transferência ou outro**, com os dados quando precisa. Só a dona vê. Entra em "Baixar meus dados" (LGPD).
 
-## 3. Recursos
+## 3. Regras da equipe
 
-Atenção: **Recursos não são cadeiras ou salas.** Não existe cadastro de cadeira, sala ou espaço físico. "Recursos" é a tela de interruptores do estabelecimento (só da dona), no menu, grupo Gestão.
-
-Interruptores que funcionam:
+Não há cadastro de cadeira, sala ou espaço físico. As regras ficam em **Equipe > "Regras da equipe"** (só o responsável):
 - **Comissão automática**: liga o cálculo de quanto pagar ou receber de cada profissional (e com ele a Gestão com valores e o fechamento).
-- **Profissional vê todos os clientes**: desligado, cada uma vê só os que atendeu ou cadastrou.
-- **Calendário do estabelecimento**: o Google e o iPhone da dona recebem os atendimentos de todas (ou só os dela). Vale para os próximos atendimentos, não refaz o que já está no Google.
+- **Profissional vê todos os clientes**: desligado, cada um vê só os que atendeu ou cadastrou.
 - **Fechamento da equipe**: escolher o período (ver seção 5), só com a comissão ligada.
-- **Atalhos** (linha com seta, sem interruptor): IA no WhatsApp (Ajustes > Mensagens), Link de agendamento (Ajustes > Agendamento online), Sinal online (Pagamentos > Configurar), Lista de espera (Vagas) e Aniversário (Ajustes > Mensagens).
 
-Aparecem apagados como "em breve" (sem interruptor): Avaliação, Anamnese e Agenda automática. (planejado, não está no código)
+O **Calendário do estabelecimento** (receber os atendimentos de todos) se escolhe na tela do Google e iPhone, em Ajustes.
 
 ## 4. Agenda por profissional
 
@@ -111,14 +107,14 @@ Aparecem apagados como "em breve" (sem interruptor): Avaliação, Anamnese e Age
 - Dona e gerente escolhem **Todas** ou uma profissional (filtro "Todos / por profissional"); a escolha fica salva ao trocar de dia. Ao agendar, escolhem com quem. A profissional só vê e agenda a própria agenda.
 - Vagas e horários livres respeitam a profissional escolhida.
 - **Gaveta dos Próximos (celular):** com 2 ou mais ativas, separa por profissional (chips e blocos). A profissional vê só a dela; a gerente vê todas sem "Já gastou"; a dona vê tudo. (na main; #337)
-- **Calendário por profissional:** Google e link do iPhone são de cada uma; a dona pode receber todos no dela (Recursos). iCloud continua do estabelecimento.
+- **Calendário por profissional:** Google e link do iPhone são de cada uma; a dona pode receber todos no dela (tela do Google e iPhone). iCloud continua do estabelecimento.
 - Na main a agenda segue de uma pessoa só. (na main)
 
 ## 5. Fechamento de período
 
 (na main; #359) Só existe com a comissão ligada.
 
-- A dona escolhe o ritmo em Recursos > Fechamento da equipe: **semanal, a cada 2 semanas, quinzenal (1 a 15 e 16 ao fim) ou mensal**.
+- A dona escolhe o ritmo em Regras da equipe > Fechamento da equipe: **semanal, a cada 2 semanas, quinzenal (1 a 15 e 16 ao fim) ou mensal**.
 - Terminado o período, a Gestão mostra a barra "Fechar 1 a 15 dez". Antes de fechar a dona confere linha por linha, pode lançar **ajuste avulso** (soma ou desconto) e fecha. O fechamento é um retrato que não muda depois (um período fecha uma vez só; períodos seguem sem buraco nem sobreposição).
 - **Marcar pago** (profissional) ou **recebido** (aluguel): forma, data, observação e **comprovante** opcional (foto jpeg/png/webp até 2 MB). Desfazer só no mesmo dia e com motivo.
 - A profissional recebe aviso, vê o relatório do período, e abre o **recibo** (página para imprimir). A gerente não vê nada disso.
@@ -134,7 +130,7 @@ Aparecem apagados como "em breve" (sem interruptor): Avaliação, Anamnese e Age
 - **Ocupação** = minutos agendados sobre minutos de expediente aberto. **Faltas** = faltas sobre concluídos mais faltas.
 - **Meus números** (profissional): só os dela, parte dela ou aluguel, variação para cima ou para baixo contra o período anterior, retornos para chamar e atalho para horários. Com comissão ligada segue os períodos de fechamento e mostra a lista de fechamentos.
 - **Exportar** (só a dona): **PDF** (página de impressão) e **planilha CSV** (separador ";" e acentos corretos). Com a comissão desligada sai sem nenhum valor em reais. Gerente e profissional não têm o botão e o endereço responde "sem permissão".
-- Menu por intenção: grupos Início, Agenda, Gestão (Gestão, Equipe, Recursos, Clientes, Serviços, Financeiro), Conta. A dona com equipe vê o selo **Admin** em Recursos, Financeiro e Planos. A profissional vê "Meu trabalho" com Meus números e Meus serviços.
+- Menu por intenção: grupos Início, Agenda, Gestão (Gestão, Equipe, Clientes, Serviços, Financeiro), Conta. A dona com equipe vê o selo **Admin** em Financeiro e Planos. A profissional vê "Meu trabalho" com Meus números e Meus serviços.
 
 ## 7. Divulgação
 
@@ -153,7 +149,7 @@ Aparecem apagados como "em breve" (sem interruptor): Avaliação, Anamnese e Age
 2. Enviar convites (cada uma com login ou convite).
 3. Definir horários (todas as ativas).
 4. Papel e vínculo de cada pessoa.
-5. Recursos (abrir ou salvar a tela).
+5. Regras da equipe (abrir ou salvar a folha).
 6. Calendário do estabelecimento (Google ou link do iPhone).
 7. WhatsApp conectado.
 
@@ -175,7 +171,7 @@ O que continua igual nos dois: agenda, clientes, serviços, Financeiro, lembrete
 
 ## 10. Dinâmica geral: um mês no estabelecimento
 
-1. **Montar a equipe (uma vez).** A dona abre o passo a passo: adiciona as profissionais, manda os convites, define horários, escolhe o vínculo de cada uma (CLT, parceria ou aluguel) e liga a Comissão automática em Recursos. Escolhe o ritmo do fechamento (por exemplo, quinzenal) e como cada pessoa quer receber (Pix, dinheiro...).
+1. **Montar a equipe (uma vez).** A dona abre o passo a passo: adiciona as profissionais, manda os convites, define horários, escolhe o vínculo de cada uma (CLT, parceria ou aluguel) e liga a Comissão automática em Regras da equipe. Escolhe o ritmo do fechamento (por exemplo, quinzenal) e como cada pessoa quer receber (Pix, dinheiro...).
 2. **Dia a dia.** As clientes agendam. Cada profissional vê só a própria agenda; a dona e a gerente veem todas e podem filtrar por profissional. A gaveta dos Próximos mostra quem atende quem agora. A gerente cuida de agenda, clientes e serviços sem ver dinheiro.
 3. **Atendimento e pagamento.** O sinal e o restante entram pelo Mercado Pago do estabelecimento. Ao concluir o atendimento, a parte de cada profissional é calculada sozinha (comissão, parceria ou aluguel). Faltas com sinal retido entram na conta.
 4. **Acompanhar.** Na Gestão a dona vê, no meio do período, quanto a equipe vai receber, quem está ocupada, quem falta mais e onde sobra horário (e chama clientes para esses horários pelas Vagas). A profissional vê o próprio resultado em Meus números.
@@ -194,7 +190,7 @@ O que continua igual nos dois: agenda, clientes, serviços, Financeiro, lembrete
 - [google.md](google.md) e [calendario-iphone.md](calendario-iphone.md): calendário por profissional e calendário do estabelecimento.
 - [avisos-push.md](avisos-push.md): avisos por pessoa, de fechamento e de pagamento.
 - [admin.md](admin.md): painel interno com a coluna de plano (só leitura).
-- [perfil-ajustes.md](perfil-ajustes.md): Ajustes ficou só para configurar; Equipe e Recursos saíram para o menu. "Baixar meus dados" inclui a planilha da equipe.
+- [perfil-ajustes.md](perfil-ajustes.md): Ajustes ficou só para configurar; Equipe saiu para o menu. "Baixar meus dados" inclui a planilha da equipe.
 - [equipe.md](equipe.md), [gestao.md](gestao.md) e [fechamento.md](fechamento.md): fichas técnicas deste plano.
 
 ## Pontos fortes para vídeo e texto

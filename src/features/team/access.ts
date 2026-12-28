@@ -3,7 +3,7 @@ import { can, type Role } from "./permissions";
 /**
  * Telas que cada papel enxerga. Função pura: o menu esconde o item e a página redireciona.
  * Profissional (D5, vê só o próprio faturamento e a própria agenda): sem Financeiro do salão, WhatsApp, Mensagens,
- * Pagamentos (sinal e crédito do salão), Equipe, Recursos e Gestão (números do salão); sem Agendamentos (todos do
+ * Pagamentos (sinal e crédito do salão), Equipe e Gestão (números do salão); sem Agendamentos (todos do
  * salão, com sinal e pagamento) e Serviços (receita do mês por serviço). Vagas abre, mas só com as dela. Planos
  * depende do contrato dela (`canOpenPlans`) e a visão de ano do Calendário fica em `canOpenYearView`.
  */
@@ -20,7 +20,6 @@ const HIDDEN_FOR_PROFESSIONAL = [
   "/ajustes/agenda-automatica",
   "/ajustes/plano",
   "/equipe",
-  "/recursos",
   "/gestao",
   "/meu-caixa",
 ] as const;
@@ -30,7 +29,7 @@ const ONLY_PROFESSIONAL = "/meus-servicos";
 
 /**
  * Gerente (segmento 1): sem dinheiro do salão (Financeiro, Planos, Pagamentos) e sem Ajustes do salão
- * (WhatsApp, Mensagens, Recursos). Agenda de todas, Agendamentos, Serviços (sem a receita), Vagas, Equipe e Expediente.
+ * (WhatsApp, Mensagens). Agenda de todas, Agendamentos, Serviços (sem a receita), Vagas, Equipe e Expediente.
  */
 const HIDDEN_FOR_ADMIN = [
   "/financeiro",
@@ -42,7 +41,6 @@ const HIDDEN_FOR_ADMIN = [
   "/ajustes/agendamento",
   "/ajustes/agenda-automatica",
   "/ajustes/plano",
-  "/recursos",
   "/meu-caixa",
   ONLY_PROFESSIONAL,
 ] as const;

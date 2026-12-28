@@ -5,7 +5,7 @@ describe("PAGE_TOURS", () => {
   const ids = Object.keys(PAGE_TOURS);
 
   it("cobre as quatro páginas", () => {
-    expect([...ids].sort()).toEqual(["clientes", "financeiro", "pagamentos-equipe", "recursos"]);
+    expect([...ids].sort()).toEqual(["clientes", "financeiro", "pagamentos-equipe"]);
   });
 
   it.each(ids)("%s: exatamente 2 passos, com botão, alvo e textos curtos", (id) => {

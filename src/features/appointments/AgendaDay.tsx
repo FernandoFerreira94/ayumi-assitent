@@ -137,6 +137,8 @@ export type AgendaBlock = Span & {
   range?: DayRange | null;
   /** Clientes ainda marcados no período (só com `range`). */
   clashes?: number;
+  /** Folga de feriado. */
+  holiday?: { date: string; canOpen: boolean };
   /** O título bate com uma cliente (e serviços) cadastrada: sugere virar atendimento. */
   guess?: { clientId: string; clientName: string; serviceIds: string[]; serviceNames: string[] } | null;
 };
@@ -1234,6 +1236,7 @@ export function AgendaDay({
                   professionalId={detailBlock.professionalId}
                   range={detailBlock.range}
                   clashes={detailBlock.clashes}
+                  holiday={detailBlock.holiday}
                 />
               ) : null}
             </ul>

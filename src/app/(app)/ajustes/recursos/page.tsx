@@ -1,7 +1,7 @@
-import { permanentRedirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { withQuery } from "@/lib/query";
 
-/** Link antigo (passo a passo, avisos, favoritos): Recursos saiu de Ajustes para `/recursos`, com a mesma query. */
+/** Link antigo de Ajustes > Recursos: vai direto para as regras em Equipe, com a mesma query. */
 export default async function AjustesRecursosMovido({ searchParams }: PageProps<"/ajustes/recursos">) {
-  permanentRedirect(withQuery("/recursos", await searchParams));
+  redirect(withQuery("/equipe", { regras: "1", ...(await searchParams) }));
 }

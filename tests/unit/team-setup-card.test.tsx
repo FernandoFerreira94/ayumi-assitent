@@ -24,7 +24,7 @@ describe("TeamSetupCard", () => {
     const next = screen.getByRole("link", { name: /Papel e vínculo/ });
     expect(next).toHaveAttribute("aria-current", "step");
     expect(next).toHaveAttribute("href", "/equipe");
-    expect(screen.getByRole("link", { name: /Recursos do estabelecimento/ })).toHaveAttribute("href", "/recursos");
+    expect(screen.getByRole("link", { name: /Regras da equipe/ })).toHaveAttribute("href", "/equipe?regras=1");
     expect(screen.getByRole("link", { name: /Conectar o WhatsApp/ })).toHaveAttribute("href", "/ajustes/whatsapp");
   });
 

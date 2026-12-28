@@ -39,3 +39,9 @@ Atualizado em 13/12/2026 (vagas por profissional, branch da Empresa).
 - Profissional vê só as próprias vagas, sem filtro nem lista de espera. Recepção vê tudo.
 - Toda profissional ativa conta para todo serviço (serviços por profissional é outra entrega).
 - Testes: `tests/unit/team-slots.test.ts`, `periods.test.ts`, `tests/db/free-slots.test.ts`, `tests/e2e/vagas.spec.ts`.
+
+## Feriados como folga (28/12)
+- `features/holidays/`: `calendar.daysOffBetween` (nacionais, estado e cidade; municipais em `municipais.json`, só no servidor, gerado por `scripts/feriados-municipais.mjs`, rodar todo dezembro), `core.ts` (`syncHolidays` grava o feriado como `blocks` `source='holiday'`, dia inteiro, sem profissional, `external_uid` = data; aberto = `converted_at`), `run.ts` (fila `holidays`, 03:05).
+- `tenants.holidays_off` (padrão ligado, migration 0178). Muda no primeiro acesso, em Ajustes > Expediente (`HolidaysCard`: liga/desliga e abre um dia) e no bloco da agenda ("Abrir para atendimento"). Só dona e gerente. Cliente já marcado continua na agenda.
+- Carnaval e Corpus Christi só onde a cidade ou o estado tem como feriado. Sem cidade no cadastro valem os nacionais.
+- Testes: `tests/unit/holidays-calendar.test.ts`, `holidays-card.test.tsx`, `tests/db/holidays.test.ts`, `tests/e2e/feriados.spec.ts`.

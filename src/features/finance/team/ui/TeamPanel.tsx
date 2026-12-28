@@ -83,8 +83,8 @@ export function TeamHero({ view, pro }: Props) {
         <Box label="Ticket médio" value={ticketCents === null ? "—" : formatBRL(ticketCents)} hint={ticketHint()} />
       </dl>
       {!view.commissionEnabled ? (
-        <Link href="/recursos" className="flex min-h-11 items-center text-sm font-bold text-primary-text">
-          Ligue a comissão em Recursos para ver quanto fica para o estabelecimento
+        <Link href="/equipe?regras=1" className="flex min-h-11 items-center text-sm font-bold text-primary-text">
+          Ligue a comissão em Regras da equipe para ver quanto fica para o estabelecimento
         </Link>
       ) : null}
     </section>

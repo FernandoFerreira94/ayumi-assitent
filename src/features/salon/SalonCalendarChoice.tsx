@@ -4,8 +4,10 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { TileTitle } from "@/components/ui/Icon";
 import { saveFeatures } from "./actions";
-import { SALON_CALENDAR_NOTE } from "./FeaturesPanel";
 import { orOffline } from "@/lib/or-offline";
+
+/** Ligar ou desligar o calendário do salão não refaz os eventos que já estão no Google (sem ressincronizar tudo). */
+const SALON_CALENDAR_NOTE = "Vale para os próximos atendimentos e os que forem alterados.";
 
 const OPTIONS = [
   { all: true, title: "Todo o estabelecimento", sub: "Atendimentos de todos, com o nome de quem atende" },
@@ -14,7 +16,7 @@ const OPTIONS = [
 
 /**
  * Calendários da dona num salão com equipe (prancha tela 8): o Google e o link do iPhone dela recebem o salão todo
- * ou só os atendimentos dela (`ownerCalendarAll`, o mesmo interruptor de Recursos).
+ * ou só os atendimentos dela (`ownerCalendarAll`).
  */
 export function SalonCalendarChoice({ all: initial }: { all: boolean }) {
   const [all, setAll] = useState(initial);

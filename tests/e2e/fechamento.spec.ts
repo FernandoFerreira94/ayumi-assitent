@@ -20,8 +20,8 @@ test("dona paga a quinzena pela aba Equipe, com comprovante; a profissional vê 
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const { nome, tid, bia } = await salaoComBia(page, sql, "19");
 
-  // Recursos: liga a comissão e escolhe o fechamento Quinzenal
-  await page.goto("/recursos");
+  // Regras da equipe: liga a comissão e escolhe o fechamento Quinzenal
+  await page.goto("/equipe?regras=1");
   const comissao = page.getByRole("switch", { name: "Comissão automática" });
   await expect(comissao).toHaveAttribute("aria-checked", "false");
   await comissao.click();

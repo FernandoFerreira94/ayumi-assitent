@@ -3,7 +3,8 @@ import { withTenant } from "@/db/client";
 import { loadAgendaChangeAvisos } from "@/features/appointment-history/bell";
 import { shareOf } from "@/features/contacts/share";
 import { listUnread } from "@/features/messaging/store";
-import { birthdayFailAvisos, buildAvisos, joinedAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
+import { pendingAsks } from "@/features/holidays/core";
+import { birthdayFailAvisos, buildAvisos, holidayAvisos, joinedAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
 import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
@@ -30,7 +31,7 @@ async function BellWithAvisos() {
   const now = new Date();
   const myPro = me.role === "professional" ? me.professionalId : null;
   const publicRows = withTenant(tenantId, (tx) => listRecentPublicBookings(tx, now, BELL_HORIZON_DAYS, ownAgendaId(me)));
-  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings, share, joins, agendaChanges] = await Promise.all([
+  const [whatsapp, unread, noReply, birthdayFails, openings, linkBookings, share, joins, agendaChanges, holidayAsks] = await Promise.all([
     whatsappState(tenantId),
     // Profissional: sÃ³ as conversas das clientes dela
     withTenant(tenantId, async (tx) => listUnread(tx, await scopeFor(tx, me))),
@@ -48,8 +49,10 @@ async function BellWithAvisos() {
     canAs(me, "team.manage") ? withTenant(tenantId, (tx) => listRecentJoins(tx, now)) : [],
     // O que mudou na agenda de quem está olhando, feito por outra pessoa
     publicRows.then((rows) => loadAgendaChangeAvisos(me, now, new Set(rows.map((r) => r.id)))),
+    // Só quem decide pelo estabelecimento responde o aviso de feriado
+    canAs(me, "salon.settings") ? withTenant(tenantId, (tx) => pendingAsks(tx, now)) : [],
   ]);
-  const avisos = [...shareAvisos(share), ...joinedAvisos(joins, now), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...agendaChanges, ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...buildAvisos({ whatsapp, google: true })];
+  const avisos = [...shareAvisos(share), ...joinedAvisos(joins, now), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...agendaChanges, ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...holidayAvisos(holidayAsks), ...buildAvisos({ whatsapp, google: true })];
   return <NotificationsSheet avisos={avisos} />;
 }
 

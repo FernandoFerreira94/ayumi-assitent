@@ -1,3 +1,4 @@
+import { holidayOffText } from "@/features/owner-notices/texts";
 import { describe, expect, it } from "vitest";
 import { easter, holidayOn, holidaysOf } from "@/features/owner-notices/holidays";
 import { dueNotices, type DayInput } from "@/features/owner-notices/plan";
@@ -70,7 +71,7 @@ describe("feriados", () => {
   it("estaduais pela UF e municipais pela cidade", () => {
     expect(holidayOn("2026-07-09", "SP")?.scope).toBe("estadual");
     expect(holidayOn("2026-07-09", "RJ")).toBeNull();
-    expect(holidayOn("2026-01-25", "SP", "São Paulo")?.name).toBe("Aniversário de São Paulo");
+    expect(holidayOn("2026-01-25", "SP", "São Paulo")?.name).toBe("Aniversário da Cidade");
     expect(holidayOn("2026-01-25", "SP", "Campinas")).toBeNull();
   });
   it("Natal é data para mandar carinho", () => {
@@ -218,5 +219,15 @@ describe("só bom dia de manhã", () => {
     expect(kinds({ ...afternoon, nowMin: h(10, 55) })).not.toContain("morning");
     expect(kinds({ ...afternoon, nowMin: h(11) })).toContain("morning");
     expect(kinds({ ...afternoon, nowMin: h(12) })).not.toContain("morning");
+  });
+});
+
+describe("aviso de folga de feriado", () => {
+  it("diz o dia, o feriado e quantos já estão marcados", () => {
+    const base = { date: "2027-03-19", name: "Dia de São José" };
+    const body = "Dia de São José está como folga. Manter assim ou abrir para atendimento?";
+    expect(holidayOffText({ ...base, clients: 0 })).toEqual({ title: "Sexta, 19/03, é feriado", body });
+    expect(holidayOffText({ ...base, clients: 1 }).body).toBe(`${body} 1 cliente já marcado nesse dia.`);
+    expect(holidayOffText({ ...base, clients: 2 }).body).toBe(`${body} 2 clientes já marcados nesse dia.`);
   });
 });

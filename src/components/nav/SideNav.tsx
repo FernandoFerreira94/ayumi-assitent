@@ -142,7 +142,7 @@ export function SideNav({
             {item.label}
           </span>
           {item.admin ? (
-            // Só com nomes (xl): no trilho o selo não cabe; o leitor de tela ouve "Recursos, só Admin" em qualquer largura
+            // Só com nomes (xl): no trilho o selo não cabe; o leitor de tela ouve "Financeiro, só Admin" em qualquer largura
             <span className="sr-only xl:not-sr-only xl:rounded-full xl:bg-wait-bg xl:px-1.5 xl:text-[11px] xl:font-bold xl:leading-5 xl:text-wait">
               <span aria-hidden="true">Admin</span>
               <span className="sr-only">, só Admin</span>

@@ -29,7 +29,7 @@ export type SetupFacts = {
     termsSaved: boolean;
     hasHours: boolean;
   }[];
-  /** Abriu ou salvou Ajustes > Recursos */
+  /** Abriu ou salvou as Regras da equipe */
   featuresSeen: boolean;
   /** A dona tem Google conectado ou o link do iPhone ligado */
   ownerCalendar: boolean;

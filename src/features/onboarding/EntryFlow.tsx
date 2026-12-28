@@ -116,6 +116,7 @@ export function EntryFlow({
   profileComplete,
   onboardingPending,
   initialWeek,
+  holidaysOff,
   messages,
   messageAddress,
   whatsappOn,
@@ -135,6 +136,7 @@ export function EntryFlow({
   profileComplete: boolean;
   onboardingPending: boolean;
   initialWeek: Day[];
+  holidaysOff: boolean | null;
   /** Central de mensagens (já ativas por padrão): a tela Mensagens mostra e deixa editar. */
   messages: MessageSettings;
   /** Endereço do estúdio, para a prévia da mensagem. */
@@ -271,6 +273,7 @@ export function EntryFlow({
       {shown === "hours" && (
         <EntryHours
           initial={initialWeek}
+          holidaysOff={holidaysOff}
           onBack={back("hours")}
           onSaved={(w) => {
             setWeek(w);

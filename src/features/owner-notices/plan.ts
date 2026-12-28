@@ -2,7 +2,8 @@
  * Quando cada aviso do dia sai (regra pura, testável). O worker roda a cada 5 minutos e pergunta "o que está na
  * hora agora?"; a tabela owner_notices garante uma vez só por tipo e dia.
  */
-export type NoticeKind = "morning" | "day_end" | "week" | "holiday";
+/** `holiday_off` (7 dias antes de uma folga de feriado) não passa por `dueNotices`: é um por feriado. */
+export type NoticeKind = "morning" | "day_end" | "week" | "holiday" | "holiday_off";
 
 export type DayInput = {
   /** Minutos desde 00:00 no fuso do estúdio */
@@ -54,6 +55,10 @@ export function dueNotices(d: DayInput): { kind: NoticeKind; tomorrow: boolean }
   if (d.greetTomorrow && m >= 10 * 60 && m < 20 * 60) out.push({ kind: "holiday", tomorrow: true });
   return out;
 }
+
+/** Folga de feriado: pergunta entre 10h e 20h, do 7º dia antes até a véspera. */
+export const HOLIDAY_OFF_DAYS = 7;
+export const inHolidayOffHours = (nowMin: number) => nowMin >= 10 * 60 && nowMin < 20 * 60;
 
 export const toMin = (hhmm: string) => {
   const [h, mm] = hhmm.split(":").map(Number);

@@ -4,11 +4,11 @@ import { withQuery } from "@/lib/query";
 
 describe("telas por papel", () => {
   it("dona abre tudo", () => {
-    for (const p of ["/financeiro", "/ajustes/whatsapp", "/equipe", "/servicos", "/planos", "/agendamentos", "/vagas", "/recursos", "/gestao"])
+    for (const p of ["/financeiro", "/ajustes/whatsapp", "/equipe", "/servicos", "/planos", "/agendamentos", "/vagas", "/gestao"])
       expect(canOpenPath("owner", p)).toBe(true);
   });
   it("gerente não abre dinheiro nem ajustes do salão", () => {
-    for (const p of ["/financeiro", "/planos", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/recursos", "/financeiro/despesas"])
+    for (const p of ["/financeiro", "/planos", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/financeiro/despesas"])
       expect(canOpenPath("admin", p), p).toBe(false);
   });
   it("gerente abre agendamentos, serviços, vagas, equipe e expediente", () => {
@@ -21,11 +21,9 @@ describe("telas por papel", () => {
     expect(canOpenPlans("professional", false)).toBe(false);
     expect(canOpenPlans("admin", true)).toBe(false);
   });
-  it("Equipe, Recursos e Gestão nas rotas novas (segmento 2A)", () => {
+  it("Equipe e Gestão nas rotas novas (segmento 2A)", () => {
     expect(canOpenPath("professional", "/equipe")).toBe(false);
-    expect(canOpenPath("professional", "/recursos")).toBe(false);
     expect(canOpenPath("professional", "/gestao")).toBe(false);
-    expect(canOpenPath("admin", "/recursos")).toBe(false);
     expect(canOpenPath("admin", "/equipe")).toBe(true);
     expect(canOpenPath("owner", "/gestao")).toBe(true);
   });
@@ -35,7 +33,7 @@ describe("telas por papel", () => {
     expect(canSeeMoney("professional")).toBe(false);
   });
   it("profissional não abre financeiro, WhatsApp, mensagens, pagamentos nem equipe", () => {
-    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/equipe", "/recursos", "/gestao", "/agendamentos", "/servicos"])
+    for (const p of ["/financeiro", "/financeiro?m=2030-01", "/ajustes/whatsapp", "/ajustes/mensagens", "/ajustes/pagamentos", "/equipe", "/gestao", "/agendamentos", "/servicos"])
       expect(canOpenPath("professional", p.split("?")[0]!)).toBe(false);
   });
   it("profissional abre agenda, calendário, clientes, calendários, notificações e expediente", () => {
@@ -113,8 +111,8 @@ describe("Vagas da profissional", () => {
 });
 
 describe("telas da recepção", () => {
-  it("não abre dinheiro, ajustes do salão, equipe, recursos nem gestão", () => {
-    for (const p of ["/financeiro", "/planos", "/pagamentos", "/ajustes/pagamentos", "/ajustes/whatsapp", "/ajustes/mensagens", "/equipe", "/recursos", "/gestao"])
+  it("não abre dinheiro, ajustes do salão, equipe nem gestão", () => {
+    for (const p of ["/financeiro", "/planos", "/pagamentos", "/ajustes/pagamentos", "/ajustes/whatsapp", "/ajustes/mensagens", "/equipe", "/gestao"])
       expect(canOpenPath("reception", p), p).toBe(false);
   });
   it("abre vagas, calendário, agendamentos, clientes e serviços", () => {
