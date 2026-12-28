@@ -40,7 +40,7 @@ Só **quando a cliente está respondendo a um lembrete** e a IA tem certeza (con
 
 ### Agenda automática
 
-IA que vai agendar, remarcar e cancelar no Individual: [agenda-automatica.md](agenda-automatica.md). Ainda não responde.
+IA que vai agendar, remarcar e cancelar no Individual: [agenda-automatica.md](agenda-automatica.md). Chave geral desligada.
 
 ## Configurações de aprovação e liberação
 
@@ -268,7 +268,7 @@ Três roteiros de 30 a 45 s, vertical 9:16, MP4 até 16 MB, sem locução, legen
 | Lembrete sem menu 1/2/3, resposta em linguagem natural (24/12) | **No ar** |
 | Bolha da Bubbly (bot de vendas): código, migration 0111, testes | **No ar** (PR #363, em produção) |
 | Bolha da Bubbly atendendo de verdade | **Pendente**: conectar o chip em Admin > Suporte, valores finais em `PLANS_BOLHA` (hoje `pending: true`), 3 vídeos gravados |
-| Agenda automática (IA marca, remarca e cancela sozinha) | **Base no código** (ajustes e liberação); a IA ainda não responde |
+| Agenda automática (IA marca, remarca e cancela sozinha) | **No código**, chave geral desligada |
 | Tela para a dona escrever regras da IA e escolher o que a IA pode fazer sozinha | **Planejado, não está no código** (a coluna `ai_rules` existe; Ajustes > Mensagens > "Leitura das respostas" é só um cartão informativo) |
 | Aviso aos 80% e franquia de mensagens | **Planejado, não está no código** |
 

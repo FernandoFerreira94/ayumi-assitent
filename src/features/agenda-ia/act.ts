@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { AI } from "@/db/author";
 import { withTenant, type Tx } from "@/db/client";
@@ -8,7 +9,7 @@ import { lockTenant } from "@/features/blocks/core";
 import { syncAppointmentSafe } from "@/features/google/server";
 import { recordMessage } from "@/features/messaging/store";
 import { Abort, bookInCore, clientFor, linkServices, slotFor } from "@/features/public-booking/book-core";
-import { notifyBooked } from "@/features/public-booking/book";
+import { confirmBooked } from "@/features/public-booking/book";
 import { announce, realChangeDeps, type Change, type ChangeDeps } from "@/features/public-booking/change";
 import { moveInCore, requestInCore, slotsFor, stillSeen } from "@/features/public-booking/change-core";
 import { clientActions } from "@/features/public-booking/change-rules";
@@ -32,7 +33,7 @@ export type ActDeps = {
   afterBooked: (tenantId: string, appointmentId: string, now: Date) => Promise<void>;
   change: () => ChangeDeps;
 };
-const realDeps: ActDeps = { afterBooked: notifyBooked, change: realChangeDeps };
+const realDeps: ActDeps = { afterBooked: confirmBooked, change: realChangeDeps };
 
 /** O que precisa sair depois do commit. */
 type After = { booked: string } | { change: Change } | { calendar: string } | null;
@@ -195,6 +196,35 @@ class DryRun extends Error {
   }
 }
 
+/** O mesmo caminho do "sim", desfeito no fim: diz o que aconteceria. Só agendar, como cliente novo. */
+export async function rehearse(tenantId: string, p: Extract<Proposal, { kind: "book" }>, now: Date): Promise<Outcome> {
+  try {
+    return await withTenant(
+      tenantId,
+      async (tx): Promise<Outcome> => {
+        await lockTenant(tx, tenantId);
+        const { levels } = await loadAgentConfig(tx, tenantId);
+        const out = await book(tx, tenantId, { id: randomUUID(), phone: TEST_PHONE, clientId: null }, p, levels, now);
+        throw new DryRun(out.outcome);
+      },
+      AI,
+    );
+  } catch (e) {
+    if (e instanceof DryRun) return e.outcome;
+    if (hasPgCode(e, "23P01")) return { kind: "taken" };
+    if (e instanceof Abort) return { kind: abortKind(e) };
+    throw e;
+  }
+}
+
+/** Nunca vai ao banco nem ao WhatsApp: a transação do teste é desfeita. */
+const TEST_PHONE = "+5500900000000";
+
+const abortKind = (e: Abort) => {
+  const code = e.result.ok ? "UNKNOWN" : e.result.code;
+  return code === "SLOT_TAKEN" ? "taken" : code === "NOT_FOUND" ? "closed" : "handoff";
+};
+
 /**
  * O "sim" do cliente. Numa transação: trava o salão, gasta a proposta (uma vez só), relê níveis e prazo e grava.
  * Se não der, a proposta continua gasta e nada muda. Avisos saem depois do commit.
@@ -229,8 +259,7 @@ export async function runProposal(
         } catch (e) {
           if (hasPgCode(e, "23P01")) return done({ kind: "taken" });
           if (!(e instanceof Abort)) throw e;
-          const code = e.result.ok ? "UNKNOWN" : e.result.code;
-          return done({ kind: code === "SLOT_TAKEN" ? "taken" : code === "NOT_FOUND" ? "closed" : "handoff" });
+          return done({ kind: abortKind(e) });
         }
         if (opts.dryRun) throw new DryRun(out.outcome);
         return out;
@@ -249,7 +278,11 @@ async function afterwards(tenantId: string, after: After, now: Date, deps: ActDe
   if (!after) return;
   try {
     if ("booked" in after) await deps.afterBooked(tenantId, after.booked, now);
-    else if ("change" in after) await announce(tenantId, after.change, now, deps.change());
+    else if ("change" in after) {
+      const change = deps.change();
+      // Remarcação feita: o push sai pela fila de mudanças da agenda, que respeita o silêncio. Pedido toca aqui
+      await announce(tenantId, after.change, now, after.change.kind === "moved" ? { ...change, push: null } : change);
+    }
     else await syncAppointmentSafe(tenantId, after.calendar);
   } catch (e) {
     log("warn", "agenda_ai_after_failed", errCode(e));

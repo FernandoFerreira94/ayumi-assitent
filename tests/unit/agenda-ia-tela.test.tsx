@@ -4,11 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const save = vi.hoisted(() => vi.fn());
 vi.mock("@/features/agenda-ia/actions", () => ({ saveAgentAction: save }));
+vi.mock("@/features/agenda-ia/test-actions", () => ({ testAgentAction: vi.fn() }));
 
 import { AgentIntro } from "@/features/agenda-ia/ui/AgentIntro";
 import { AgentScreen } from "@/features/agenda-ia/ui/AgentScreen";
 import type { AgentView } from "@/features/agenda-ia/view";
 import { settingsGroups, type SettingsFacts } from "@/features/settings/summary";
+
+// O jsdom não tem captura de ponteiro, que a gaveta usa no toque
+Element.prototype.setPointerCapture ??= () => {};
 
 const view = (over: Partial<AgentView> = {}): AgentView => ({
   access: "ready",
@@ -16,6 +20,8 @@ const view = (over: Partial<AgentView> = {}): AgentView => ({
   whatsappOn: true,
   platformOn: true,
   config: { enabled: false, guestsOn: false, levels: { book: "auto", reschedule: "auto", cancel: "ask" }, rules: "" },
+  tested: true,
+  guests: [],
   usage: { used: 0, limit: 150, state: "ok", resetsOn: "junho" },
   ...over,
 });
@@ -29,6 +35,30 @@ describe("Ajustes > Agenda automática", () => {
     await userEvent.click(main());
     expect(save).toHaveBeenCalledWith({ enabled: true });
     expect(main()).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("na primeira vez, propõe testar antes; Ligar agora liga", async () => {
+    render(<AgentScreen view={view({ tested: false })} />);
+    await userEvent.click(main());
+    expect(save).not.toHaveBeenCalled();
+    expect(await screen.findByRole("dialog", { name: "Teste antes de ligar" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Ligar agora" }));
+    expect(save).toHaveBeenCalledWith({ enabled: true });
+  });
+
+  it("Testar abre a conversa de teste sem ligar", async () => {
+    render(<AgentScreen view={view({ tested: false })} />);
+    await userEvent.click(main());
+    await userEvent.click(await screen.findByRole("button", { name: "Testar" }));
+    expect(await screen.findByText("Teste: nada é gravado nem enviado")).toBeInTheDocument();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("chave geral desligada não oferece teste; quem espera resposta aparece com link", () => {
+    const guests = [{ id: "g", phone: "(11) 93333-4444", waUrl: "https://wa.me/5511933334444", when: "10/12 às 10:00" }];
+    render(<AgentScreen view={view({ platformOn: false, guests })} />);
+    expect(screen.queryByRole("button", { name: "Testar a IA" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Abrir no WhatsApp" })).toHaveAttribute("href", "https://wa.me/5511933334444");
   });
 
   it("falha ao salvar volta o interruptor", async () => {

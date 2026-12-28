@@ -111,6 +111,28 @@ d("agendamento online: Espera meu ok (Postgres real)", () => {
   });
   afterAll(async () => admin.end());
 
+  it("pedido da IA: aparece no sino, aprovar confirma e avisa; recusar libera o horário e avisa", async () => {
+    const { listRecentPublicBookings } = await import("@/features/public-booking/bell");
+    const { publicBookingAvisos } = await import("@/features/notifications/core");
+    const { withTenant } = await import("@/db/client");
+    const first = await bookNeedsOk();
+    const second = await bookNeedsOk("10:00");
+    await admin`update appointments set booked_via = 'ai'`;
+    const avisos = publicBookingAvisos(await withTenant(A, (tx) => listRecentPublicBookings(tx, NOW, 7)));
+    expect(avisos).toHaveLength(2);
+    expect(avisos[0]!.title).toContain("Pedido pela IA");
+    expect(avisos[0]!.approval).toBeTruthy();
+    expect(await infoAction(first)).not.toBeNull();
+    h.texts.length = 0;
+    expect(await approveAction(first)).toEqual({ ok: true, data: { messaged: true } });
+    expect(await row(first)).toMatchObject({ status: "confirmed", awaiting_owner: false });
+    expect(h.texts).toHaveLength(1);
+    expect(await refuseAction(second)).toMatchObject({ ok: true });
+    expect(await row(second)).toMatchObject({ status: "cancelled" });
+    expect((await row(second)).cancel_notice_at).not.toBeNull();
+    expect(await timesOn(DATE)).toContain("10:00");
+  });
+
   it("agendar com 'espera meu ok': fica aguardando, sem mensagem à cliente; a dona recebe o push e o Google é avisado", async () => {
     const id = await bookNeedsOk();
     expect(await row(id)).toMatchObject({ status: "pending_confirmation", awaiting_owner: true });

@@ -114,6 +114,8 @@ type Props = {
   dateBadge?: { day: string; time: string; date: string; late?: boolean };
   /** Pendências: etiqueta do tipo na linha do serviço. */
   tag?: CardTag;
+  /** Marcado ou pedido pela Agenda automática: selo "Pela IA". */
+  byAi?: boolean;
   /**
    * Chamado quando Cancelar, Faltou ou Concluir dá certo. A folha da agenda fecha aqui: com ela aberta,
    * o fundo do vaul fica por cima do toast e o Desfazer não recebe o toque.
@@ -176,6 +178,7 @@ export function AppointmentCard({
   autoDone = false,
   dateBadge,
   tag,
+  byAi = false,
   onSettled,
 }: Props) {
   const [pending, start] = useTransition();
@@ -422,6 +425,7 @@ export function AppointmentCard({
           </div>
           <p className="text-sm font-semibold text-muted">
             {tag ? <TagPill {...tag} /> : null}
+            {byAi ? <TagPill label="Pela IA" tone="lav" /> : null}
             {label.reserved || pedidoVidro
               ? serviceName
               : `${serviceName} · ${status === "done" && autoDone ? "Concluído pelo sistema" : label.text}`}

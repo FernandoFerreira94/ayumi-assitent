@@ -1,4 +1,5 @@
 // Processo separado do app (serviço "worker" no Railway): pnpm worker
+import { sendAgentAlerts } from "@/features/agenda-ia/notify";
 import { realRunDeps, startAgentLoop } from "@/features/agenda-ia/run";
 import { PgBoss } from "pg-boss";
 import { messagingForTenant } from "@/features/messaging/provider";
@@ -177,6 +178,9 @@ async function main() {
     if (!push) return log({ level: "warn", msg: "agenda_changes_skipped", reason: "VAPID não configurado" });
     const r = await runAgendaChangePush(push);
     if (r.sent || r.failed) log({ level: r.failed ? "warn" : "info", msg: "agenda_changes_run", ...r });
+    // Agenda automática: chamou a pessoa, 80% e 100% das conversas do mês
+    const a = await sendAgentAlerts(push, new Date());
+    if (a.sent || a.failed) log({ level: a.failed ? "warn" : "info", msg: "agenda_ai_alerts_run", ...a });
   });
   // Conclui sozinho o que já terminou e ninguém fechou ("Concluído pelo sistema"); não manda WhatsApp
   await boss.createQueue(AUTO_DONE_QUEUE);

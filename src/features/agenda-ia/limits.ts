@@ -9,6 +9,7 @@ export const AGENT_LIMITS = {
   repliesPerHour: 20,
   readsPerContactPerDay: 30,
   proposalMinutes: 30,
+  testsPerDay: 30,
 } as const;
 
 /** 1º dia do mês no fuso de São Paulo, `YYYY-MM-DD`. */

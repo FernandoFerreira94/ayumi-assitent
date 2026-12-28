@@ -10,6 +10,7 @@ vi.mock("@/features/messaging/actions", () => ({
   sendClientMessage: (...a: unknown[]) => send(...a),
   sendClientPhoto: vi.fn(),
 }));
+vi.mock("@/features/agenda-ia/conversation-actions", () => ({ takeOverAction: vi.fn(), giveBackAction: vi.fn() }));
 vi.mock("@/features/messaging/send", () => ({ MAX_MESSAGE: 1000 }));
 
 beforeAll(() => {
@@ -18,7 +19,7 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-const conversation = (handoff: unknown) => ({ ok: true, data: { messages: [], handoff } });
+const conversation = (handoff: unknown) => ({ ok: true, data: { messages: [], handoff, attending: null } });
 
 describe("ChatSheet: virada das 24h", () => {
   it("o envio recusado pela janela devolve o texto e troca para o app", async () => {

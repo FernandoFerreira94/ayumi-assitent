@@ -1991,6 +1991,8 @@ export const aiConversations = pgTable(
     fallbackSent: boolean("fallback_sent").notNull().default(false),
     handoffReason: text("handoff_reason"),
     notifyAt: timestamp("notify_at", { withTimezone: true }),
+    /** Quando a pessoa devolveu a conversa para a IA */
+    givenBackAt: timestamp("given_back_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("ai_conversations_tenant_phone").on(t.tenantId, t.phone)],

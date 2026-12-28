@@ -21,6 +21,11 @@ export const SEND_FAILURE_DAYS = 30;
 /** Tradução wamid/gs_id (só serve à resposta citada e aos avisos de entrega): 90 dias. */
 export const GUPSHUP_ID_DAYS = 90;
 
+/** Agenda automática: conversa de quem não virou cliente, 30 dias parada (política de privacidade). */
+export const AI_GUEST_DAYS = 30;
+/** Agenda automática: registro de gasto da IA, sem texto de conversa: 12 meses. */
+export const AI_RUN_DAYS = 365;
+
 /** Chamado resolvido: 12 meses com conta; sem conta, 90 dias. */
 export const TICKET_DAYS = 365;
 export const TICKET_NO_ACCOUNT_DAYS = 90;
@@ -39,6 +44,8 @@ export async function runRetention(
   tickets: number;
   sendFailures: number;
   gupshupIds: number;
+  aiGuests: number;
+  aiRuns: number;
 }> {
   const db = getDb();
   const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -73,6 +80,14 @@ export async function runRetention(
   const gupshupIds = await db.execute(
     sql`delete from whatsapp_gupshup_ids where created_at < ${before(GUPSHUP_ID_DAYS * DAY)} returning wamid`,
   );
+  // As mensagens saem junto (ON DELETE CASCADE)
+  const aiGuests = await db.execute(
+    sql`delete from ai_conversations where client_id is null
+      and greatest(created_at, last_in_at, owner_wrote_at) < ${before(AI_GUEST_DAYS * DAY)} returning id`,
+  );
+  const aiRuns = await db.execute(
+    sql`delete from ai_runs where created_at < ${before(AI_RUN_DAYS * DAY)} returning id`,
+  );
   // Conversas da Bolha (potenciais clientes): 90 dias, e o contato que ficou sem mensagem
   const bolha = await purgeBolha(now);
   return {
@@ -86,5 +101,7 @@ export async function runRetention(
     tickets: tickets.length,
     sendFailures: sendFailures.length,
     gupshupIds: gupshupIds.length,
+    aiGuests: aiGuests.length,
+    aiRuns: aiRuns.length,
   };
 }

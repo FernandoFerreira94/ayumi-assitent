@@ -4,8 +4,6 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
-import { renderToStaticMarkup } from "react-dom/server";
-import { Mascot } from "../src/components/brand/Mascot";
 import { iconPage, type IconSpec } from "./lib/icon-render";
 
 // Mesmo roxo do primeiro quadro do splash do PWA: a casca nativa emenda direto no splash do app web
@@ -33,12 +31,10 @@ async function main() {
   await page.setContent(`<style>html,body{margin:0;background:#fff}</style>`);
   await writeFile("mobile/assets/icon-background.png", await page.screenshot());
   console.log("mobile/assets/icon-background.png (1024px)");
-  // Splash (mínimo 2732 px): roxo com a Bolha pequena no centro; o tema do app é sempre claro, o escuro repete
-  const bolha = renderToStaticMarkup(<Mascot size={340} season={null} />, { identifierPrefix: "splash" });
+  // Splash (mínimo 2732 px): roxo liso, sem mascote. Quem mostra o mascote (o escolhido pela pessoa) é a animação
+  // de components/brand/Splash.tsx, que começa neste mesmo roxo. O tema do app é sempre claro, o escuro repete
   await page.setViewportSize({ width: 2732, height: 2732 });
-  await page.setContent(
-    `<style>html,body{margin:0;width:2732px;height:2732px;background:${SPLASH_BG};display:grid;place-items:center}svg{width:${2732 * 0.18}px;height:auto}</style>${bolha}`,
-  );
+  await page.setContent(`<style>html,body{margin:0;background:${SPLASH_BG}}</style>`);
   const splash = await page.screenshot();
   for (const out of ["mobile/assets/splash.png", "mobile/assets/splash-dark.png"]) {
     await writeFile(out, splash);
