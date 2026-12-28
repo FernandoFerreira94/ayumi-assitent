@@ -95,6 +95,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `send-reminders` | a cada 5 min | 1º e 2º aviso, respostas guardadas da noite, "não respondeu" (push) |
 | `agenda-changes` | 1 min | push do que a equipe mudou na agenda de quem atende (`appointment-history/push-run`) |
 | `owner-notices` | a cada 5 min | avisos do dia no celular da dona (bom dia, folga, fim do expediente, semana, feriados) |
+| `holidays` | 03:05 e ao subir | feriados viram folga (`blocks` `source='holiday'`) nos próximos 400 dias |
 | `notice-month` | 10:00 BRT | gera as frases do mês dos avisos (uma chamada de IA para todos) e lembra o dono de aprovar; precisa `ANTHROPIC_API_KEY` e `ADMIN_USER_IDS` no worker |
 | `waitlist-offers` | a cada 5 min | horário que abriu e serve a alguém da lista de espera: push |
 | `auto-done` | a cada 5 min | conclui o que terminou e ninguém fechou (sem WhatsApp) |
