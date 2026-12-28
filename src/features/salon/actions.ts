@@ -11,6 +11,7 @@ import { requireTenant } from "@/lib/tenant";
 import { canAs } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
+import { applyReservedGrant } from "@/features/billing/trial-grant";
 import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
 import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
@@ -49,6 +50,7 @@ export async function saveSalon(_prev: ActionResult | null, form: FormData): Pro
       })
       .where(eq(tenants.id, tenantId));
     revalidatePath("/", "layout");
+    if (p.data.businessPhone) after(() => applyReservedGrant(tenantId));
     return ok();
   } catch {
     return fail("UNKNOWN");
@@ -100,6 +102,8 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
       .where(eq(tenants.id, tenantId));
     revalidatePath("/", "layout");
     revalidatePath("/perfil");
+    // Dias grátis reservados pelo dono do produto, pelo telefone ou pelo e-mail desta conta
+    after(() => applyReservedGrant(tenantId));
     if (firstTime && p.data.businessPhone) {
       const phone = p.data.businessPhone;
       const first = person.data.firstName;
