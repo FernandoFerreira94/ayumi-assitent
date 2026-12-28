@@ -17,15 +17,19 @@ import type { EventRow } from "./text";
 const STALE_MS = 24 * 3_600_000;
 
 // Literal (não parâmetro) para o Postgres casar com o índice parcial appointment_events_to_notify
-const toNotify = and(isNull(appointmentEvents.notifiedAt), sql`${appointmentEvents.authorKind} = 'staff'`);
+const toNotify = and(isNull(appointmentEvents.notifiedAt), sql`${appointmentEvents.authorKind} in ('staff', 'ai')`);
 
-type Pending = { clientName: string; rows: EventRow[] };
+/** Quem mexe pela agenda da pessoa: a equipe e a Agenda automática. */
+const byTeam = (r: EventRow | undefined) => r?.authorKind === "staff" || r?.authorKind === "ai";
+
+/** `awaiting`: espera o ok da pessoa. `holding`: reserva esperando o sinal (se não vier, o sistema libera). */
+type Pending = { clientName: string; awaiting: boolean; holding: boolean; rows: EventRow[] };
 
 /** Trava e devolve, por horário, todas as linhas sem aviso dos horários em que a equipe mexeu. */
 async function lockPending(tx: Tx): Promise<Pending[]> {
   const touched = tx.select({ id: appointmentEvents.appointmentId }).from(appointmentEvents).where(toNotify);
   const found = await tx
-    .select({ event: getTableColumns(appointmentEvents), clientName: clients.name })
+    .select({ event: getTableColumns(appointmentEvents), clientName: clients.name, awaiting: appointments.awaitingOwner, hold: appointments.publicHoldUntil })
     .from(appointmentEvents)
     .innerJoin(appointments, eq(appointments.id, appointmentEvents.appointmentId))
     .innerJoin(clients, eq(clients.id, appointments.clientId))
@@ -34,8 +38,8 @@ async function lockPending(tx: Tx): Promise<Pending[]> {
     .for("update", { of: appointmentEvents, skipLocked: true });
 
   const groups = new Map<string, Pending>();
-  for (const { event, clientName } of found) {
-    const group = groups.get(event.appointmentId) ?? { clientName, rows: [] };
+  for (const { event, clientName, awaiting, hold } of found) {
+    const group = groups.get(event.appointmentId) ?? { clientName, awaiting, holding: hold !== null, rows: [] };
     group.rows.push(event);
     groups.set(event.appointmentId, group);
   }
@@ -45,7 +49,7 @@ async function lockPending(tx: Tx): Promise<Pending[]> {
 /** As linhas de agenda a partir da primeira da equipe: o que veio antes (link, sistema) já teve aviso próprio. */
 function teamChanges(rows: readonly EventRow[]): readonly EventRow[] {
   const schedule = rows.filter((r) => (SCHEDULE_KINDS as readonly string[]).includes(r.kind));
-  const start = schedule.findIndex((r) => r.authorKind === "staff");
+  const start = schedule.findIndex(byTeam);
   return start < 0 ? [] : schedule.slice(start);
 }
 
@@ -56,7 +60,7 @@ function verdictFor(changes: readonly EventRow[], now: Date): Verdict {
   const first = changes[0];
   const last = changes.at(-1);
   // Se quem mexeu por último não foi a equipe, o caminho dessa pessoa já avisou
-  if (!first || !last || last.authorKind !== "staff") return "silent";
+  if (!first || !last || !byTeam(last)) return "silent";
   if (now.getTime() - last.createdAt.getTime() < UNDO_SETTLE_MS) return "wait";
   if (last.toStartsAt <= now || now.getTime() - last.createdAt.getTime() > STALE_MS) return "silent";
   // Horário que já passou (de onde saiu) não tem pressa nenhuma
@@ -72,7 +76,7 @@ type Notice = { payload: PushPayload; eventId: number };
  * aparelho dela continuam gravados.
  */
 function noticesFor(
-  { clientName, changes }: { clientName: string; changes: readonly EventRow[] },
+  { clientName, awaiting, changes }: { clientName: string; awaiting: boolean; changes: readonly EventRow[] },
   members: readonly Member[],
   names: ReadonlyMap<string, string>,
   inactive: ReadonlySet<string>,
@@ -83,7 +87,11 @@ function noticesFor(
     // Parte do que a pessoa já sabe; se a última mudança é dela, não sobra nada para avisar
     const net = netChangeFor(professionalId, sinceOwnChange(userId, changes));
     if (!net) return [];
-    const payload = { ...changeText(net, firstName(clientName), names), url: agendaChangeUrl(net) };
+    const text = changeText(net, firstName(clientName), names);
+    const payload =
+      awaiting && net.last.authorKind === "ai"
+        ? { ...text, title: `${firstName(clientName)} quer um horário`, url: "/pendencias" }
+        : { ...text, url: agendaChangeUrl(net) };
     return [[userId, { payload, eventId: net.last.id }]];
   });
 }
@@ -110,13 +118,14 @@ async function claimNotices(tx: Tx, members: readonly Member[], now: Date): Prom
   const inactive = new Set(pros.filter((p) => !p.active).map((p) => p.id));
   const perUser = new Map<string, Notice[]>();
   const done: number[] = [];
-  for (const { clientName, rows } of await lockPending(tx)) {
+  for (const { clientName, awaiting, holding, rows } of await lockPending(tx)) {
     const changes = teamChanges(rows);
-    const verdict = verdictFor(changes, now);
+    // Reserva da IA esperando o sinal: só é novidade quando o pagamento chega
+    const verdict = holding && changes.at(-1)?.authorKind === "ai" ? "wait" : verdictFor(changes, now);
     if (verdict === "wait") continue;
     done.push(...rows.map((r) => r.id));
     if (verdict === "silent") continue;
-    for (const [userId, notice] of noticesFor({ clientName, changes }, members, names, inactive)) {
+    for (const [userId, notice] of noticesFor({ clientName, awaiting, changes }, members, names, inactive)) {
       perUser.set(userId, [...(perUser.get(userId) ?? []), notice]);
     }
   }

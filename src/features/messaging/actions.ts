@@ -17,6 +17,8 @@ import { loadHandoff, type Handoff } from "./window";
 import { errCode } from "@/lib/log";
 import { inClientScope, scopeFor } from "@/features/clients/scope";
 import type { Tx } from "@/db/client";
+import { agentRuns } from "@/features/agenda-ia/access";
+import { standingAside, takeOver } from "@/features/agenda-ia/inbox";
 import type { Actor } from "@/features/team/permissions";
 
 /** A conversa é de uma cliente que o login vê (profissional: só as dela). */
@@ -47,6 +49,7 @@ export async function sendClientMessage(clientId: string, text: string): Promise
     if (!cli) return fail("NOT_ALLOWED");
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
+    const agentOn = await agentRuns(tenantId);
     const wa = await loadWaTenant(getDb(), tenantId);
     // Só pelo WhatsApp do próprio estúdio (sem WhatsApp conectado, sendDirect devolve WHATSAPP_OFFLINE)
     const res = await sendDirect(wa ? await messagingForTenant(wa) : null, cli.phone, p.data.text);
@@ -55,9 +58,11 @@ export async function sendClientMessage(clientId: string, text: string): Promise
       return res;
     }
     // Já saiu: falha ao gravar não pode virar "não enviada" (ela tentaria de novo e a cliente receberia duas)
-    await withTenant(tenantId, (tx) =>
-      recordMessage(tx, tenantId, { clientId: p.data.clientId, direction: "out", kind: "manual", body: p.data.text, externalId: res.data.id }),
-    ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "client_message_record_failed", ...errCode(e) })));
+    await withTenant(tenantId, async (tx) => {
+      await recordMessage(tx, tenantId, { clientId: p.data.clientId, direction: "out", kind: "manual", body: p.data.text, externalId: res.data.id });
+      // Escreveu pelo app: a conversa passa a ser da pessoa até ela devolver para a IA
+      if (agentOn) await takeOver(tx, tenantId, p.data.clientId, cli.phone!);
+    }).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "client_message_record_failed", ...errCode(e) })));
     return ok();
   } catch {
     return fail("UNKNOWN");
@@ -89,35 +94,46 @@ export async function sendClientPhoto(clientId: string, form: FormData): Promise
     if (!cli) return fail("NOT_ALLOWED");
     if (!cli.phone) return fail("NO_PHONE");
     if (limited) return fail("RATE_LIMITED");
+    const agentOn = await agentRuns(tenantId);
     const wa = await loadWaTenant(getDb(), tenantId);
     const res = await sendDirectImage(wa ? await messagingForTenant(wa) : null, cli.phone, jpeg, caption);
     if (!res.ok) {
       console.error(JSON.stringify({ level: "error", msg: "client_photo_failed", code: res.code }));
       return res;
     }
-    await withTenant(tenantId, (tx) =>
-      recordMessage(tx, tenantId, { clientId: id.data, direction: "out", kind: "manual", body: photoBody(caption), externalId: res.data.id }),
-    ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "client_photo_record_failed", ...errCode(e) })));
+    await withTenant(tenantId, async (tx) => {
+      await recordMessage(tx, tenantId, { clientId: id.data, direction: "out", kind: "manual", body: photoBody(caption), externalId: res.data.id });
+      if (agentOn) await takeOver(tx, tenantId, id.data, cli.phone!);
+    }).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "client_photo_record_failed", ...errCode(e) })));
     return ok();
   } catch {
     return fail("UNKNOWN");
   }
 }
 
+/** Quem responde a esta conversa agora; null = cliente sem telefone. */
+async function whoAttends(tx: Tx, clientId: string): Promise<"ai" | "human" | null> {
+  const [c] = await tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, clientId));
+  if (!c?.phone) return null;
+  return (await standingAside(tx, clientId, c.phone, new Date())) ? "human" : "ai";
+}
+
 /** Conversa com a cliente para a folha; abrir marca as recebidas como lidas (somem do sino). */
 export async function loadConversation(
   clientId: string,
-): Promise<ActionResult<{ messages: ConversationMessage[]; handoff: Handoff | null }>> {
+): Promise<ActionResult<{ messages: ConversationMessage[]; handoff: Handoff | null; attending: "ai" | "human" | null }>> {
   const me = await requireTenant();
   const id = clientIdOnly.safeParse(clientId);
   if (!id.success) return fail("VALIDATION");
   try {
+    const agentOn = await agentRuns(me.tenantId);
     const conversation = await withTenant(me.tenantId, async (tx) => {
       if (!(await mayTalkTo(tx, me, id.data))) return null;
       await markRead(tx, id.data);
       return {
         messages: await listConversation(tx, id.data),
         handoff: await loadHandoff(tx, me.tenantId, id.data, new Date()),
+        attending: agentOn ? await whoAttends(tx, id.data) : null,
       };
     });
     return conversation ? ok(conversation) : fail("NOT_ALLOWED");

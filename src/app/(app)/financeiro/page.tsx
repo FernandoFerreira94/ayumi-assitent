@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { listDay, ownerMoneyRows } from "@/features/appointments/core";
+import { BalancePie } from "@/features/finance/BalancePie";
 import { listCustomCategories } from "@/features/finance/categories";
 import { catalog } from "@/features/finance/category-ui";
 import { ExpenseGroups } from "@/features/finance/ExpenseGroups";
@@ -155,7 +156,14 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
       })
     : null;
   const balance = money.balanceCents;
-  const sheetDate = ym === today.slice(0, 7) ? today : dates[0];
+  const thisMonth = ym === today.slice(0, 7);
+  const sheetDate = thisMonth ? today : dates[0];
+  const offerGoal = thisMonth && !goalState;
+  const ticket = (
+    <p className="text-xs font-bold text-muted">
+      Ticket médio <span className="text-sm tabular-nums text-fg">{formatBRL(s.averageCents)}</span>
+    </p>
+  );
 
   return (
     <>
@@ -169,65 +177,68 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                 <Icon name="wallet" size={16} className="text-primary-text" />
                 Saldo do mês
               </p>
-              <p className={`text-3xl font-bold tabular-nums ${balance < 0 ? "text-fail" : ""}`}>{formatBRL(balance)}</p>
+              <p className={`text-3xl font-bold tabular-nums ${balance < 0 ? "text-fail" : ""}`}>
+                {formatBRL(balance)}
+              </p>
             </div>
-            <dl className="grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
-              <div>
-                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                  <Icon name="arrowUp" size={14} className="text-ok" />
-                  Ganhos
-                </dt>
-                <dd className="font-bold tabular-nums">{formatBRL(money.earnedCents)}</dd>
-                {money.productsCents > 0 ? (
-                  <dd className="text-xs font-semibold text-muted">
-                    Serviços <span className="tabular-nums">{formatBRL(money.servicesCents)}</span> · Produtos{" "}
-                    <span className="tabular-nums">{formatBRL(money.productsCents)}</span>
-                  </dd>
-                ) : null}
-                {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês (taxa real cobrada no mês, pela data do pagamento; pode incluir sinal de atendimento ainda não concluído) */}
-                {fees !== 0 ? (
+            <div className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2 lg:items-center lg:gap-8">
+              <BalancePie key={ym} receivedCents={money.earnedCents} spentCents={spentCents} />
+              <div className="grid min-w-0 grid-cols-1 gap-3">
+                <dl className="grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="flex items-center gap-1 text-xs font-bold text-muted">
+                      <Icon name="arrowUp" size={14} className="text-ok" />
+                      Ganhos
+                    </dt>
+                    <dd className="font-bold tabular-nums">{formatBRL(money.earnedCents)}</dd>
+                    {money.productsCents > 0 ? (
+                      <dd className="text-xs font-semibold text-muted">
+                        Serviços <span className="tabular-nums">{formatBRL(money.servicesCents)}</span> · Produtos{" "}
+                        <span className="tabular-nums">{formatBRL(money.productsCents)}</span>
+                      </dd>
+                    ) : null}
+                    {/* Ganhos segue bruto; taxas e líquido só aparecem quando houve taxa de cartão no mês (taxa real cobrada no mês, pela data do pagamento; pode incluir sinal de atendimento ainda não concluído) */}
+                    {fees !== 0 ? (
+                      <>
+                        <dd className="text-xs font-semibold text-muted">
+                          Taxas do cartão{" "}
+                          <span className="tabular-nums">
+                            {fees > 0 ? "-" : "+"}
+                            {formatBRL(Math.abs(fees))}
+                          </span>
+                        </dd>
+                        <dd className="text-xs font-bold">
+                          Líquido <span className="tabular-nums">{formatBRL(money.earnedCents - fees)}</span>
+                        </dd>
+                      </>
+                    ) : null}
+                    {prev ? (
+                      <dd className="hidden text-xs font-semibold text-muted md:block">
+                        mês anterior {formatBRL(prev.received)}
+                      </dd>
+                    ) : null}
+                  </div>
+                  <div>
+                    <dt className="flex items-center gap-1 text-xs font-bold text-muted">
+                      <Icon name="forecast" size={14} className="text-primary-text" />A receber
+                    </dt>
+                    <dd className="font-bold tabular-nums">{formatBRL(s.pending)}</dd>
+                  </div>
+                </dl>
+                {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. Sem meta, o link divide a linha com o ticket. */}
+                {offerGoal ? (
+                  <div className="flex flex-wrap items-center justify-between gap-x-3">
+                    <GoalBar goalCents={null} progress={null} offer />
+                    {ticket}
+                  </div>
+                ) : (
                   <>
-                    <dd className="text-xs font-semibold text-muted">
-                      Taxas do cartão{" "}
-                      <span className="tabular-nums">
-                        {fees > 0 ? "-" : "+"}
-                        {formatBRL(Math.abs(fees))}
-                      </span>
-                    </dd>
-                    <dd className="text-xs font-bold">
-                      Líquido <span className="tabular-nums">{formatBRL(money.earnedCents - fees)}</span>
-                    </dd>
+                    {ticket}
+                    {thisMonth ? <GoalBar goalCents={goal.goalCents} progress={goalState} offer /> : null}
                   </>
-                ) : null}
-                {prev ? (
-                  <dd className="hidden text-xs font-semibold text-muted md:block">
-                    mês anterior {formatBRL(prev.received)}
-                  </dd>
-                ) : null}
+                )}
               </div>
-              <div>
-                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                  <Icon name="arrowDown" size={14} className="text-fail" />
-                  Despesas
-                </dt>
-                <dd className="font-bold tabular-nums">{formatBRL(spentCents)}</dd>
-              </div>
-              <div>
-                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                  <Icon name="forecast" size={14} className="text-primary-text" />A receber
-                </dt>
-                <dd className="font-bold tabular-nums">{formatBRL(s.pending)}</dd>
-              </div>
-              <div>
-                <dt className="flex items-center gap-1 text-xs font-bold text-muted">
-                  <Icon name="ticket" size={14} className="text-primary-text" />
-                  Ticket médio
-                </dt>
-                <dd className="font-bold tabular-nums">{formatBRL(s.averageCents)}</dd>
-              </div>
-            </dl>
-            {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. */}
-            {ym === today.slice(0, 7) ? <GoalBar goalCents={goal.goalCents} progress={goalState} offer /> : null}
+            </div>
           </section>
 
           {/* Logo abaixo do saldo: lançar despesa é a ação principal da tela */}

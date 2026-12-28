@@ -31,6 +31,7 @@ export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row
     download(`bubbly-despesas-${day}.csv`, res.data.despesas);
     download(`bubbly-vendas-${day}.csv`, res.data.vendas);
     download(`bubbly-equipe-${day}.csv`, res.data.equipe);
+    if (res.data.agendaAutomatica) download(`bubbly-agenda-automatica-${day}.csv`, res.data.agendaAutomatica);
     notify.success("Planilhas baixadas");
   }
 

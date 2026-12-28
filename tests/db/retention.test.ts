@@ -34,6 +34,23 @@ d("retenção de dados (Postgres real)", () => {
     expect(await admin`select id from access_log`).toHaveLength(1);
   });
 
+  it("Agenda automática: conversa sem cadastro sai com 30 dias parada; a de cliente fica; gasto sai com 12 meses", async () => {
+    const [{ id }] = await admin`insert into tenants (name) values ('IA') returning id`;
+    const [{ id: c }] = await admin`insert into clients (tenant_id,name,phone_e164) values (${id},'Cli','+5511900000010') returning id`;
+    const conv = (phone: string, client: string | null, last: string) =>
+      admin`insert into ai_conversations (tenant_id, phone, client_id, last_in_at, created_at) values (${id}, ${phone}, ${client}, ${last}, '2026-08-01T00:00:00Z') returning id`;
+    const [{ id: old }] = await conv("+5511900000011", null, "2026-10-13T00:00:00Z");
+    await conv("+5511900000012", null, "2026-10-15T12:00:00Z");
+    await conv("+5511900000010", c, "2026-08-02T00:00:00Z");
+    await admin`insert into ai_guest_messages (tenant_id, conversation_id, direction, body) values (${id}, ${old}, 'in', 'oi')`;
+    await admin`insert into ai_runs (tenant_id, conversation_id, output, model, prompt_version, created_at) values
+      (${id}, ${old}, 'reply', 'm', '1', '2026-10-13T00:00:00Z'), (${id}, null, 'reply', 'm', '1', '2025-11-01T00:00:00Z')`;
+    expect(await runRetention(new Date("2026-11-13T12:00:00Z"))).toMatchObject({ aiGuests: 1, aiRuns: 1 });
+    expect((await admin`select phone from ai_conversations order by phone`).map((r) => r.phone)).toEqual(["+5511900000010", "+5511900000012"]);
+    expect(await admin`select id from ai_guest_messages`).toHaveLength(0);
+    expect(await admin`select conversation_id from ai_runs`).toEqual([{ conversation_id: null }]);
+  });
+
   it("apaga a tradução de ids da Gupshup com mais de 90 dias", async () => {
     const [{ id }] = await admin`insert into tenants (name) values ('G') returning id`;
     await admin`insert into whatsapp_gupshup_ids (tenant_id, wamid, gs_id, created_at)

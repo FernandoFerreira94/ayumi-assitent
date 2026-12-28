@@ -356,23 +356,25 @@ export const publicBookingUrl = (startsAt: Date) =>
 
 /** Quem marcou pelo link público: uma linha por agendamento. Esperando o ok da dona vira aviso de ação (Aprovar/Recusar). */
 export function publicBookingAvisos(
-  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean; holdUntil?: Date | null }[],
+  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean; holdUntil?: Date | null; via?: string | null }[],
   now: Date = new Date(),
 ): Aviso[] {
   return rows.map((r) => {
     const holding = !r.awaitingOwner && !!r.holdUntil && r.holdUntil > now;
-    return {
-    id: `public-${r.id}` as const,
-    title: r.awaitingOwner
+    const title = r.awaitingOwner
       ? publicBookingAwaitingText(r.clientName, r.startsAt)
       : holding
         ? publicBookingHoldText(r.clientName, r.startsAt)
-        : publicBookingText(r.clientName, r.startsAt),
+        : publicBookingText(r.clientName, r.startsAt);
+    const byAi = r.via === "ai";
+    return {
+    id: `public-${r.id}` as const,
+    title: byAi ? title.replace("pelo link", "pela IA") : title,
     hint: r.awaitingOwner
       ? "Só fica confirmado quando você aprovar."
       : holding
         ? "Reservado por 30 min. Libera sozinho se não pagar."
-        : "Marcou pelo link. Toque para ver na agenda.",
+        : `Marcou ${byAi ? "pela IA" : "pelo link"}. Toque para ver na agenda.`,
     href: publicBookingUrl(r.startsAt),
     icon: "calendar",
     tone: r.awaitingOwner || holding ? "warning" : "success",

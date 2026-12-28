@@ -1,6 +1,6 @@
 import { and, asc, between, count, desc, eq, gte, ilike, inArray, isNull, lt, ne, or, sql, sum } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { appointments, clientLedger, clients, depositProofs, messages, professionals, services, unclearReplies } from "@/db/schema";
+import { aiConversations, appointments, clientLedger, clients, depositProofs, messages, professionals, services, unclearReplies } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { fail, ok, type ActionResult } from "@/lib/errors";
 import type { ClientInput } from "./schema";
@@ -159,6 +159,9 @@ export const anonPhone = (id: string) => `anon:${id}`;
  * e-mail, observações e conversa; os atendimentos ficam como "Cliente removida" para o financeiro não mudar.
  */
 export async function deleteClientRow(tx: Tx, id: string): Promise<ActionResult> {
+  // Conversa da Agenda automática guarda o telefone: sai a da ficha e a do mesmo número de antes do cadastro
+  const phone = tx.select({ phone: clients.phoneE164 }).from(clients).where(eq(clients.id, id));
+  await tx.delete(aiConversations).where(or(eq(aiConversations.clientId, id), inArray(aiConversations.phone, phone)));
   const [used] = await tx
     .select({ id: appointments.id })
     .from(appointments)

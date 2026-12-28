@@ -102,25 +102,28 @@ export function ProductsTable({
                 <td className="hidden px-3 py-3 text-right font-semibold tabular-nums xl:table-cell xl:px-4">
                   {p.soldThisMonth}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 xl:px-4 text-right">
-                  {onSell && p.useKind !== "internal" && p.priceCents !== null ? (
+                <td className="px-3 py-3 xl:px-4 text-right">
+                  {/* Abaixo de xl os botões empilham: lado a lado a tabela não cabe no tablet deitado */}
+                  <div className="inline-flex flex-col items-stretch gap-1 xl:flex-row xl:gap-2">
+                    {onSell && p.useKind !== "internal" && p.priceCents !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => onSell(p.id)}
+                        aria-label={`Vender ${p.name}`}
+                        className="min-h-11 whitespace-nowrap rounded-full bg-soft px-4 text-base font-bold text-primary-text"
+                      >
+                        Vender
+                      </button>
+                    ) : null}
                     <button
                       type="button"
-                      onClick={() => onSell(p.id)}
-                      aria-label={`Vender ${p.name}`}
-                      className="mr-2 min-h-11 rounded-full bg-soft px-4 text-base font-bold text-primary-text"
+                      onClick={() => onPurchase(p.id)}
+                      aria-label={`Chegou mercadoria: ${p.name}`}
+                      className="btn-glass min-h-11 whitespace-nowrap rounded-full px-4 text-base font-bold text-primary-text"
                     >
-                      Vender
+                      Chegou mercadoria
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() => onPurchase(p.id)}
-                    aria-label={`Chegou mercadoria: ${p.name}`}
-                    className="btn-glass min-h-11 whitespace-nowrap rounded-full px-4 text-base font-bold text-primary-text"
-                  >
-                    Chegou mercadoria
-                  </button>
+                  </div>
                 </td>
               </tr>
             );

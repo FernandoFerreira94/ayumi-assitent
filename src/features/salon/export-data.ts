@@ -1,16 +1,24 @@
-import { asc, eq, isNull } from "drizzle-orm";
+import { asc, eq, isNull, sql } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { appointments, clients, expenseCategories, expenses, professionals, services, tenants } from "@/db/schema";
+import { aiConversations, aiGuestMessages, appointments, clients, expenseCategories, expenses, messages, professionals, services, tenants } from "@/db/schema";
+import { loadAgentConfig } from "@/features/agenda-ia/config";
+import { LEVEL_LABEL } from "@/features/agenda-ia/config-rules";
 import { receivedCents, serviceLabel } from "@/features/appointments/core";
 import { PAYOUT_LABEL } from "@/features/team/payout";
 import { paidSales, payMethodOf } from "@/features/sales/core";
-import { toCsv } from "./export-csv";
+import { toCsv, toCsvGrid } from "./export-csv";
 import { buildDespesasDemonstrativo } from "./export-demonstrativo";
 
-export type ExportFiles = { clientes: string; agendamentos: string; despesas: string; equipe: string; vendas: string };
+export type ExportFiles = {
+  clientes: string;
+  agendamentos: string;
+  despesas: string;
+  equipe: string;
+  vendas: string;
+  agendaAutomatica: string | null;
+};
 
-
-/** Três planilhas CSV só com os dados deste estúdio (LGPD, portabilidade). */
+/** Planilhas CSV só com os dados deste estúdio (LGPD, portabilidade). A da Agenda automática só vem se houver uso. */
 export async function exportTenantData(tenantId: string, now = new Date()): Promise<ExportFiles> {
   const data = await withTenant(tenantId, async (tx) => {
     const [salon] = await tx
@@ -56,6 +64,24 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         .from(professionals)
         .orderBy(asc(professionals.position), asc(professionals.createdAt)),
       vendas: await paidSales(tx, [new Date(0), new Date("9999-01-01")]),
+      ia: await loadAgentConfig(tx, tenantId),
+      iaMsgs: [
+        ...(await tx
+          .select({ em: messages.createdAt, contato: clients.name, texto: messages.body, quem: sql<string>`'IA'` })
+          .from(messages)
+          .innerJoin(clients, eq(clients.id, messages.clientId))
+          .where(eq(messages.kind, "ai"))),
+        // Quem ainda não é cliente só existe aqui: vai a conversa inteira
+        ...(await tx
+          .select({
+            em: aiGuestMessages.createdAt,
+            contato: aiConversations.phone,
+            texto: aiGuestMessages.body,
+            quem: sql<string>`case ${aiGuestMessages.direction} when 'in' then 'Contato' else 'IA' end`,
+          })
+          .from(aiGuestMessages)
+          .innerJoin(aiConversations, eq(aiConversations.id, aiGuestMessages.conversationId))),
+      ].sort((a, b) => a.em.getTime() - b.em.getTime()),
       desp: await tx
         .select({
           data: expenses.spentOn,
@@ -75,6 +101,7 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         .from(expenseCategories),
     };
   });
+  const { ia, iaMsgs } = data;
   const reais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
   return {
     clientes: toCsv(data.cli, ["nome", "telefone", "email", "observacoes"]),
@@ -108,6 +135,20 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
       })),
       ["nome", "comoRecebe", "dadosDePagamento"],
     ),
+    agendaAutomatica:
+      ia.enabled || iaMsgs.length
+        ? toCsvGrid([
+            ["Agenda automática", ia.enabled ? "Ligada" : "Desligada"],
+            ["Atender quem não está cadastrado", ia.guestsOn ? "Sim" : "Não"],
+            ["Agendar", LEVEL_LABEL[ia.levels.book]],
+            ["Remarcar", LEVEL_LABEL[ia.levels.reschedule]],
+            ["Cancelar", LEVEL_LABEL[ia.levels.cancel]],
+            ["Recado para a IA", ia.rules],
+            [],
+            ["quando", "contato", "quem", "mensagem"],
+            ...iaMsgs.map((m) => [m.em.toISOString(), m.contato, m.quem, m.texto]),
+          ])
+        : null,
     despesas: buildDespesasDemonstrativo({
       studio: data.salon?.name ?? "",
       ownerName: data.salon?.ownerName ?? null,

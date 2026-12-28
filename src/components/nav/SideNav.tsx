@@ -251,7 +251,7 @@ export function SideNav({
           N
         </kbd>
       </button>
-      <button type="button" className="sidenav-search" title="Vender ou cobrar" onClick={() => openSell({ pickNow: true })}>
+      <button type="button" className="sidenav-link sidenav-search" title="Vender ou cobrar" onClick={() => openSell({ pickNow: true })}>
         <Icon name="coins" size={22} className="sidenav-icon" />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
           Vender ou cobrar

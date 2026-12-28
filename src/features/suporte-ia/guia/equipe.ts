@@ -152,7 +152,7 @@ export const equipe: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "O que faz “Calendário do estabelecimento”?", r: "Ligado, o seu Google e o seu iPhone recebem os atendimentos de todos. Desligado, só os seus. Vale para os próximos atendimentos e os que forem alterados." },
-      { p: "Vi “Em breve” na lista.", r: "Avaliação, Anamnese e Agenda automática ainda não existem. O resto da tela já funciona: tem interruptor ou leva à tela certa." },
+      { p: "Vi “Em breve” na lista.", r: "Avaliação e Anamnese ainda não existem, e a Agenda automática está em teste só no plano Individual. O resto da tela já funciona: tem interruptor ou leva à tela certa." },
     ],
     fonte: "equipe/recursos-e-telas.md",
   },

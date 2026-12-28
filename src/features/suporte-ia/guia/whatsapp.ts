@@ -129,10 +129,12 @@ export const whatsapp: readonly Ficha[] = [
     busca: [],
     passos: [
       "A Agenda automática é um adicional que soma ao plano: o app marcaria, remarcaria e cancelaria pelo WhatsApp sozinho.",
-      "Hoje ela aparece em “Meu plano” com a etiqueta “Em breve”: ainda não dá para contratar nem ligar.",
+      "Hoje ela está em teste, só no plano Individual e em contas convidadas pela equipe do Bubbly. Nas outras ela aparece em “Meu plano” com a etiqueta “Em breve”: ainda não dá para contratar.",
+      "Na conta convidada, ela liga em “Ajustes”, “Agenda automática”. Lá também fica “Testar a IA”, uma conversa de teste que não grava nem envia nada.",
+      "Na conversa com o cliente, “Assumir conversa” para a IA e “Devolver para a IA” faz ela voltar a responder.",
       "Quando for liberada, o aviso sai pelo site e pelo app. Enquanto isso, os lembretes e confirmações do app continuam funcionando normalmente.",
     ],
-    naoFaz: "Ainda não está disponível: não dá para ligar a Agenda automática agora.",
+    naoFaz: "Ainda não está à venda: só conta convidada consegue ligar a Agenda automática.",
     fonte: "bolha.md",
   },
 ];
