@@ -157,7 +157,7 @@ function Overview({ summary }: { summary: { total: number; gone: number; fresh: 
           <span className="text-xs font-semibold text-muted">{summary.due} para chamar de volta</span>
         </div>
         {link("sumidas", summary.gone, "Há 60 dias ou mais sem vir")}
-        {link("novas", summary.fresh, "Cadastradas nos últimos 30 dias")}
+        {link("novas", summary.fresh, "Cadastrados nos últimos 30 dias")}
         <Link href="/clientes?f=fieis" scroll={false} className={`${tile} transition-shadow hover:shadow-md`}>
           <Icon name="sparkles" size={22} className="text-primary-text" />
           <span className="text-sm font-bold">Mais fiéis</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { segmentOf, writeSegCookie } from "@/lib/segment-device";
 import { notify } from "@/components/feedback/toast";
@@ -36,13 +36,15 @@ import { EntryHours } from "./EntryHours";
 import { EntrySalon } from "./EntrySalon";
 import { EntryYou } from "./EntryYou";
 import { continuesToHours } from "./profile";
-import { EntryScreen, LinkButton, Note, PrimaryButton, SecondaryButton } from "./EntryScreen";
+import { EntryScreen, HiddenDots, LinkButton, Note, PrimaryButton, SecondaryButton } from "./EntryScreen";
 import { describeHours } from "./hours";
 import type { StudioAddress } from "@/features/salon/address";
 import type { Segment } from "@/features/salon/schema";
 import { firstName } from "@/lib/names";
 import {
   CONTACTS_DOTS,
+  hiddenDots,
+  resumeStep,
   nextStep,
   prevStep,
   resolveStep,
@@ -128,6 +130,7 @@ export function EntryFlow({
   iphoneCard,
   isProfessional,
   soloSalon,
+  resumeKey = "",
 }: {
   firstName: string;
   person: { firstName: string; lastName: string };
@@ -154,6 +157,8 @@ export function EntryFlow({
   /** Profissional de salão com equipe vê o convite para trazer os clientes dela. */
   isProfessional: boolean;
   soloSalon: boolean;
+  /** Conta, para guardar neste aparelho onde a pessoa parou. */
+  resumeKey?: string;
 }) {
   const router = useRouter();
   const phone = usePhoneWord();
@@ -220,13 +225,31 @@ export function EntryFlow({
     };
   };
 
+  // Guarda onde a pessoa está neste aparelho, para continuar dali se fechar no meio
+  const stored = `bubbly:entrada:${resumeKey}`;
+  const resumed = useRef(false);
+  useEffect(() => {
+    try {
+      if (!resumed.current) {
+        resumed.current = true;
+        const next = resumeStep(localStorage.getItem(stored), startAt, facts);
+        if (next !== startAt) return setStep(next);
+      }
+      if (step === "done") localStorage.removeItem(stored);
+      else localStorage.setItem(stored, step);
+    } catch {
+      // Armazenamento bloqueado: começa do início, como antes
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só muda com o passo
+  }, [step]);
+
   // Voltou do Google já com a agenda aceita (ou o aparelho já tinha tudo): não mostra a tela à toa
   const shown = step === "done" ? step : resolveStep(step, facts);
   // Avisos aparecem só quando o aparelho já respondeu se dá para pedir; "pronto" resolve sozinho
   const waiting = (shown === "push" && push === "checking") || (shown === "lock" && lock.fact === "checking");
 
   return (
-    <>
+    <HiddenDots.Provider value={hiddenDots(push)}>
       {shown === "you" && (
         <EntryYou
           initial={person}
@@ -339,7 +362,7 @@ export function EntryFlow({
           }}
         />
       )}
-    </>
+    </HiddenDots.Provider>
   );
 }
 

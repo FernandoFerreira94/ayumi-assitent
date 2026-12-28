@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { Botao } from "@/components/ui/Botao";
 import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
@@ -9,14 +9,19 @@ import { signOutAndReload } from "@/components/nav/SignOutButton";
 import { HowSheet } from "./HowSheet";
 import { canSkip, DOT_STEPS, dotStates, type DotStep, type EntryStep } from "./steps";
 
+/** Trechos que este aparelho não mostra (avisos sem suporte): saem da barra e da contagem. */
+export const HiddenDots = createContext<readonly DotStep[]>([]);
+
 /**
  * Barra de progresso (eram pontinhos; com 8 telas viraram trechos): os de trás cheios, o atual em lilás e
  * "N de M" ao lado, para a pessoa saber quanto falta.
  */
 function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] }) {
-  const states = dotStates(step, dots);
+  const hidden = useContext(HiddenDots);
+  const shownDots = dots.filter((d) => !hidden.includes(d));
+  const states = dotStates(step, shownDots);
   const at = states.indexOf("now");
-  const total = dots.length;
+  const total = shownDots.length;
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
       <ol

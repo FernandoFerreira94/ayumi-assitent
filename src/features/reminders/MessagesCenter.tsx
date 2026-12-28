@@ -181,7 +181,7 @@ export function MessagesCenter({
       {!address ? (
         <p className="px-1 text-sm font-semibold text-muted">
           Para usar {"{endereco}"} e {"{mapa}"}, cadastre o{" "}
-          <Link href="/ajustes/estabelecimento#endereco" className="font-bold text-primary-text underline">
+          <Link href="/ajustes/estabelecimento#endereco" className="-my-3 inline-block py-3 font-bold text-primary-text underline">
             endereço do estabelecimento
           </Link>
           .

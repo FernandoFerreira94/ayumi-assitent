@@ -1576,6 +1576,19 @@ function WhenStep({
   const morning = all.filter((t) => t < "12:00");
   const afternoon = all.filter((t) => t >= "12:00");
   const selectedOutside = !!time && !!ready && !ready.list.includes(time);
+  // Abriu em hoje e hoje não tem vaga: vai ao primeiro dia que tem. Tocou num dia, a escolha é da pessoa
+  const seek = useRef(date === today && !time);
+  const empty = !!ready && all.length === 0;
+  const found = !!ready && all.length > 0;
+  const next = useEffectEvent(() => {
+    if (found) seek.current = false;
+    else if (empty && seek.current && date < addDays(today, 13)) onDate(addDays(date, 1));
+  });
+  useEffect(() => next(), [empty, found, date]);
+  const pick = (d: string) => {
+    seek.current = false;
+    onDate(d);
+  };
 
   return (
     <div>
@@ -1607,7 +1620,7 @@ function WhenStep({
             type="button"
             aria-pressed={d === date}
             aria-label={shortDay(d)}
-            onClick={() => onDate(d)}
+            onClick={() => pick(d)}
             className="grid min-h-15 w-14 shrink-0 place-items-center rounded-2xl border border-line bg-surface py-1.5 text-xs font-bold text-muted aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-on-primary"
             {...(glass ? { "data-glass-host": d === date ? "" : undefined, "data-dia-vidro": "" } : {})}
           >
@@ -1622,7 +1635,7 @@ function WhenStep({
         <CampoDia
           ariaLabel="Dia"
           value={date}
-          onChange={(d) => isDateStr(d) && onDate(d)}
+          onChange={(d) => isDateStr(d) && pick(d)}
           className="min-h-11 rounded-full border border-line bg-surface px-3 text-base font-semibold text-fg"
         />
       </Rotulo>
