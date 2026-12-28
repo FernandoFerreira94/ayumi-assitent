@@ -40,8 +40,11 @@ const SegurarVidro = lazy(() => import("@/components/ui/SegurarVidro"));
 const input = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 /** Largura de cada botão revelado. */
 const BTN = 76;
-const LEFT_W = BTN; // Agendar
-const RIGHT_W = BTN * 2; // Editar + Excluir
+const LEFT_W = BTN * 2; // Editar + Agendar
+const RIGHT_W = BTN; // Excluir
+const SWIPE_BTN = "grid shrink-0 grow place-content-center justify-items-center gap-0.5 text-xs font-bold";
+/** Borda colorida da linha fechada: avisa que há ação daquele lado, na cor do botão que aparece. */
+const EDGE = "pointer-events-none absolute inset-y-0 w-1.5 transition-opacity duration-150";
 /** Quanto precisa arrastar para a linha ficar aberta ao soltar. */
 const SNAP = 36;
 const CLOSE_EVENT = "ayumi:swipe-close";
@@ -102,8 +105,8 @@ const icon = {
 };
 
 /**
- * Linha de cliente que desliza como no iPhone: para a esquerda revela Editar e Excluir,
- * para a direita revela Agendar. Tocar no nome abre o cartão dela; o balão ao lado abre a conversa.
+ * Linha de cliente que desliza como no iPhone: para a direita revela Editar e Agendar,
+ * para a esquerda revela só Excluir. As bordas roxa e vermelha mostram o que há de cada lado. Tocar no nome abre o cartão dela; o balão ao lado abre a conversa.
  * Com a linha aberta, o toque só fecha.
  */
 export function ClientRow({
@@ -197,6 +200,8 @@ export function ClientRow({
   }
 
   const close = () => move(0);
+  // Com o botão à vista a borda não tem mais o que avisar
+  const edge = x === 0 ? "opacity-100" : "opacity-0";
   const ease = dragging ? "none" : "transform 0.32s var(--spring), width 0.32s var(--spring)";
 
   // Modo seleção: a linha inteira marca/desmarca (sem deslizar, sem abrir ficha nem conversa)
@@ -223,43 +228,20 @@ export function ClientRow({
 
   return (
     <li ref={self} className="relative overflow-hidden rounded-2xl">
-      {/* Agendar (revelado ao arrastar para a direita) */}
+      {/* Editar e Agendar (revelados ao arrastar para a direita) */}
       <div
         className="absolute inset-y-0 left-0 flex overflow-hidden rounded-l-2xl"
         style={{ width: Math.max(x, 0), transition: dragging ? "none" : "width 0.32s var(--spring)" }}
       >
-        <Botao
+        <button
           type="button"
           tabIndex={x > 0 ? 0 : -1}
           onClick={() => {
             close();
-            openNewAppointment({ clientId: client.id });
-          }}
-          className="btn-tint grid shrink-0 place-content-center justify-items-center gap-0.5 text-xs font-bold"
-          style={{ width: LEFT_W, minWidth: Math.max(x, LEFT_W) }}
-        >
-          <svg {...icon}>
-            <rect x="3.5" y="5" width="17" height="15" rx="4.5" />
-            <path d="M8 3v3.5M16 3v3.5M12 10.5v6M9 13.5h6" />
-          </svg>
-          Agendar
-        </Botao>
-      </div>
-
-      {/* Editar e Excluir (revelados ao arrastar para a esquerda) */}
-      <div
-        className="absolute inset-y-0 right-0 flex justify-end overflow-hidden rounded-r-2xl"
-        style={{ width: Math.max(-x, 0), transition: dragging ? "none" : "width 0.32s var(--spring)" }}
-      >
-        <button
-          type="button"
-          tabIndex={x < 0 ? 0 : -1}
-          onClick={() => {
-            close();
             setEditing(true);
           }}
-          className="grid shrink-0 place-content-center justify-items-center gap-0.5 bg-soft text-xs font-bold text-primary-text"
-          style={{ width: BTN }}
+          className={`${SWIPE_BTN} bg-primary text-on-primary`}
+          style={{ flexBasis: BTN }}
         >
           <svg {...icon}>
             <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z" />
@@ -269,13 +251,36 @@ export function ClientRow({
         </button>
         <button
           type="button"
+          tabIndex={x > 0 ? 0 : -1}
+          onClick={() => {
+            close();
+            openNewAppointment({ clientId: client.id });
+          }}
+          className={`${SWIPE_BTN} bg-soft text-primary-text`}
+          style={{ flexBasis: BTN }}
+        >
+          <svg {...icon}>
+            <rect x="3.5" y="5" width="17" height="15" rx="4.5" />
+            <path d="M8 3v3.5M16 3v3.5M12 10.5v6M9 13.5h6" />
+          </svg>
+          Agendar
+        </button>
+      </div>
+
+      {/* Excluir (revelado ao arrastar para a esquerda); a folha confirma antes */}
+      <div
+        className="absolute inset-y-0 right-0 flex justify-end overflow-hidden rounded-r-2xl"
+        style={{ width: Math.max(-x, 0), transition: dragging ? "none" : "width 0.32s var(--spring)" }}
+      >
+        <button
+          type="button"
           tabIndex={x < 0 ? 0 : -1}
           onClick={() => {
             close();
             setDeleting(true);
           }}
-          className="grid shrink-0 place-content-center justify-items-center gap-0.5 bg-fail text-xs font-bold text-white"
-          style={{ width: BTN }}
+          className={`${SWIPE_BTN} bg-fail text-white`}
+          style={{ flexBasis: BTN }}
         >
           <svg {...icon}>
             <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5" />
@@ -300,8 +305,10 @@ export function ClientRow({
           }
         }}
         style={{ transform: `translateX(${x}px)`, transition: ease, touchAction: "pan-y" }}
-        className={`glass relative flex items-center gap-2 rounded-2xl pr-2 ${selected ? "outline-2 -outline-offset-2 outline-primary" : ""}`}
+        className={`glass relative flex items-center gap-2 overflow-hidden rounded-2xl pr-3 ${selected ? "outline-2 -outline-offset-2 outline-primary" : ""}`}
       >
+        <span aria-hidden="true" data-testid="edge-edit" className={`${EDGE} left-0 bg-primary ${edge}`} />
+        <span aria-hidden="true" data-testid="edge-delete" className={`${EDGE} right-0 bg-fail ${edge}`} />
         <button
           type="button"
           onClick={() => (selection ? selection.select(client.id) : setCard(true))}
