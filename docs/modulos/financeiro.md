@@ -30,7 +30,7 @@ Atualizado em 07/12/2026 (main em #384).
 - Celular igual (as caixas novas ficam `hidden md:grid`).
 
 ## Pagamentos das clientes (19/11)
-- Caixa "Pagamentos das clientes" (celular e desktop): A pagar (em aberto sem marcação) e Adiantado (pago antes do começo), com totais; tocar abre a `PaymentSheet` da agenda. Regra em `finance/payments.ts` (`splitPayments`), UI `PaymentList.tsx`.
+- Cartão "Pagamentos dos clientes" (`finance/CashSummary`): só números, "Entrou no caixa", "A receber" (leva a `/pagamentos?aba=receber&m=`) e "Adiantado e sinais". Quem falta pagar se marca em Pagamentos (28/12; a lista saiu daqui).
 - Não muda Ganhos/Previsto: recebido continua = concluído.
 - 19/11 (carteira PR 2): "Entrou no caixa" (`wallet/core.cashInRange`, pela data do pagamento) e sinal: A pagar soma o que falta, "Adiantado e sinais" soma o que já entrou; **A receber** desconta o já pago (`paidCents`). Ver [carteira.md](carteira.md). "Como funciona" (regras do dinheiro da cliente) ao lado de "Pagamentos das clientes".
 
