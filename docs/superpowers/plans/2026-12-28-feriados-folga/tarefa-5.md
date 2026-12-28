@@ -1,6 +1,6 @@
 # Tarefa 5: Responder ao aviso e sino
 
-**Files:** Create `src/features/holidays/HolidayAsk.tsx` · Modify `src/features/owner-notices/NoticeHost.tsx`, `core.ts` (`loadNotice`), `src/features/holidays/actions.ts`, `src/features/notifications/core.ts`, `src/components/nav/NotificationBell.tsx` · Test `tests/unit/holiday-ask.test.tsx`, `tests/unit/avisos.test.ts` (ou o arquivo que já testa `buildAvisos`), `tests/db/holiday-notice.test.ts`
+**Files:** Create `src/features/holidays/HolidayAsk.tsx` · Modify `src/features/owner-notices/NoticeHost.tsx`, `core.ts` (`loadNotice`), `src/features/holidays/actions.ts`, `src/features/notifications/core.ts`, `src/components/nav/NotificationBell.tsx` · Test `tests/unit/holiday-ask.test.tsx`, `tests/unit/notifications.test.ts`, `tests/db/holiday-notice.test.ts`
 
 **Interfaces**
 - Consumes: aviso `holiday_off` (Tarefa 3), `setHolidayOpen` (Tarefa 2).

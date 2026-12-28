@@ -9,7 +9,7 @@
 - [ ] **Step 1: Testes que falham** (tela)
   - Cartão mostra 4 feriados; "Ver o ano todo" mostra todos. Escopo estadual e municipal levam "do estado" e "da cidade".
   - Tocar em "Folga" chama `saveHolidayOpen(data, true)` e vira "Aberto"; erro volta ao anterior com toast.
-  - Desligado: a lista some. Sem cidade: "Informe o endereço para incluir os feriados do estado e da cidade" com link para `/ajustes/endereco` (conferir a rota).
+  - Desligado: a lista some. Sem cidade: "Informe o endereço para incluir os feriados do estado e da cidade" com link para `/perfil#endereco`.
   - Com `clients: 2`, a linha diz "2 clientes marcados". `canEdit` falso: só leitura.
   - `EntryHours`: caixa "Folga nos feriados" marcada; ao salvar desmarcada chama `saveHolidaysOff(false)`; marcada chama `true`. Falha nessa chamada mostra o erro e não avança.
   - `BlockCard` com `holidayDate`: botão "Abrir para atendimento"; Desfazer chama `saveHolidayOpen(data, false)`; nunca chama `deleteBlock`.
