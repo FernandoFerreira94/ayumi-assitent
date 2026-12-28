@@ -58,4 +58,24 @@ d("retenção de dados (Postgres real)", () => {
     expect(await runRetention(new Date("2026-11-13T12:00:00Z"))).toMatchObject({ gupshupIds: 1 });
     expect((await admin`select wamid from whatsapp_gupshup_ids`).map((r) => r.wamid)).toEqual(["novo"]);
   });
+
+  it("contato sem conta sai com 180 dias parado, o com conta fica; pedido do dono sai com 90 dias", async () => {
+    await admin`truncate platform_leads, owner_wa_requests`;
+    const [{ id }] = await admin`insert into tenants (name) values ('L') returning id`;
+    const now = new Date("2026-11-13T12:00:00Z");
+    const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
+    const lead = (name: string, phone: string, tenant: string | null, days: number) =>
+      admin`insert into platform_leads (name, phone_e164, tenant_id, updated_at) values (${name}, ${phone}, ${tenant}, ${ago(days)})`;
+    await lead("velho", "+5511900000021", null, 181);
+    await lead("novo", "+5511900000022", null, 179);
+    await lead("conta", "+5511900000023", id, 400);
+    const req = (m: string, days: number) =>
+      admin`insert into owner_wa_requests (message_id, phone, payload, status, expires_at, created_at)
+        values (${m}, '+5511900000024', '{}'::jsonb, 'done', ${ago(days)}, ${ago(days)})`;
+    await req("a", 91);
+    await req("b", 89);
+    expect(await runRetention(now)).toMatchObject({ leads: 1, ownerRequests: 1 });
+    expect((await admin`select name from platform_leads order by name`).map((r) => r.name)).toEqual(["conta", "novo"]);
+    expect((await admin`select message_id from owner_wa_requests`).map((r) => r.message_id)).toEqual(["b"]);
+  });
 });

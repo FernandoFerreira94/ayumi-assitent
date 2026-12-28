@@ -199,7 +199,7 @@ test("suporte: o dono responde e resolve um chamado, troca o número e publica a
   // Número do suporte: o dono troca e o salão já vê o link novo
   await page.goto("/admin/suporte");
   await page.getByLabel("Número do suporte").fill("(11) 98765-4321");
-  await page.getByRole("button", { name: "Salvar" }).click();
+  await page.getByRole("region", { name: "Número mostrado no app" }).getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Número salvo")).toBeVisible();
   await sp.goto("/ajustes/suporte");
   await expect(sp.getByRole("link", { name: "WhatsApp do suporte" })).toHaveAttribute("href", /wa\.me\/5511987654321/);

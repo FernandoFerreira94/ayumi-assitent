@@ -30,6 +30,11 @@ export const AI_RUN_DAYS = 365;
 export const TICKET_DAYS = 365;
 export const TICKET_NO_ACCOUNT_DAYS = 90;
 
+/** Contato salvo pelo dono que não virou conta: 180 dias parado. */
+export const LEAD_DAYS = 180;
+/** Pedidos do dono pelo WhatsApp: 90 dias. */
+export const OWNER_REQUEST_DAYS = 90;
+
 /** Limpeza diária (worker). Rotina de plataforma: roda como dono do banco, em todos os estúdios. */
 export async function runRetention(
   now = new Date(),
@@ -46,6 +51,8 @@ export async function runRetention(
   gupshupIds: number;
   aiGuests: number;
   aiRuns: number;
+  leads: number;
+  ownerRequests: number;
 }> {
   const db = getDb();
   const before = (ms: number) => new Date(now.getTime() - ms).toISOString();
@@ -88,6 +95,12 @@ export async function runRetention(
   const aiRuns = await db.execute(
     sql`delete from ai_runs where created_at < ${before(AI_RUN_DAYS * DAY)} returning id`,
   );
+  const leads = await db.execute(
+    sql`delete from platform_leads where tenant_id is null and updated_at < ${before(LEAD_DAYS * DAY)} returning id`,
+  );
+  const ownerRequests = await db.execute(
+    sql`delete from owner_wa_requests where created_at < ${before(OWNER_REQUEST_DAYS * DAY)} returning id`,
+  );
   // Conversas da Bolha (potenciais clientes): 90 dias, e o contato que ficou sem mensagem
   const bolha = await purgeBolha(now);
   return {
@@ -103,5 +116,7 @@ export async function runRetention(
     gupshupIds: gupshupIds.length,
     aiGuests: aiGuests.length,
     aiRuns: aiRuns.length,
+    leads: leads.length,
+    ownerRequests: ownerRequests.length,
   };
 }
