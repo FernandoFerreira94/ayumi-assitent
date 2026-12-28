@@ -10,7 +10,7 @@ import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import type { WhatsAppState } from "@/features/shell/status";
 import type { Role } from "@/features/team/permissions";
 import { NAV_ICONS } from "./nav-icons";
-import { ADMIN_NAV_ITEM, isNavActive, navFor, type NavEntry } from "./nav-items";
+import { ADMIN_NAV_ITEM, HELP_NAV_ITEM, isNavActive, navFor, type NavEntry } from "./nav-items";
 import { ConnectionTiles } from "./ConnectionTiles";
 import { useConnections } from "./connections";
 import { CardVidro } from "./MenuVidro";
@@ -34,6 +34,7 @@ const icon = (d: React.ReactNode) => (
 
 /** Atalho do painel do dono da plataforma (não é o selo "Admin" das telas da dona): fim do grupo Conta. */
 const ADMIN_ITEM: Pick<NavEntry, "href" | "label" | "icon" | "admin"> = ADMIN_NAV_ITEM;
+const HELP_ITEM: typeof ADMIN_ITEM = HELP_NAV_ITEM;
 
 /** Arrastar a folha para cima mais que isso fecha; menos, ela volta. */
 const DRAG_CLOSE_PX = 60;
@@ -196,10 +197,11 @@ export function AppMenu({
                   {g.label}
                 </p>
                 <ul className="grid grid-cols-3 gap-2 [&>li]:min-w-0">
-                  {(g.group === "conta" && isAdmin ? [...g.items, ADMIN_ITEM] : g.items).map((item) => {
+                  {(g.group === "conta" ? [...g.items, HELP_ITEM, ...(isAdmin ? [ADMIN_ITEM] : [])] : g.items).map((item) => {
                     const badge = item.href === "/pendencias" && pendencias > 0 ? pendencias : 0;
                     const alert = item.href === "/ajustes" && attention;
-                    const on = isNavActive(pathname, item.href);
+                    // Na Ajuda (filha de Ajustes) só a Ajuda acende
+                    const on = isNavActive(pathname, item.href) && !(item.href === "/ajustes" && pathname.startsWith(HELP_NAV_ITEM.href));
                     return (
                       <li key={item.href}>
                         <Link

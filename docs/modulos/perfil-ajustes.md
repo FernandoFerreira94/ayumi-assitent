@@ -4,10 +4,10 @@ Atualizado em 07/12/2026
 
 Atualizado em 07/12/2026 (main em #384).
 
-**Finalidade:** Meu perfil (dados do salão e da pessoa, segmentos, mascote/tema, endereço do estúdio) e Ajustes. Desde 13/11/2026 Ajustes é uma **lista de partida** no estilo dos Ajustes do iPhone (`/ajustes`): cada linha mostra o estado (Conectado, Desligada, "Seg a Sex") e, quando falta algo, um selo amarelo ("Conectar", "Configurar"); o toque abre a seção, que carrega só os dados dela. "Este aparelho" (atualizar, instalar, rever o tour) fica na própria lista.
+**Finalidade:** Meu perfil (a pessoa e o mascote/tema), Estabelecimento (nome, telefone, segmentos, endereço) e Ajustes. Desde 13/11/2026 Ajustes é uma **lista de partida** no estilo dos Ajustes do iPhone (`/ajustes`): cada linha mostra o estado (Conectado, Desligada, "Seg a Sex") e, quando falta algo, um selo amarelo ("Conectar", "Configurar"); o toque abre a seção, que carrega só os dados dela. "Este aparelho" (atualizar, instalar, rever o tour) fica na própria lista.
 
 ## Arquivos
-- `features/salon/actions.ts` (`saveSalon`, `saveAiSettings`; grava `tenants` pelo dono do banco, o papel do app só lê), `schema.ts` (segmentos), `SalonForm.tsx`, `AiRepliesForm.tsx`, `MascotPicker.tsx` + `mascot-actions.ts` (mascote por pessoa, vale em qualquer aparelho).
+- `features/salon/actions.ts` (`savePerson`, `saveEstablishment`, `saveAiSettings`; grava `tenants` pelo dono do banco, o papel do app só lê), `schema.ts` (segmentos), `PersonForm.tsx`, `EstablishmentForm.tsx`, `AiRepliesForm.tsx`, `MascotPicker.tsx` + `mascot-actions.ts` (mascote por pessoa, vale em qualquer aparelho).
 - `features/settings/*`: `sections.ts` (seções, `legacyTarget` para âncoras antigas `/ajustes#x`, `hoursSummary`), `AjustesAbas.tsx`, `pendencias.ts`, `SettingsList.tsx` (`SettingsRow`, `RowContent`; `SettingsGroup` é usado pela Equipe), `ConnectionsAccordion.tsx`, `connection-bodies.tsx`, `connection-status.ts`, `use-live-lines.ts`, `live-events.ts`, `LegacyHashRedirect.tsx`, `SectionSkeleton.tsx`.
 - `features/tour/*`: tour do primeiro acesso, **só 2 balões** depois da entrada (02/12), na tela onde a pessoa está, sempre com "Pular": (1) o + e as abas (`.tabbar` / `[data-tour="sidenav"]`), (2) Ajustes, "inclusive conectar o WhatsApp" (botão do avatar no celular, link Ajustes da barra lateral no desktop). `TourGate`, `ReplayTourButton`, `actions.finishTour`.
 - **Tour por página** (16/12): `features/tour/pages.ts` (2 balões para `financeiro`, `clientes`, `pagamentos-equipe`), tocado pelo mesmo `TourPlayer` do tour do app. A página monta `<PageTourGate id quiet />`: abre só depois do tour do app, uma vez por pessoa (`memberships.page_tours_seen`, migration 0149); `quiet` (link com folha, busca ou filtro) deixa para a próxima visita. `PageTour` lembra em memória o que foi fechado (cache de página ou falha ao gravar). "Rever o tour do app" e recomeçar a conta encerrada zeram a lista. Montado em Financeiro e Clientes, com o gate fora do `PageShell`; `pagamentos-equipe` ainda não tem tela. E2e `tour-paginas.spec.ts` (fixture `pageToursDone`; login criado direto no banco que abre essas telas preenche `page_tours_seen`).
@@ -30,7 +30,7 @@ Atualizado em 07/12/2026 (main em #384).
 | `/ajustes/agenda-automatica` | Agenda automática (só a dona, conta Individual liberada; sem liberação a rota volta a Ajustes) | [agenda-automatica.md](agenda-automatica.md) |
 | `/pagamentos?aba=configurar` (desde 03/12 a linha Pagamentos de Ajustes leva à página própria Pagamentos, fora de Ajustes; `/ajustes/pagamentos` virou só redirecionamento) | Conta Mercado Pago, sinal, extrato do mês | [carteira.md](carteira.md) |
 | `/ajustes/suporte` | Ajuda e suporte (conversa com o dono, dúvidas comuns) | [suporte.md](suporte.md) |
-| `/perfil#endereco` (atalho; `/ajustes/endereco` redireciona) | Endereço do estúdio (`#endereco`) | `salon/AddressCard` |
+| `/ajustes/estabelecimento#endereco` (`/perfil#endereco` e `/ajustes/endereco` levam até lá) | Endereço do estúdio (`#endereco`) | `salon/AddressCard` |
 
 Equipe não é seção de Ajustes (segmento 2A: Ajustes = configurar, Gestão = acompanhar): mora em `/equipe`, no grupo Gestão do menu. A tela Recursos saiu (28/12): as regras são a folha "Regras da equipe" (`features/team/TeamRules.tsx`, `?regras=1`) ([equipe.md](equipe.md), [gestao.md](gestao.md)). `/ajustes/equipe` redireciona para `/equipe`; `/recursos` e `/ajustes/recursos`, para `/equipe?regras=1`; a lista de Ajustes (`settings/summary.settingsGroups`) não tem essas linhas.
 
@@ -47,7 +47,7 @@ Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/cal
 - Testes: `tests/e2e/ajustes.spec.ts`, `tour.spec.ts`, `install.spec.ts`, `shell.spec.ts`; unit `settings-sections`, `tour`, `salon-profile`, `install-platform`, `update-check`.
 
 ## E-mail da conta em Meu perfil
-- `salon/AccountEmail` mostra o e-mail do login (`requireTenant().userEmail`), só leitura: no cartão "Você" do `SalonForm` para a dona e num cartão "Você" próprio para gerente e profissional. A troca de e-mail ainda não existe; o desenho está em `docs/superpowers/specs/2026-12-24-troca-de-email-design.md`.
+- `salon/AccountEmail` mostra o e-mail do login (`requireTenant().userEmail`), só leitura: no cartão "Você" do `PersonForm` para o responsável e num cartão "Você" próprio para gerente e profissional. A troca de e-mail ainda não existe; o desenho está em `docs/superpowers/specs/2026-12-24-troca-de-email-design.md`.
 - Abaixo do e-mail, a linha "Senha" (Trocar ou Criar), para todos os papéis: ver [plataforma.md](plataforma.md).
 
 ## LGPD em Meu perfil (13/11)
@@ -72,12 +72,17 @@ Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/cal
 - Testes: `tests/unit/connection-status.test.ts`, `app-menu.test.tsx`; e2e `ajustes.spec.ts` e `largura.spec.ts`.
 
 ## Endereço do estúdio (23/11)
-- Mora no **Meu perfil** (`/perfil#endereco`, depois dos dados do salão), pedido do usuário em 23/11. Ajustes mantém só a linha de atalho (grupo "Clientes e agenda"; selo "Cadastrar" sem endereço) que leva ao Perfil; `/ajustes/endereco` redireciona (`next.config.ts`). Não confundir com a localização do GPS (Ajustes > Notificações), que é só para clima/feriados. `salon/AddressCard.tsx` mostra a linha pronta + "Ver no mapa" e edita num sheet (vaul): CEP → `address-actions.lookupCep` busca no ViaCEP e, se falhar, na BrasilAPI, **pelo servidor** (timeout 4s cada, só logado; falhou = preenche à mão), depois rua, número, complemento, bairro, cidade, UF. `saveAddress` valida com `salon/address.addressInput` e grava pelo dono do banco.
+- Mora em **Ajustes > Estabelecimento** (`#endereco`), desde 28/12. Ajustes mantém só a linha de atalho (grupo "Clientes e agenda"; selo "Cadastrar" sem endereço) que leva ao Perfil; `/ajustes/endereco` redireciona (`next.config.ts`). Não confundir com a localização do GPS (Ajustes > Notificações), que é só para clima/feriados. `salon/AddressCard.tsx` mostra a linha pronta + "Ver no mapa" e edita num sheet (vaul): CEP → `address-actions.lookupCep` busca no ViaCEP e, se falhar, na BrasilAPI, **pelo servidor** (timeout 4s cada, só logado; falhou = preenche à mão), depois rua, número, complemento, bairro, cidade, UF. `saveAddress` valida com `salon/address.addressInput` e grava pelo dono do banco.
 - Colunas `tenants.address_cep/street/number/complement/district/city/state` (migration 0054) + `tenants.address` = linha pronta (`formatAddress`). A 0054 copiou `city/state` (localização dos avisos do dia) para `address_city/state`; `city/state/latitude/longitude` continuam só para previsão do tempo e feriados.
 - Quem usa `tenants.address`: convite da cliente (`calendar-feed/invite.ts`, LOCATION do .ics), evento do Google (`google/sync.ts`, `location`) e as chaves `{endereco}`/`{mapa}` das mensagens (`reminders/text.ts`; sem endereço, a linha só com a chave some).
 - `{mapa}` (30/11): link curto `<app>/mapa/<token>` (`salon/map-link`, token = id do estúdio + HMAC do BETTER_AUTH_SECRET; sem URL/segredo volta o link do Google). A página (`app/mapa/[token]/route.ts`, `salon/map-page`, pública no `proxy.ts`) tem só og:title + og:image (sem descrição: o endereço já está na mensagem) e manda a cliente ao Google Maps por script. A imagem (`app/mapa/[token]/imagem`, `salon/map-image`) é o mapa do Google Maps Static API com pino roxo (`GOOGLE_MAPS_STATIC_KEY`, cache de 1 dia por endereço); sem chave ou com erro, cartão com o nome do estúdio (Quicksand em `public/fonts`). Motivo: o link `maps/search` gerava no WhatsApp a prévia genérica do google.com (mapa dos EUA).
-- `saveAddress` revalida `/perfil` e o layout de `/ajustes`.
-- Testes: unit `studio-address`, `studio-map-link`, `booking-text`, `settings-sections`; e2e `endereco.spec.ts`, acessibilidade de `/perfil` em `ajustes.spec.ts`.
+- `saveAddress` revalida o layout de `/ajustes`.
+- Testes: unit `studio-address`, `studio-map-link`, `booking-text`, `settings-sections`; e2e `endereco.spec.ts`, acessibilidade de `/ajustes/estabelecimento` e `/perfil` em `ajustes.spec.ts`.
 
 ## Fechamento da equipe (segmento 2B)
 - "Regras da equipe" tem a linha "Fechamento da equipe" (Toda semana, A cada 2 semanas, Quinzenal, Mensal), visível só com a comissão ligada; "Baixar meus dados" da dona inclui a planilha `equipe` com "Como recebe". Ver [fechamento.md](fechamento.md).
+
+## Pessoa x estabelecimento (28/12)
+- `/perfil`: nome (`savePerson`), e-mail, senha, mascote, baixar dados e excluir a conta. Sem cartão do plano.
+- `/ajustes/estabelecimento` (só o responsável, 1ª linha da aba Conta): nome, telefone comercial e segmentos (`saveEstablishment`) e o endereço (`#endereco`). `/perfil#endereco` e `/ajustes/endereco` levam para lá.
+- "Ajuda e suporte" também no menu do celular (grupo Conta, `HELP_NAV_ITEM`).

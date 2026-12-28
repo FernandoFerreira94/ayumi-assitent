@@ -43,6 +43,8 @@ export type SettingsFacts = {
   reminders: Pick<ReminderSettings, "first" | "hours" | "secondHours">;
   wallet: Pick<WalletSettings, "depositPct" | "cancelNoticeHours">;
   replies: number;
+  /** Linha Estabelecimento: nome e endereço salvos */
+  salon: { name: string; street: string | null; number: string | null };
   /** Agendamento online (link público): ligado e o endereço */
   online: { on: boolean; slug: string | null };
   /** Linha da Agenda automática; null = não aparece */
@@ -54,7 +56,7 @@ export type SettingsFacts = {
 };
 
 /**
- * Grupos da lista de Ajustes (só configurar; Equipe e Recursos moram em `/equipe` e `/recursos`). Função pura.
+ * Grupos da lista de Ajustes (só configurar; a Equipe mora em `/equipe`). Função pura.
  * A profissional não vê as linhas das telas que não abre (`canOpenPath`); grupo vazio some.
  */
 export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[] {
@@ -97,6 +99,10 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
     {
       aba: "conta",
       lines: [
+        {
+          section: "estabelecimento",
+          status: `${f.salon.name} · ${f.salon.street ? [f.salon.street, f.salon.number].filter(Boolean).join(", ") : "sem endereço"}`,
+        },
         ...plano,
         {
           section: "suporte",
@@ -134,7 +140,12 @@ export const loadSettingsSummary = cache(async (
       online: await loadPublicSettings(tx, tenantId),
       icloud: (await tx.select({ id: icloudCalendars.id }).from(icloudCalendars).limit(1)).length > 0,
     })),
-    getDb().select({ locationSource: tenants.locationSource }).from(tenants).where(eq(tenants.id, tenantId)),
+    getDb().select({
+      locationSource: tenants.locationSource,
+      name: tenants.name,
+      street: tenants.addressStreet,
+      number: tenants.addressNumber,
+    }).from(tenants).where(eq(tenants.id, tenantId)),
     // o link do iPhone é da profissional do login (owner/admin sem ligação: a padrão do salão)
     calendarProfessionalId({ tenantId, professionalId }).then((id) => calendarSettings(tenantId, id)),
   ]);
@@ -152,6 +163,7 @@ export const loadSettingsSummary = cache(async (
       reminders,
       wallet,
       replies,
+      salon: { name: salon?.name ?? "", street: salon?.street ?? null, number: salon?.number ?? null },
       online,
       plan,
       iosStore,

@@ -1,11 +1,10 @@
 import { expect, test } from "./fixtures";
 
-test("Endereço do estúdio: não aparece em Ajustes, cadastra no Meu perfil pelo sheet", async ({ page }) => {
+test("Endereço do estúdio: cadastra em Ajustes > Estabelecimento pelo sheet", async ({ page }) => {
   await page.goto("/ajustes");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.locator("#ajuste-endereco")).toHaveCount(0);
   await page.goto("/perfil#endereco");
-  await expect(page.getByRole("heading", { level: 1, name: "Meu perfil" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Estabelecimento" })).toBeVisible();
 
   await page.getByRole("button", { name: "Cadastrar endereço" }).click();
   const sheet = page.getByRole("dialog", { name: "Endereço do estabelecimento" });
@@ -27,9 +26,9 @@ test("Endereço do estúdio: não aparece em Ajustes, cadastra no Meu perfil pel
 });
 
 test("Endereço: campo obrigatório vazio mostra o erro e não fecha o sheet", async ({ page }) => {
-  // link antigo de Ajustes redireciona para o Meu perfil
+  // link antigo de Ajustes redireciona para Estabelecimento
   await page.goto("/ajustes/endereco");
-  await expect(page).toHaveURL(/\/perfil/);
+  await expect(page).toHaveURL(/\/ajustes\/estabelecimento/);
   await page.getByRole("button", { name: "Cadastrar endereço" }).click();
   const sheet = page.getByRole("dialog", { name: "Endereço do estabelecimento" });
   await sheet.getByRole("button", { name: "Salvar endereço" }).click();

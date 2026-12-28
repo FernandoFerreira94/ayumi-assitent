@@ -14,7 +14,7 @@ import { syncHolidaysSafe } from "@/features/holidays/run";
 import { sendWelcomeWhatsapp } from "@/features/welcome/whatsapp";
 import { addressColumns, parseOptionalAddress } from "./address";
 import { joinOwnerName } from "./owner-name";
-import { aiSettingsInput, onboardingSalonInput, personNameInput, salonInput } from "./schema";
+import { aiSettingsInput, onboardingSalonInput, personNameInput, establishmentInput, personInput } from "./schema";
 import { disconnectTenantWa } from "@/features/messaging/provider";
 import { revokeAppleOfUser } from "@/features/auth/apple";
 import { revokeGoogleOfUser } from "@/features/google/server";
@@ -26,29 +26,33 @@ import { markFeaturesSeen, setFeatures, setPayrollConfig, type Features } from "
 
 export type { ExportFiles };
 
-/** Dados do salão e da pessoa. O papel do app só lê `tenants`, então grava pelo dono. */
-export async function saveSalon(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+/** Meu perfil: só quem é a pessoa. O papel do app só lê `tenants`, então grava pelo dono. */
+export async function savePerson(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
-  const { tenantId } = me;
-  const p = salonInput.safeParse({
+  const p = personInput.safeParse({ ownerName: form.get("ownerName") ?? "" });
+  if (!p.success) return fail("VALIDATION", "ownerName");
+  return updateTenant(me.tenantId, { ownerName: p.data.ownerName || null });
+}
+
+/** Ajustes > Estabelecimento: nome, telefone comercial e segmentos. O endereço salva à parte. */
+export async function saveEstablishment(_prev: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const me = await writableOrReadOnly();
+  if (!me.ok) return fail("ACCOUNT_READ_ONLY");
+  if (!canAs(me, "salon.settings")) return fail("FORBIDDEN");
+  const p = establishmentInput.safeParse({
     name: form.get("name") ?? "",
-    ownerName: form.get("ownerName") ?? "",
     businessPhone: form.get("businessPhone") ?? "",
     segments: form.getAll("segments"),
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
+  return updateTenant(me.tenantId, p.data);
+}
+
+async function updateTenant(tenantId: string, set: Partial<typeof tenants.$inferInsert>): Promise<ActionResult> {
   try {
-    await getDb()
-      .update(tenants)
-      .set({
-        name: p.data.name,
-        ownerName: p.data.ownerName || null,
-        businessPhone: p.data.businessPhone,
-        segments: p.data.segments,
-      })
-      .where(eq(tenants.id, tenantId));
+    await getDb().update(tenants).set(set).where(eq(tenants.id, tenantId));
     revalidatePath("/", "layout");
     return ok();
   } catch {
@@ -101,7 +105,6 @@ export async function saveOnboardingSalon(form: FormData): Promise<ActionResult>
       .where(eq(tenants.id, tenantId));
     if (addr.address) await syncHolidaysSafe(tenantId);
     revalidatePath("/", "layout");
-    revalidatePath("/perfil");
     if (firstTime && p.data.businessPhone) {
       const phone = p.data.businessPhone;
       const first = person.data.firstName;

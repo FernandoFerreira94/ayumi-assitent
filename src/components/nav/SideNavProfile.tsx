@@ -140,7 +140,7 @@ export function SideNavProfile({
             href="/perfil"
             icon="user"
             label="Meu perfil"
-            hint="Nome, estabelecimento, mascote e endereço"
+            hint="Nome, senha e mascote"
             onClick={close}
           />
           <MenuItem

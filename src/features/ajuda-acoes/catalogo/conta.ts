@@ -7,7 +7,7 @@ export const CONTA = [
   a("marcar-lidas", "check", "blue", "Marcar como lidas", "Some o destaque de todos os avisos. Nenhum é apagado.", "Marcar todas como lidas"),
   a("buscar", "search", "lavender", "Buscar no Bubbly", "Procura uma função, tela ou ajuste e leva direto até lá.", "Buscar no Bubbly"),
   a("menu", "panelLeft", "gray", "Menu", "Abre as outras áreas do app, as conexões e o seu perfil.", "Abrir menu*", "Perfil e conta", "Conexões*"),
-  a("meu-perfil", "user", "lavender", "Meu perfil", "Abre seus dados, o estabelecimento e o mascote.", "Meu perfil"),
+  a("meu-perfil", "user", "lavender", "Meu perfil", "Abre seus dados e o mascote.", "Meu perfil"),
   a("sair", "logout", "orange", "Sair da conta", "Desconecta este aparelho. Seus dados continuam guardados.", "Sair", "Sair da conta*"),
   a("excluir-conta", "trash", "red", "Excluir minha conta", "Apaga o estabelecimento e os dados. Antes você vê os prazos e confirma.", "Excluir minha conta"),
   a("apagar-agora", "trash", "red", "Apagar meus dados agora", "Apaga sem esperar os 90 dias. Não dá para desfazer.", "Apagar meus dados agora*"),
