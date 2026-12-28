@@ -62,7 +62,13 @@ async function agendar(page: Page, { motor = false, ...o }: { hora?: string; ate
     await page.getByRole("button", { name: "Agendar", exact: true }).first().click({ timeout: 1000 * lento });
     await expect(page.getByRole("heading", { name: "Para quem?" })).toBeVisible({ timeout: 2000 * lento });
   }).toPass({ timeout: motor ? 45_000 : 20_000 });
-  return preencheAgendar(page, { cliente: /Maria Souza/, servicos: [/Unha em gel/], ...o });
+  const folha = await preencheAgendar(page, { cliente: /Maria Souza/, servicos: [/Unha em gel/], ...o });
+  // O botão final ignora toques nos primeiros 500 ms depois de ligar
+  if (!o.ateQuando) {
+    await expect(botao(page)).toBeEnabled();
+    await page.waitForTimeout(600);
+  }
+  return folha;
 }
 const botao = (page: Page) => page.locator(".agendar-vidro");
 
@@ -124,8 +130,12 @@ test("etapas: o passo atual anda e os feitos ficam marcados", async ({ page, con
   await estudio(context);
   await page.goto(`/calendario?d=${DIA}`);
   await vidroLigado(page);
-  await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   const etapas = page.getByRole("list", { name: /^Passo \d de 4$/ });
+  // O toque pode chegar antes de a página responder
+  await expect(async () => {
+    await page.getByRole("button", { name: "Agendar", exact: true }).first().click({ timeout: 1000 });
+    await expect(etapas).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await expect(etapas.locator('[aria-current="step"]')).toContainText("Cliente");
   await page.getByRole("dialog").getByRole("button", { name: /Maria Souza/ }).last().click();
   await expect(etapas.locator('[aria-current="step"]')).toContainText("Serviço");
@@ -141,4 +151,19 @@ test("com o motor ligado: a onda passa e revela o resultado", async ({ page, con
   await botao(page).click();
   await expect(page.getByRole("heading", { name: /^Agendado/ })).toBeVisible({ timeout: 40_000 });
   await expect(botao(page)).toHaveAccessibleName(/Ver na agenda/);
+});
+
+test("nome longo não alarga o resumo nem encolhe o Voltar", async ({ page, context }) => {
+  await semWebGL2(context);
+  await estudio(context);
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await sql`update clients set name = 'Maria Souza Fernanda de Albuquerque Cavalcanti'
+    where name = 'Maria Souza' and tenant_id in (select tenant_id from memberships where user_id = ${CONTA})`;
+  await sql.end();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const folha = await agendar(page, { ateQuando: true });
+  await folha.getByRole("button", { name: /^14:00/ }).first().click();
+  await expect(folha.getByRole("button", { name: /^Quando:/ })).toBeInViewport({ ratio: 1 });
+  await expect(folha.getByRole("button", { name: /^Cliente:/ })).toBeInViewport({ ratio: 1 });
+  expect((await folha.getByRole("button", { name: "Voltar" }).boundingBox())!.width).toBeGreaterThanOrEqual(44);
 });

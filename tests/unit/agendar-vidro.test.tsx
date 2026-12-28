@@ -85,6 +85,7 @@ it("salvou: a onda sai do mesmo botão, que vira Ver na agenda", async () => {
   create.mockResolvedValue(saved());
   await abrir();
   const antes = botao();
+  expect(antes.textContent).toContain("Confirmar agendamento");
   fireEvent.click(antes);
   expect(screen.getByText("Agendando…")).toBeTruthy();
   expect(botao()).toBe(antes);

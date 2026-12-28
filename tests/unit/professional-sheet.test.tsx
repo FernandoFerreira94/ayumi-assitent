@@ -72,6 +72,22 @@ function sheet(over: Partial<Parameters<typeof ProfessionalSheet>[0]> = {}) {
   );
 }
 
+/* "Editar Como recebe" pode abrir antes de a tela receber o vínculo recém-salvo: a folha não pode gravar o antigo por cima. */
+describe("ProfessionalSheet: cada assunto grava só o seu", () => {
+  it("salvar Como recebe não regrava o vínculo que chegou depois de a folha abrir", async () => {
+    vi.clearAllMocks();
+    const props = { viewer: "owner", commissionEnabled: true, monthLabel: "novembro", others: [] as TeamMember[], onDone: () => {}, onChanged: () => {}, focus: "payout" } as const;
+    const velha: TeamMember = { ...bia, terms: { ...bia.terms!, bond: "employee", salonPct: null }, payout: { method: "cash", details: null } };
+    const tela = render(<ProfessionalSheet {...props} pro={velha} />);
+    tela.rerender(<ProfessionalSheet {...props} pro={{ ...velha, terms: bia.terms }} />);
+    fireEvent.click(screen.getByRole("radio", { name: "Pix" }));
+    fireEvent.change(screen.getByLabelText("Chave Pix"), { target: { value: "bia@e2e.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(actions.savePayout).toHaveBeenCalled());
+    expect(actions.saveTerms).not.toHaveBeenCalled();
+  });
+});
+
 /** Folha da profissional (prancha telas 2, 3 e 4): a dona vê papel, vínculo e o mês; a gerente, só nome, cor e horários. */
 describe("ProfessionalSheet", () => {
   beforeEach(() => {

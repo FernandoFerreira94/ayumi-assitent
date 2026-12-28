@@ -1,7 +1,13 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { within, act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
+const refresh = vi.fn();
+const toast = { error: vi.fn(), success: vi.fn(), undoable: vi.fn(), problem: vi.fn(), warning: vi.fn() };
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ refresh }) }));
+vi.mock("@/components/feedback/toast", () => ({ notify: toast }));
+vi.mock("@/features/appointments/sync-warning", () => ({ warnSync: vi.fn() }));
+vi.mock("@/features/appointments/reschedule-notice", () => ({ showRescheduleNotice: vi.fn() }));
+vi.mock("@/features/payments/link-cleared", () => ({ notifyLinkCleared: vi.fn() }));
 vi.mock("@/features/appointments/actions", () => ({ rescheduleAppointment: vi.fn() }));
 vi.mock("@/features/appointments/AppointmentCard", () => ({ AppointmentCard: () => null }));
 vi.mock("@/features/blocks/BlockCard", () => ({ BlockCard: () => null }));
@@ -148,48 +154,284 @@ describe("linha do dia em colunas por profissional", () => {
   });
 });
 
-describe("arrastar para outra coluna", () => {
+const pros = [
+  { id: "p1", label: "Ana", color: "lav" as const, week: Array(7).fill({ opens: "09:00", closes: "18:00" }) },
+  { id: "p2", label: "Bia", color: "rosa" as const, week: Array(7).fill({ opens: "09:00", closes: "18:00" }) },
+];
+const PHONE = "(11) 98765-0000";
+const AT_10 = new Date("2030-01-07T10:00:00-03:00").toISOString();
+const AT_11 = new Date("2030-01-07T11:00:00-03:00").toISOString();
+const OK = { ok: true, data: { sync: null, moved: true, notice: null, linkCleared: false } } as never;
+
+describe("arrastar confere antes de salvar", () => {
   // jsdom não tem PointerEvent: sem isso o fireEvent perde botão e posição
   beforeEach(() => {
     screenWidth(true);
-    vi.useFakeTimers();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
+    vi.setSystemTime(new Date("2029-12-01T12:00:00-03:00"));
     window.PointerEvent = class extends MouseEvent {
       pointerId = 1;
     } as never;
+    vi.clearAllMocks();
     vi.mocked(rescheduleAppointment).mockReset();
-    vi.mocked(rescheduleAppointment).mockResolvedValue({ ok: false, code: "UNKNOWN" } as never);
+    vi.mocked(rescheduleAppointment).mockResolvedValue(OK);
   });
   afterEach(() => vi.useRealTimers());
 
-  /** Segura o card da Bia (2ª coluna) e solta em x (colunas de 200 px depois dos 48 px das horas). */
-  function dragTo(x: number) {
-    const { container } = render(day());
-    container.querySelector<HTMLElement>(".ag-grid")!.getBoundingClientRect = () =>
+  const two = (extra: Partial<Props> = {}) =>
+    day({
+      appointments: [{ ...appt("a", "p2", "rosa", 600), clientPhone: PHONE }],
+      professionals: pros,
+      ...extra,
+    });
+
+  function setup(extra: Partial<Props> = {}) {
+    const view = render(two(extra));
+    view.container.querySelector<HTMLElement>(".ag-grid")!.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 648, height: 1368 }) as DOMRect;
-    fireEvent.pointerDown(screen.getByRole("button", { name: /Cliente a/ }), { button: 0, clientX: 300, clientY: 400 });
-    act(() => void vi.advanceTimersByTime(500));
-    fireEvent.pointerMove(window, { clientX: x, clientY: 400 });
-    fireEvent.pointerUp(window, { clientX: x, clientY: 400 });
+    return view;
+  }
+  const card = (name = /Cliente a/) => screen.getByRole("button", { name, hidden: true });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  /** Segura o card (2ª coluna: x=300; x=100 é a 1ª) e solta `dy` px abaixo (80 px = 1 hora). */
+  async function drag(x = 300, dy = 80, el: Element = card()) {
+    fireEvent.pointerDown(el, { button: 0, clientX: 300, clientY: 400 });
+    await wait(500);
+    fireEvent.pointerMove(window, { clientX: x, clientY: 400 + dy });
+    fireEvent.pointerUp(window, { clientX: x, clientY: 400 + dy });
+    await wait(0);
+  }
+  const resumo = () => screen.getByRole("alertdialog", { name: "Remarcar para este horário?" });
+  /** O vaul deixa a folha no DOM enquanto fecha; o que vale é o estado. */
+  const aberta = () => document.querySelector('[role="alertdialog"][data-state="open"]');
+  async function press(name: string) {
+    await wait(600);
+    fireEvent.click(screen.getByRole("button", { name }));
+    await wait(1000);
   }
 
-  it("pergunta antes e só então grava a nova profissional", () => {
-    dragTo(100);
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Passar para Ana?");
+  it.each([
+    ["com telefone", PHONE],
+    ["sem telefone", ""],
+  ])("soltar em outro horário abre a conferência (%s) e nada é salvo", async (_, clientPhone) => {
+    setup({ appointments: [{ ...appt("a", "p2", "rosa", 600), clientPhone }] });
+    await drag();
+    expect(resumo()).toHaveTextContent("seg 07/01, 11:00");
+    expect(resumo().querySelector("del")).toHaveTextContent("seg 07/01, 10:00");
+    if (clientPhone) expect(screen.getByRole("checkbox", { name: "Avisar Cliente no WhatsApp" })).not.toBeChecked();
+    else {
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(resumo()).toHaveTextContent("Cliente não tem WhatsApp");
+    }
     expect(rescheduleAppointment).not.toHaveBeenCalled();
-    act(() => void fireEvent.click(screen.getByRole("button", { name: "Passar" })));
-    expect(rescheduleAppointment).toHaveBeenCalledWith("a", "2030-01-07", "10:00", 60, false, undefined, false, "p1");
   });
 
-  it("Voltar não grava nada e o card fica na coluna de antes", () => {
-    dragTo(100);
-    act(() => void fireEvent.click(screen.getByRole("button", { name: "Voltar" })));
-    expect(rescheduleAppointment).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /Cliente a/, hidden: true }).style.left).toContain("33.3333%");
+  it("Remarcar salva com o começo de antes do arraste", async () => {
+    setup();
+    await drag();
+    await press("Remarcar");
+    expect(rescheduleAppointment).toHaveBeenCalledWith("a", "2030-01-07", "11:00", 60, false, undefined, false, undefined, AT_10);
+    expect(aberta()).toBeNull();
   });
 
-  it("soltar na própria coluna no mesmo horário não faz nada", () => {
-    dragTo(320);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+  it("soltar na coluna de outra mostra Profissional com antes e depois, numa pergunta só", async () => {
+    setup();
+    await drag(100, 0);
+    expect(screen.getAllByRole("alertdialog")).toHaveLength(1);
+    expect(resumo()).toHaveTextContent("ProfissionalBiaAna");
+    // Só a profissional mudou: o servidor não manda aviso, então não há caixa
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(rescheduleAppointment).not.toHaveBeenCalled();
+    await press("Remarcar");
+    expect(rescheduleAppointment).toHaveBeenCalledWith("a", "2030-01-07", "10:00", 60, false, undefined, false, "p1", AT_10);
+  });
+
+  it("mesma profissional: uma linha sem riscado; com menos de 2 ativas, sem a linha", async () => {
+    const view = setup();
+    await drag();
+    expect(resumo()).toHaveTextContent("ProfissionalBia");
+    expect(resumo().querySelectorAll("del")).toHaveLength(1);
+    view.unmount();
+    setup({ professionals: undefined });
+    await drag();
+    expect(resumo()).not.toHaveTextContent("Profissional");
+  });
+
+  it("pausa e expediente de quem recebe viram linhas do resumo", async () => {
+    const week = Array(7).fill({ opens: "12:00", closes: "18:00", breakStart: "10:00", breakEnd: "10:30" });
+    setup({ professionals: [{ ...pros[0], week }, pros[1]] });
+    await drag(100, 0);
+    expect(resumo()).toHaveTextContent("Pega sua pausa, das 10:00 às 10:30.");
+    expect(resumo()).toHaveTextContent("Fica fora do expediente.");
+  });
+
+  it("Voltar devolve o bloco e não grava", async () => {
+    setup();
+    await drag(100, 80);
+    expect(card()).toHaveAccessibleName(/11:00 a 12:00/);
+    await press("Voltar");
+    expect(rescheduleAppointment).not.toHaveBeenCalled();
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    expect(card().style.left).toContain("33.3333%");
+  });
+
+  it("só mudar a duração salva direto", async () => {
+    setup();
+    await drag(300, 0);
+    await drag(300, 40, card().querySelector('[data-h="b"]')!);
+    expect(aberta()).toBeNull();
+    expect(rescheduleAppointment).toHaveBeenCalledWith("a", "2030-01-07", "10:00", 90, false, undefined, false, undefined, AT_10);
+  });
+
+  it("Desfazer sem aviso não abre a conferência", async () => {
+    setup();
+    await drag();
+    await press("Remarcar");
+    await act(async () => toast.undoable.mock.calls[0][1]());
+    expect(aberta()).toBeNull();
+    expect(rescheduleAppointment).toHaveBeenLastCalledWith("a", "2030-01-07", "10:00", 60, false, undefined, true, undefined, AT_11);
+  });
+
+  it("Desfazer depois de avisar abre a conferência com o que o resumo guardou", async () => {
+    const view = setup();
+    await drag();
+    await wait(600);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
+    await wait(1000);
+    // A agenda nova chega antes do toque no Desfazer: o alvo não sai dela
+    view.rerender(two({ appointments: [{ ...appt("a", "p2", "rosa", 840), clientPhone: PHONE }] }));
+    await act(async () => toast.undoable.mock.calls[0][1]());
+    expect(resumo()).toHaveTextContent("seg 07/01, 10:00");
+    expect(resumo().querySelector("del")).toHaveTextContent("seg 07/01, 11:00");
+    expect(rescheduleAppointment).toHaveBeenCalledTimes(1);
+    await press("Remarcar");
+    expect(rescheduleAppointment).toHaveBeenLastCalledWith("a", "2030-01-07", "10:00", 60, false, undefined, true, undefined, AT_11);
+  });
+
+  it("arrastar outro bloco com a tela aberta devolve o primeiro e zera a caixa e a trava", async () => {
+    setup({
+      appointments: [
+        { ...appt("a", "p2", "rosa", 600), clientPhone: PHONE },
+        { ...appt("z", "p2", "rosa", 840), clientPhone: PHONE },
+      ],
+    });
+    await drag();
+    await wait(600);
+    fireEvent.click(screen.getByRole("checkbox"));
+    await drag(300, 80, card(/Cliente z/));
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    expect(resumo()).toHaveTextContent("seg 07/01, 15:00");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
+    expect(rescheduleAppointment).not.toHaveBeenCalled();
+  });
+
+  it("enquanto salva, o botão fica ocupado e não salva duas vezes", async () => {
+    vi.mocked(rescheduleAppointment).mockReturnValue(new Promise(() => {}));
+    setup();
+    await drag();
+    await press("Remarcar");
+    const busy = screen.getByRole("button", { name: "Remarcando…" });
+    expect(busy).toBeDisabled();
+    fireEvent.click(busy);
+    expect(rescheduleAppointment).toHaveBeenCalledTimes(1);
+  });
+
+  it("CHANGED: o bloco volta, avisa e recarrega a agenda", async () => {
+    vi.mocked(rescheduleAppointment).mockResolvedValue({ ok: false, code: "CHANGED" } as never);
+    setup();
+    await drag();
+    await press("Remarcar");
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    expect(toast.error).toHaveBeenCalledWith("CHANGED");
+    expect(refresh).toHaveBeenCalled();
+    expect(aberta()).toBeNull();
+  });
+
+  it("sem internet: a tela fica aberta com o aviso e dá para tentar de novo", async () => {
+    setup();
+    vi.mocked(rescheduleAppointment).mockRejectedValueOnce(new Error("offline"));
+    await drag();
+    await press("Remarcar");
+    // Com o resumo aberto o bloco continua mostrando o horário escolhido
+    expect(card()).toHaveAccessibleName(/11:00 a 12:00/);
+    expect(aberta()).not.toBeNull();
+    expect(within(resumo()).getByRole("alert")).toHaveTextContent(/internet|conexão/i);
+    expect(toast.error).not.toHaveBeenCalled();
+    await press("Remarcar");
+    expect(rescheduleAppointment).toHaveBeenCalledTimes(2);
+    expect(aberta()).toBeNull();
+  });
+
+  it("quem pediu SAIR: sem caixa e o resumo diz que nada é enviado", async () => {
+    setup({ appointments: [{ ...appt("a", "p2", "rosa", 600), clientPhone: PHONE, clientOptedOut: true }] });
+    await drag();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(resumo()).toHaveTextContent("Cliente pediu para não receber mensagens. Nada é enviado.");
+  });
+
+  /** Seta para baixo (15 min) e a espera do teclado antes de abrir o resumo. */
+  async function arrow(name = /Cliente a/) {
+    fireEvent.keyDown(card(name), { key: "ArrowDown" });
+    await wait(600);
+  }
+
+  it("teclado + Voltar: o bloco volta ao horário antigo e o próximo movimento parte dele", async () => {
+    setup();
+    await arrow();
+    await press("Voltar");
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    await arrow();
+    expect(resumo().querySelector("del")).toHaveTextContent("seg 07/01, 10:00");
+    await press("Remarcar");
+    expect(rescheduleAppointment).toHaveBeenCalledWith("a", "2030-01-07", "10:15", 60, false, undefined, false, undefined, AT_10);
+  });
+
+  it("teclado em dois blocos: o primeiro volta ao lugar", async () => {
+    setup({
+      appointments: [
+        { ...appt("a", "p2", "rosa", 600), clientPhone: PHONE },
+        { ...appt("z", "p2", "rosa", 840), clientPhone: PHONE },
+      ],
+    });
+    fireEvent.keyDown(card(), { key: "ArrowDown" });
+    await arrow(/Cliente z/);
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    await press("Voltar");
+    expect(card()).toHaveAccessibleName(/10:00 a 11:00/);
+    expect(card(/Cliente z/)).toHaveAccessibleName(/14:00 a 15:00/);
+  });
+
+  it("teclado depois de uma mudança já salva: Voltar mantém o que foi salvo", async () => {
+    setup();
+    await drag(100, -80);
+    await press("Remarcar");
+    await arrow();
+    await press("Voltar");
+    expect(card()).toHaveAccessibleName(/09:00 a 10:00/);
+    expect(card().style.left).not.toContain("33.3333%");
+  });
+
+  it("troca só de profissional diz que nenhuma mensagem é enviada", async () => {
+    setup();
+    await drag(100, 0);
+    expect(resumo()).toHaveTextContent("Nenhuma mensagem é enviada.");
+  });
+
+  it("a alça de cima muda começo e duração: o resumo mostra as duas", async () => {
+    setup();
+    await drag(300, 0);
+    await drag(300, -40, card().querySelector('[data-h="t"]')!);
+    expect(resumo()).toHaveTextContent("Duração1h1h30");
+    expect([...resumo().querySelectorAll("del")].map((d) => d.textContent)).toContain("1h");
+  });
+
+  it("soltar na própria coluna no mesmo horário não faz nada", async () => {
+    setup();
+    await drag(320, 0);
+    expect(aberta()).toBeNull();
     expect(rescheduleAppointment).not.toHaveBeenCalled();
   });
 });

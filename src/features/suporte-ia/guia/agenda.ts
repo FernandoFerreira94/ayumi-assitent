@@ -83,7 +83,7 @@ export const agenda: readonly Ficha[] = [
     busca: [],
     passos: [
       "Abra o agendamento, tocando nele na agenda.",
-      "Para remarcar, toque em “Remarcar”, escolha o novo dia e horário e toque em “Salvar”.",
+      "Para remarcar, toque em “Remarcar”, escolha o novo dia e horário e toque em “Salvar”. Confira o antes e o depois e toque em “Remarcar”.",
       "Para cancelar, toque em “Cancelar” (na parte “Se não acontecer”) e depois em “Cancelar horário”.",
       "Se a cliente tem WhatsApp e o horário é futuro, aparece a caixa “Avisar o cliente no WhatsApp”. Ela vem desmarcada: marque só se quiser avisar.",
     ],

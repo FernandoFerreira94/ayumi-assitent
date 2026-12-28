@@ -44,6 +44,8 @@ type Props = {
   canLink: boolean;
   /** Cliente sem telefone (só para explicar por que não há link) */
   noPhone?: boolean;
+  /** Respondeu SAIR (idem) */
+  optedOut?: boolean;
   /** Por onde o dinheiro entra; sem isso a folha busca sozinha quando abre */
   payout?: Payout | null;
   /** Com `payout` vindo de fora e ainda null: carregando ou falhou (para o chip mostrar o estado certo) */
@@ -286,7 +288,11 @@ export function PackagePaySheet(p: Props) {
 
       {!p.canLink && !payoutPending ? (
         <p className="pt-3 text-sm font-semibold text-muted">
-          {p.noPhone ? "O cliente não tem WhatsApp." : "Para mandar link, conecte o Mercado Pago em Pagamentos."}
+          {p.noPhone
+            ? "O cliente não tem WhatsApp."
+            : p.optedOut
+              ? "Pediu para não receber mensagens. Nada vai no WhatsApp: combine o pagamento por onde vocês conversam."
+              : "Para mandar link, conecte o Mercado Pago em Pagamentos."}
         </p>
       ) : null}
 

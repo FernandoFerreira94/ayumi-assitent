@@ -86,6 +86,15 @@ d("horários reservados no passo Quando? (Postgres real)", () => {
     expect(await act.reservedInfo(id)).toMatchObject({ ok: false, code: "NOT_FOUND" });
   });
 
+  it("quem pediu SAIR não tem a quem avisar, mesmo com telefone", async () => {
+    await clear();
+    const id = await appt("12:00", "pending_confirmation", 3000);
+    await admin`update clients set opted_out_at = now() where id = ${cli}`;
+    const r = await act.reservedInfo(id);
+    await admin`update clients set opted_out_at = null where id = ${cli}`;
+    expect(r.ok && r.data.hasPhone).toBe(false);
+  });
+
   it("pedido de 100% marca full", async () => {
     await clear();
     const id = await appt("11:00", "pending_confirmation", 8000);

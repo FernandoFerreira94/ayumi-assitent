@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lt, gte, inArray } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, gte, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, services } from "@/db/schema";
 import { owedCentsSql, paidCentsSql } from "@/features/wallet/core";
@@ -19,6 +19,7 @@ export const appointmentRows = (tx: Tx) =>
       clientId: clients.id,
       clientName: clients.name,
       clientPhone: clients.phoneE164,
+      clientOptedOut: sql<boolean>`${clients.optedOutAt} is not null`,
       serviceId: services.id,
       serviceName: serviceLabel,
       paidAt: appointments.paidAt,

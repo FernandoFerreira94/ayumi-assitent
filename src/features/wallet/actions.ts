@@ -3,7 +3,7 @@
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { withTenant, type Tx } from "@/db/client";
-import { clientPackages } from "@/db/schema";
+import { clientPackages, clients } from "@/db/schema";
 import { relinkOnRenew } from "@/features/fixed-slots/core";
 import { getHours } from "@/features/hours/core";
 import { sendPackageBalanceLinkNow, sendPackageLinkNow, type PackageLinkOutcome } from "@/features/payments/package-link";
@@ -24,7 +24,7 @@ import { lockTenant } from "@/features/blocks/core";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/features/appointments/payment";
 import { parseDiscount } from "@/features/appointments/pricing";
 import { formatShortDate, todayStr } from "@/lib/dates";
-import { getWalletSettings, refundCredit, saveWalletSettings } from "./core";
+import { clientBalance, getWalletSettings, refundCredit, saveWalletSettings } from "./core";
 import {
   cancelPendingPackage,
   clientPackageList,
@@ -726,22 +726,36 @@ export async function loadRunningPromotions(clientId?: string): Promise<ActionRe
  * total certo, com a mesma regra que o servidor usa ao gravar (`session-use.chooseSession`). Junto vão o que o
  * selo "Pacote à venda" precisa saber da cliente: quais modelos ela já comprou (venda cancelada não conta) e os
  * serviços de venda pendente (mesmo sem sessão sobrando), para não oferecer o que a venda recusaria ou duplicaria.
+ * `creditCents` e `optedOut`: o bloco da mensagem precisa dizer o que sai de verdade para este cliente.
  */
 export async function loadClientPackages(
   clientId: string,
-): Promise<ActionResult<{ packages: PackageOnHand[]; boughtTemplateIds: string[]; pendingServiceIds: string[] }>> {
+): Promise<
+  ActionResult<{
+    packages: PackageOnHand[];
+    boughtTemplateIds: string[];
+    pendingServiceIds: string[];
+    creditCents: number;
+    optedOut: boolean;
+  }>
+> {
   const me = await requireTenant();
   const { tenantId } = me;
   if (!z.string().uuid().safeParse(clientId).success) return fail("VALIDATION", "clientId");
   try {
     return await withTenant(tenantId, async (tx) => {
+      // Crédito e SAIR só de cliente do recorte: o id vem da tela
+      if (!(await inClientScope(tx, clientId, await scopeFor(tx, me)))) return fail("FORBIDDEN");
       const rows = await clientPackageList(tx, clientId, todayStr());
       const names = await professionalNames(tx);
       const bought = await tx
         .selectDistinct({ templateId: clientPackages.templateId })
         .from(clientPackages)
         .where(and(eq(clientPackages.clientId, clientId), isNull(clientPackages.cancelledAt)));
+      const [client] = await tx.select({ optedOutAt: clients.optedOutAt }).from(clients).where(eq(clients.id, clientId));
       return ok({
+        creditCents: await clientBalance(tx, clientId),
+        optedOut: !!client?.optedOutAt,
         packages: rows
           .filter((p) => p.usable > 0)
           // Dinheiro do salão é só da dona; o pendente que ela pode vender leva o preço da venda, como na ficha

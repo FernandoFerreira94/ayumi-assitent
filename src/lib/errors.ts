@@ -3,6 +3,7 @@ export const ERROR_MESSAGES = {
   SLOT_TAKEN: "Esse horário acabou de ser ocupado. Escolha outro.",
   SLOT_RESERVED: "Esse horário está reservado para outro cliente, aguardando pagamento.",
   RESERVATION_PAID: "O cliente acabou de pagar. O horário continua com ele.",
+  CHANGED: "Esse horário mudou enquanto a tela estava aberta. Confira os dados novos.",
   HAS_APPOINTMENTS: "Há agendamentos nesse período. Cancele ou reagende antes de bloquear.",
   PHONE_EXISTS: "Este número já é de outro cliente.",
   GOOGLE_EXPIRED: "O acesso ao Google expirou. Reconecte para sincronizar.",

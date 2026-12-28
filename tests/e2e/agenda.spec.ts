@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 test("cria serviço, cliente e agendamento; avisa conflito; cancela com desfazer", async ({ page }) => {
@@ -25,7 +26,7 @@ test("cria serviço, cliente e agendamento; avisa conflito; cancela com desfazer
     // Seletores em lista por letra, como os contatos do iPhone
     await expect(page.getByRole("region", { name: "M" })).toBeVisible();
     await preencheAgendar(page, { cliente: /Maria Silva/, servicos: [/Alongamento/], hora });
-    await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+    await confirmaAgendamento(page);
   };
 
   await agendar("09:00");
@@ -44,11 +45,11 @@ test("cria serviço, cliente e agendamento; avisa conflito; cancela com desfazer
 
   // Na linha do dia, tocar no bloco abre as ações
   await bloco.click();
-  // Cancelar pergunta se avisa a cliente (nada marcado; foco no Voltar) e tem o Desfazer
+  // Cancelar mostra o resumo (nada marcado; foco no Voltar) e tem o Desfazer
   await page.getByRole("button", { name: "Cancelar" }).click();
-  await expect(page.getByRole("alertdialog", { name: /Cancelar o horário de Maria Silva/ })).toBeVisible();
+  await expect(page.getByRole("alertdialog", { name: "Cancelar este horário?" })).toContainText("Maria Silva");
   await expect(page.getByRole("button", { name: "Voltar" })).toBeFocused();
-  await page.getByRole("button", { name: "Cancelar horário" }).click();
+  await confirmaConferencia(page, "Cancelar horário");
   await expect(page.getByText("Agendamento cancelado")).toBeVisible();
   await expect(bloco).toHaveCount(0);
   await page.getByRole("button", { name: "Desfazer" }).click();

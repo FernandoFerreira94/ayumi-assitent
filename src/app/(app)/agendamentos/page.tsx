@@ -44,6 +44,7 @@ export default async function AgendamentosPage({
     clientId: r.clientId,
     clientName: r.clientName,
     clientPhone: phoneLabel(r.clientPhone),
+    clientOptedOut: r.clientOptedOut,
     serviceId: r.serviceId,
     serviceName: r.serviceName,
     priceCents: r.priceCents,
