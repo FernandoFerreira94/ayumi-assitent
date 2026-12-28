@@ -39,9 +39,12 @@ function textoVisivel(no: Node): string {
   return [...no.childNodes].map(textoVisivel).join(" ");
 }
 
+/** Salvar/criar de um formulário: um toque demorado tem que salvar, não virar explicação. */
+const enviaFormulario = (b: HTMLElement) => b instanceof HTMLButtonElement && b.type === "submit" && !!b.form;
+
 export function acharBotao(alvo: EventTarget | null): HTMLElement | null {
   const botao = alvo instanceof Element ? alvo.closest<HTMLElement>(BOTAO) : null;
-  return botao && !botao.matches(FORA) ? botao : null;
+  return botao && !botao.matches(FORA) && !enviaFormulario(botao) ? botao : null;
 }
 
 /** A explicação de um botão: a marcada nele (`data-ajuda`), senão a do nome dele. */
