@@ -29,6 +29,10 @@ export type HumanCase = {
   /** null = ainda não é cliente. */
   cliente?: null;
 };
+/** O que o modelo devolveu por último, para explicar uma falha no relatório. */
+export const rawOf = (r: ModelResponse | null) =>
+  r ? `${r.stop_reason}: ${r.content.map((b) => (b.type === "text" ? b.text : `${b.name} ${JSON.stringify(b.input)}`)).join(" | ")}` : "sem resposta";
+
 export type Line = { role: "in" | "out"; text: string };
 export type Played = { lines: Line[]; ending: Ending; done: Proposal | null; asked: number; failures: number; costMicros: number; calls: number; problems: string[] };
 
@@ -115,7 +119,9 @@ export async function play(
         history,
         text: said,
       };
-      const { output, run } = await runAgendaAgent(input, { callModel: deps.callModel, tools, now: () => NOW });
+      let last: ModelResponse | null = null;
+      const callModel = async (r: ModelRequest) => (last = await deps.callModel(r));
+      const { output, run } = await runAgendaAgent(input, { callModel, tools, now: () => NOW });
       out.costMicros += run.costMicros;
       out.calls++;
       if (output.kind === "silent") {
@@ -125,7 +131,7 @@ export async function play(
       if (output.kind === "handoff" || output.kind === "failed") {
         if (output.kind === "failed") {
           out.failures++;
-          out.problems.push("a IA falhou (formato, trava de texto ou erro do modelo)");
+          out.problems.push(`a IA falhou (formato, trava de texto ou erro do modelo) ${rawOf(last)}`);
         }
         answer(output.kind === "failed" ? text.failure : text.callPerson(SALON));
         out.ending = "chamou";

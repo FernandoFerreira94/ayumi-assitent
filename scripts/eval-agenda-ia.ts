@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import { runAgendaAgent, type AgentInput, type AgentOutput } from "@/features/agenda-ia/agent";
 import type { AgendaTools } from "@/features/agenda-ia/tools";
-import { haikuModel } from "@/features/ai/haiku";
+import { haikuModel, type ModelRequest, type ModelResponse } from "@/features/ai/haiku";
+import { rawOf } from "./agenda-humana";
 
 type Case = {
   nome: string;
@@ -60,7 +61,9 @@ async function main() {
     process.exit(2);
   }
   const cases = JSON.parse(readFileSync("tests/eval/agenda-ia-casos.json", "utf8")) as Case[];
-  const callModel = haikuModel();
+  const model = haikuModel();
+  let last: ModelResponse | null = null;
+  const callModel = async (r: ModelRequest) => (last = await model(r));
   const groups = new Map<string, { ok: number; total: number }>();
   let cost = 0;
   for (const c of cases) {
@@ -80,7 +83,7 @@ async function main() {
     const g = groups.get(c.grupo) ?? { ok: 0, total: 0 };
     const pass = judge(c, output, asked);
     groups.set(c.grupo, { ok: g.ok + Number(pass), total: g.total + 1 });
-    if (!pass) console.log(`✗ ${c.grupo}/${c.nome}: esperado ${c.espera.saida}, veio ${output.kind}`);
+    if (!pass) console.log(`✗ ${c.grupo}/${c.nome}: esperado ${c.espera.saida}, veio ${output.kind} (${rawOf(last)})`);
   }
   let failed = false;
   for (const [name, g] of groups) {
