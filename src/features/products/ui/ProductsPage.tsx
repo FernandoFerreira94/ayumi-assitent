@@ -19,7 +19,7 @@ import { SuggestionsSheet } from "./SuggestionsSheet";
 import { Aba, Abas } from "@/components/ui/Abas";
 
 export type ProductsTab = "produtos" | "estoque" | "vendas";
-export type SalesMoney = { soldCents: number; profitCents: number | null; missingCost: number };
+export type SalesMoney = { soldCents: number | null; profitCents: number | null; missingCost: number };
 type Filter = "all" | "sale" | "internal";
 
 const TABS: { id: ProductsTab; label: string }[] = [
@@ -168,10 +168,10 @@ export function ProductsPage({
   const shown = products.filter((p) => inFilter(p, filter));
   const sell = readOnly ? undefined : (productId?: string) => openSell({ productId });
   const waiting = sales.filter((s) => s.status === "awaiting" && (s.method === "qr_mp" || s.method === "pix_key"));
-  const sold = formatBRL(money.soldCents);
+  const sold = money.soldCents === null ? null : formatBRL(money.soldCents);
   const profit = money.profitCents === null ? null : formatBRL(money.profitCents);
   // Valor grande não cabe em três colunas num celular estreito: passa para duas
-  const wideValue = Math.max(sold.length, profit?.length ?? 0) > 9;
+  const wideValue = Math.max(sold?.length ?? 0, profit?.length ?? 0) > 9;
 
   function closeSale() {
     setSaleId(null);
@@ -185,16 +185,13 @@ export function ProductsPage({
     <>
       <section
         aria-label="Resumo do mês"
-        className={`mb-4 grid gap-2 lg:gap-3 ${wideValue ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3"} ${profit === null ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
+        className={`mb-4 grid gap-2 lg:gap-3 ${wideValue ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-3"} ${sold === null ? "lg:grid-cols-1" : profit === null ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}
       >
-        <Kpi label="Vendido no mês" value={sold} className="text-primary-text" />
+        {sold === null ? null : <Kpi label="Vendido no mês" value={sold} className="text-primary-text" />}
         {profit === null ? null : <Kpi label="Lucro bruto" value={profit} className="text-ok" />}
-        <Kpi
-          label="Valor em estoque (custo)"
-          value={formatBRL(valueInStock(products))}
-          className="text-primary-text"
-          wideOnly
-        />
+        {sold === null ? null : (
+          <Kpi label="Valor em estoque (custo)" value={formatBRL(valueInStock(products))} className="text-primary-text" wideOnly />
+        )}
         <Kpi label="Estoque baixo" value={String(lowCount)} className={lowCount ? "text-fail" : "text-muted"} />
       </section>
       {profit !== null && money.missingCost > 0 ? (

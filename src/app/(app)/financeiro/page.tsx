@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { PageShell } from "@/components/ui/PageShell";
 import { withTenant } from "@/db/client";
 import { listDay, ownerMoneyRows } from "@/features/appointments/core";
+import { DepositsNote } from "@/features/finance/DepositsNote";
 import { BalancePie } from "@/features/finance/BalancePie";
 import { listCustomCategories } from "@/features/finance/categories";
 import { catalog } from "@/features/finance/category-ui";
@@ -225,6 +226,7 @@ export default async function FinanceiroPage({ searchParams }: PageProps<"/finan
                     <dd className="font-bold tabular-nums">{formatBRL(s.pending)}</dd>
                   </div>
                 </dl>
+                <DepositsNote cents={pay.advanceCents} />
                 {/* A meta é do mês corrente: em mês passado ou futuro a barra não faz sentido. Sem meta, o link divide a linha com o ticket. */}
                 {offerGoal ? (
                   <div className="flex flex-wrap items-center justify-between gap-x-3">
