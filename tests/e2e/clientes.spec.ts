@@ -57,6 +57,51 @@ test("tocar no nome abre o cartão da cliente com histórico e ações", async (
   await expect(page.getByRole("dialog", { name: "Editar cliente" })).toBeVisible();
 });
 
+test("deslizar o cliente: à direita Editar e Agendar, à esquerda Excluir com confirmação", async ({ page }) => {
+  await page.goto("/clientes");
+  await page.getByRole("button", { name: "Novo cliente" }).click();
+  await page.getByLabel("Nome").fill("Bia Souza");
+  await page.getByLabel("WhatsApp").fill("11912345679");
+  await page.getByRole("button", { name: "Salvar" }).click();
+  await expect(page.getByText("Cliente cadastrado")).toBeVisible();
+
+  const linha = page.getByRole("listitem").filter({ hasText: "Bia Souza" });
+  const nome = linha.getByRole("button", { name: /^Bia Souza/ });
+  await expect(linha.getByTestId("edge-edit")).toBeVisible();
+  await expect(linha.getByTestId("edge-delete")).toBeVisible();
+  // Espera a folha do cadastro sair: ela ficaria por cima do gesto
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const deslizar = async (dx: number) => {
+    const b = (await nome.boundingBox())!;
+    const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 6 });
+    await page.mouse.up();
+  };
+  const shots = process.env.SHOTS_DIR;
+
+  if (shots) await page.screenshot({ path: `${shots}/1-fechado.png` });
+  await deslizar(130);
+  await expect(linha.getByRole("button", { name: "Agendar", exact: true })).toBeInViewport({ ratio: 1 });
+  if (shots) await page.screenshot({ path: `${shots}/2-direita.png` });
+  await linha.getByRole("button", { name: "Editar", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Editar cliente" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await deslizar(-70);
+  if (shots) await page.screenshot({ path: `${shots}/3-esquerda.png` });
+  await linha.getByRole("button", { name: "Excluir", exact: true }).click();
+  const confirma = page.getByRole("dialog", { name: "Excluir Bia Souza?" });
+  await expect(confirma).toBeVisible();
+  // Cancelar não apaga nada
+  await confirma.getByRole("button", { name: "Cancelar" }).click();
+  await expect(confirma).toHaveCount(0);
+  await expect(nome).toBeVisible();
+});
+
 test("o sino abre um diálogo no meio da tela e, sem respostas de clientes, fica em dia", async ({ page }) => {
   // O convite de instalar surge em 1,2 s bem em cima do sino e, com o mouse parado nele, não some: tira da frente
   await page.addInitScript(() =>
