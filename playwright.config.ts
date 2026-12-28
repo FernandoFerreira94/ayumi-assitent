@@ -50,8 +50,8 @@ export default defineConfig({
     // DATABASE_URL do processo vence o .env.local: o servidor de teste usa o mesmo banco _test dos testes
     env: {
       ALLOWED_EMAILS: "novo@e2e.test,sem-acesso@e2e.test",
-      // e2e-vidro: conta que vê o Liquid Glass (glassEnabled), separada para não disputar o e2e-admin; e2e-vidro-link: dona do link de agendamento em vidro; e2e-admin-gaveta: gaveta dos Próximos; e2e-vidro-painel: Painel; e2e-vidro-atende: atendimento; e2e-vidro-clientes: clientes, espera e pendências; e2e-vidro-agendar: agendar; e2e-vidro-ajustes: ajustes, financeiro e serviços; e2e-vidro-agendamento: Ajustes > Agendamento online; e2e-vidro-equipe: ficha da equipe
-      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-vidro-link,e2e-admin-gaveta,e2e-vidro-painel,e2e-vidro-atende,e2e-vidro-clientes,e2e-vidro-agendar,e2e-vidro-ajustes,e2e-vidro-agendamento,e2e-vidro-padrao,e2e-vidro-equipe",
+      // e2e-vidro: conta que vê o Liquid Glass (glassEnabled), separada para não disputar o e2e-admin; e2e-vidro-link: dona do link de agendamento em vidro; e2e-admin-gaveta: gaveta dos Próximos; e2e-vidro-painel: Painel; e2e-vidro-atende: atendimento; e2e-vidro-clientes: clientes, espera e pendências; e2e-vidro-agendar: agendar; e2e-vidro-ajustes: ajustes, financeiro e serviços; e2e-vidro-agendamento: Ajustes > Agendamento online; e2e-vidro-equipe: ficha da equipe; e2e-vidro-sino: cards do sino
+      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-vidro-link,e2e-admin-gaveta,e2e-vidro-painel,e2e-vidro-atende,e2e-vidro-clientes,e2e-vidro-agendar,e2e-vidro-ajustes,e2e-vidro-agendamento,e2e-vidro-padrao,e2e-vidro-equipe,e2e-vidro-sino",
       // Os specs do visual antigo seguem valendo: o vidro só nas contas acima (os specs vidro-*). Em produção vale para todos
       LIQUID_GLASS: "admin",
       DATABASE_URL: process.env.DATABASE_URL ?? "",

@@ -37,6 +37,7 @@ const ALLOWED: Record<string, string> = {
   "launch/actions.ts:skipLaunchFeedback": "opinião enviada à Bubbly, não opera o estabelecimento",
   "notifications/actions.ts:markClientAvisoRead": "só marca aviso como lido",
   "notifications/actions.ts:markAllAvisosRead": "só marca aviso como lido",
+  "notifications/actions.ts:loadAvisoDetail": "leitura (a conta só para consulta vê o card, sem ações)",
   // Leitura (sem escrita de dados do estabelecimento)
   "appointment-history/actions.ts:loadAppointmentHistory": "leitura",
   "appointments/actions.ts:loadBookingOptions": "leitura",

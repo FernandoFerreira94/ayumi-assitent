@@ -62,7 +62,7 @@ export const agenda: readonly Ficha[] = [
     passos: [
       "Toque no sino e na aba “O que eu fiz”, ou procure “Últimas ações” na lupa.",
       "Logo depois de uma ação, um botão com o nome dela também aparece no canto de baixo da tela, por alguns minutos.",
-      "Ache a ação e toque em “Desfazer”. Se o app perguntar, marque “Avisar o cliente no WhatsApp” só se quiser mandar mensagem.",
+      "Ache a ação, toque nela e em “Desfazer”. Se o app perguntar, marque “Avisar o cliente no WhatsApp” só se quiser mandar mensagem.",
       "Mudou de ideia? Toque em “Refazer”, quando aparecer.",
       "Tocando na linha, dá para editar, remarcar, falar no WhatsApp ou cancelar, conforme a situação do horário.",
     ],
@@ -88,6 +88,7 @@ export const agenda: readonly Ficha[] = [
       "Se a cliente tem WhatsApp e o horário é futuro, aparece a caixa “Avisar o cliente no WhatsApp”. Ela vem desmarcada: marque só se quiser avisar.",
     ],
     duvidas: [
+      { p: "Dá para resolver pelo sino?", r: "Sim. Toque no aviso: o card abre com as informações e os botões, como confirmar, remarcar ou cancelar. Abrir não marca o aviso como visto." },
       { p: "A cliente já tinha pago o sinal.", r: "O que acontece com o valor depende das regras de cancelamento e de sinal do estabelecimento: pode virar crédito da cliente ou ficar para o estabelecimento. O app mostra o resultado depois de cancelar." },
       { p: "A cliente pediu para remarcar pelo WhatsApp ou pelo link.", r: "O agendamento fica como “Quer remarcar” e continua reservado até você decidir. Abra o cartão: se o horário pedido estiver livre, já vem selecionado e é só tocar em “Aceitar”. Para deixar como está, toque em “Manter”." },
       { p: "Cancelei sem querer.", r: "Logo depois de cancelar, o aviso na tela traz “Desfazer” por alguns segundos. Passou o tempo, marque um novo horário para a cliente." },
@@ -263,7 +264,7 @@ export const agenda: readonly Ficha[] = [
       "Ao agendar, se o dia não tem horário livre, toque em “Colocar na lista de espera” (aparece em “Nenhum horário serve?”).",
       "Escolha o serviço, os dias e o turno, ou deixe “Qualquer dia” e “Qualquer turno”. Toque em “Colocar na lista”.",
       "Nada é enviado para a cliente nessa hora. O pedido vale por 30 dias.",
-      "Quando abrir um horário que serve, o app avisa você no sino e no celular. No aviso, “Oferecer a vaga” manda a oferta pelo WhatsApp.",
+      "Quando abrir um horário que serve, o app avisa você no sino e no celular. Toque no aviso e em “Oferecer” para mandar a oferta pelo WhatsApp.",
       "Em “Vagas”, o botão “Lista de espera” (aparece quando há gente na fila) mostra a fila. Ali você pode tirar alguém ou adicionar outra pessoa em “+ Adicionar à lista”.",
     ],
     fonte: "vagas.md",

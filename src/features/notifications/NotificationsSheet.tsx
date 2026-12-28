@@ -295,7 +295,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
       >
         <div className="status-fill" aria-hidden="true" />
         {opened ? (
-          <div className="notif-panel grid max-h-[min(78dvh,640px)] w-[min(92vw,400px)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 rounded-[28px] p-5">
+          <div className="notif-panel grid max-h-[min(86dvh,740px)] w-[min(92vw,400px)] grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-3 rounded-[28px] p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">Notificações</h2>
