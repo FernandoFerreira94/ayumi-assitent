@@ -6,6 +6,7 @@ import { SUPPORT_INSTANCE } from "@/features/support/wa-instance";
 const handleBolha = vi.fn();
 vi.mock("@/features/bolha/handle", () => ({ handleBolha: (...a: unknown[]) => handleBolha(...a) }));
 vi.mock("@/features/bolha/store", () => ({ dbBolhaStore: () => ({}) }));
+vi.mock("@/features/comandos-dono/deps", () => ({ dbOwnerDeps: () => ({}) }));
 vi.mock("@/features/bolha/reply", () => ({ anthropicBolha: () => vi.fn() }));
 vi.mock("@/features/admin/alerts", () => ({ notifyAdmins: vi.fn() }));
 vi.mock("@/features/push/webpush", () => ({ pushFromEnv: () => null }));

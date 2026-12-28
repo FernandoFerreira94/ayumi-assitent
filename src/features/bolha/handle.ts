@@ -28,7 +28,7 @@ import {
 import { toText, type AgentInput, type AgentOutput, type RunLog, type TicketUpdate } from "@/features/suporte-ia/agent";
 import type { Sender } from "@/features/suporte-ia/identify";
 import { BLOCKED_TEXT, renderTemplate } from "@/features/suporte-ia/templates";
-import type { AskBolha } from "./reply";
+import type { AskBolha, HistoryItem } from "./reply";
 import type { BolhaStore, OutKind } from "./types";
 import type { HumanAlertReason } from "@/features/admin/alerts-text";
 import { isSystemEcho } from "@/features/support/messaging";
@@ -65,6 +65,11 @@ export type BolhaDeps = {
   support?: SupportDeps;
   /** Chamados com número. Só a IA de suporte abre; a resposta a um "Esperando você" entra mesmo sem ela. */
   tickets?: TicketPort;
+  /** Comandos do dono do produto pelo próprio número. `run` devolve null quando não é comando. */
+  owner?: {
+    matches(phoneDigits: string): Promise<boolean>;
+    run(i: { phone: string; text: string; messageId: string; history: HistoryItem[] }): Promise<{ text: string; ai: boolean } | null>;
+  };
   /** Avisa a equipe pelo número do chamado, sem telefone nem texto. */
   notifyTicket: (number: number, what: "novo" | "resposta" | "reaberto", reason: TicketReason | null) => Promise<void>;
 };
@@ -252,6 +257,15 @@ export async function handleBolha(msg: InboundText, deps: BolhaDeps): Promise<Bo
     await reply(out, kind);
     if (!ticketing || (WAITS_TEAM.has(reason) && !kept)) await waitForTeam();
   };
+
+  // Antes de PARAR e do atendimento humano: o dono não perde os comandos por isso. Falha ao conferir = pessoa comum
+  if (deps.owner && !media && (await deps.owner.matches(msg.phoneDigits).catch(() => false))) {
+    const done = await deps.owner.run({ phone, text: msg.text, messageId: msg.externalId, history });
+    if (done) {
+      await reply(done.text, done.ai ? "ai" : "fixed", true);
+      return { handled: true, reason: "owner" };
+    }
+  }
 
   // Última coisa que a pessoa recebeu: um aviso que pede resposta aponta de qual chamado
   const lastOut = rows.findLast((h) => h.role === "out");

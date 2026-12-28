@@ -4,6 +4,10 @@ import { Icon } from "@/components/ui/Icon";
 import { logAdminAccess } from "@/features/admin/audit";
 import { requireAdmin } from "@/features/admin/guard";
 import { AdminShell } from "@/features/admin/ui/AdminShell";
+import { listLeads } from "@/features/comandos-dono/leads";
+import { getOwner } from "@/features/comandos-dono/owner";
+import { LeadList } from "@/features/comandos-dono/ui/LeadList";
+import { OwnerPhoneForm } from "@/features/comandos-dono/ui/OwnerPhoneForm";
 import { countNeedsTeam, getAdminTicket, latestTicketOfSalon, listAdminTickets, type AdminTab } from "@/features/chamados/admin";
 import { AdminTicketSheet } from "@/features/chamados/ui/AdminTicketSheet";
 import { AdminTickets, ticketsHref } from "@/features/chamados/ui/AdminTickets";
@@ -28,13 +32,15 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
     const latest = await latestTicketOfSalon(sp.salao);
     if (latest) redirect(ticketsHref("voce", latest));
   }
-  const [tickets, needsTeam, ticket, supportPhone, waStatus, humanConversations] = await Promise.all([
+  const [tickets, needsTeam, ticket, supportPhone, waStatus, humanConversations, owner, leads] = await Promise.all([
     listAdminTickets(tab),
     countNeedsTeam(),
     number ? getAdminTicket(number) : null,
     getSupportPhone(),
     supportWhatsappStatus(),
     listHumanConversations(new Date()).catch(() => []),
+    getOwner(),
+    listLeads().catch(() => []),
   ]);
   // Evolution fora do ar: o cartão abre como "desconectado" em vez de derrubar a página
   const wa: SupportWaInitial = waStatus.ok
@@ -75,11 +81,13 @@ export default async function AdminSupportPage({ searchParams }: PageProps<"/adm
         <div className="grid min-w-0 grid-cols-1 gap-4">
           <AdminTickets tab={tab} needsTeam={needsTeam} tickets={tickets} now={new Date()} />
           <HumanConversations items={humanConversations} />
+          <LeadList leads={leads} />
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-4">
           {/* A chave do agente fica fora do key: ligar não pode apagar o código de pareamento na tela */}
           <SupportWhatsAppCard key={JSON.stringify({ ...wa, ticketAgentOn: undefined })} initial={wa} />
           <SupportPhoneForm key={supportPhone} current={supportPhone} />
+          <OwnerPhoneForm key={owner?.phone ?? ""} current={owner?.phone ?? null} />
         </div>
       </div>
       <AdminTicketSheet ticket={ticket} closeHref={ticketsHref(tab)} />

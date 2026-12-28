@@ -2,18 +2,21 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { Icon } from "@/components/ui/Icon";
-import { BotaoLink } from "@/components/ui/Botao";
+import Link from "next/link";
 import { PageShell } from "@/components/ui/PageShell";
+import { listDay, ownerMoneyRows } from "@/features/appointments/core";
 import { withTenant } from "@/db/client";
 import { paymentsOnline, tenants } from "@/db/schema";
-import { isMonth, monthRange, shiftMonth } from "@/features/finance/period";
+import { splitPayments } from "@/features/finance/payments";
+import { isMonth, monthRange } from "@/features/finance/period";
 import { accountView, mpEnabled } from "@/features/payments/accounts";
 import { creditTotals, loadStatement } from "@/features/payments/statement";
 import { statementTotals } from "@/features/payments/statement-rules";
 import { DepositModeCard } from "@/features/payments/ui/DepositModeCard";
 import { PaymentRules } from "@/features/payments/ui/PaymentRules";
 import { PaymentsMoves } from "@/features/payments/ui/PaymentsMoves";
-import { PaymentsTabs, SalonTeamSwitch } from "@/features/payments/ui/PaymentsTabs";
+import { MonthNav, PaymentsTabs, SalonTeamSwitch } from "@/features/payments/ui/PaymentsTabs";
+import { ToReceive } from "@/features/payments/ui/ToReceive";
 import { isMpFlash } from "@/features/payments/urls";
 import { loadTeamPayments, teamPaymentsOn } from "@/features/payroll/team-load";
 import { TeamPaymentsTab } from "@/features/payroll/ui/team/TeamPaymentsTab";
@@ -25,27 +28,11 @@ import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Pagamentos" };
 
-const Chevron = ({ dir }: { dir: "l" | "r" }) => (
-  <svg
-    viewBox="0 0 24 24"
-    className="size-5"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2.4"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d={dir === "l" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
-  </svg>
-);
-
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Pagamentos (versão A da prancha de 03/12/2026, "Extrato do mês"): tudo do dinheiro que vem dos clientes.
- * Topo = mês e o que entrou; abaixo, Movimentos (extrato do mês) e Configurar (como receber o sinal e as regras),
- * em abas no celular e lado a lado no desktop. Pacotes e promoções continuam em Planos (atalho na configuração).
+ * Topo = mês e o que entrou; abaixo, Movimentos (extrato), A receber (quem falta pagar) e Configurar (sinal e regras). Pacotes e promoções continuam em Planos (atalho na configuração).
  * Com a comissão ligada a dona ganha Salão | Equipe (`?aba=equipe`): Equipe é o que o salão paga a cada profissional.
  */
 export default async function PagamentosPage({
@@ -74,11 +61,13 @@ export default async function PagamentosPage({
   const hasTeam = await teamPaymentsOn(me);
   const mpOn = mpEnabled();
 
-  const { moves, credit, settings, deposit } = await withTenant(tenantId, async (tx) => {
+  const { moves, rows, credit, settings, deposit } = await withTenant(tenantId, async (tx) => {
     const settings = await getWalletSettings(tx);
     const moves = await loadStatement(tx, range, now);
     const credit = await creditTotals(tx);
-    if (!mpOn) return { moves, credit, settings, deposit: null };
+    // A mesma conta do Financeiro: quem aluga fica fora (o dinheiro dos clientes dela é dela)
+    const rows = ownerMoneyRows(await listDay(tx, range));
+    if (!mpOn) return { moves, rows, credit, settings, deposit: null };
     const [t] = await tx
       .select({ mode: tenants.depositMode, acceptCard: tenants.acceptCard })
       .from(tenants)
@@ -88,9 +77,10 @@ export default async function PagamentosPage({
       .from(paymentsOnline)
       .where(and(eq(paymentsOnline.tenantId, tenantId), eq(paymentsOnline.status, "paid")))
       .limit(1);
-    return { moves, credit, settings, deposit: { ...t!, account: await accountView(tx), mpPaid: Boolean(paid) } };
+    return { moves, rows, credit, settings, deposit: { ...t!, account: await accountView(tx), mpPaid: Boolean(paid) } };
   });
   const t = statementTotals(moves);
+  const due = splitPayments(rows);
   const monthName = label.split(" ")[0]?.toLowerCase() ?? "";
 
   const config = (
@@ -116,28 +106,7 @@ export default async function PagamentosPage({
   return (
     <PageShell back backDesktop={fromLink} backHref={fromLink ? "/ajustes/agendamento" : undefined} wide title="Pagamentos" subtitle={label}>
       {hasTeam ? <SalonTeamSwitch current="salao" /> : null}
-      <nav
-        aria-label="Mês"
-        className="glass mb-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.75rem] px-5 py-2"
-      >
-        <BotaoLink
-          href={`/pagamentos?m=${shiftMonth(ym, -1)}`}
-          scroll={false}
-          aria-label="Mês anterior"
-          className="btn-glass grid size-11 place-items-center rounded-full"
-        >
-          <Chevron dir="l" />
-        </BotaoLink>
-        <p className="text-center text-lg font-bold">{label}</p>
-        <BotaoLink
-          href={`/pagamentos?m=${shiftMonth(ym, 1)}`}
-          scroll={false}
-          aria-label="Próximo mês"
-          className="btn-glass grid size-11 place-items-center rounded-full"
-        >
-          <Chevron dir="r" />
-        </BotaoLink>
-      </nav>
+      <MonthNav month={ym} label={label} />
 
       <section
         aria-label="Resumo do mês"
@@ -157,9 +126,11 @@ export default async function PagamentosPage({
               : `${plural(t.paidCount, "pagamento", "pagamentos")}${t.viaMp ? ` · ${t.viaMp} pelo Mercado Pago` : ""}`}
           </p>
         </div>
-        <Stat icon="clock" iconCls="text-wait" label="Aguardando" value={formatBRL(t.waitingCents)}>
-          {plural(t.waitingCount, "pedido aberto", "pedidos abertos")}
-        </Stat>
+        <Link href={`/pagamentos?m=${ym}&aba=receber`} scroll={false} className="rounded-2xl active:opacity-70">
+          <Stat icon="clock" iconCls="text-wait" label="A receber" value={formatBRL(due.toPayCents)}>
+            {plural(due.toPay.length, "atendimento", "atendimentos")}
+          </Stat>
+        </Link>
         <Stat icon="undo" iconCls="text-fail" label="Estornos" value={formatBRL(t.refundCents)}>
           {plural(t.refundCount, "devolução", "devoluções")}
         </Stat>
@@ -169,8 +140,12 @@ export default async function PagamentosPage({
       </section>
 
       <PaymentsTabs
-        initial={aba === "configurar" ? "configurar" : "movimentos"}
-        panels={{ movimentos: <PaymentsMoves moves={moves} now={now} />, configurar: config }}
+        initial={aba === "configurar" || aba === "receber" ? aba : "movimentos"}
+        panels={{
+          movimentos: <PaymentsMoves moves={moves} now={now} />,
+          receber: <ToReceive items={due.toPay} />,
+          configurar: config,
+        }}
       />
     </PageShell>
   );

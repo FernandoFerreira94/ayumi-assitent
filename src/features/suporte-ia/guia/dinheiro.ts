@@ -26,7 +26,7 @@ export const dinheiro: readonly Ficha[] = [
     duvidas: [
       { p: "O ganho do mês está menor do que eu esperava.", r: "Só entram atendimentos concluídos. Confira em “Pendências” se há atendimentos passados sem fechar." },
       { p: "Errei uma despesa.", r: "Toque na despesa na lista para editar. Despesa fixa também pode ser editada ou encerrada: encerrada, ela não entra mais nos próximos meses e o histórico continua." },
-      { p: "Quero ver o que entrou de dinheiro dos clientes.", r: "Veja “Pagamentos dos clientes” no Financeiro, ou a página “Pagamentos”." },
+      { p: "Quero ver o que entrou de dinheiro dos clientes.", r: "Veja “Pagamentos dos clientes” no Financeiro, ou a página “Pagamentos”. Para marcar quem pagou, use a aba “A receber” em Pagamentos." },
     ],
     fonte: "financeiro.md",
   },
@@ -64,7 +64,7 @@ export const dinheiro: readonly Ficha[] = [
     busca: ["pagamentos"],
     passos: [
       "Abra o menu e toque em “Pagamentos” (grupo Gestão).",
-      "No alto, o mês mostra o que foi recebido, o que está “Aguardando” e os “Estornos”. As setas trocam o mês.",
+      "No alto, o mês mostra o que foi recebido, o que falta receber (“A receber”) e os “Estornos”. As setas trocam o mês. A aba “A receber” lista quem falta pagar; toque no nome para marcar.",
       "A aba “Movimentos” lista os pagamentos e devoluções do mês. Toque num item para ver o horário ou a ficha da cliente.",
       "A aba “Configurar” traz as regras de pagamento: “Sinal sugerido”, “Chave Pix”, “Taxa do cartão” e “Cancelamento e falta”.",
     ],
