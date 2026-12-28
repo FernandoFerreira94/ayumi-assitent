@@ -25,7 +25,7 @@
 ---
 
 ### Task 1: dados e pedido ao modelo
-**Files:** Create `src/db/migrations/0179_agenda_ia_jeito.sql`, `src/features/agenda-ia/voice.ts`; Modify `src/db/schema.ts`, `agenda-ia/{config,config-rules,context,prompt}.ts`, `salon/export-data.ts`; Test `tests/unit/agenda-ia-voz.test.ts`, `tests/db/agenda-ia-run.test.ts` ou teste de config.
+**Files:** Create `src/db/migrations/0181_agenda_ia_jeito.sql`, `src/features/agenda-ia/voice.ts`; Modify `src/db/schema.ts`, `agenda-ia/{config,config-rules,context,prompt}.ts`, `salon/export-data.ts`; Test `tests/unit/agenda-ia-voz.test.ts`, `tests/db/agenda-ia-run.test.ts` ou teste de config.
 **Interfaces (Produces):** `TONES`, `EMOJIS`, `type Voice = { tone: Tone; emoji: Emoji }`, `voiceLine(v): string`, `preview(v): string`; `AgentConfig` += `tone`, `emoji`, `rulesOn`; `AgentContext.voice?: Voice`.
 - [ ] Teste: `contextBlock` traz `Jeito de falar:` do tom; sem `voice` usa acolhedora/poucos; patch aceita `tone`, recusa `"brava"`; gravar só o tom mantém o resto; `rulesOn: false` tira o recado do contexto.
 - [ ] Ver falhar, implementar, ver passar, commit.

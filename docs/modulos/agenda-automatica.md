@@ -14,7 +14,7 @@ Mudou `prompt.ts`, `tools.ts` ou o modelo: rode `pnpm eval:agenda` (casos fixos)
 
 O modelo é obrigado a usar ferramenta (`tool_choice`) e só fala pela `responder`, e `ver_horarios` devolve todos os horários livres de até 3 dias (`slotsData`): com amostra, o modelo dizia que horário livre estava ocupado.
 
-**Jeito de falar** (migration 0179): `voice.ts` tem tons, emojis e a frase de exemplo; `ai_agent_config.tone/emoji` viram uma linha do bloco variável do pedido, e `rules_on` desligado tira o recado (`tenants.ai_rules`) do pedido sem apagar. Muda o tom, nunca o que a IA pode fazer.
+**Jeito de falar** (migration 0181): `voice.ts` tem tons, emojis e a frase de exemplo; `ai_agent_config.tone/emoji` viram uma linha do bloco variável do pedido, e `rules_on` desligado tira o recado (`tenants.ai_rules`) do pedido sem apagar. Muda o tom, nunca o que a IA pode fazer.
 
 ## Avisos à pessoa
 O que a IA grava na agenda sai pela fila de 1 min de mudanças da agenda (`appointment-history/push-run.ts`, autor `ai`), que respeita o silêncio da noite; reserva esperando o sinal só avisa depois de paga. Pedido de remarcar ou cancelar toca na hora, como no link. `notify.ts` avisa uma vez quando a IA chama a pessoa e aos 80% e 100% das conversas do mês. Sino e Aprovar/Recusar aceitam `booked_via = 'ai'`; Pendências mostra o selo "Pela IA".
