@@ -203,7 +203,7 @@ export function RecentRow({
       else {
         warnSync(res.data.sync);
         const told = res.data.told ? ". O cliente recebe o aviso no WhatsApp" : "";
-        notify.success(`Agendamento cancelado${walletNote(res.data.wallet)}${told}`);
+        notify.success(`Agendamento cancelado${walletNote(res.data.wallet)}${told}`, undefined, undefined, "cancelou");
       }
       onChanged();
     });

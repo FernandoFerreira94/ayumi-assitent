@@ -3,7 +3,7 @@
 import { lazy } from "react";
 import { toast, Toaster, type ExternalToast } from "sonner";
 import { Mascot } from "@/components/brand/Mascot";
-import { FEEDBACK_MOOD, type FeedbackKind } from "@/components/brand/moods";
+import { FEEDBACK_MOOD, type FeedbackKind, type FeedbackMood } from "@/components/brand/moods";
 import { messageFor, type ErrorCode } from "@/lib/errors";
 import { haptic } from "@/features/native/haptics";
 import { useGlass } from "@/features/glass/useGlass";
@@ -17,7 +17,7 @@ const GlassToasts = lazy(() => import("./GlassToasts").then((m) => ({ default: m
 /** Os cinco tipos de toast do app; a expressão de cada um vem de FEEDBACK_MOOD (brand/moods.ts). */
 export type ToastKind = FeedbackKind;
 
-const icon = (kind: ToastKind) => <Mascot mood={FEEDBACK_MOOD[kind]} size={34} />;
+const icon = (mood: FeedbackMood) => <Mascot mood={FEEDBACK_MOOD[mood]} size={34} />;
 
 /** Toast no topo, abaixo da Dynamic Island, em vidro. */
 export function AppToaster() {
@@ -68,7 +68,8 @@ function show(kind: ToastKind, title: string, opts: ShowOptions = {}) {
  * Cada tipo traz a Bolha com a expressão certa.
  */
 export const notify = {
-  success: (title: string, description?: string, id?: string | number) => show("success", title, { description, id }),
+  success: (title: string, description?: string, id?: string | number, mood?: FeedbackMood) =>
+    show("success", title, { description, id, mood }),
   info: (title: string, description?: string) => show("info", title, { description }),
   /** Aviso: deu certo ou foi barrado, mas a pessoa precisa saber de algo (ex.: salvou sem ir ao Google). */
   warning: (title: string, description?: string) => show("warning", title, { description }),
@@ -99,6 +100,11 @@ export const notify = {
   /** Falha explicada na hora, com texto próprio, sem código de erro do servidor. */
   problem: (title: string, description?: string) => show("error", title, { description }),
   /** Ação já feita, com Desfazer por 6 s. "warning" para o que a pessoa pode estranhar (cancelar, faltou). */
-  undoable: (title: string, undo: () => void, description?: string, kind: "success" | "warning" = "success") =>
-    show(kind, title, { description, duration: 6000, action: { label: "Desfazer", onClick: undo } }),
+  undoable: (
+    title: string,
+    undo: () => void,
+    description?: string,
+    kind: "success" | "warning" = "success",
+    mood?: FeedbackMood,
+  ) => show(kind, title, { description, duration: 6000, mood, action: { label: "Desfazer", onClick: undo } }),
 };

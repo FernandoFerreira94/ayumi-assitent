@@ -11,6 +11,7 @@ const st = { fill: "none", stroke: E, strokeLinecap: "round", strokeLinejoin: "r
 const L = "#FF7F9C";
 
 export function rosto(kind: MascotKind, m: MascotMood, id: string): React.ReactNode | null {
+  if (["sono","dormindo","estrela","amor","riso","tonto","orgulho","relax","curioso"].includes(m)) return null; // só na receita
   const desenhado = m === "neutral" || m === "happy" || m === "wink" || m === "sad";
   if (!desenhado && kind !== "capivara" && kind !== "papagaio") return null;
   const pele = `url(#${id}b)`;

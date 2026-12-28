@@ -1,13 +1,17 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setGlassPreview } from "@/features/glass/useGlass";
+
 const push = vi.fn();
 const search = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: vi.fn() }));
 vi.mock("@/features/recent-actions/RecentActionsHost", () => ({ openRecentActions: vi.fn() }));
 vi.mock("@/features/search/actions", () => ({ searchDataAction: search }));
-vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => <span /> }));
+vi.mock("@/components/brand/Mascot", () => ({
+  Mascot: (p: { mood?: string; objeto?: string }) => <span data-testid="mascote" data-humor={p.mood} data-objeto={p.objeto} />,
+}));
 
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { openRecentActions } from "@/features/recent-actions/RecentActionsHost";
@@ -80,6 +84,18 @@ describe("lupa em vidro", () => {
     search.mockResolvedValue({ ok: true, data: { clients: [], services: [] } });
     await type("nota fiscal");
     expect(screen.getByRole("link", { name: "Pedir ao suporte" })).toHaveAttribute("href", "/ajustes/suporte?texto=nota%20fiscal");
+  });
+
+  it.each([
+    [true, "curioso", "lupa"],
+    [false, "thinking", undefined],
+  ])("sem resultado, o mascote procura (prévia: %s)", async (previa, humor, objeto) => {
+    act(() => setGlassPreview(previa));
+    search.mockResolvedValue({ ok: true, data: { clients: [], services: [] } });
+    await type("nota fiscal");
+    expect(screen.getByTestId("mascote").dataset.humor).toBe(humor);
+    expect(screen.getByTestId("mascote").dataset.objeto).toBe(objeto);
+    act(() => setGlassPreview(false));
   });
 
   it("servidor fora: diz que não deu, e não que não existe", async () => {

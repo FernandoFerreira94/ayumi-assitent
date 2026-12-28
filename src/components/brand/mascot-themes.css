@@ -624,6 +624,64 @@
 [data-mascot="polvo"] .splash-kind[data-k="polvo"],
 [data-mascot="gorila"] .splash-kind[data-k="gorila"],
 [data-mascot="capivara"] .splash-kind[data-k="capivara"],
+[data-mascot="careca"] .splash-kind[data-k="careca"],
+[data-mascot="bigode"] .splash-kind[data-k="bigode"],
+[data-mascot="dreads"] .splash-kind[data-k="dreads"],
+[data-mascot="black"] .splash-kind[data-k="black"],
+[data-mascot="ondas"] .splash-kind[data-k="ondas"],
+[data-mascot="flor"] .splash-kind[data-k="flor"],
+[data-mascot="perola"] .splash-kind[data-k="perola"],
+[data-mascot="pompom"] .splash-kind[data-k="pompom"],
 [data-mascot="papagaio"] .splash-kind[data-k="papagaio"] {
   display: block;
+}
+
+/* Pessoas novas de 28/12 */
+[data-mascot="careca"] {
+  --bg: #f7fbfa; --page: #ebf4f2; --fg: #102426; --line: #dcece7;
+  --primary: #047857; --primary-text: #047857; --on-primary: #ffffff; --soft: #dcece7; --accent: #e0a64e;
+  --m-rim-0: #047857; --m-rim-1: #8ec2b3; --m-rim-2: #e0a64e; --m-rim-3: #03543d; --m-rim-4: #4fa089;
+  --m-body-0: #fafcfc; --m-body-1: #d2e7e1; --m-eye: #0b2e22; --m-paw: #8ec2b3; --m-cheek: #ff9fb8; --m-x: #4a3426;
+}
+[data-mascot="bigode"] {
+  --bg: #fbf8f9; --page: #f6edf0; --fg: #1a1e30; --line: #efe0e4;
+  --primary: #8a2340; --primary-text: #8a2340; --on-primary: #ffffff; --soft: #efe0e4; --accent: #d98b3a;
+  --m-rim-0: #8a2340; --m-rim-1: #ca9ca9; --m-rim-2: #d98b3a; --m-rim-3: #61182d; --m-rim-4: #ad6579;
+  --m-body-0: #fdfbfb; --m-body-1: #ead7dd; --m-eye: #3a0f1c; --m-paw: #ca9ca9; --m-cheek: #ff9fb8; --m-x: #9aa7b8;
+}
+[data-mascot="dreads"] {
+  --bg: #f8fafa; --page: #ecf2f2; --fg: #101f27; --line: #dee8e8;
+  --primary: #115e59; --primary-text: #115e59; --on-primary: #ffffff; --soft: #dee8e8; --accent: #f0b429;
+  --m-rim-0: #115e59; --m-rim-1: #94b7b4; --m-rim-2: #f0b429; --m-rim-3: #0c423e; --m-rim-4: #588e8b;
+  --m-body-0: #fafcfc; --m-body-1: #d4e2e1; --m-eye: #0c2624; --m-paw: #94b7b4; --m-cheek: #ff9fb8; --m-x: #33231a;
+}
+[data-mascot="black"] {
+  --bg: #f9f9fd; --page: #f0effb; --fg: #1b183e; --line: #e5e3f8;
+  --primary: #4338ca; --primary-text: #4338ca; --on-primary: #ffffff; --soft: #e5e3f8; --accent: #f5a524;
+  --m-rim-0: #4338ca; --m-rim-1: #aaa5e7; --m-rim-2: #f5a524; --m-rim-3: #2f278d; --m-rim-4: #7b74da;
+  --m-body-0: #fbfbfe; --m-body-1: #dddbf5; --m-eye: #1e1b4b; --m-paw: #aaa5e7; --m-cheek: #ff9fb8; --m-x: #241a2e;
+}
+[data-mascot="ondas"] {
+  --bg: #fdf9f8; --page: #faf0ec; --fg: #361918; --line: #f6e4dd;
+  --primary: #c2410c; --primary-text: #c2410c; --on-primary: #ffffff; --soft: #f6e4dd; --accent: #f6b26b;
+  --m-rim-0: #c2410c; --m-rim-1: #e4aa92; --m-rim-2: #f6b26b; --m-rim-3: #882e08; --m-rim-4: #d47a55;
+  --m-body-0: #fefbfa; --m-body-1: #f4ddd3; --m-eye: #4a1c0c; --m-paw: #e4aa92; --m-cheek: #ff9e7a; --m-x: #a8431c;
+}
+[data-mascot="flor"] {
+  --bg: #fcf8fd; --page: #f8edf9; --fg: #2d0e3b; --line: #f2dff4;
+  --primary: #a21caf; --primary-text: #a21caf; --on-primary: #ffffff; --soft: #f2dff4; --accent: #ffc36b;
+  --m-rim-0: #a21caf; --m-rim-1: #d599db; --m-rim-2: #ffc36b; --m-rim-3: #71147a; --m-rim-4: #be60c7;
+  --m-body-0: #fdfafd; --m-body-1: #eed6f1; --m-eye: #3b0a45; --m-paw: #d599db; --m-cheek: #ff8fb1; --m-x: #2e1533;
+}
+[data-mascot="perola"] {
+  --bg: #f8fbfc; --page: #edf3f6; --fg: #19223c; --line: #e0ebef;
+  --primary: #1f6f8b; --primary-text: #1f6f8b; --on-primary: #ffffff; --soft: #e0ebef; --accent: #e9c9a8;
+  --m-rim-0: #1f6f8b; --m-rim-1: #9abecb; --m-rim-2: #e9c9a8; --m-rim-3: #164e61; --m-rim-4: #629aae;
+  --m-body-0: #fbfcfd; --m-body-1: #d7e5ea; --m-eye: #0f2f3c; --m-paw: #9abecb; --m-cheek: #f2a3b3; --m-x: #c3cdd9;
+}
+[data-mascot="pompom"] {
+  --bg: #fdf8fb; --page: #fbedf3; --fg: #370f2c; --line: #f7dfea;
+  --primary: #c81e6b; --primary-text: #c81e6b; --on-primary: #ffffff; --soft: #f7dfea; --accent: #ffc93c;
+  --m-rim-0: #c81e6b; --m-rim-1: #e69abc; --m-rim-2: #ffc93c; --m-rim-3: #8c154b; --m-rim-4: #d86297;
+  --m-body-0: #fefafc; --m-body-1: #f5d6e4; --m-eye: #4c0b2c; --m-paw: #e69abc; --m-cheek: #ff8fb1; --m-x: #5a2140;
 }

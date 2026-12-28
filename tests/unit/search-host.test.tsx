@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { setGlassPreview } from "@/features/glass/useGlass";
+
 const push = vi.fn();
 const openNewAppointment = vi.fn();
 const openRecentActions = vi.fn();
@@ -10,7 +12,9 @@ const media = vi.hoisted(() => ({ wide: true }));
 vi.mock("@/lib/use-media", () => ({ useIsWide: () => media.wide }));
 vi.mock("@/features/appointments/QuickBook", () => ({ openNewAppointment: () => openNewAppointment() }));
 vi.mock("@/features/recent-actions/RecentActionsHost", () => ({ openRecentActions: () => openRecentActions() }));
-vi.mock("@/components/brand/Mascot", () => ({ Mascot: () => <span data-testid="bolha" /> }));
+vi.mock("@/components/brand/Mascot", () => ({
+  Mascot: (p: { mood?: string; objeto?: string }) => <span data-testid="bolha" data-humor={p.mood} data-objeto={p.objeto} />,
+}));
 
 const glass = vi.hoisted(() => ({ on: false }));
 vi.mock("@/components/ui/GlassFill", () => ({ useSurfaceGlass: () => glass.on, GlassFill: () => null }));
@@ -91,6 +95,20 @@ describe("SearchHost", () => {
       "href",
       "/ajustes/suporte?texto=nota%20fiscal",
     );
+  });
+
+  it.each([
+    [true, "curioso", "lupa"],
+    [false, "thinking", undefined],
+  ])("sem resultado, o mascote procura (prévia: %s)", (previa, humor, objeto) => {
+    act(() => setGlassPreview(previa));
+    const box = openBox();
+    fireEvent.change(box, { target: { value: "nota fiscal" } });
+    const vazio = screen.getByText(/Ainda não tem/).parentElement!;
+    const mascote = vazio.querySelector<HTMLElement>('[data-testid="bolha"]')!;
+    expect(mascote.dataset.humor).toBe(humor);
+    expect(mascote.dataset.objeto).toBe(objeto);
+    act(() => setGlassPreview(false));
   });
 
   it("Novo agendamento chama a folha e não navega", () => {

@@ -241,6 +241,7 @@ export function AppointmentCard({
         undo,
         undefined,
         next === "done" ? "success" : "warning",
+        next === "cancelled" ? "cancelou" : undefined,
       );
       // Concluiu: pergunta se já marca o retorno (só abre se o serviço tem retorno)
       if (next === "done") {
