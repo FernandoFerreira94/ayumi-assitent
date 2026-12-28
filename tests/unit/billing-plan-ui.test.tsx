@@ -152,7 +152,7 @@ describe("PlanCard: estados da prancha", () => {
 describe("PlanCard: cancelar segurando, convite e proposta", () => {
   const view: PlanView = {
     ...active,
-    offer: { fullCents: 3990, discountedCents: 3391 },
+    offer: { fullCents: 3990, discountedCents: 3192 },
     nextPaymentAt: "2027-01-07T12:00:00.000Z",
     currentPeriodEnd: "2027-01-07T12:00:00.000Z",
   };
@@ -204,30 +204,30 @@ describe("PlanCard: cancelar segurando, convite e proposta", () => {
     expect(tl).toHaveTextContent("Até 07/01");
     expect(tl).toHaveTextContent("De 07/01 a 07/04");
     expect(tl).toHaveTextContent("Depois de 07/04");
-    expect(document.body.textContent).not.toMatch(/7 dias grátis|15%/);
+    expect(document.body.textContent).not.toMatch(/grátis|20%/);
     expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
     expect(actions.acceptRetentionOfferAction).not.toHaveBeenCalled();
   });
 
   it("segurar com proposta: convite, sem contar a proposta e sem cancelar", async () => {
     await toInvite();
-    expect(document.body.textContent).not.toMatch(/7 dias grátis|15%/);
+    expect(document.body.textContent).not.toMatch(/grátis|20%/);
     expect(screen.getByRole("button", { name: "Continuar com o cancelamento" })).toBeInTheDocument();
     expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
   });
 
-  it("ouvir: nova data e valores; aceitar mostra 'Que bom que você ficou!' e não cancela", async () => {
-    vi.mocked(actions.acceptRetentionOfferAction).mockResolvedValue({ ok: true, data: { nextPaymentAt: "2027-01-14T12:00:00.000Z" } });
+  it("ouvir: mesma data e valores; aceitar mostra 'Que bom que você ficou!' e não cancela", async () => {
+    vi.mocked(actions.acceptRetentionOfferAction).mockResolvedValue({ ok: true, data: { nextPaymentAt: "2027-01-07T12:00:00.000Z" } });
     await toOffer();
-    expect(screen.getByText("7 dias grátis e 15% de desconto")).toBeInTheDocument();
-    expect(screen.getByText("14/01")).toBeInTheDocument();
-    expect(screen.getByText("R$ 33,91")).toBeInTheDocument();
+    expect(screen.getByText("20% de desconto")).toBeInTheDocument();
+    expect(screen.getByText("07/01")).toBeInTheDocument();
+    expect(screen.getByText("R$ 31,92")).toBeInTheDocument();
     expect(screen.getAllByText("R$ 39,90").length).toBeGreaterThan(0);
     await press("Aceitar a proposta");
     expect(await screen.findByText("Que bom que você ficou!")).toBeInTheDocument();
     const card = screen.getByTestId("stayed-card");
-    expect(card).toHaveTextContent("14/01/2027");
-    expect(card).toHaveTextContent("R$ 33,91");
+    expect(card).toHaveTextContent("07/01/2027");
+    expect(card).toHaveTextContent("R$ 31,92");
     expect(card).toHaveTextContent("R$ 39,90");
     expect(actions.acceptRetentionOfferAction).toHaveBeenCalledOnce();
     expect(actions.cancelSubscriptionAction).not.toHaveBeenCalled();
@@ -310,8 +310,8 @@ describe("PlanCard: cancelar segurando, convite e proposta", () => {
   });
 
   it("com o desconto em curso, mostra o valor desta cobrança e o da seguinte", () => {
-    render(<PlanCard view={{ ...view, offer: null, amountCents: 3391, discountFullCents: 3990 }} />);
-    expect(screen.getByText("Valor dela").parentElement).toHaveTextContent("R$ 33,91");
+    render(<PlanCard view={{ ...view, offer: null, amountCents: 3192, discountFullCents: 3990 }} />);
+    expect(screen.getByText("Valor dela").parentElement).toHaveTextContent("R$ 31,92");
     expect(screen.getByText("Depois dela").parentElement).toHaveTextContent("R$ 39,90");
   });
 

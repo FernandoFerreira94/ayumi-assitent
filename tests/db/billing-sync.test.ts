@@ -342,7 +342,7 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
     const back = { planId: "individual", interval: "month", autoAgenda: false, amountCents: 3990, requestedAt, offer: { fullCents: 3990 } };
     const live = async (tenant: string, mp: string, offer = false) => {
       const id = await sub(tenant, "active", { mp, nextPaymentAt: NEXT });
-      if (offer) await admin`update billing_subscriptions set amount_cents = 3391, pending_change = ${admin.json(back)} where id = ${id}`;
+      if (offer) await admin`update billing_subscriptions set amount_cents = 3192, pending_change = ${admin.json(back)} where id = ${id}`;
       return id;
     };
     const courtesy = (tenant: string, id: string, endsAt: string) =>
@@ -368,7 +368,7 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
           status: "processed",
           paymentStatus: "approved" as const,
           paymentId: "pay-1",
-          amountCents: 3391,
+          amountCents: 3192,
           paidAt: new Date("2026-12-04T12:00:00Z"),
         },
       ]);
@@ -381,9 +381,9 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
     it("aviso perdido: registra a cobrança e volta ao valor cheio; repetir não escreve de novo", async () => {
       const id = await live(A, "pre-1", true);
       await courtesy(A, id, "2026-12-03T12:00:00Z");
-      const { gw, writes } = stateful({ "pre-1": { status: "authorized", externalReference: id, amountCents: 3391 } });
+      const { gw, writes } = stateful({ "pre-1": { status: "authorized", externalReference: id, amountCents: 3192 } });
       await sync.runBillingSync(gw, NOW);
-      expect(await admin`select amount_cents from billing_payments`).toEqual([{ amount_cents: 3391 }]);
+      expect(await admin`select amount_cents from billing_payments`).toEqual([{ amount_cents: 3192 }]);
       expect(await rowOf(id)).toMatchObject({ amount_cents: 3990, pending_change: null });
       expect(writes).toEqual(["amount pre-1 3990"]);
       await sync.runBillingSync(gw, NOW);
@@ -393,7 +393,7 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
     it("cortesia em curso: não busca cobranças", async () => {
       const id = await live(A, "pre-1", true);
       await courtesy(A, id, "2026-12-20T12:00:00Z");
-      const { gw, writes } = stateful({ "pre-1": { status: "paused", externalReference: id, amountCents: 3391 } });
+      const { gw, writes } = stateful({ "pre-1": { status: "paused", externalReference: id, amountCents: 3192 } });
       await sync.runBillingSync(gw, NOW);
       expect(gw.listAuthorizedPayments).not.toHaveBeenCalled();
       expect(writes).toEqual([]);
@@ -401,7 +401,7 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
 
     it("MP com desconto e linha cheia, sem proposta: o MP volta ao valor da linha", async () => {
       const id = await live(A, "pre-1");
-      const { gw, writes } = stateful({ "pre-1": { status: "authorized", externalReference: id, amountCents: 3391 } });
+      const { gw, writes } = stateful({ "pre-1": { status: "authorized", externalReference: id, amountCents: 3192 } });
       await sync.runBillingSync(gw, NOW);
       expect(writes).toEqual(["amount pre-1 3990"]);
       expect((await rowOf(id)).status).toBe("active");
@@ -409,7 +409,7 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
 
     it("pausada com valor errado e sem cortesia: retoma, conserta e não vira past_due", async () => {
       const id = await live(A, "pre-1");
-      const { gw, writes } = stateful({ "pre-1": { status: "paused", externalReference: id, amountCents: 3391 } });
+      const { gw, writes } = stateful({ "pre-1": { status: "paused", externalReference: id, amountCents: 3192 } });
       await sync.runBillingSync(gw, NOW);
       expect(writes).toEqual(["resume pre-1", "amount pre-1 3990"]);
       expect((await rowOf(id)).status).toBe("active");
@@ -426,8 +426,8 @@ d("conferência periódica das assinaturas (Postgres real)", () => {
       const a = await live(A, "pre-1");
       const b = await live(B, "pre-2");
       const { gw, writes } = stateful({
-        "pre-1": { status: "authorized", externalReference: a, amountCents: 3391 },
-        "pre-2": { status: "authorized", externalReference: b, amountCents: 3391 },
+        "pre-1": { status: "authorized", externalReference: a, amountCents: 3192 },
+        "pre-2": { status: "authorized", externalReference: b, amountCents: 3192 },
       });
       const write = gw.updatePreapprovalAmount;
       gw.updatePreapprovalAmount = async (id, cents) => {

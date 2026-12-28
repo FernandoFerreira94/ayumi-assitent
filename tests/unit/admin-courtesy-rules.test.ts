@@ -7,6 +7,7 @@ const TENANT = "11111111-1111-4111-8111-111111111111";
 describe("courtesyLabel", () => {
   it("14 dias, meses inteiros e dias soltos", () => {
     expect(courtesyLabel(14)).toBe("14 dias");
+    expect(courtesyLabel(0)).toBe("Desconto na mensalidade");
     expect(courtesyLabel(30)).toBe("1 mês");
     expect(courtesyLabel(60)).toBe("2 meses");
     expect(courtesyLabel(90)).toBe("3 meses");
