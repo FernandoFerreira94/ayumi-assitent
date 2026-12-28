@@ -204,7 +204,8 @@ test("dona convida uma gerente: ela vê a agenda de todas, sem Financeiro e sem 
   await ger.goto("/financeiro");
   await expect(ger).not.toHaveURL(/\/financeiro/);
   await ger.goto("/recursos");
-  await expect(ger).toHaveURL(/\/agenda/);
+  await expect(ger).toHaveURL(/\/equipe\?regras=1$/);
+  await expect(ger.getByRole("dialog")).toHaveCount(0);
   // Na Equipe, a gerente vê nomes e selos, sem vínculo nem valores
   await ger.goto("/equipe");
   await expect(ger.getByText(/Luana/).first()).toBeVisible();
@@ -226,9 +227,8 @@ test("profissional vê só as clientes dela; com o recurso ligado, vê todas", a
   await expect(pro.getByText("Cliente da Bia").first()).toBeVisible();
   await expect(pro.getByText("Cliente da Dona")).toHaveCount(0);
 
-  // Dona liga "Profissional vê todos os clientes" em Recursos
-  await page.goto("/recursos");
-  await expect(page.getByText("Seu plano")).toBeVisible();
+  // Dona liga "Profissional vê todos os clientes" em Regras da equipe
+  await page.goto("/equipe?regras=1");
   const todas = page.getByRole("switch", { name: "Profissional vê todos os clientes" });
   await expect(todas).toHaveAttribute("aria-checked", "false");
   await todas.click();
@@ -245,7 +245,7 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   const { nome, bia } = await salaoComBia(page, sql, "17");
 
   // Salão novo do teste: a comissão começa desligada; confere antes de clicar (o switch alterna)
-  await page.goto("/recursos");
+  await page.goto("/equipe?regras=1");
   const comissao = page.getByRole("switch", { name: "Comissão automática" });
   await expect(comissao).toHaveAttribute("aria-checked", "false");
   await comissao.click();
@@ -279,12 +279,12 @@ test("dona liga a comissão, define a Bia como parceira com 30% e vê Este mês"
   await expect(mes).toContainText("Parte do estabelecimento (30%)");
 });
 
-test("links antigos de Ajustes levam a Equipe e Recursos com a mesma query", async ({ page }) => {
+test("links antigos de Ajustes levam a Equipe e às Regras da equipe com a mesma query", async ({ page }) => {
   await page.goto("/ajustes/equipe?x=1");
   await expect(page).toHaveURL(/\/equipe\?x=1$/);
   await expect(page.getByRole("heading", { name: "Equipe", exact: true })).toBeVisible();
   await page.goto("/ajustes/recursos?y=2");
-  await expect(page).toHaveURL(/\/recursos\?y=2$/);
+  await expect(page).toHaveURL(/\/equipe\?regras=1&y=2$/);
 });
 
 /* ───────────── clientes por profissional: trazer os contatos ───────────── */

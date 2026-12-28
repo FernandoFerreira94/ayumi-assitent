@@ -277,14 +277,16 @@ export const agenda: readonly Ficha[] = [
     plano: "todos",
     link: "/ajustes/expediente",
     telas: ["/ajustes/expediente"],
-    busca: ["expediente"],
+    busca: ["expediente", "feriados"],
     passos: [
       "Abra o menu e toque em “Ajustes”, depois em “Expediente”.",
       "Marque os dias em que você atende e escolha o horário que abre e o que fecha.",
       "Para o almoço, ligue “Pausa” e escolha quando começa e quando termina.",
       "Toque em “Salvar expediente”.",
+      "Em “Feriados”, deixe “Folga nos feriados” ligado ou desligue. Para atender num feriado, toque em “Folga” no dia, que passa a “Aberto”.",
     ],
     duvidas: [
+      { p: "E os feriados?", r: "Vêm como folga, inclusive os do estado e da cidade. Sete dias antes a dona e a gerente recebem um aviso para manter ou abrir." },
       { p: "Para que serve?", r: "As vagas e os horários livres do agendamento seguem o expediente. A pausa vale todo dia aberto." },
       { p: "Não deixa salvar.", r: "O fechamento precisa ser depois da abertura, e a pausa precisa terminar depois de começar." },
     ],

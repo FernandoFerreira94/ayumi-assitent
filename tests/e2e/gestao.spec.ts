@@ -13,13 +13,13 @@ test("dona com 2 profissionais: grupo Gestão no menu, Ajustes sem Equipe e Gest
   const { nome } = await salaoComBia(page, sql, "09");
   await sql.end();
 
-  // Menu: Gestão, Equipe e Recursos no grupo Gestão; Recursos com o selo Admin
+  // Menu: Gestão e Equipe no grupo Gestão; Financeiro com o selo Admin
   await page.goto("/agenda");
   const menu = await abrirMenu(page);
   const gestao = grupo(menu, "Gestão");
   await expect(gestao.getByRole("link", { name: "Gestão", exact: true })).toBeVisible();
   await expect(gestao.getByRole("link", { name: "Equipe", exact: true })).toBeVisible();
-  await expect(gestao.getByRole("link", { name: /^Recursos/ })).toContainText("Admin");
+  await expect(gestao.getByRole("link", { name: /^Financeiro/ })).toContainText("Admin");
   await expect(gestao.getByRole("link", { name: "Equipe", exact: true })).not.toContainText("Admin");
   await expect(menu.getByRole("link", { name: "Meus números" })).toHaveCount(0);
 
@@ -30,10 +30,10 @@ test("dona com 2 profissionais: grupo Gestão no menu, Ajustes sem Equipe e Gest
   await page.goto("/ajustes/equipe");
   await expect(page).toHaveURL(/\/equipe$/);
 
-  // Comissão desligada: o número grande é a ocupação, com o atalho para Recursos
+  // Comissão desligada: o número grande é a ocupação, com o atalho para as Regras da equipe
   await page.goto("/gestao");
   await expect(page.getByText(/^Ocupação do salão/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Ligue a comissão em Recursos/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ligue a comissão em Regras da equipe/ })).toBeVisible();
   // ...e exporta mesmo assim, sem nenhum valor em dinheiro
   await expect(page.getByRole("button", { name: "Exportar" })).toBeVisible();
   const planilha = await page.request.get("/api/gestao/planilha");
@@ -46,7 +46,7 @@ test("dona com 2 profissionais: grupo Gestão no menu, Ajustes sem Equipe e Gest
   await expect(page.getByRole("main")).not.toContainText("R$");
   await expect(page.getByRole("columnheader", { name: "Recebido" })).toHaveCount(0);
 
-  await page.goto("/recursos");
+  await page.goto("/equipe?regras=1");
   const comissao = page.getByRole("switch", { name: "Comissão automática" });
   await expect(comissao).toHaveAttribute("aria-checked", "false");
   await comissao.click();
@@ -76,7 +76,7 @@ test("dona com 2 profissionais: grupo Gestão no menu, Ajustes sem Equipe e Gest
   await expect(page.getByRole("heading", { name: "Agendamentos" })).toBeVisible();
 });
 
-test("gerente: Gestão sem R$, sem Recursos, sem impressão e sem Meus números", async ({ page, browser }) => {
+test("gerente: Gestão sem R$, sem regras, sem impressão e sem Meus números", async ({ page, browser }) => {
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   const { tid } = await salaoComBia(page, sql, "14");
   // Comissão ligada: nem assim a gerente recebe valores
@@ -93,7 +93,9 @@ test("gerente: Gestão sem R$, sem Recursos, sem impressão e sem Meus números"
   await expect(ger.getByRole("button", { name: "Exportar" })).toHaveCount(0);
 
   await ger.goto("/recursos");
-  await expect(ger).toHaveURL(/\/agenda/);
+  await expect(ger).toHaveURL(/\/equipe\?regras=1$/);
+  await expect(ger.getByRole("button", { name: /Regras da equipe/ })).toHaveCount(0);
+  await expect(ger.getByRole("dialog")).toHaveCount(0);
   await ger.goto("/gestao/imprimir");
   await expect(ger).toHaveURL(/\/gestao$/);
   await ger.goto("/meus-numeros");

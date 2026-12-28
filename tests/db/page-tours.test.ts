@@ -54,7 +54,7 @@ d("tour por página: o que já foi visto (Postgres real)", () => {
 
   it("resetPageTours esvazia e não mexe no tour principal", async () => {
     await admin`update memberships set tour_done_at = now() where user_id = ${state.userId}`;
-    await act.finishPageTour("recursos");
+    await act.finishPageTour("clientes");
     expect(await act.resetPageTours()).toEqual({ ok: true });
     expect(await seen()).toEqual([]);
     const [m] = await admin`select tour_done_at from memberships where user_id = ${state.userId}`;

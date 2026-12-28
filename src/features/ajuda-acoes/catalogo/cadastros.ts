@@ -16,6 +16,7 @@ export const CADASTROS = [
   a("sem-produtos", "box", "orange", "Concluir sem produtos", "Fecha o atendimento sem baixar nada do estoque.", "Concluir sem produtos"),
   a("salvar-expediente", "calendar", "lavender", "Salvar expediente", "Grava os dias e horários de trabalho. As vagas passam a seguir o novo horário.", "Salvar expediente", "Usar esses horários"),
   a("gerar-texto-vagas", "share", "teal", "Texto das vagas", "Monta um texto com seus horários livres para divulgar.", "Gerar texto", "Refazer", "Copiar texto", "Copiar texto para divulgar", "Compartilhar texto", "Divulgar", "Salvar como nova", "Salvar lista", "Nova lista", "Lista personalizada"),
+  a("regras-equipe", "users", "lavender", "Regras da equipe", "Comissão, fechamento e o que cada profissional vê."),
   a("adicionar-pessoa", "userPlus", "lavender", "Adicionar pessoa", "Cadastra alguém na equipe. Dependendo do plano, muda o valor da assinatura.", "Adicionar pessoa"),
   a("convidar", "userPlus", "lavender", "Convidar para o app", "Envia o acesso para a pessoa entrar no app com o próprio login.", "Convidar", "Convidar para o app", "Convidar gerente", "Enviar convite", "Reenviar convite", "Gerar link de convite", "Salvar e enviar convite", "Mandar pelo WhatsApp", "Corrigir e reenviar"),
   a("cancelar-convite", "close", "red", "Cancelar convite", "O link do convite deixa de funcionar.", "Cancelar convite"),

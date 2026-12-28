@@ -2,6 +2,7 @@ import type { IconName } from "@/components/ui/Icon";
 import { changeText, type NetChange } from "@/features/appointment-history/changes";
 import type { ChangeGroup } from "@/features/appointment-history/store";
 import { keepSlotTogether } from "@/features/appointment-history/text";
+import { holidayDay } from "@/features/owner-notices/texts";
 import { firstName } from "@/lib/names";
 import type { ShareStatus } from "@/features/contacts/share-rules";
 import { dayLabel } from "./dia";
@@ -29,6 +30,7 @@ export type Aviso = {
     | `noreply-${string}`
     | `birthday-${string}`
     | `waitlist-${string}`
+    | `holiday-${string}`
     | `public-${string}`
     | `joined-${string}`
     | `agenda-${string}`
@@ -92,6 +94,18 @@ export function buildAvisos({ whatsapp, google }: Inputs): Aviso[] {
     });
   }
   return avisos;
+}
+
+/** Feriado em 7 dias, ainda como folga e sem resposta. */
+export function holidayAvisos(rows: { noticeId: string; date: string }[]): Aviso[] {
+  return rows.map((r) => ({
+    id: `holiday-${r.date}` as const,
+    title: `${holidayDay(r.date)}, é feriado`,
+    hint: "Está como folga. Manter ou abrir?",
+    href: `/agenda?aviso=${r.noticeId}`,
+    icon: "calendar",
+    tone: "warning",
+  }));
 }
 
 /** Profissional: a dona pediu os clientes dela e o pedido espera resposta. */

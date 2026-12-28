@@ -60,7 +60,7 @@ Atualizado em 07/12/2026 (main em #384).
 - `features/finance/team/`: `load.ts` (`loadTeamFinance`, só `owner`), `queries.ts` (por semana e por serviço, só concluídos), `core.ts` (`buildTeamView`, regra pura), `ui/` (`TeamTab`, `TeamList`, `TeamPanel`, `WeeklyBars`, `TeamProSheet`). Tela: `app/(app)/financeiro/TeamSection.tsx`.
 - **Faturado** = base da comissão (`commissionsInRange.receivedCents`: concluídos pagos + sinal retido de falta). Faturado = parte dela + fica para o estabelecimento. Aluguel: fica só o aluguel. Dona: tudo fica. Comissão desligada: sem divisão.
 - Semana e serviços não contam o sinal retido (diferença pequena, aceita). Pode diferir do "Ganhos" da aba Despesas quando há concluído não pago.
-- Ligações: **Usa** team (comissão, papéis), management (`appointmentsHref`), salon (`commission_enabled`). Atalhos para Gestão, Agendamentos, Pagamentos e Recursos.
+- Ligações: **Usa** team (comissão, papéis), management (`appointmentsHref`), salon (`commission_enabled`). Atalhos para Gestão, Agendamentos, Pagamentos e Regras da equipe.
 - Testes: `tests/unit/finance-team-core.test.ts`, `finance-team-tab.test.tsx`, `tests/db/finance-team.test.ts`, e2e em `financeiro.spec.ts`.
 
 ## Em vidro (só com a chave)
