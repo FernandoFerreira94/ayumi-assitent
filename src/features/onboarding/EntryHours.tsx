@@ -4,6 +4,7 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { CampoHora } from "@/components/ui/CampoHora";
 import { Icon } from "@/components/ui/Icon";
+import { saveHolidaysOff } from "@/features/holidays/actions";
 import { saveWorkingHours } from "@/features/hours/actions";
 import type { Day } from "@/features/hours/slots";
 import { HOUR_OPTIONS } from "@/features/hours/times";
@@ -47,16 +48,20 @@ function TimeSelect({
  */
 export function EntryHours({
   initial,
+  holidaysOff = null,
   onSaved,
   onBack,
 }: {
   initial: Day[];
+  /** Opção "Folga nos feriados"; null = quem está entrando não decide isso (profissional). */
+  holidaysOff?: boolean | null;
   onSaved: (week: Day[]) => void;
   onBack?: () => void;
 }) {
   const [draft, setDraft] = useState<HoursDraft>(() => draftFromWeek(initial));
   const [perDay, setPerDay] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [holidays, setHolidays] = useState(holidaysOff ?? true);
   const [bad, setBad] = useState<string | null>(null);
 
   const firstOpen = draft.days.find((d) => d.open) ?? draft.days[1];
@@ -94,8 +99,10 @@ export function EntryHours({
     setSaving(true);
     setBad(null);
     const res = await saveWorkingHours(null, draftToFormData(draft)).catch(() => null);
+    const off = res?.ok && holidaysOff !== null ? await saveHolidaysOff(holidays).catch(() => null) : undefined;
     setSaving(false);
-    if (!res) return notify.error("NETWORK");
+    if (!res || off === null) return notify.error("NETWORK");
+    if (off && !off.ok) return notify.error(off.code);
     if (res.ok) return onSaved(draftToWeek(draft));
     if (res.code === "VALIDATION")
       return setBad(
@@ -214,6 +221,21 @@ export function EntryHours({
             />
           </span>
         </div>
+
+        {holidaysOff !== null ? (
+          <label className="flex min-h-11 items-center gap-2 border-t border-line pt-3 text-sm font-bold">
+            <input
+              type="checkbox"
+              checked={holidays}
+              onChange={(e) => setHolidays(e.target.checked)}
+              className="check-round"
+            />
+            <span>
+              Folga nos feriados
+              <span className="block text-xs font-semibold text-muted">Nacionais, do estado e da cidade</span>
+            </span>
+          </label>
+        ) : null}
 
         <p className="rounded-[1.25rem] bg-soft px-4 py-2.5 text-center text-sm font-bold text-primary-text">
           {describeHours(draftToWeek(draft))}

@@ -315,6 +315,16 @@ export const CATALOG: readonly SearchItem[] = [
     target: { href: "/ajustes/expediente" },
   },
   {
+    id: "feriados",
+    title: "Feriados",
+    subtitle: "Folga nos feriados e quais dias abrir",
+    path: "Ajustes › Expediente",
+    icon: "calendar",
+    tint: "teal",
+    keywords: ["feriado", "folga", "natal", "carnaval", "ano novo", "municipal"],
+    target: { href: "/ajustes/expediente" },
+  },
+  {
     id: "agendamento-online",
     title: "Agendamento online",
     subtitle: "Link para o cliente marcar sozinho",

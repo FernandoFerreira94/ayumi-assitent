@@ -1,4 +1,6 @@
 import { withTenant } from "@/db/client";
+import { canAs } from "@/features/team/permissions";
+import { requireTenant } from "@/lib/tenant";
 import { AgendaDay, type ExternalSource } from "@/features/appointments/AgendaDay";
 import { breakSpan, dayDots, daySpan, gridWindow, teamWeek, weekOf } from "@/features/appointments/agenda-grid";
 import { AgendaRefresh } from "@/features/appointments/AgendaRefresh";
@@ -68,6 +70,7 @@ export async function DaySchedule({
   // Uma consulta para a janela toda: os pontinhos da faixa saem dela e o dia é filtrado daqui
   const weekRange: [Date, Date] = [dayRange(weeks[0][0])[0], dayRange(weeks[weeks.length - 1][6])[1]];
 
+  const canOpenHoliday = canAs(await requireTenant(), "salon.settings");
   await syncExternalCalendars(tenantId);
   // Opções com o expediente de cada uma: "Todas" junta os expedientes e o agendar avisa pelo de quem atende
   const team = scope ? await withWeeks(tenantId, scope) : undefined;
@@ -83,7 +86,7 @@ export async function DaySchedule({
       periods: await (async () => {
         const found = new Map<string, { range: DayRange; clashes: number }>();
         for (const b of blocksOfDay) {
-          const range = b.source === "app" ? wholeDays(b) : null;
+          const range = b.source === "app" || b.source === "holiday" ? wholeDays(b) : null;
           if (!range) continue;
           const who = b.professionalId ?? prof ?? null;
           const clashes = await listClashes(tx, { date: range.from, endDate: range.to }, who);
@@ -182,6 +185,8 @@ export async function DaySchedule({
       professionalId: b.professionalId,
       external,
       // Título com o nome de uma cliente cadastrada: sugere "Transformar em agendamento"
+      // Folga de feriado: em vez de remover, abre para atendimento (só quem decide pelo estabelecimento)
+      holiday: b.source === "holiday" ? { date: b.externalUid!, canOpen: canOpenHoliday } : undefined,
       guess: external && b.reason ? guessAppointment(b.reason, clients, services) : null,
     };
   });
