@@ -26,7 +26,7 @@ export function Remarcar(p: { appointment: AppointmentView; onDone(texto: string
 - Desfazer depois de confirmar ou cancelar: `updateStatus` de volta à situação de antes. Remarcar: `rescheduleAppointment` com `isUndo`. Se o cliente foi avisado, não há Desfazer.
 - `SLOT_RESERVED` ao remarcar abre "Outro dia" (`EditAppointmentSheet`), que já sabe perguntar. `CHANGED` mostra o erro e recarrega o detalhe.
 - O gesto de deslizar vale só no cabeçalho do card. O `<Link>` do corpo de hoje sai; "Ver na agenda" e afins usam `router.push(aviso.href)` e fecham o sino.
-- "Aceitar" usa `rescheduleAppointment` com o horário pedido, sem perguntar de novo; o botão já diz o horário. Aviso ao cliente: `true`, porque é a resposta do pedido dele.
+- "Aceitar" pergunta no card antes de gravar, com o horário pedido e a caixa de avisar desmarcada (nenhuma mensagem sai sem a caixa), e chama `rescheduleAppointment` com esse horário.
 
 - [ ] **1. Testes** (mocks como em `notifications-recent-tab.test.tsx`):
   - tocar abre (`aria-expanded="true"`), busca uma vez, e `markClientAvisoRead` não é chamado; abrir outro fecha o primeiro
@@ -36,6 +36,7 @@ export function Remarcar(p: { appointment: AppointmentView; onDone(texto: string
   - falha `CHANGED`: `role="alert"` no card e `loadAvisoDetail` chamado de novo
   - resposta atrasada do card A não aparece no B
   - Remarcar: escolhe "amanhã, 9h", botão vira "Mudar para amanhã, 9h" e chama `rescheduleAppointment` com o `seenStart` do detalhe
+  - Aceitar: não grava no primeiro toque; na pergunta, sem marcar a caixa, `rescheduleAppointment` recebe `notifyClient` `false`
   - Editar: o diálogo fecha, e volta aberto no mesmo card quando a folha fecha
   - deslizar mais de 90 px no cabeçalho marca como visto; o mesmo gesto num botão do corpo não
   - conta só para consulta: informações sem botões

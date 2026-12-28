@@ -7,7 +7,7 @@
 ## O que a pessoa vê
 - **Fechado:** ícone, o que houve, o horário e uma setinha. Saem do card fechado o visto, o "Mais de 24 h" e o botão Desfazer.
 - **Aberto:** situação, informações, um botão principal e as outras ações num grupo só. Um aberto por vez.
-- **Pergunta ali dentro:** cancelar, recusar, remarcar e desfazer trocam o miolo do card pela pergunta, com Voltar. "Avisar o cliente no WhatsApp" nasce desmarcada.
+- **Pergunta ali dentro:** aceitar, cancelar, recusar, remarcar e desfazer trocam o miolo do card pela pergunta, com Voltar. "Avisar o cliente no WhatsApp" nasce desmarcada.
 - **Resolvido:** o card vira uma linha verde com o resultado e, quando dá, Desfazer ou Refazer. Fica até fechar o sino.
 - **Erro:** aparece dentro do card (o aviso flutuante fica atrás do sino).
 
