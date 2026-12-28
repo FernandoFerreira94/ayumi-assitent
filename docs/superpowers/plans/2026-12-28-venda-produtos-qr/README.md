@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-28-venda-produtos-qr-design.md`. **Prancha e fonte das telas:** `/mnt/project-files/produtos-venda-qr/`.
 
-**Só começar depois da aprovação do responsável.** Execução: um Sonnet, sem segundo revisor.
+**Aprovado em 28/12.** Execução: um Sonnet, sem segundo revisor.
 
 | # | Arquivo | Entrega |
 |---|---|---|
@@ -35,8 +35,8 @@ Um PR só, um commit por tarefa.
 - Merge só com confirmação do responsável, porque tem migration.
 
 ## Review Focus
-1. **Dois avisos ao mesmo tempo** (webhook e tela): uma baixa só (tarefa 3).
-2. **QR pago depois de cancelado ou vencido:** o dinheiro aparece em "Conferir", nunca some (tarefa 3).
-3. **Preço ou restante mudou entre o resumo e o toque:** recusa e mostra o valor novo (tarefa 2).
-4. **Atendimento pago em dinheiro com o QR aberto:** o excedente vira crédito e o atendimento não fica pago em dobro (tarefa 3).
-5. **Produto, cliente ou horário excluído com a venda aguardando:** a venda ainda conclui (tarefa 2).
+1. **Dois QR Codes para o mesmo restante** (dois aparelhos, ou "Só serviço" tocado duas vezes): o segundo reabre o primeiro (tarefa 2).
+2. **Dois avisos ao mesmo tempo** (webhook e tela): uma baixa só (tarefa 3).
+3. **QR pago depois de cancelado ou vencido:** o dinheiro aparece em "Conferir", nunca some (tarefa 3).
+4. **Preço ou restante mudou entre o resumo e o toque:** recusa e mostra o valor novo (tarefa 2).
+5. **Atendimento pago em dinheiro com o QR aberto:** o excedente vira crédito e o atendimento não fica pago em dobro (tarefa 3).

@@ -1,14 +1,18 @@
 # Vender produtos com cobrança por QR: desenho
 
-28/12/2026. **Aguardando aprovação do responsável.** Prancha clicável: `/mnt/project-files/produtos-venda-qr/prancha-vender.html`.
+28/12/2026. **Aprovado pelo responsável em 28/12 às 7h29 ("Aprovar e construir")**, com o pedido do mesmo minuto já incluído abaixo. Prancha clicável: `/mnt/project-files/produtos-venda-qr/prancha-vender.html`.
 Substitui a "Parte 2" de `2026-12-04-produtos-vendas-design.md` só no que está escrito aqui.
 
 **Pedido:** "criar uma lógica de dar gasto nos produtos como vender ou mostra que vendeu, dando a opção de vender sozinho ou junto com algum atendimento, dando a opção de gerar um qrcode para pagamento sempre confirmado as ações antes para o usuário saber o que está fazendo e o que vai acontecer."
 
+**Pedido de 28/12, 7h29:** "Quero uma ação rápida no painel no button de + também e o sistema precisa entende sobre o valor restante para pagar podendo separar o valor para pagar sozinho do produto e precisa ser algo fácil e prático também fácil de visualizar humanos tem preguiça então o quanto mais fácil for melhor porém com toda segurança possível".
+
 **Por quê (leitura nossa):** hoje Produtos só controla entrada e uso. "Vendido no mês" e "Lucro bruto" mostram R$ 0 fixo e quem vende precisa baixar o estoque e cobrar por fora.
 
 ## Metas
-- Vender em poucos toques, avulso ou junto do atendimento, com ou sem cliente.
+- Vender ou cobrar em poucos toques, pelo + ou por Produtos, avulso ou com atendimento, com ou sem cliente.
+- Mostrar sozinho quanto falta do atendimento e cobrar tudo junto, só os produtos ou só o serviço.
+- Escolha inteira em uma tela, sem rolar em 402 x 800 px com um produto.
 - Cobrar por QR Code na tela e confirmar sozinho quando o dinheiro cair.
 - Antes de cada ação que mexe em dinheiro ou estoque, um resumo diz o que vai acontecer.
 - Estoque e Financeiro mudam uma única vez, só quando a venda está paga.
@@ -34,6 +38,8 @@ Baixar estoque duas vezes; mostrar "pago" sem o dinheiro ter caído; dinheiro re
 
 ## Dados
 **`product_sales`**: uma venda.
+- Pode não ter produto nenhum: "Só serviço" é uma venda com itens vazios e `service_cents` maior que zero.
+- Só uma cobrança aberta com serviço por atendimento (índice único): não dá para ter dois QR Codes cobrando o mesmo restante.
 - `client_id` e `appointment_id` opcionais (viram null se o registro for excluído; a venda fica).
 - `status`: `awaiting`, `paid`, `cancelled`, `expired`, `review`, `refunded`.
 - `method`: `qr_mp`, `pix_key`, `pix`, `dinheiro`, `cartao`.
@@ -80,8 +86,10 @@ O QR usa a chave Pix do estabelecimento. O Bubbly não enxerga esse Pix, e a tel
 Dinheiro, cartão ou Pix: depois do resumo, a venda nasce `paid` e tudo é gravado junto.
 
 ## Com atendimento
-- Escolher entre os horários de hoje, ou abrir "Vender produto" no cartão do atendimento.
-- "Cobrar o atendimento junto" vem ligado quando falta valor. Desligado, a venda só fica vinculada.
+- A folha lista os horários de hoje com "Falta R$ X" ou "Pago". O que está acontecendo agora já vem escolhido, só se for um; com dois ou mais ao mesmo tempo, a pessoa escolhe. O nome aparece de novo no resumo. "Trocar" abre a lista.
+- **O que cobrar agora**, quando falta valor e há produto: "Tudo junto" (padrão), "Só produtos" ou "Só serviço", cada um com o valor. Sem produto, cobra só o que falta.
+- **Separado:** o resumo diz o que "Fica para depois". Depois do primeiro pagamento, a tela mostra "Ainda falta R$ X" e o botão "Cobrar R$ X agora", que passa pelo resumo de novo. "Deixar para depois" fecha: o serviço continua como "Falta" no atendimento e os produtos não cobrados não são gravados.
+- O que falta é sempre lido no servidor na hora. Pago uma vez, some da lista.
 - Link de sinal ou restante aberto para o mesmo horário é cancelado, e o resumo avisa.
 - Atendimento de quem aluga cadeira não pode ser cobrado junto, porque o dinheiro é da pessoa. Os produtos podem ser vendidos vinculados.
 - Horário cancelado ou falta não pode ser cobrado.
@@ -96,7 +104,8 @@ Resumo vermelho e confirmação de identidade. O estoque volta, a venda sai do F
 
 ## Telas
 - **Produtos:** botão "Vender"; "Vender" em cada produto de revenda; aba **Vendas** (Aguardando, Pago, Conferir, Cancelada, Vencida, Devolvida); faixa "QR Code aguardando" para reabrir. Números reais. Valores não podem cortar em telas de 365 px.
-- **Menu +:** em Produtos, "Vender produto" entra primeiro.
+- **Menu +:** "Vender ou cobrar" é a primeira ação, no Painel e em todas as páginas. O menu com várias ações só existe nas contas com Liquid Glass; nas outras o + continua abrindo o agendamento, e a venda abre por Produtos, pelo cartão do atendimento e pela busca. No computador, há um botão na barra lateral.
+- **QR Code aberto:** aparece no topo da folha "Vender ou cobrar" e em Produtos, para reabrir.
 - **Atendimento:** "Vender produto" no cartão.
 - **Lucro bruto** = produtos − desconto − custo − taxa. Item sem custo entra com custo zero e a tela avisa.
 - **Financeiro:** Ganhos e saldo somam produtos, com a linha "Serviços R$ X · Produtos R$ Y". Compra de mercadoria já é despesa, então o custo não é descontado de novo. A pizza já aprovada recebe os ganhos já somados e não muda.
@@ -107,13 +116,13 @@ Resumo vermelho e confirmação de identidade. O estoque volta, a venda sai do F
 |---|---|---|---|
 | Dono | sim | sim | sim |
 | Gerente | sim | sim | não |
-| Recepção | pelo cartão do atendimento | sim | não |
-| Profissional | pelo cartão do próprio atendimento | só o que vendeu | não |
+| Recepção | sim, pelo + e pelo cartão | sim | não |
+| Profissional | sim, pelo + e pelo cartão; só vê os próprios atendimentos | só o que vendeu | não |
 
 Recepção e profissional não abrem a página Produtos hoje, e isso não muda.
 
 ## Decisões nossas para conferir
-Recepção e profissional só pelo cartão; vender sem estoque avisa e deixa; estorno não devolve estoque sozinho; venda cancelada sai do mês em que foi paga; crédito do cliente fica para depois.
+Vender sem estoque avisa e deixa; estorno não devolve estoque sozinho; venda cancelada sai do mês em que foi paga; crédito do cliente fica para depois.
 
 ## Fontes
 [Pix na API de Orders](https://www.mercadopago.com.br/developers/en/docs/checkout-api-orders/payment-integration/pix) (e-mail obrigatório, 30 min a 30 dias) · [Cancelar order](https://www.mercadopago.com.br/developers/pt/reference/online-payments/checkout-api/cancel-order/post) (ler na íntegra ao executar a tarefa 3).

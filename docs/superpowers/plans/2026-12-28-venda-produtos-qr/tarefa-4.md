@@ -8,7 +8,7 @@
 - Consumes: `salesTotals(tx, range)`, `listSales`.
 - Produces: `Summary` do Financeiro com `servicesCents` e `productsCents`; linha de venda no extrato de Pagamentos com `kind: "sale"`.
 
-**Cuidado:** a parte do serviço já está no `client_ledger`. Nas outras telas entra só `products_cents - discount_cents`, senão conta duas vezes. A pizza do Financeiro (plano de 28/12) mexe na mesma página: partir da main com ela, se já entrou.
+**Cuidado:** a parte do serviço já está no `client_ledger`. Venda só de serviço, por isso, não gera linha nova em lugar nenhum. Nas outras telas entra só `products_cents - discount_cents`, senão conta duas vezes. A pizza do Financeiro (plano de 28/12) mexe na mesma página: partir da main com ela, se já entrou.
 
 - [ ] **Step 1: testes** com uma venda de 9000 de produto mais 4000 de serviço, no cartão com taxa de 5%, e uma despesa de 3000:
 ```ts

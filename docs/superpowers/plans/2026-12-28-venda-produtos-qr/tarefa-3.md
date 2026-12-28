@@ -33,6 +33,7 @@ export async function saleQr(tx: Tx, saleId: string): Promise<SaleQr>;
 // aprovado: "sale_paid", estoque 20 → 18, payments_online paid
 // mesmo pagamento em duas transações paralelas: um "sale_paid", um "duplicate", estoque 18
 // webhook com o mesmo x-request-id duas vezes e depois com outro: estoque 18
+// só serviço por QR: "sale_paid", atendimento pago, estoque igual
 // valor 1 centavo menor: "mismatch", venda review, estoque 20
 // cancelada e depois paga: "sale_review", estoque 20, sem linha no extrato
 // vencida pelo worker e depois paga: "sale_review"
@@ -50,7 +51,7 @@ export async function saleQr(tx: Tx, saleId: string): Promise<SaleQr>;
 - [ ] **Step 5: implementar.** Em `applyProviderPayment`, o desvio de `sale_id` vem logo depois de `decideConfirmation`, antes de qualquer uso do extrato, inclusive em `mismatch` e `refund`. `applySalePayment` trava (`lockTenant`, venda `FOR UPDATE`), chama `salePaymentStep` com o `mp_payment_id` da cobrança só quando a venda já foi paga, e então `settleSale`, `review` ou nada. A parte do serviço no estorno usa a lógica de `reverseProviderPayment` com `mp:<id>:s` e `mp:<id>:sx`: extrair a função que anula por `externalId`. `payCharge` ganha a descrição `Produtos · <estabelecimento>`.
 - [ ] **Step 6: `startSaleQrAction`:** uma transação cria ou acha a cobrança (validade de agora + 30 min; se a anterior não gerou order, renova) e outra chama `payCharge` com `SALE_PAYER_EMAIL`. `link_token_hash` recebe o hash de um token aleatório que ninguém recebe. Limite de tentativas igual ao da página de pagamento. `saleStatusAction` reusa a regra de 15 s de `payStatusDetail`: extrair a função comum em vez de copiar.
 - [ ] **Step 7: `saleQr`:** SVG gerado no servidor por `QRCode.toString(text, { type: "svg", margin: 1 })` a partir de `pix_qr` (Mercado Pago, `auto: true`) ou de `pixCopyPaste` com a chave do estabelecimento (`auto: false`).
-- [ ] **Step 8: avisos** em `notifyOwnerOutcome`, antes da consulta por atendimento, todos com `url: /produtos?aba=vendas&venda=<id>`:
+- [ ] **Step 8: avisos** em `notifyOwnerOutcome`, antes da consulta por atendimento, com `url: /produtos?aba=vendas&venda=<id>`; venda só de serviço usa `/pagamentos` e o texto "Atendimento pago" sem falar de estoque:
 
 | Resultado | Título | Texto |
 |---|---|---|
