@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
+import { Conferencia } from "@/components/ui/Conferencia";
 import { Icon } from "@/components/ui/Icon";
 import { Vidro } from "@/components/ui/Vidro";
 import { slotText } from "@/features/appointment-history/text";
@@ -11,14 +12,17 @@ import { EditDetailsSheet } from "@/features/appointments/EditDetailsSheet";
 import { NotifyAsk } from "@/features/appointments/NotifyAsk";
 import type { StatusTone } from "@/features/appointments/status-label";
 import { warnSync } from "@/features/appointments/sync-warning";
+import { useConferencia } from "@/features/conferencia/useConferencia";
 import { useGlass } from "@/features/glass/useGlass";
 import { openConversation } from "@/features/messaging/ConversationHost";
 import { confirmIdentity } from "@/features/native/lock";
 import { rescheduleNoticeToast, type RescheduleNoticeResult } from "@/features/messaging/reschedule-result";
 import { walletNote } from "@/features/wallet/rules";
 import { formatBRL, todayStr, toInstant } from "@/lib/dates";
+import { messageFor } from "@/lib/errors";
 import { orOffline } from "@/lib/or-offline";
-import { undoRecent } from "./actions";
+import { previewRecent, undoRecent } from "./actions";
+import { conferenciaDoDesfazer } from "./conferencia-texto";
 import type { RecentAction } from "./rules";
 
 /** O resultado de um Desfazer ou Refazer, mostrado na própria linha. */
@@ -77,6 +81,8 @@ export function RecentRow({
   onToggle,
   onSettled,
   onChanged,
+  onAsk,
+  autoAsk = false,
 }: {
   source: RecentAction;
   /** A lista na tela: quando muda, a recarga chegou */
@@ -92,10 +98,18 @@ export function RecentRow({
   onToggle: () => void;
   onSettled: (outcome: Outcome) => void;
   onChanged: () => void;
+  /** Na aba do sino o resumo não abre aqui: o diálogo modal cobriria a folha */
+  onAsk?: () => void;
+  /** A folha abriu para desfazer esta linha: o resumo já vem na tela */
+  autoAsk?: boolean;
 }) {
   const titleId = useId();
   const [busy, setBusy] = useState<"undo" | "cancel" | null>(null);
-  const [asking, setAsking] = useState<"undo" | "cancel" | null>(null);
+  const [asking, setAsking] = useState<"undo" | "cancel" | null>(
+    autoAsk && !readOnly && !source.blocked ? "undo" : null,
+  );
+  /** O horário mudou entre o resumo e o toque */
+  const [changed, setChanged] = useState<string>();
   /** Decidido ao tocar em Cancelar: sem telefone ou depois do horário não há o que avisar */
   const [canTell, setCanTell] = useState(false);
   /** O segundo clique chega antes de a tela desabilitar o botão */
@@ -136,7 +150,7 @@ export function RecentRow({
     if (lock.current) return;
     lock.current = true;
     setBusy(kind);
-    setAsking(null);
+    if (kind === "cancel") setAsking(null);
     try {
       await call();
     } finally {
@@ -148,15 +162,26 @@ export function RecentRow({
   // Cancelar um horário confirma quem está com o celular, seja no Cancelar, no Desfazer ou no Refazer
   const confirmCancel = () => confirmIdentity("Cancelar o horário");
 
-  async function undo(id: string, notifyClient: boolean) {
+  const ler = useCallback(() => previewRecent(undoId!), [undoId]);
+  const resumo = useConferencia(asking === "undo" && undoId ? ler : null);
+  const texto = resumo.dados ? conferenciaDoDesfazer(resumo.dados) : null;
+
+  async function undo(id: string, notifyClient: boolean, selo: string) {
     if (cancels && !(await confirmCancel())) return;
     await run("undo", async () => {
       refocus.current = { target: undoRef, until: list };
-      const res = await orOffline(undoRecent(id, notifyClient));
+      const res = await orOffline(undoRecent(id, notifyClient, selo));
       if (!res.ok) {
+        // O resumo fica na tela e recarrega com os dados de agora
+        if (res.code === "CHANGED") {
+          setChanged(messageFor(res.code));
+          return resumo.recarregar();
+        }
+        setAsking(null);
         notify.error(res.code);
         return onChanged();
       }
+      setAsking(null);
       warnSync(res.data.sync);
       onSettled({
         message: res.data.message,
@@ -209,53 +234,46 @@ export function RecentRow({
 
   return (
     <li className="glass min-w-0 rounded-2xl">
-      {asking === "undo" ? (
-        <div className="p-3">
-          <NotifyAsk
-            title={`${label}: ${source.title}?`}
-            text="O cliente já recebeu uma mensagem sobre este horário. Ela não some do WhatsApp."
-            confirmLabel={label}
-            onConfirm={(tell) => undoId && void undo(undoId, tell)}
-            onBack={closeAsk}
-          />
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 p-3">
-          {/* Linha de lote não abre nada: só é botão onde o toque faz algo (na aba do sino ele abre a folha) */}
-          {source.appointment || !expandable ? (
-            <button
-              ref={headRef}
-              type="button"
-              aria-expanded={expandable && source.appointment ? open && !!appointment : undefined}
-              disabled={!!busy}
-              onClick={() => {
-                setAsking(null);
-                onToggle();
-              }}
-              className={HEAD}
-            >
-              {texts}
-            </button>
-          ) : (
-            <div className={HEAD}>{texts}</div>
-          )}
-          {readOnly ? null : action.blocked ? (
-            <span className="max-w-24 shrink-0 text-right text-[13px] font-semibold text-muted">{action.blocked}</span>
-          ) : undoId ? (
-            <button
-              ref={undoRef}
-              type="button"
-              disabled={!!busy}
-              aria-describedby={titleId}
-              onClick={() => (action.asks ? setAsking("undo") : void undo(undoId, false))}
-              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-soft px-3 text-sm font-bold text-primary-text disabled:opacity-60"
-            >
-              <Icon name="undo" size={17} />
-              {busy === "undo" ? (label === "Refazer" ? "Refazendo…" : "Desfazendo…") : label}
-            </button>
-          ) : null}
-        </div>
-      )}
+      <div className="flex items-center gap-2 p-3">
+        {/* Linha de lote não abre nada: só é botão onde o toque faz algo (na aba do sino ele abre a folha) */}
+        {source.appointment || !expandable ? (
+          <button
+            ref={headRef}
+            type="button"
+            aria-expanded={expandable && source.appointment ? open && !!appointment : undefined}
+            disabled={!!busy}
+            onClick={() => {
+              setAsking(null);
+              onToggle();
+            }}
+            className={HEAD}
+          >
+            {texts}
+          </button>
+        ) : (
+          <div className={HEAD}>{texts}</div>
+        )}
+        {readOnly ? null : action.blocked ? (
+          <span className="max-w-24 shrink-0 text-right text-[13px] font-semibold text-muted">{action.blocked}</span>
+        ) : undoId ? (
+          <button
+            ref={undoRef}
+            type="button"
+            disabled={!!busy}
+            aria-describedby={titleId}
+            aria-haspopup="dialog"
+            onClick={() => {
+              if (onAsk) return onAsk();
+              setChanged(undefined);
+              setAsking("undo");
+            }}
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-soft px-3 text-sm font-bold text-primary-text disabled:opacity-60"
+          >
+            <Icon name="undo" size={17} />
+            {busy === "undo" ? (label === "Refazer" ? "Refazendo…" : "Desfazendo…") : label}
+          </button>
+        ) : null}
+      </div>
       {/* Sempre montado: o leitor de tela só anuncia o que muda dentro de uma região que já existia */}
       <div role="status">
         {outcome ? <span className="sr-only">{`${outcome.message}, ${second}.`}</span> : null}
@@ -266,7 +284,27 @@ export function RecentRow({
           </p>
         ) : null}
       </div>
-      {open && appointment && asking !== "undo" ? (
+      {onAsk ? null : (
+        <Conferencia
+          open={asking === "undo"}
+          nested
+          titulo={label === "Refazer" ? "Refazer esta ação?" : "Desfazer esta ação?"}
+          estado={resumo.estado}
+          erro={resumo.erro}
+          aviso={changed}
+          linhas={texto ? [{ label: "Ação", value: source.title }, ...texto.linhas] : []}
+          efeitos={texto?.efeitos ?? []}
+          caixa={texto?.caixa}
+          confirmar={label}
+          ocupado={busy === "undo"}
+          ocupadoLabel={label === "Refazer" ? "Refazendo…" : "Desfazendo…"}
+          danger={cancels}
+          onConfirm={(tell) => undoId && resumo.dados && void undo(undoId, tell, resumo.dados.selo)}
+          onBack={closeAsk}
+          onRetry={resumo.recarregar}
+        />
+      )}
+      {open && appointment ? (
         <div className="grid gap-2 px-3 pb-3">
           <div className="flex flex-wrap gap-1.5">
             <span className={`rounded-full px-2.5 py-1 text-[13px] font-bold ${PILL[appointment.statusTone]}`}>

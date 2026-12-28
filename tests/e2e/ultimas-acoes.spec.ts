@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { confirmaAgendamento, preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 test.use({ pilula: true });
@@ -57,11 +58,17 @@ for (const viewport of [
     expect(await semRolagemLateral()).toBe(true);
 
     await primeira.getByRole("button", { name: "Desfazer", exact: true }).click();
+    const resumo = page.getByRole("alertdialog", { name: "Desfazer esta ação?" });
+    await expect(resumo).toContainText("O horário é cancelado e fica livre.");
+    await confirmaConferencia(page, "Desfazer", resumo);
     await expect(primeira.getByRole("status")).toContainText("Agendamento de Ana Lima cancelado");
     await expect(horario).toHaveCount(0);
     expect(await semRolagemLateral()).toBe(true);
 
     await primeira.getByRole("button", { name: "Refazer", exact: true }).click();
+    const refazer = page.getByRole("alertdialog", { name: "Refazer esta ação?" });
+    await expect(refazer).toContainText("O horário volta para a agenda.");
+    await confirmaConferencia(page, "Refazer", refazer);
     await expect(primeira.getByRole("status")).toContainText("Ana Lima voltou para a agenda");
     await expect(horario).toHaveCount(1);
   });
@@ -88,6 +95,19 @@ for (const viewport of [
     await sino.getByRole("button", { name: /Marcou Ana Lima/ }).click();
     await expect(sino).toBeHidden();
     await expect(folha).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(folha).toBeHidden();
+
+    // Desfazer pela aba do sino: o sino fecha e a folha já abre com o resumo
+    await page.getByRole("button", { name: /^Notificações/ }).click();
+    await sino.getByRole("tab", { name: "O que eu fiz" }).click();
+    await sino.getByRole("button", { name: "Desfazer", exact: true }).click();
+    await expect(sino).toBeHidden();
+    const pergunta = page.getByRole("alertdialog", { name: "Desfazer esta ação?" });
+    await expect(pergunta).toContainText("Marcou Ana Lima");
+    await pergunta.getByRole("button", { name: "Voltar" }).click();
+    // A folha de baixo só volta a responder quando o resumo termina de sair
+    await expect(folha.getByRole("button", { name: "Desfazer", exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(folha).toBeHidden();
 

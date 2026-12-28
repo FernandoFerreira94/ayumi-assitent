@@ -12,10 +12,11 @@ import { RecentList } from "./RecentList";
 import type { RecentAction } from "./rules";
 
 const OPEN_RECENT_ACTIONS = "bubbly:ultimas-acoes";
+type Opening = { openId?: string; ask?: boolean };
 
-/** Abre a folha "Últimas ações" por cima da tela atual; `openId` = a linha que já vem aberta. */
-export function openRecentActions(openId?: string) {
-  window.dispatchEvent(new CustomEvent<{ openId?: string }>(OPEN_RECENT_ACTIONS, { detail: { openId } }));
+/** Abre a folha "Últimas ações" por cima da tela atual; `openId` = a linha aberta; `ask` = já com o resumo dela. */
+export function openRecentActions(openId?: string, ask = false) {
+  window.dispatchEvent(new CustomEvent<Opening>(OPEN_RECENT_ACTIONS, { detail: { openId, ask } }));
 }
 
 export function RecentActionsHost() {
@@ -24,6 +25,7 @@ export function RecentActionsHost() {
   const [view, setView] = useState<{ items: RecentAction[]; readOnly: boolean } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [askId, setAskId] = useState<string | null>(null);
   /** Só a busca mais nova vale: uma resposta atrasada não volta a lista no tempo */
   const latest = useRef(0);
 
@@ -45,7 +47,9 @@ export function RecentActionsHost() {
     function onOpen(e: Event) {
       setOpen(true);
       setView(null);
-      void load({ openId: (e as CustomEvent<{ openId?: string } | null>).detail?.openId });
+      const { openId, ask } = (e as CustomEvent<Opening | null>).detail ?? {};
+      setAskId(ask ? (openId ?? null) : null);
+      void load({ openId });
     }
     // WhatsApp de uma linha: a folha sai da frente da conversa
     const close = () => setOpen(false);
@@ -97,6 +101,7 @@ export function RecentActionsHost() {
                 onOpenRow={(id) => setOpenId((current) => (current === id ? null : id))}
                 onChanged={() => void load()}
                 expandable
+                askId={askId}
               />
             )}
           </div>
