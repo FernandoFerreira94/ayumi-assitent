@@ -263,18 +263,30 @@ d("produtos e extrato de estoque (Postgres real)", () => {
 
     it("vendidos no mês contam só vendas do mês de Brasília", async () => {
       const id = await create("Spray texturizador");
-      await withTenant(C, async (tx) => {
-        await core.addStockMove(tx, { tenantId: C, productId: id, kind: "purchase", qty: 10 });
-        await core.addStockMove(tx, { tenantId: C, productId: id, kind: "sale", qty: 3 });
-        // mês passado não conta
-        await core.addStockMove(tx, {
-          tenantId: C,
-          productId: id,
-          kind: "sale",
-          qty: 2,
-          occurredAt: new Date(Date.UTC(2020, 0, 15)),
-        });
-      });
+      const sales = await import("@/features/sales/core");
+      await withTenant(C, (tx) => core.addStockMove(tx, { tenantId: C, productId: id, kind: "purchase", qty: 10 }));
+      const sell = (qty: number, when?: Date) =>
+        withTenant(C, (tx) =>
+          sales.createSale(
+            tx,
+            { tenantId: C, userId: null },
+            {
+              requestKey: crypto.randomUUID(),
+              items: [{ productId: id, qty }],
+              discountCents: 0,
+              clientId: null,
+              appointmentId: null,
+              chargeService: false,
+              method: "dinheiro",
+              expectedTotalCents: qty * priceCents,
+            },
+            when,
+          ),
+        );
+      const [{ price: priceCents }] = await admin`select price_cents as price from products where id = ${id}`;
+      await sell(3);
+      // mês passado não conta
+      await sell(2, new Date(Date.UTC(2020, 0, 15)));
       const p = (await withTenant(C, (tx) => core.listProducts(tx))).find((x) => x.id === id)!;
       expect(p).toMatchObject({ stock: 5, soldThisMonth: 3 });
     });

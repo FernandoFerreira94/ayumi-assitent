@@ -494,7 +494,8 @@ export function DeleteSheet({
           <Drawer.Title className="pb-1 text-xl font-bold">Excluir {client.name}?</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
             Nome, telefone e conversa dela saem do app. Se ela já foi atendida, os horários antigos ficam como
-            &quot;Cliente removida&quot; no financeiro. Não dá para desfazer.
+            &quot;Cliente removida&quot; no financeiro. As vendas de produtos ficam no Financeiro, sem o nome. Não dá para
+            desfazer.
           </Drawer.Description>
           <div className="grid gap-2">
             {glass ? (

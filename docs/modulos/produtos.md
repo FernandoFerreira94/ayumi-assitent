@@ -2,10 +2,10 @@
 
 Atualizado em 07/12/2026 (main em #384).
 
-**Em linguagem simples:** é o controle do que o estabelecimento vende e usa: cadastra o produto, registra o que chegou, o que usou e o que perdeu, avisa quando está acabando e, ao concluir um atendimento, pode baixar do estoque os produtos usados. A venda pela conta da cliente ainda não existe.
+**Em linguagem simples:** é o controle do que o estabelecimento vende e usa: cadastra o produto, registra o que chegou, o que usou e o que perdeu, avisa quando está acabando e, ao concluir um atendimento, pode baixar do estoque os produtos usados. A venda está em [vendas.md](vendas.md).
 
 
-**Finalidade:** catálogo do que o estabelecimento vende (revenda) e usa no atendimento (uso no salão), com estoque por extrato (entrada de mercadoria, uso, perda, contagem). Menu > Gestão > Produtos. Spec: `docs/superpowers/specs/2026-12-04-produtos-vendas-design.md`. Parte 1 (04/12) = catálogo e estoque; Parte 2 = vendas (conta do cliente, aba Vendas, "Vendido no mês" e "Lucro bruto").
+**Finalidade:** catálogo do que o estabelecimento vende (revenda) e usa no atendimento (uso no salão), com estoque por extrato (entrada de mercadoria, uso, perda, contagem). Menu > Gestão > Produtos. Spec: `docs/superpowers/specs/2026-12-04-produtos-vendas-design.md`. Vendas (aba Vendas, botão Vender, "Vendido no mês" e "Lucro bruto"): [vendas.md](vendas.md).
 
 ## Arquivos
 - `features/products/rules.ts` (puro): `valueInStock` (Σ estoque × custo, ignora estoque ≤ 0 e custo vazio), `stockState` (ok/low/out/negative; sem mínimo nunca fica "low"), `marginPct` (sobre o preço), `countToMove`, `moveSign`, `expenseTooBig` (qty × custo ≥ `EXPENSE_LIMIT_CENTS` = 10.000.000), `productDraft`/`moveDraft` (zod; revenda exige preço), `suggestionsFor(segments)` (listas por segmento, sem repetir nome).
@@ -24,14 +24,14 @@ Atualizado em 07/12/2026 (main em #384).
 - **Usado por:** nav (item Produtos no grupo Gestão: `nav-items.ts` e `AppMenu.tsx`).
 
 ## Cadastro (06-07/12)
-- O cadastro tem "Quantidade inicial (opcional)" (0–9999, campo `initialQty` em `saveProductAction`) e a categoria é um seletor das já usadas, com opção de criar nova ali mesmo (`ProductSheet`, #364). Vender (conta da cliente, aba Vendas, "Vendido no mês" e "Lucro bruto" com valores reais) segue **(planejado, não está no código)**: os dois números mostram R$ 0.
+- O cadastro tem "Quantidade inicial (opcional)" (0–9999, campo `initialQty` em `saveProductAction`) e a categoria é um seletor das já usadas, com opção de criar nova ali mesmo (`ProductSheet`, #364).
 
-## Tela (Parte 1)
-- Topo: **Vendido no mês** e **Lucro bruto** mostram R$ 0 até a Parte 2; **Estoque baixo** = produtos em low/out/negative.
+## Tela
+- Topo: **Vendido no mês** e **Lucro bruto** vêm das vendas pagas ([vendas.md](vendas.md)); **Estoque baixo** = produtos em low/out/negative.
 - Selo: verde ok, âmbar abaixo do mínimo, vermelho zerado ou negativo (`data-estado` no selo).
 - Aba Estoque: "Precisa repor" em cima, depois todos, cada um com "Contei".
 - Sem produto: "Começar com sugestões" (marca e põe o preço) ou "Cadastrar produto".
-- Botão "Vender" e aba Vendas ficam para a Parte 2 (escondidos, não desabilitados).
+- Botão "Vender" (topo, linha e folha do produto) e aba Vendas; conta só para consulta não vê o botão.
 
 ## Tablet/desktop (04/12)
 - `PageShell wide`. No `lg`: 4 números (entra **Valor em estoque (custo)** = `valueInStock`, `hidden lg:grid` no celular) e, na aba Produtos, `ProductsTable` no lugar da lista: Produto · Tipo · Estoque (selo) · Custo · Preço · Margem · Vendidos no mês + botão "Chegou mercadoria" por linha. Tocar no nome abre a folha do produto.

@@ -12,13 +12,14 @@ import type { BookingOptions } from "@/features/appointments/options";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import { NewBlockSheet } from "@/features/blocks/NewBlockSheet";
 import { NewClientSheet } from "@/features/clients/NewClientSheet";
+import { openSell } from "@/features/sales/ui/open";
 import { todayStr } from "@/lib/dates";
 import { orOffline } from "@/lib/or-offline";
 
 /** Depois disto sem resposta, um aviso diz que está abrindo. */
 const DEMORA_MS = 500;
 
-/** Abre as três coisas que mais se cria, de qualquer tela: agendamento, cliente e bloqueio. */
+/** Abre o que mais se faz, de qualquer tela: vender ou cobrar, agendamento, cliente e bloqueio. */
 export default function MaisAcoes() {
   const [cliente, setCliente] = useState(false);
   const [bloqueio, setBloqueio] = useState<BookingOptions | null>(null);
@@ -47,6 +48,7 @@ export default function MaisAcoes() {
         buttonClassName="tab-act"
         tint={0.9}
         actions={[
+          { label: "Vender ou cobrar", icon: <Icon name="coins" size={20} />, onSelect: () => openSell({ pickNow: true }) },
           { label: "Novo agendamento", icon: <Icon name="calendar" size={20} />, onSelect: () => openNewAppointment() },
           { label: "Novo cliente", icon: <Icon name="userPlus" size={20} />, onSelect: () => setCliente(true) },
           { label: "Bloquear horário", icon: <Icon name="lock" size={20} />, onSelect: () => void bloquear() },

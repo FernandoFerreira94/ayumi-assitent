@@ -278,8 +278,7 @@ test("Produtos: 4 números e tabela no desktop, sem rolagem horizontal", async (
   await expect(linha).toContainText(/R\$\s45,00/);
   await expect(linha).toContainText("60%");
   await expect(page.getByRole("group", { name: "Valor em estoque (custo)" })).toContainText(/R\$\s90,00/);
-  // "Vender" só chega com as vendas (Parte 2)
-  await expect(page.getByRole("button", { name: /Vender/ })).toHaveCount(0);
+  await expect(tabela.getByRole("button", { name: "Vender Pomada" })).toBeVisible();
 
   // A tabela tem rolagem própria por segurança, mas no tablet deitado e no desktop ela cabe inteira
   const sobra = await page.evaluate(() => {
