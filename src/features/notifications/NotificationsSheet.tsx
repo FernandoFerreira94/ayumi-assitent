@@ -345,7 +345,7 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
             <div className="-mx-1 overflow-y-auto px-1">
               {recentOpened ? (
                 <div hidden={tab !== "feito"}>
-                  <RecentTab onOpenRow={close} />
+                  <RecentTab versao={version} onFolha={(open) => (open ? pausar() : back())} />
                 </div>
               ) : null}
               <div hidden={tab !== "avisos"}>
