@@ -26,6 +26,7 @@ async function claim(tx: Tx, tenantId: string, now: Date): Promise<PushPayload[]
       clientId: aiConversations.clientId,
       ownerWroteAt: aiConversations.ownerWroteAt,
       notifyAt: aiConversations.notifyAt,
+      givenBackAt: aiConversations.givenBackAt,
       name: clients.name,
     })
     .from(aiConversations)

@@ -14,6 +14,8 @@ import { orOffline } from "@/lib/or-offline";
 import { saveAgentAction } from "../actions";
 import { LEVEL_LABEL, LEVELS, RULES_MAX, type AgentPatch, type Level, type Levels } from "../config-rules";
 import type { AgentView } from "../view";
+import { GuestList } from "./GuestList";
+import { TestSheet } from "./TestSheet";
 
 const CARD = "grid gap-3 rounded-[1.75rem] bg-surface px-4 py-4";
 const TAB = "min-h-11 rounded-xl px-1 text-sm font-bold";
@@ -53,6 +55,9 @@ export function AgentScreen({ view }: { view: AgentView }) {
   const [saving, setSaving] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [draft, setDraft] = useState(view.config.rules);
+  const [testing, setTesting] = useState(false);
+  const [askTest, setAskTest] = useState(false);
+  const [tested, setTested] = useState(view.tested);
   const { usage } = view;
 
   async function save(patch: AgentPatch, done?: string) {
@@ -69,6 +74,14 @@ export function AgentScreen({ view }: { view: AgentView }) {
     }
     if (done) notify.success(done);
     return true;
+  }
+
+  const turn = (enabled: boolean) => save({ enabled }, enabled ? "A IA está ligada" : "A IA está desligada");
+
+  function openTest() {
+    setAskTest(false);
+    setTested(true);
+    setTesting(true);
   }
 
   async function saveRules() {
@@ -98,7 +111,7 @@ export function AgentScreen({ view }: { view: AgentView }) {
             checked={config.enabled}
             disabled={saving || (!view.whatsappOn && !config.enabled)}
             label="A IA atende no WhatsApp"
-            onChange={(enabled) => void save({ enabled }, enabled ? "A IA está ligada" : "A IA está desligada")}
+            onChange={(enabled) => (enabled && !tested && view.platformOn ? setAskTest(true) : void turn(enabled))}
           />
         </div>
         {view.whatsappOn ? null : (
@@ -106,7 +119,14 @@ export function AgentScreen({ view }: { view: AgentView }) {
             Conectar WhatsApp
           </BotaoLink>
         )}
+        {view.platformOn ? (
+          <Botao type="button" onClick={openTest} className="btn-tint min-h-12 rounded-2xl px-4 font-bold">
+            Testar a IA
+          </Botao>
+        ) : null}
       </Cartao>
+
+      <GuestList guests={view.guests} />
 
       <Cartao aria-label="O que a IA faz" className={CARD}>
         {ACTIONS.map((a) => (
@@ -167,6 +187,34 @@ export function AgentScreen({ view }: { view: AgentView }) {
           </p>
         ) : null}
       </Cartao>
+
+      <Folha
+        aberta={askTest}
+        fecha={() => setAskTest(false)}
+        titulo="Teste antes de ligar"
+        desc="Converse com a IA como se fosse um cliente. Nada é gravado nem enviado."
+        rodape={
+          <div className="grid gap-2">
+            <Botao type="button" onClick={openTest} className="btn-tint min-h-13 w-full rounded-2xl px-4 font-bold">
+              Testar
+            </Botao>
+            <Botao
+              type="button"
+              onClick={() => {
+                setAskTest(false);
+                void turn(true);
+              }}
+              className="btn-glass min-h-13 w-full rounded-2xl px-4 font-bold"
+            >
+              Ligar agora
+            </Botao>
+          </div>
+        }
+      >
+        {null}
+      </Folha>
+
+      <TestSheet open={testing} onClose={() => setTesting(false)} />
 
       <Folha
         aberta={rulesOpen}

@@ -11,6 +11,7 @@ import { messageFor, type ErrorCode } from "@/lib/errors";
 import { formatTime, todayStr } from "@/lib/dates";
 import { notify } from "@/components/feedback/toast";
 import { loadConversation, sendClientMessage, sendClientPhoto } from "./actions";
+import { AgentBar } from "@/features/agenda-ia/ui/AgentBar";
 import { AppHandoff } from "./AppHandoff";
 import { AudioBalao } from "./AudioBalao";
 import { COMMON_EMOJIS } from "./emoji";
@@ -59,6 +60,7 @@ const initials = (name: string) =>
 const KIND_LABEL: Partial<Record<ConversationMessage["kind"], string>> = {
   reminder: "Lembrete automático",
   auto_reply: "Resposta automática",
+  ai: "Pela IA",
   phone: "Pelo seu celular",
 };
 const INTENT_LABEL = { confirm: "Confirmou", cancel: "Quer cancelar", reschedule: "Quer remarcar" } as const;
@@ -118,6 +120,8 @@ export function ChatSheet({
   const [loadFailed, setLoadFailed] = useState(false);
   // Salão no WhatsApp oficial com a janela de 24h fechada: o envio passa a ser pelo app
   const [handoff, setHandoff] = useState<Handoff | null>(null);
+  // Agenda automática: quem está respondendo (null = a IA não atende esta conta)
+  const [attending, setAttending] = useState<"ai" | "human" | null>(null);
   const [locals, setLocals] = useState<Local[]>([]);
   // Montada já aberta (controlada de fora): o texto pronto entra de uma vez
   const [text, setText] = useState(() => (controlledOpen ? (initialText ?? "") : ""));
@@ -155,6 +159,7 @@ export function ChatSheet({
     if (res?.ok) {
       setHistory(res.data.messages);
       setHandoff(res.data.handoff);
+      setAttending(res.data.attending);
       setLoadFailed(false);
     } else setLoadFailed(true);
   }
@@ -405,6 +410,7 @@ export function ChatSheet({
               </Drawer.Description>
             </div>
           </header>
+          {attending ? <AgentBar clientId={clientId} attending={attending} onChanged={refresh} /> : null}
 
           <div className={`flex flex-1 flex-col gap-1.5 overflow-y-auto px-3 ${dentro ? "pt-4" : "py-4"}`} aria-live="polite" aria-busy={history === null}>
             <p className="mx-auto mb-2 max-w-[34ch] rounded-lg bg-surface/80 px-3 py-1.5 text-center text-xs font-semibold text-muted">

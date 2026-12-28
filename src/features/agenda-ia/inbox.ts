@@ -72,13 +72,13 @@ export async function noteOwnerWrote(tx: Tx, tenantId: string, phone: string, no
     .onConflictDoUpdate({ target: [aiConversations.tenantId, aiConversations.phone], set: { ownerWroteAt: now } });
 }
 
-/** A pessoa (pelo celular ou pelo app) escreveu nas últimas 12 h: a IA se cala. */
+/** A pessoa (pelo celular ou pelo app) escreveu nas últimas 12 h e não devolveu a conversa: a IA se cala. */
 export async function ownerSpoke(
   tx: Tx,
-  convo: { ownerWroteAt: Date | null; clientId: string | null },
+  convo: { ownerWroteAt: Date | null; clientId: string | null; givenBackAt: Date | null },
   now: Date,
 ): Promise<boolean> {
-  const since = new Date(now.getTime() - OWNER_QUIET_HOURS * 3_600_000);
+  const since = new Date(Math.max(now.getTime() - OWNER_QUIET_HOURS * 3_600_000, convo.givenBackAt?.getTime() ?? 0));
   if (convo.ownerWroteAt && convo.ownerWroteAt > since) return true;
   if (!convo.clientId) return false;
   const [row] = await tx
@@ -103,10 +103,10 @@ export async function ownerSpoke(
 /** Conversa com a pessoa (passada pela IA ou porque ela escreveu): a mensagem segue o caminho de sempre, com aviso. */
 export async function standingAside(tx: Tx, clientId: string, phone: string, now: Date): Promise<boolean> {
   const [convo] = await tx
-    .select({ state: aiConversations.state, ownerWroteAt: aiConversations.ownerWroteAt })
+    .select({ state: aiConversations.state, ownerWroteAt: aiConversations.ownerWroteAt, givenBackAt: aiConversations.givenBackAt })
     .from(aiConversations)
     .where(eq(aiConversations.phone, phone));
-  return convo?.state === "human" || ownerSpoke(tx, { ownerWroteAt: convo?.ownerWroteAt ?? null, clientId }, now);
+  return convo?.state === "human" || ownerSpoke(tx, { ownerWroteAt: convo?.ownerWroteAt ?? null, givenBackAt: convo?.givenBackAt ?? null, clientId }, now);
 }
 
 /**
@@ -126,4 +126,33 @@ export async function answersProposal(tx: Tx, clientId: string, phone: string, n
     .orderBy(desc(messages.createdAt))
     .limit(1);
   return last?.kind === "ai";
+}
+
+/** A pessoa fica com a conversa: a IA para, inclusive uma resposta que já estava pensando. */
+export async function takeOver(tx: Tx, tenantId: string, clientId: string, phone: string): Promise<void> {
+  const mine = { clientId, state: "human" as const, proposal: sql`null`, proposalAt: null, replyDueAt: null, notifyAt: null };
+  await tx
+    .insert(aiConversations)
+    .values({ tenantId, phone, ...mine })
+    .onConflictDoUpdate({ target: [aiConversations.tenantId, aiConversations.phone], set: mine });
+}
+
+/** Volta para a IA na hora, mesmo que a pessoa tenha acabado de escrever. */
+export async function giveBack(tx: Tx, tenantId: string, clientId: string, phone: string, now: Date): Promise<void> {
+  const back = {
+    clientId,
+    state: "ai" as const,
+    givenBackAt: now,
+    ownerWroteAt: null,
+    misses: 0,
+    audios: 0,
+    replies: 0,
+    fallbackSent: false,
+    handoffReason: null,
+    notifyAt: null,
+  };
+  await tx
+    .insert(aiConversations)
+    .values({ tenantId, phone, ...back })
+    .onConflictDoUpdate({ target: [aiConversations.tenantId, aiConversations.phone], set: back });
 }
