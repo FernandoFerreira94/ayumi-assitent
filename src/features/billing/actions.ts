@@ -10,6 +10,7 @@ import { errCode, log } from "@/lib/log";
 import { requireTenant } from "@/lib/tenant";
 import { nativeShellRequest } from "@/features/install/server";
 import { canAs } from "@/features/team/permissions";
+import { rememberPlan } from "./plan-before";
 import { applyPreapproval, syncAccountPlan } from "./apply";
 import { canBuy } from "./buyable";
 import { countActiveProfessionals } from "./seats";
@@ -600,6 +601,7 @@ async function upgradeSubscription(
       return { code: "BILLING_UNAVAILABLE" };
     }
 
+    await rememberPlan(tx, u.tenantId);
     await tx
       .update(billingSubscriptions)
       .set({ planId: u.planId, autoAgenda: u.autoAgenda, amountCents: u.amountCents, pendingChange: null, updatedAt: now })

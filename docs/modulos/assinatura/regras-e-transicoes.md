@@ -23,3 +23,7 @@ Pagamento único no Checkout Pro, na conta das assinaturas. `buyPackAction` (só
 - **Voltar ao cheio:** a primeira cobrança aprovada sobe o valor no MP (`settlePendingChange`), pelo aviso ou pelo `billing-sync`.
 - **Trocar de plano:** compara valor cheio com valor cheio; subir espera a cobrança com desconto (`BILLING_OFFER_ACTIVE`); descer e desfazer mantêm a volta.
 - **`billing-sync`:** assinatura em dia com valor no MP diferente do gravado é levada ao da linha (pausada sem cortesia é retomada antes).
+
+## Aviso de mudança de plano (`0180`)
+
+Ao entrar depois de uma troca, a responsável vê um diálogo com o plano novo e o que ganhou ou perdeu (`ui/PlanNoticeDialog.tsx`, montado no layout do app; não aparece em só consulta). `rememberPlan` (`plan-before.ts`) grava em `tenants.plan_before` a chave de antes (`PlanKey`); **todo ponto novo que troque o plano ou a faixa chama `rememberPlan` antes da escrita** (hoje: admin, ativação, subida e descida agendada). `planNotice` (`plan-change.ts`, puro) compara com a chave atual e tem os textos: recurso novo de um plano entra nessas listas, sem preço e sem citar o Mercado Pago (vale nos apps das lojas). "Entendi" limpa a coluna.

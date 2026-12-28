@@ -1,6 +1,7 @@
 import { and, eq, gt, isNotNull } from "drizzle-orm";
 import type { getDb, Tx } from "@/db/client";
 import { billingCourtesyGrants, billingPayments, billingSubscriptions, tenants, type BillingPayStatus, type PendingPlanChange } from "@/db/schema";
+import { rememberPlan } from "./plan-before";
 import { reportBillingProblem } from "./alert";
 import { chargeStartAt } from "./first-charge";
 import type { BillingGateway, MpAuthorizedPayment, MpPreapproval } from "./gateway";
@@ -126,6 +127,7 @@ export async function applyPreapproval(
       return { applied: "past_due" as const, tenantId: sub.tenantId };
     }
 
+    await rememberPlan(tx, sub.tenantId);
     // next === "active": libera a vaga da assinatura vigente que esta substitui (índice único) antes de ativar
     let cancelOldMpId: string | undefined;
     if (sub.replacesId) {
@@ -257,6 +259,12 @@ export type PendingSettle = { subscriptionId: string; mpPreapprovalId: string; c
 export async function settlePendingChange(db: Db, gw: BillingGateway, s: PendingSettle, now: Date): Promise<void> {
   await gw.updatePreapprovalAmount(s.mpPreapprovalId, s.change.amountCents);
   await db.transaction(async (tx) => {
+    const [sub] = await tx
+      .select({ tenantId: billingSubscriptions.tenantId })
+      .from(billingSubscriptions)
+      .where(and(eq(billingSubscriptions.id, s.subscriptionId), isNotNull(billingSubscriptions.pendingChange)));
+    if (!sub) return;
+    await rememberPlan(tx, sub.tenantId);
     const [row] = await tx
       .update(billingSubscriptions)
       .set({
