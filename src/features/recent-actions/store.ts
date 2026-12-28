@@ -253,6 +253,15 @@ function look(a: RawAction): Pick<RecentAction, "icon" | "tone"> {
   return { icon: isBatch(a) ? "list" : ICON[kind], tone };
 }
 
+export type AppointmentView = NonNullable<RecentAction["appointment"]>;
+
+/** Um horário como está agora, para quem pode editar (o card de aviso do sino). null = não existe ou não pode. */
+export async function loadAppointmentView(tx: Tx, me: Actor, id: string, now: Date): Promise<AppointmentView | null> {
+  const loaded = (await loadStates(tx, [id])).get(id);
+  if (!loaded || !canAs(me, "agenda.edit", loaded.state.professionalId)) return null;
+  return appointmentView(loaded, now);
+}
+
 function appointmentView({ state: s, extra }: Loaded, now: Date): NonNullable<RecentAction["appointment"]> {
   const status = statusLabel({ ...extra, status: s.status, startsAt: s.startsAt }, now, true);
   const closed = s.status === "cancelled" || s.status === "no_show";
