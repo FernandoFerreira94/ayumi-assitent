@@ -16,7 +16,7 @@ const INPUT_MAX = 1_000;
 export type HandoffReason = "pediu_pessoa" | "reclamacao" | "dinheiro" | "saude" | "nao_sei" | "nao_faz";
 const REASONS: ReadonlySet<string> = new Set<HandoffReason>(["pediu_pessoa", "reclamacao", "dinheiro", "saude", "nao_sei", "nao_faz"]);
 
-export type AgentInput = AgentContext & { history: HistoryItem[]; text: string };
+export type AgentInput = AgentContext & { history: HistoryItem[]; text: string; pendingProposal?: Proposal | null };
 
 export type AgentOutput =
   | { kind: "reply"; text: string }
@@ -75,7 +75,14 @@ function indexes(v: unknown, size: number): number[] | null {
 
 type Step = { end: AgentOutput } | { result: ToolResult };
 const bad = (data: string): Step => ({ result: { ok: false, data } });
-const proposed = (r: ProposeResult): Step => (r.ok ? { end: { kind: "proposal", proposal: r.proposal } } : bad(r.reason));
+const keyOf = (p: Proposal) =>
+  p.kind === "book" ? `book ${[...p.serviceIds].sort().join()} ${p.date} ${p.time}` : p.kind === "move" ? `move ${p.appointmentId} ${p.date} ${p.time}` : `cancel ${p.appointmentId}`;
+/** Repetir a mesma pergunta prendia a conversa: a pessoa dizia "sim, mas…" e o modelo propunha de novo até o limite. */
+const proposed = (r: ProposeResult, pending?: Proposal | null): Step => {
+  if (!r.ok) return bad(r.reason);
+  if (pending && keyOf(pending) === keyOf(r.proposal)) return bad("proposta_ja_perguntada: se a pessoa aceitou, use aceitar_proposta; se perguntou algo, use responder");
+  return { end: { kind: "proposal", proposal: r.proposal } };
+};
 
 async function runTool(call: Call, input: AgentInput, tools: AgendaTools): Promise<Step> {
   const a = (call.input ?? {}) as Record<string, unknown>;
@@ -104,19 +111,19 @@ async function runTool(call: Call, input: AgentInput, tools: AgendaTools): Promi
       if (!isDay(a.data) || !isHour(a.hora)) return bad("data_ou_hora_invalida");
       const name = typeof a.nome === "string" ? a.nome.trim().slice(0, 80) : "";
       if (!input.client.known && !name) return bad("pergunte_o_nome");
-      return proposed(await tools.proposeBook({ services: s, date: a.data, time: a.hora, name: name || undefined }));
+      return proposed(await tools.proposeBook({ services: s, date: a.data, time: a.hora, name: name || undefined }), input.pendingProposal);
     }
     case "propor_remarcacao": {
       if (input.levels.reschedule === "off") return notDoing;
       const i = appointment(a.horario);
       if (i === null) return bad("horario_invalido");
       if (!isDay(a.data) || !isHour(a.hora)) return bad("data_ou_hora_invalida");
-      return proposed(await tools.proposeMove({ upcoming: i, date: a.data, time: a.hora }));
+      return proposed(await tools.proposeMove({ upcoming: i, date: a.data, time: a.hora }), input.pendingProposal);
     }
     case "propor_cancelamento": {
       if (input.levels.cancel === "off") return notDoing;
       const i = appointment(a.horario);
-      return i === null ? bad("horario_invalido") : proposed(await tools.proposeCancel({ upcoming: i }));
+      return i === null ? bad("horario_invalido") : proposed(await tools.proposeCancel({ upcoming: i }), input.pendingProposal);
     }
     case "aceitar_proposta":
       return input.pending ? { end: { kind: "accept" } } : bad("nao_ha_proposta");
@@ -145,8 +152,8 @@ function parseOutput(raw: string, allowedCents: ReadonlySet<number>): AgentOutpu
     return null;
   }
   if (v.kind === "silent") return { kind: "silent" };
-  if (v.kind === "handoff" && typeof v.reason === "string" && REASONS.has(v.reason))
-    return { kind: "handoff", reason: v.reason as HandoffReason };
+  // Pedir uma pessoa nunca é falha: motivo fora da lista vira "não sei"
+  if (v.kind === "handoff") return { kind: "handoff", reason: REASONS.has(v.reason as string) ? (v.reason as HandoffReason) : "nao_sei" };
   if ((v.kind === "reply" || v.kind === "misunderstood") && typeof v.text === "string") {
     const text = guardReply(v.text, allowedCents);
     return text ? { kind: v.kind, text } : null;

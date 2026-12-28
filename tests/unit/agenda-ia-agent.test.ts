@@ -83,6 +83,21 @@ describe("agente da agenda", () => {
     expect((await run([call("responder", { kind: "reply", text: "Marquei para você!" })])).output.kind).toBe("failed");
   });
 
+  it("não pergunta de novo a mesma proposta: devolve ao modelo para aceitar ou responder", async () => {
+    const same = { kind: "cancel" as const, appointmentId: "x", from: "y" };
+    const r = await run([call("propor_agendamento", { servicos: [1], data: "2030-05-15", hora: "10:00" }), call("aceitar_proposta")], {
+      pending: "Posso confirmar?",
+      pendingProposal: same,
+    });
+    expect(JSON.stringify(r.sent[1]!.messages)).toContain("ja_perguntada");
+    expect(r.output.kind).toBe("accept");
+  });
+
+  it("motivo que não existe vira 'não sei' em vez de falha", async () => {
+    const r = await run([call("responder", { kind: "handoff", reason: "desconto" })]);
+    expect(r.output).toEqual({ kind: "handoff", reason: "nao_sei" });
+  });
+
   it("depois de 3 consultas, só deixa responder", async () => {
     const c = () => call("ver_horarios", { servicos: [1] });
     const r = await run([c(), c(), c(), call("responder", { kind: "handoff", reason: "nao_sei" })]);

@@ -114,6 +114,7 @@ export async function play(
         windowDays: 30,
         waitlistOn: true,
         pending: pending && proposalText(pending, names(pending), NOW),
+        pendingProposal: pending,
         history,
         text: said,
       };

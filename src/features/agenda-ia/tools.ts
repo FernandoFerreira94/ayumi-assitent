@@ -62,7 +62,7 @@ export const AGENDA_TOOL_DEFS: Anthropic.Tool[] = [
   },
   {
     name: "aceitar_proposta",
-    description: "Só quando há proposta aguardando resposta e a pessoa aceitou sem mudar nada.",
+    description: "Só quando há proposta aguardando resposta e a pessoa aceitou o mesmo serviço, dia e hora, com as palavras que for.",
     input_schema: { type: "object", properties: {} },
   },
   {
