@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { confirmaConferencia } from "./conferencia";
 
 test("pendências vazia mostra 'Tudo em dia' e a agenda não mostra selo", async ({ page }) => {
   await page.goto("/agenda");
@@ -61,7 +62,7 @@ test("pediu para remarcar pelo link: o horário pedido já vem selecionado e ace
   await expect(card.getByRole("button", { name: "Confirmar", exact: true })).toHaveCount(0);
   await expect(card.getByRole("button", { name: /^Manter .* às 09:00$/ })).toBeVisible();
   await card.getByRole("button", { name: /^Aceitar .* às 12:00$/ }).click();
-  await card.getByRole("button", { name: "Remarcar", exact: true }).first().click();
+  await confirmaConferencia(page, "Remarcar");
   await expect(page.getByText(/^Remarcado para/)).toBeVisible();
   const [a] = await sql`select status, starts_at from appointments where id = ${id}`;
   await sql.end();

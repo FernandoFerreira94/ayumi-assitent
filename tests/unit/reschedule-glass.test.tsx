@@ -37,22 +37,32 @@ const reply = (d: object) => load.mockResolvedValue({ ok: true, data: { pref, du
 const btn = (name: RegExp | string) => screen.getByRole("button", { name });
 const no = (name: RegExp) => expect(screen.queryByRole("button", { name })).toBeNull();
 const show = (props: object = {}) =>
-  render(<RescheduleOptions id="a1" clientName="Ana Souza" current={{ date: "2030-01-09", time: "09:00" }} inSheet {...props} />);
+  render(<RescheduleOptions id="a1" clientName="Ana Souza" servico="Escova" current={{ date: "2030-01-09", time: "09:00" }} inSheet {...props} />);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useFakeTimers({ toFake: ["performance"] });
   act(() => setGlass(true));
   reply({});
 });
-afterEach(() => act(() => setGlass(false)));
+afterEach(() => {
+  act(() => setGlass(false));
+  vi.useRealTimers();
+});
 
 describe("pedido de remarcar em vidro", () => {
   it("aceita o horário pedido, que não aparece de novo entre os chips", async () => {
     resched.mockResolvedValue({ ok: true, data: { sync: { status: "off" }, moved: true, notice: null } });
     show();
     fireEvent.click(await screen.findByRole("button", { name: "Aceitar Qui 10/01 às 12:00" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Remarcar" }));
-    await waitFor(() => expect(resched).toHaveBeenCalledWith("a1", "2030-01-10", "12:00", 60, false, undefined));
+    const tela = await screen.findByRole("alertdialog", { name: "Remarcar para este horário?" });
+    expect(tela).toHaveTextContent("qua 09/01, 09:00");
+    act(() => void vi.advanceTimersByTime(500));
+    fireEvent.click(screen.getByRole("button", { name: "Remarcar" }));
+    const seen = new Date("2030-01-09T09:00:00-03:00").toISOString();
+    await waitFor(() =>
+      expect(resched).toHaveBeenCalledWith("a1", "2030-01-10", "12:00", 60, false, undefined, false, undefined, seen),
+    );
     no(/^Qui 10\/01\s*12:00$/);
   });
 

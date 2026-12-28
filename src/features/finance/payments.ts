@@ -6,6 +6,7 @@ type Row = {
   status: string;
   priceCents: number;
   clientName: string;
+  clientOptedOut?: boolean;
   serviceName: string;
   paidAt: Date | null;
   paymentMethod: PaymentMethod | null;
@@ -21,6 +22,8 @@ export type PaymentItem = {
   id: string;
   startsAt: Date;
   clientName: string;
+  /** Respondeu SAIR: a folha não oferece o aviso */
+  optedOut?: boolean;
   serviceName: string;
   priceCents: number;
   payment: PaymentView;
@@ -42,6 +45,7 @@ export function splitPayments(rows: Row[]) {
       id: r.id,
       startsAt: r.startsAt,
       clientName: r.clientName,
+      optedOut: r.clientOptedOut,
       serviceName: r.serviceName,
       priceCents: r.priceCents,
       payment: paymentView(r),

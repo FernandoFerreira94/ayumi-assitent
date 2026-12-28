@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 test.use({ pilula: true });
@@ -24,7 +24,7 @@ async function marcaHorario(page: Page) {
   await page.goto(`/calendario?d=${addDays(todayStr(), 2)}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   await preencheAgendar(page, { cliente: /Ana Lima/, servicos: [/Escova/], hora: "09:00" });
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 }

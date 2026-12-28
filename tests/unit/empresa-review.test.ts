@@ -250,6 +250,8 @@ describe("8. remarcar usa a agenda de quem atende", () => {
     const noOffer = Object.assign(Promise.resolve([row]), { orderBy: () => ({ limit: async () => [] }) });
     const tx = { select: () => ({ from: () => ({ where: () => noOffer }) }) };
     h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn(tx));
+    // A primeira leitura é a lista de profissionais (nome no resumo): salão sem equipe
+    h.withTenant.mockResolvedValueOnce([]);
     const { loadRescheduleOptions } = await import("@/features/appointments/actions");
     expect(await loadRescheduleOptions(ID)).toMatchObject({ ok: true });
     expect(h.getHours).toHaveBeenCalledWith(tx, "prof-2");
@@ -316,7 +318,11 @@ describe("10. pacotes no agendar: valor só para a dona (pendente leva o preço 
   });
   const load = async () => {
     h.packageList.mockResolvedValue([pkg("pago", false), pkg("pendente", true)]);
-    const tx = { selectDistinct: () => ({ from: () => ({ where: async () => [] }) }) };
+    // O recorte de clientes tem teste próprio (db/conferencia-agendar); aqui só o valor
+    h.inScope.mockResolvedValue(true);
+    const linhas = () => Object.assign(Promise.resolve([]), { orderBy: async () => [] });
+    const vazio = () => ({ from: () => ({ where: linhas }) });
+    const tx = { selectDistinct: vazio, select: vazio };
     h.withTenant.mockImplementation(async (_t: string, fn: (tx: unknown) => unknown) => fn(tx));
     const { loadClientPackages } = await import("@/features/wallet/actions");
     const r = await loadClientPackages(ID);

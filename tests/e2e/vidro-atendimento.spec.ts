@@ -61,7 +61,7 @@ async function abrir(page: Page) {
   return acoes;
 }
 
-test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botão", async ({ page, context }, info) => {
+test("Cancelar mostra o resumo em uma folha e só cancela no último botão", async ({ page, context }) => {
   await semWebGL2(context);
   await estudio(context);
   const acoes = await abrir(page);
@@ -69,42 +69,24 @@ test("Cancelar pergunta em uma folhinha que fecha sozinha e só cancela no botã
   await expect(acoes.getByRole("button", { name: "Faltou" })).toBeDisabled();
 
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  const pergunta = page.getByRole("alertdialog", { name: "Cancelar o horário de Maria Souza às 14:00?" });
+  const pergunta = page.getByRole("alertdialog", { name: "Cancelar este horário?" });
   await expect(pergunta.getByRole("button", { name: "Voltar" })).toBeFocused();
+  await expect(pergunta).toContainText("Maria Souza");
+  await expect(pergunta).toContainText("O horário fica livre.");
   // Inteira na tela
   await expect(pergunta).toBeInViewport({ ratio: 1 });
-  // Sem cobrir o botão de onde nasceu
-  const semCobrir = () => expect(async () => {
-    const folhinha = (await page.locator(".folhinha").boundingBox())!;
-    const botao = (await acoes.getByRole("button", { name: "Cancelar" }).boundingBox())!;
-    expect(Math.max(botao.y - (folhinha.y + folhinha.height), folhinha.y - (botao.y + botao.height))).toBeGreaterThanOrEqual(0);
-  }).toPass({ timeout: 5000 });
-  await semCobrir();
-  // No celular, em tela baixa e com o botão no meio dela, não cabe inteira de nenhum lado: encolhe, sem cobrir e
-  // com tudo ao alcance. A tela é forçada porque a altura da ficha muda com o texto da data
-  if (info.project.name === "iphone-15") {
-    await page.setViewportSize({ width: 393, height: 500 });
-    await acoes.getByRole("button", { name: "Cancelar" }).evaluate((el) => {
-      let rola = el.parentElement!;
-      while (rola.scrollHeight <= rola.clientHeight || !/auto|scroll/.test(getComputedStyle(rola).overflowY)) rola = rola.parentElement!;
-      rola.scrollTop += el.getBoundingClientRect().top - 230;
-    });
-    await expect(page.locator(".folhinha[data-justa]")).toBeVisible();
-    await semCobrir();
-    // Nessa altura ela pode rolar por dentro (último caso da Folhinha): o "Voltar" precisa ser alcançável, não estar à vista
-    const voltar = pergunta.getByRole("button", { name: "Voltar" });
-    await voltar.scrollIntoViewIfNeeded();
-    await expect(voltar).toBeInViewport({ ratio: 0.9 });
-  }
-  await expect.poll(async () => (await new AxeBuilder({ page }).include(".folhinha").analyze()).violations.map((v) => v.id)).toEqual([]);
-  // Esc fecha só a pergunta: a ficha continua aberta
+  await expect
+    .poll(async () => (await new AxeBuilder({ page }).include('[role="alertdialog"]').analyze()).violations.map((v) => v.id))
+    .toEqual([]);
+  // Esc fecha só o resumo: a ficha continua aberta
   await page.keyboard.press("Escape");
   await expect(pergunta).toHaveCount(0);
   await expect(acoes.getByRole("button", { name: "Cancelar" })).toBeFocused();
 
   await acoes.getByRole("button", { name: "Cancelar" }).click();
-  // No vidro é de segurar; dois toques também confirmam
+  // No vidro é de segurar; dois toques também confirmam. O resumo ignora toques nos primeiros 500 ms
   await pergunta.getByRole("button", { name: /Segure para cancelar horário/ }).click();
+  await page.waitForTimeout(600);
   await pergunta.getByRole("button", { name: /Toque de novo para cancelar/ }).click();
   await expect(page.getByText(/cancelado/i).first()).toBeVisible();
 });

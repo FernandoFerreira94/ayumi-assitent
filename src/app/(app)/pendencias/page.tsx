@@ -72,9 +72,11 @@ export default async function PendenciasPage() {
         clientId={r.clientId}
         clientName={r.clientName}
         clientPhone={phoneLabel(r.clientPhone)}
+        optedOut={r.clientOptedOut}
         serviceId={r.serviceId}
         serviceName={r.serviceName}
         price={formatBRL(r.priceCents)}
+        professionalId={r.professionalId}
         status={r.status}
         cancelAskedAt={r.cancelAskedAt}
         payment={paymentView(r)}

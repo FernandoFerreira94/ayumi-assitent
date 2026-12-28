@@ -21,10 +21,11 @@ const template = {
   preview: "",
   services: [],
 };
+const client = vi.hoisted(() => ({ optedOut: false }));
 vi.mock("@/features/wallet/actions", () => ({
   loadPackageTemplates: () => Promise.resolve({ ok: true, data: { templates: [template], validDays: 90 } }),
   loadClientPackages: () =>
-    Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [] } }),
+    Promise.resolve({ ok: true, data: { packages: [], boughtTemplateIds: [], pendingServiceIds: [], creditCents: 0, optedOut: client.optedOut } }),
   loadRunningPromotions: () => Promise.resolve({ ok: true, data: [] }),
   sellPackageAction: vi.fn(),
   packageLinkShortcutsAction: vi.fn(),
@@ -92,6 +93,7 @@ function open(over: { time?: string } = {}) {
 let clock = 0;
 beforeEach(() => {
   vi.clearAllMocks();
+  client.optedOut = false;
   payoutNow.value = { kind: "mercadopago" };
   payoutNow.pending = false;
   // a busca do payout é guardada por 20 s: cada teste avança o relógio para começar do zero
@@ -192,6 +194,18 @@ describe("link só com Mercado Pago ativo", () => {
     expect(screen.queryByRole("button", { name: "Agendar um dia" })).not.toBeInTheDocument();
   });
 
+  it("cliente que pediu SAIR: sem link, e a folha diz o motivo", async () => {
+    client.optedOut = true;
+    await toReview();
+    await waitFor(() => expect(packageSale()).toMatchObject({ via: "paid", method: "pix" }));
+    fireEvent.click(screen.getByRole("button", { name: /Pagamento do pacote/ }));
+    const folha = await screen.findByRole("dialog", { name: "Pagamento do pacote" });
+    expect(folha).toHaveTextContent("Pediu para não receber mensagens. Nada vai no WhatsApp");
+    expect(folha).not.toHaveTextContent("conecte o Mercado Pago");
+    expect(screen.queryByRole("button", { name: "Mandar link" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Agendar um dia" })).not.toBeInTheDocument();
+  });
+
   it("conta do Mercado Pago desconectada também não oferece link", async () => {
     payoutNow.value = { kind: "mercadopago_off" };
     await toReview();
@@ -217,17 +231,17 @@ describe("link só com Mercado Pago ativo", () => {
   it("enquanto carrega: o Agendar fica desabilitado", async () => {
     payoutNow.pending = true;
     await toReview();
-    expect(screen.getByRole("button", { name: "Agendar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento" })).toBeDisabled();
   });
 
   it("quando a busca falha: Agendar desabilitado e Tentar de novo refaz a busca", async () => {
     payoutNow.value = new Error("falhou");
     await toReview();
     expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Agendar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento" })).toBeDisabled();
     payoutNow.value = { kind: "mercadopago" };
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Agendar" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Confirmar agendamento" })).toBeEnabled());
   });
 
   it("quando a busca falha: avisa e fica sem link", async () => {
@@ -285,7 +299,7 @@ describe("Sinal acompanha o total", () => {
     await discount("50");
     expect(deposit()).toBe("50,00");
     expect(screen.getByText(/O sinal de .* é maior que o total/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Agendar", hidden: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento", hidden: true })).toBeDisabled();
   });
 
   it("o já recebido não muda; acima do total avisa e bloqueia o Agendar", async () => {
@@ -294,7 +308,7 @@ describe("Sinal acompanha o total", () => {
     await discount("80");
     expect(deposit()).toBe("24,00");
     expect(screen.getByText(/O sinal de .* é maior que o total/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Agendar", hidden: true })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Confirmar agendamento", hidden: true })).toBeDisabled();
   });
 });
 

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 async function prepara(page: Page) {
@@ -49,7 +50,7 @@ async function agenda(page: Page, dia: string, hora: string, pago: boolean | "si
     await s.getByRole("button", { name: "Pix" }).click();
     await s.getByRole("button", { name: "Marcar como pago" }).click();
   }
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 }
@@ -154,9 +155,11 @@ test("cancelar o que já foi pago vira crédito, que dá para devolver na ficha"
   await agenda(page, dia, "10:00", true);
   await page.getByRole("button", { name: /Bia Souza, Escova, 10:00/ }).click();
   await page.getByRole("button", { name: "Cancelar" }).click();
-  // Horário futuro: pergunta se avisa a cliente (a dona escolhe; nada vai marcado)
-  await page.getByRole("checkbox", { name: "Avisar o cliente no WhatsApp" }).check();
-  await page.getByRole("button", { name: "Cancelar horário" }).click();
+  // Horário futuro: o resumo diz o destino do pago e oferece o aviso (a dona escolhe; nada vai marcado)
+  const pergunta = page.getByRole("alertdialog", { name: "Cancelar este horário?" });
+  await expect(pergunta).toContainText(/R\$\s80,00 viram crédito para Bia/);
+  await pergunta.getByRole("checkbox", { name: "Avisar Bia no WhatsApp" }).check();
+  await confirmaConferencia(page, "Cancelar horário", pergunta);
   // com 24 h ou mais de antecedência, tudo vira crédito (Ajustes > Pagamentos)
   await expect(page.getByText(/Agendamento cancelado\. R\$\s80,00 virou crédito do cliente/)).toBeVisible();
 
