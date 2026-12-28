@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { appointments, clientLedger, clients, depositProofs, paymentsOnline, services } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
 import { paidCentsOf } from "@/features/wallet/core";
+import { paidSales, payMethodOf } from "@/features/sales/core";
 import { chargeKind, ledgerSource, type LedgerRow, type PayMove } from "./statement-rules";
 
 /**
@@ -83,6 +84,27 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
     };
   });
 
+  // Venda de produtos: só a parte dos produtos (a do serviço já veio do extrato acima)
+  for (const v of await paidSales(tx, [from, to]))
+    moves.push({
+      id: `v:${v.id}`,
+      kind: "paid",
+      source: "sale",
+      method: payMethodOf(v.method),
+      cents: v.cents,
+      at: v.paidAt,
+      clientId: v.clientId ?? "",
+      clientName: v.clientName ?? "Venda avulsa",
+      appointmentId: null,
+      service: v.summary,
+      startsAt: null,
+      restCents: null,
+      expiresAt: null,
+      reason: null,
+      proofId: null,
+      saleId: v.id,
+    });
+
   // Mercado Pago: a cobrança mais nova de cada horário, sem pagamento, que valeu em algum momento do mês
   const charges = await tx
     .selectDistinctOn([paymentsOnline.appointmentId], {
@@ -93,7 +115,7 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
       createdAt: paymentsOnline.createdAt,
       expiresAt: paymentsOnline.expiresAt,
       appointmentId: paymentsOnline.appointmentId,
-      clientId: paymentsOnline.clientId,
+      clientId: clients.id,
       clientName: clients.name,
       startsAt: appointments.startsAt,
       apptStatus: appointments.status,
@@ -125,7 +147,7 @@ export async function loadStatement(tx: Tx, [from, to]: [Date, Date], now = new 
       expiresAt: c.expiresAt,
       reason: null,
       proofId: null,
-      chargeKind: c.chargeKind,
+      chargeKind: c.chargeKind as Exclude<typeof c.chargeKind, "sale">,
     });
   }
 

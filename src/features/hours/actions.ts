@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { professionals } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { canAs, ownAgendaId } from "@/features/team/permissions";
+import { canAs, hoursAgendaId } from "@/features/team/permissions";
 import { writableOrReadOnly } from "@/lib/writable";
 import { saveHours } from "./core";
 import { weekFromForm } from "./form";
@@ -16,12 +16,12 @@ export async function saveWorkingHours(_prev: ActionResult | null, fd: FormData)
   const me = await writableOrReadOnly();
   if (!me.ok) return fail("ACCOUNT_READ_ONLY");
   const { tenantId } = me;
-  // Profissional edita o próprio expediente; dona e gerente, o da profissional padrão (como sempre) ou, pela folha
+  // Cada login edita o expediente da agenda ligada a ele (sem agenda, o da profissional padrão) ou, pela folha
   // da equipe (`professional-id`), o de uma profissional do salão
   const picked = fd.get("professional-id");
   if (picked != null && (typeof picked !== "string" || !UUID.test(picked))) return fail("VALIDATION");
   if (picked && !canAs(me, "team.manage")) return fail("FORBIDDEN");
-  const professionalId = picked || ownAgendaId(me);
+  const professionalId = picked || hoursAgendaId(me);
   if (!canAs(me, "agenda.edit", professionalId)) return fail("FORBIDDEN");
   const parsed = weekFromForm(fd);
   if (!parsed.ok) return parsed;

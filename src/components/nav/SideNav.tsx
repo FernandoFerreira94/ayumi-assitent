@@ -11,6 +11,7 @@ import { Vidro } from "@/components/ui/Vidro";
 import { seguirVidro } from "@/components/ui/seguirVidro";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
 import type { Role } from "@/features/team/permissions";
+import { openSell } from "@/features/sales/ui/open";
 import { openSearch } from "@/features/search/open";
 import { useMediaQuery } from "@/lib/use-media";
 import { NovoVidro, PainelVidro } from "./MenuVidro";
@@ -67,7 +68,6 @@ export function SideNav({
   whatsapp = "unavailable",
   calendar = false,
   locationOn = false,
-  hasAddress = true,
   collapsed: initialCollapsed = false,
   supportUnread = 0,
   version,
@@ -89,7 +89,6 @@ export function SideNav({
   /** Calendário ligado (Google ou iPhone) e localização do aparelho ligada: os 2 ✓/✕ do botão Conexões. */
   calendar?: boolean;
   locationOn?: boolean;
-  hasAddress?: boolean;
   /** Menu recolhido (só ícones) a partir de 1280 px; lembrado num cookie, lido no servidor. */
   collapsed?: boolean;
   /** Respostas do suporte não lidas (número no item do menu do avatar). */
@@ -250,6 +249,12 @@ export function SideNav({
           N
         </kbd>
       </button>
+      <button type="button" className="sidenav-link sidenav-search" title="Vender ou cobrar" onClick={() => openSell({ pickNow: true })}>
+        <Icon name="coins" size={22} className="sidenav-icon" />
+        <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
+          Vender ou cobrar
+        </span>
+      </button>
       <div ref={listRef} className="sidenav-scroll">
         {glass ? (
           // A gota mede e corre sobre a lista inteira, não só sobre a parte à vista
@@ -265,7 +270,7 @@ export function SideNav({
         )}
       </div>
       <div className="sidenav-foot">
-        <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} hasAddress={hasAddress} />
+        <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} />
         <button
           type="button"
           title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}

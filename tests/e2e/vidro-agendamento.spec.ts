@@ -93,15 +93,19 @@ test("cadastra o Pix, liga o sinal e tudo fica depois de recarregar", async ({ p
   await page.waitForTimeout(3000);
   await noSideScroll(page);
 
-  await card(page).getByRole("button", { name: "Cadastrar" }).click();
-  const sheet = page.getByRole("dialog", { name: "Meu Pix" });
-  await sheet.getByLabel("Chave Pix").fill("maria@studio.com");
-  await noSideScroll(page);
+  // A chave se cadastra em Pagamentos; o voltar traz de volta ao link
+  await card(page).getByRole("link", { name: /^Escolher como você recebe/ }).click();
+  await expect(page).toHaveURL(/\/pagamentos\?aba=configurar&de=link/);
+  await page.getByRole("button", { name: /^Chave Pix/ }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Chave Pix do estabelecimento").fill("maria@studio.com");
   await shot(page, "folha-pix");
-  await sheet.getByRole("button", { name: "Salvar e usar" }).click();
+  await sheet.getByRole("button", { name: "Salvar pagamentos" }).click();
   await expect(sheet).toBeHidden();
-  await expect(card(page).getByRole("button", { name: /^Meu Pix\. Em uso\./ })).toBeVisible();
-  await expect(card(page).getByText("Em uso", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: /^Voltar/ }).or(page.getByRole("link", { name: /^Voltar/ })).first().click();
+  await expect(page).toHaveURL(/\/ajustes\/agendamento/);
+  await expect(card(page).getByRole("link", { name: /^Mudar como você recebe: Meu Pix/ })).toBeVisible();
+  await noSideScroll(page);
 
   await card(page).getByRole("radio", { name: "Sinal de 30%" }).click();
   await expect.poll(async () => (await sql`select public_deposit from tenants where id = ${id}`)[0].public_deposit).toBe(true);
@@ -111,7 +115,7 @@ test("cadastra o Pix, liga o sinal e tudo fica depois de recarregar", async ({ p
   await page.reload();
   await expect(card(page).getByRole("radio", { name: "Sinal de 30%" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "30 dias" })).toBeChecked();
-  await expect(card(page).getByRole("button", { name: /^Meu Pix\. Em uso\./ })).toBeVisible();
+  await expect(card(page).getByRole("link", { name: /^Mudar como você recebe: Meu Pix/ })).toBeVisible();
   await noSideScroll(page);
   await shot(page, "tela", true);
   expect(errors).toEqual([]);

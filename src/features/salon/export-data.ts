@@ -5,10 +5,18 @@ import { loadAgentConfig } from "@/features/agenda-ia/config";
 import { LEVEL_LABEL } from "@/features/agenda-ia/config-rules";
 import { receivedCents, serviceLabel } from "@/features/appointments/core";
 import { PAYOUT_LABEL } from "@/features/team/payout";
+import { paidSales, payMethodOf } from "@/features/sales/core";
 import { toCsv, toCsvGrid } from "./export-csv";
 import { buildDespesasDemonstrativo } from "./export-demonstrativo";
 
-export type ExportFiles = { clientes: string; agendamentos: string; despesas: string; equipe: string; agendaAutomatica: string | null };
+export type ExportFiles = {
+  clientes: string;
+  agendamentos: string;
+  despesas: string;
+  equipe: string;
+  vendas: string;
+  agendaAutomatica: string | null;
+};
 
 /** Planilhas CSV só com os dados deste estúdio (LGPD, portabilidade). A da Agenda automática só vem se houver uso. */
 export async function exportTenantData(tenantId: string, now = new Date()): Promise<ExportFiles> {
@@ -55,6 +63,7 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         })
         .from(professionals)
         .orderBy(asc(professionals.position), asc(professionals.createdAt)),
+      vendas: await paidSales(tx, [new Date(0), new Date("9999-01-01")]),
       ia: await loadAgentConfig(tx, tenantId),
       iaMsgs: [
         ...(await tx
@@ -96,6 +105,17 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
   const reais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
   return {
     clientes: toCsv(data.cli, ["nome", "telefone", "email", "observacoes"]),
+    // Só a parte dos produtos; a do serviço já está nos agendamentos
+    vendas: toCsv(
+      data.vendas.map((v) => ({
+        data: v.paidAt.toISOString(),
+        cliente: v.clientName ?? "Venda avulsa",
+        produtos: v.summary,
+        valor: reais(v.cents),
+        forma: payMethodOf(v.method),
+      })),
+      ["data", "cliente", "produtos", "valor", "forma"],
+    ),
     agendamentos: toCsv(
       data.ag.map((a) => ({
         inicio: a.inicio.toISOString(),
@@ -143,7 +163,9 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         note: d.nota,
       })),
       categories: data.cats,
-      receitaCents: receivedCents(data.ag.map((a) => ({ priceCents: a.valorCentavos, status: a.status }))),
+      receitaCents:
+        receivedCents(data.ag.map((a) => ({ priceCents: a.valorCentavos, status: a.status }))) +
+        data.vendas.reduce((t, v) => t + v.cents, 0),
     }),
   };
 }

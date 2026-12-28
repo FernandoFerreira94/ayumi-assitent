@@ -73,7 +73,7 @@ describe("passo do bloqueio", () => {
 });
 
 describe("pendência nas conexões", () => {
-  const base = { whatsapp: "open" as const, calendar: true, push: "on" as const, location: true, hasAddress: true };
+  const base = { whatsapp: "open" as const, calendar: true, push: "on" as const, location: true };
 
   it("só existe onde há o que ativar, e conta quando desligado", () => {
     expect(connectionItems(base)).toHaveLength(4);

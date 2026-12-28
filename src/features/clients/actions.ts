@@ -428,6 +428,18 @@ function toItem(e: HistoryEvent, now: Date): HistoryItem {
       amountTone: null,
     };
   }
+  if (e.type === "sale") {
+    return {
+      ...base,
+      kind: "money",
+      title: e.summary,
+      detail: `${METHOD_LABEL[e.method]} · venda de produtos`,
+      badge: null,
+      tags: [],
+      amount: `+${formatBRL(e.amountCents)}`,
+      amountTone: "ok",
+    };
+  }
   const sign = moneySign(e.kind);
   const detail = [
     e.method ? METHOD_LABEL[e.method] : null,

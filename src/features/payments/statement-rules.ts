@@ -7,7 +7,7 @@ import { addDays, todayStr } from "@/lib/dates";
 
 export type MoveKind = "paid" | "waiting" | "expired" | "refund";
 /** De onde veio: Mercado Pago, comprovante conferido, marcado à mão, baixa ao concluir, pacote, crédito avulso, Pix próprio pedido. */
-export type MoveSource = "mercadopago" | "proof" | "manual" | "done" | "package" | "credit" | "pix_key";
+export type MoveSource = "mercadopago" | "proof" | "manual" | "done" | "package" | "credit" | "pix_key" | "sale";
 export type PayMethod = "pix" | "cartao" | "dinheiro";
 
 export type PayMove = {
@@ -30,6 +30,8 @@ export type PayMove = {
   reason: string | null;
   /** Comprovante aceito do horário (imagem em /api/deposit-proofs/<id>, some em 90 dias). */
   proofId: string | null;
+  /** Só na venda de produtos (`source: "sale"`), para abrir o detalhe dela. */
+  saleId?: string;
   /** Aguardando/vencido pelo Mercado Pago: era o link do sinal ou o do restante (ausente = sinal). */
   chargeKind?: "deposit" | "balance" | "package" | "package_balance";
 };
@@ -175,6 +177,7 @@ export function methodLabel(m: PayMove): string {
 
 /** O que é o movimento, para o subtítulo do detalhe. */
 export function moveTitle(m: PayMove): string {
+  if (m.source === "sale") return "Venda de produtos";
   if (m.kind === "refund") return m.source === "mercadopago" ? "Estorno no Mercado Pago" : "Devolvido ao cliente";
   const isBalance = m.chargeKind === "balance" || m.chargeKind === "package_balance";
   const what = isBalance ? "restante" : "sinal";
@@ -189,7 +192,8 @@ export function moveTitle(m: PayMove): string {
 }
 
 /** Ação principal do detalhe pela situação. */
-export function moveAction(m: PayMove): "resend" | "proof" | "agenda" | "client" {
+export function moveAction(m: PayMove): "resend" | "proof" | "agenda" | "client" | "sale" {
+  if (m.source === "sale") return "sale";
   if ((m.kind === "waiting" || m.kind === "expired") && m.source === "mercadopago" && m.appointmentId) return "resend";
   if (m.source === "proof") return "proof";
   return m.appointmentId ? "agenda" : "client";
