@@ -1341,6 +1341,7 @@ export function listDay(tx: Tx, [from, to]: [Date, Date], professionalId?: strin
       clientId: clients.id,
       clientName: clients.name,
       clientPhone: clients.phoneE164,
+      clientOptedOut: sql<boolean>`${clients.optedOutAt} is not null`,
       serviceId: appointments.serviceId,
       serviceName: serviceLabel,
       serviceColor: services.color,

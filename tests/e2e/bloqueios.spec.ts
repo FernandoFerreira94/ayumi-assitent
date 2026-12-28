@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { todayStr } from "../../src/lib/dates";
 
 /** Mês que vem (YYYY-MM): os dias 5 a 14 dele estão sempre no futuro. */
@@ -87,7 +87,7 @@ test("com cliente marcado, avisa quem é; bloqueia e o atendimento continua", as
   await page.goto(`/calendario?d=${on(6)}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   await preencheAgendar(page, { cliente: /Ana Lima/, servicos: [/Escova/], hora: "10:00" });
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
 
   const sheet = await pickTenDays(page);

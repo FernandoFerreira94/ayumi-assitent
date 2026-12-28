@@ -43,7 +43,7 @@ const base: PlanView = {
   currentPeriodEnd: "2027-01-04T12:00:00.000Z",
   autoAgenda: false,
   courtesyUntil: "2027-01-04T12:00:00.000Z",
-  offer: { fullCents: 3990, discountedCents: 3391 },
+  offer: { fullCents: 3990, discountedCents: 3192 },
   discountFullCents: null,
   readOnlyUntil: "2027-04-04T12:00:00.000Z",
   trialEndsAt: "2027-01-07T12:00:00.000Z",
@@ -84,7 +84,7 @@ describe("Meu plano no app do iPhone", () => {
   });
 
   for (const [store, android] of [["iPhone", false], ["Android", true]] as const) {
-    it(`${store}: cancelar sem preço em nenhuma etapa; desconto só citado no Android`, async () => {
+    it(`${store}: cancelar sem preço em nenhuma etapa; proposta de desconto só no Android`, async () => {
       const animate = Element.prototype.animate;
       Element.prototype.animate = vi.fn(() => ({ onfinish: null, cancel: vi.fn(), updatePlaybackRate: vi.fn() })) as unknown as typeof animate;
       vi.mocked(actions.cancelSubscriptionAction).mockResolvedValue({
@@ -101,13 +101,14 @@ describe("Meu plano no app do iPhone", () => {
         fireEvent.pointerDown(hold, { button: 0 });
         fireEvent.pointerUp(hold);
       }
-      await userEvent.click(await screen.findByRole("button", { name: "Quero ouvir a proposta" }));
-      clean();
-      expect(document.body.textContent).toContain("7 dias grátis");
-      if (android) expect(document.body.textContent).toContain("15% de desconto na próxima mensalidade");
-      else expect(document.body.textContent).not.toMatch(/desconto|15%/);
-      await userEvent.click(screen.getByRole("button", { name: "Continuar com o cancelamento" }));
+      if (android) {
+        await userEvent.click(await screen.findByRole("button", { name: "Quero ouvir a proposta" }));
+        clean();
+        expect(document.body.textContent).toContain("20% de desconto");
+        await userEvent.click(screen.getByRole("button", { name: "Continuar com o cancelamento" }));
+      }
       await screen.findByText("Quer contar o motivo? (opcional)");
+      if (!android) expect(document.body.textContent).not.toMatch(/proposta|desconto|20%/);
       clean();
       Element.prototype.animate = animate;
     });

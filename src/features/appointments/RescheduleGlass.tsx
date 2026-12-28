@@ -3,14 +3,11 @@
 import { useRef, useState, type ReactNode } from "react";
 import { CampoDia } from "@/components/ui/CampoDia";
 import { Botao } from "@/components/ui/Botao";
-import { Drawer } from "@/components/ui/Gaveta";
-import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { RoletaHora, type RoletaRef } from "@/components/ui/RoletaHora";
 import { Vidro } from "@/components/ui/Vidro";
 import { formatDatePref, type DatePref } from "@/features/messaging/date-pref";
 import { todayStr } from "@/lib/dates";
-import { NotifyAsk } from "./NotifyAsk";
 import { dayShort } from "./day-short";
 import type { SlotOption } from "./reschedule-options";
 
@@ -215,50 +212,5 @@ function OtherSlot({ start, onAdd }: { start: { date: string; time: string }; on
         Adicionar
       </Botao>
     </div>
-  );
-}
-
-/** Confirmação de remarcar em folha, por cima do cartão. */
-export function RescheduleConfirm({
-  slot,
-  nested,
-  busy,
-  onConfirm,
-  onBack,
-}: {
-  slot: SlotOption | null;
-  nested: boolean;
-  busy: boolean;
-  onConfirm: (notify: boolean) => void;
-  onBack: () => void;
-}) {
-  const side = useSheetSide();
-  const Root = nested ? Drawer.NestedRoot : Drawer.Root;
-  return (
-    <Root direction={side} repositionInputs={false} open={!!slot} onOpenChange={(o) => !o && !busy && onBack()}>
-      <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/30" />
-        <Drawer.Content
-          aria-describedby={undefined}
-          className={sheetClass(
-            side,
-            "fixed inset-x-0 bottom-0 mx-auto max-w-[520px] rounded-t-3xl px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-4 outline-none",
-            "sheet z-60",
-          )}
-        >
-          <SidePanelClose />
-          <Drawer.Title className="sr-only">Confirmar o novo horário</Drawer.Title>
-          {slot ? (
-            <NotifyAsk
-              title={`Remarcar para ${when(slot)}?`}
-              confirmLabel="Remarcar"
-              busy={busy}
-              onConfirm={onConfirm}
-              onBack={onBack}
-            />
-          ) : null}
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Root>
   );
 }

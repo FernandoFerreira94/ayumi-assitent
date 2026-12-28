@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 /** Serviço e cliente pela interface, como a dona faria. */
@@ -24,7 +25,7 @@ async function agenda(page: Page, dia: string, hora: string) {
   await page.goto(`/calendario?d=${dia}`);
   await page.getByRole("button", { name: "Agendar", exact: true }).first().click();
   await preencheAgendar(page, { cliente: /Ana Lima/, servicos: [/Escova/], hora });
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 }
@@ -38,10 +39,10 @@ test("horário fora da meia hora continua o mesmo ao abrir Remarcar", async ({ p
   const bloco = page.getByRole("button", { name: /Ana Lima, Escova, 09:00/ });
   await bloco.focus();
   await page.keyboard.press("ArrowDown");
-  // Horário novo de quem tem WhatsApp: pergunta se avisa antes de salvar
-  const pergunta = page.getByRole("dialog", { name: "Ana foi para 09:15" });
-  await expect(pergunta.getByText("Avisar Ana do novo horário?")).toBeVisible();
-  await pergunta.getByRole("button", { name: "Confirmar novo horário" }).click();
+  // Horário novo: o resumo aparece antes de salvar, com o aviso desmarcado
+  const resumo = page.getByRole("alertdialog", { name: "Remarcar para este horário?" });
+  await expect(resumo.getByRole("checkbox", { name: "Avisar Ana no WhatsApp" })).not.toBeChecked();
+  await confirmaConferencia(page, "Remarcar", resumo);
   await expect(page.getByText("Ana foi para 09:15")).toBeVisible();
 
   await page.getByRole("button", { name: /Ana Lima, Escova, 09:15/ }).click();
@@ -60,12 +61,13 @@ test("Remarcar pergunta se avisa a cliente ao salvar um horário novo", async ({
   await expect(page.getByRole("switch", { name: "Avisar o cliente no WhatsApp" })).toHaveCount(0);
   await page.getByLabel("Horário").selectOption("12:00");
   await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByRole("alertdialog", { name: "Avisar Ana do novo horário?" })).toBeVisible();
+  const resumo = page.getByRole("alertdialog", { name: "Remarcar para este horário?" });
+  await expect(resumo.getByRole("checkbox", { name: "Avisar Ana no WhatsApp" })).not.toBeChecked();
   // Voltar não salva nada
-  await page.getByRole("button", { name: "Voltar" }).click();
+  await resumo.getByRole("button", { name: "Voltar" }).click();
   await expect(page.getByRole("button", { name: "Salvar" })).toBeVisible();
   await page.getByRole("button", { name: "Salvar" }).click();
-  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await confirmaConferencia(page, "Remarcar");
   await expect(page.getByText("Agendamento atualizado")).toBeVisible();
 });
 
@@ -100,6 +102,8 @@ test("Faltou mostra Desfazer e volta ao status anterior", async ({ page }) => {
   await page.getByRole("button", { name: /Ana Lima, Escova, 10:00/ }).click();
   await expect(page.getByText("Escova · Concluído pelo sistema").first()).toBeVisible();
   await page.getByRole("button", { name: "Faltou" }).click();
+  await expect(page.getByRole("alertdialog", { name: "Marcar que Ana faltou?" })).toBeVisible();
+  await confirmaConferencia(page, "Marcar falta");
   await expect(page.getByText("Marcado como faltou")).toBeVisible();
   await page.getByRole("button", { name: "Desfazer" }).click();
   // Volta a concluído (o Faltou fecha a ficha; o aviso confirma) e a troca feita pela dona tira o "pelo sistema"

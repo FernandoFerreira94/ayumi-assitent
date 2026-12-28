@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   confirmIdentity: vi.fn(),
   updateStatus: vi.fn(),
+  conferirHorario: vi.fn(),
   deleteClient: vi.fn(),
   setServiceActive: vi.fn(),
   reservedInfo: vi.fn(),
@@ -19,6 +20,9 @@ vi.mock("@/features/native/lock", () => ({ confirmIdentity: m.confirmIdentity, r
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/components/feedback/toast", () => ({ notify: { error: m.error, success: m.success, undoable: m.undoable } }));
 vi.mock("@/features/appointments/actions", () => ({ updateStatus: m.updateStatus, reservedInfo: m.reservedInfo }));
+vi.mock("@/features/conferencia/actions", () => ({ conferirHorario: m.conferirHorario }));
+// A espera de 500 ms da conferência tem teste próprio (conferencia.test.tsx)
+vi.mock("@/lib/use-armado", () => ({ useArmado: () => () => true }));
 vi.mock("@/features/finance/actions", () => ({ editRecurring: vi.fn(), setRecurringStatus: m.setRecurringStatus }));
 vi.mock("@/features/finance/DueDayField", () => ({ DueDayField: () => null }));
 vi.mock("@/features/finance/NewExpenseSheet", () => ({ NewExpenseSheet: () => null, input: "" }));
@@ -74,6 +78,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.confirmIdentity.mockResolvedValue(true);
   m.updateStatus.mockResolvedValue({ ok: true, data: { sync: { status: "off" }, wallet: null, told: false } });
+  m.conferirHorario.mockResolvedValue({
+    ok: true,
+    data: {
+      selo: "selo",
+      wallet: null,
+      horario: {
+        id: "a1", clientId: "c1", clientName: "Maria Souza", service: "Escova", professionalId: null, professional: null,
+        startsAt: "2090-01-10T17:00:00Z", endsAt: "2090-01-10T18:00:00Z", status: "confirmed", priceCents: 9000,
+        paidCents: 0, temPacote: false, baixaCents: 0, awaitingOwner: false, hasPhone: true, cancelNoticeOn: true,
+      },
+    },
+  });
   m.deleteClient.mockResolvedValue({ ok: true });
   m.setServiceActive.mockResolvedValue({ ok: true });
   m.setRecurringStatus.mockResolvedValue({ ok: true });
@@ -137,8 +153,11 @@ describe("cancelar horário", () => {
   const show = (props: object = {}) =>
     render(<ul><AppointmentCard {...({ ...base, ...props } as unknown as React.ComponentProps<typeof AppointmentCard>)} /></ul>);
   const askCancel = () => fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  /** O botão do resumo só liga depois que o resumo carrega. */
   const cancelIt = async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    const confirmar = await screen.findByRole("button", { name: "Cancelar horário" });
+    await waitFor(() => expect(confirmar).toBeEnabled());
+    fireEvent.click(confirmar);
     await settle();
   };
 
@@ -163,7 +182,7 @@ describe("cancelar horário", () => {
     askCancel();
     await cancelIt();
     expect(m.updateStatus).toHaveBeenCalledTimes(1);
-    expect(m.updateStatus).toHaveBeenCalledWith("a1", "cancelled", false);
+    expect(m.updateStatus).toHaveBeenCalledWith("a1", "cancelled", false, "selo");
     expect(screen.queryByRole("button", { name: "Cancelar horário" })).toBeNull();
   });
 
@@ -185,14 +204,15 @@ describe("cancelar horário", () => {
     expect(m.confirmIdentity).not.toHaveBeenCalled();
   });
 
+  // A falha fica dentro do resumo: tentar de novo é tocar outra vez no botão dele
   it("Tentar de novo de um cancelamento que falhou pede outra vez", async () => {
     m.updateStatus.mockResolvedValueOnce({ ok: false, code: "NETWORK" });
     show();
     askCancel();
     await cancelIt();
-    await waitFor(() => expect(m.error).toHaveBeenCalled());
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
     m.confirmIdentity.mockResolvedValue(false);
-    await act(async () => m.error.mock.calls[0]![1]());
+    await cancelIt();
     expect(m.confirmIdentity).toHaveBeenCalledTimes(2);
     expect(m.updateStatus).toHaveBeenCalledTimes(1);
   });

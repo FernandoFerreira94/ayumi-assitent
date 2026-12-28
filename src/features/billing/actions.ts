@@ -14,7 +14,7 @@ import { applyPreapproval, syncAccountPlan } from "./apply";
 import { canBuy } from "./buyable";
 import { countActiveProfessionals } from "./seats";
 import { closureDates } from "./closure";
-import { CourtesyError, grantCourtesy, RETENTION_OFFER_DAYS } from "./courtesy";
+import { CourtesyError } from "./courtesy";
 import { entitlementsFor } from "./entitlements";
 import { canSwitchYearly, chargeStartAt } from "./first-charge";
 import { fullCents } from "./offer";
@@ -23,6 +23,7 @@ import { forTransaction, MpApiError, type BillingGateway, type MpPreapproval } f
 import { cancelOrThrow, expireRow, readLink } from "./preapproval";
 import { billingCollectorId } from "./receiver";
 import { chargeDay } from "./pay-state";
+import { acceptRetentionOffer } from "./retention";
 import { pendingLinkAction } from "./rules";
 import { createMercadoPagoBilling } from "./mercadopago-billing";
 import {
@@ -447,7 +448,7 @@ export async function saveCancelFeedbackAction(input: {
 
 /**
  * Aceitar a proposta ao cancelar. Uma vez por assinatura: o segundo pedido (duplo clique,
- * outra aba, mês seguinte) não concede nada. A cobrança é pausada no MP e a próxima passa a ser daqui a 7 dias.
+ * outra aba, mês seguinte) não concede nada. A data da cobrança não muda; só o valor da próxima.
  */
 export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextPaymentAt: string }>> {
   const me = await requireTenant();
@@ -455,12 +456,7 @@ export async function acceptRetentionOfferAction(): Promise<ActionResult<{ nextP
   const { tenantId } = me;
   if (!(await checkoutOpenFor(tenantId))) return fail("BILLING_UNAVAILABLE");
   try {
-    const r = await grantCourtesy(
-      getDb(),
-      createMercadoPagoBilling(),
-      { tenantId, days: RETENTION_OFFER_DAYS, source: "cancel_offer", reason: "Aceitou a oferta ao cancelar" },
-      new Date(),
-    );
+    const r = await acceptRetentionOffer(getDb(), createMercadoPagoBilling(), tenantId, new Date());
     done();
     return ok({ nextPaymentAt: r.nextPaymentAt.toISOString() });
   } catch (e) {

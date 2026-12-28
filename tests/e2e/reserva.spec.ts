@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaConferencia } from "./conferencia";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 import { weekdayOf } from "../../src/features/hours/slots";
 
@@ -43,7 +44,7 @@ async function agenda(page: Page, cliente: RegExp, dia: string, hora: string, pe
     await expect(s.getByRole("button", { name: "Pedir ao cliente" })).toHaveAttribute("aria-pressed", "true");
     await s.getByRole("button", { name: "Pronto" }).click();
   }
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 }
@@ -123,7 +124,7 @@ test("Cancelar reserva e agendar: sem avisar, a Ana ocupa o horário e a reserva
   await aviso.getByRole("button", { name: "Cancelar reserva e agendar" }).click();
 
   await expect(sheet.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 
@@ -143,7 +144,7 @@ test("arrastar (setas) outro atendimento para cima da reserva abre o aviso; Mant
   await bloco.focus();
   // 15 min para cima encosta na reserva das 09:00 às 10:00: o bloco não fica vermelho, o servidor é quem decide
   await page.keyboard.press("ArrowUp");
-  await page.getByRole("dialog", { name: "Ana foi para 09:45" }).getByRole("button", { name: "Confirmar novo horário" }).click();
+  await confirmaConferencia(page, "Remarcar", page.getByRole("alertdialog", { name: "Remarcar para este horário?" }));
 
   const aviso = page.getByRole("dialog", { name: /Horário reservado para Bia/ });
   await expect(aviso).toBeVisible();
@@ -174,7 +175,7 @@ test("link agendado: o cartão mostra 'Link sai ...' e Mudar dia grava a nova da
   await sinal.getByRole("button", { name: "Escolher dia" }).click();
   await sinal.getByRole("group", { name: "Dia do link" }).getByRole("button", { name: new RegExp(diaMes(primeiro)) }).click();
   await sinal.getByRole("button", { name: "Pronto" }).click();
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 

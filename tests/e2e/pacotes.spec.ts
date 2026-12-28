@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { preencheAgendar } from "./agendar";
+import { confirmaAgendamento, preencheAgendar } from "./agendar";
 import { addDays, todayStr } from "../../src/lib/dates";
 
 /** Prints do UX para o PR (só com PRINTS=pasta). */
@@ -114,12 +114,9 @@ test("criar Pague 3 leve 4, vender na ficha e agendar usando a sessão", async (
   await expect(plano).toContainText(/R\$\s33,75 já pago pelo pacote/);
   await expect(plano.getByRole("switch", { name: "Usar sessão do pacote" })).toBeChecked();
   await shot(page, "pacote-1-agendar");
-  // A mensagem leva só uma linha sutil
-  await page.getByRole("button", { name: /Ver o que Bia recebe no WhatsApp/ }).click();
-  await expect(page.getByText("✨ Sessão 1 de 4 do seu pacote")).toBeVisible();
-  await shot(page, "pacote-2-mensagem");
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  // Sem WhatsApp conectado não há mensagem nem prévia (a linha da sessão é coberta em tests/unit/session-use.test.ts)
+  await expect(page.getByRole("group", { name: "Mensagem no WhatsApp" })).toContainText("Nenhuma mensagem é enviada agora.");
+  await confirmaAgendamento(page);
   await expect(page.getByText("Usou 1 sessão do pacote Pague 3 leve 4 Esmaltação. Restam 3 de 4")).toBeVisible();
 
   // No cartão do atendimento: pelo pacote, sessão 1 de 4

@@ -1,10 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { escolheHora } from "./hora";
 
 /**
  * Preenche o agendar em passos (Para quem? → Qual serviço? → Quando? → Tudo certo?) a partir da folha já aberta.
  * Sem `hora`, o horário já veio escolhido (passo Quando pulado). A hora vai pelo "Outro horário" (seletor livre),
- * que aceita qualquer horário, dentro ou fora das vagas. Para no resumo, sem tocar em Agendar.
+ * que aceita qualquer horário, dentro ou fora das vagas. Para no resumo, sem confirmar.
  */
 export async function preencheAgendar(
   page: Page,
@@ -40,4 +40,12 @@ export async function preencheAgendar(
   }
   await expect(sheet.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
   return sheet;
+}
+
+/** Toca no botão final. Ele ignora toques nos primeiros 500 ms depois de aparecer, então espera antes. */
+export async function confirmaAgendamento(scope: Page | Locator) {
+  const botao = scope.getByRole("button", { name: "Confirmar agendamento" });
+  await expect(botao).toBeEnabled();
+  await new Promise((r) => setTimeout(r, 600));
+  await botao.click();
 }

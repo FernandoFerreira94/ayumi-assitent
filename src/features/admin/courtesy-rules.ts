@@ -19,8 +19,9 @@ export type CourtesyInput = z.infer<typeof courtesySchema>;
 
 export const COURTESY_CHOICES: readonly number[] = ALLOWED_DAYS;
 
-/** 14 → "14 dias", 30 → "1 mês", 60 → "2 meses". */
+/** 14 → "14 dias", 30 → "1 mês", 60 → "2 meses"; 0 é a proposta ao cancelar (só desconto). */
 export function courtesyLabel(days: number): string {
+  if (days === 0) return "Desconto na mensalidade";
   if (days % 30 !== 0) return `${days} dias`;
   const m = days / 30;
   return m === 1 ? "1 mês" : `${m} meses`;

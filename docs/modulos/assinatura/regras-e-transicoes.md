@@ -17,8 +17,9 @@ Pagamento único no Checkout Pro, na conta das assinaturas. `buyPackAction` (só
 
 ## Proposta ao cancelar
 
-- **Quem vê** (`offer.ts#offerFor`): uma vez por conta, só mensal no cartão, em dia, sem cortesia em curso e com a nova cobrança a até 85 dias (o MP cancela a pausa de 90).
-- **Valor:** 7 dias grátis e 15% em uma mensalidade, só sobre o plano, preço final para baixo. Sem coluna nova: `amount_cents` recebe o valor com desconto e `pending_change` guarda a volta ao cheio (`offer.fullCents`), aplicada na primeira cobrança aprovada.
-- **Aceitar** (`courtesy.ts`): baixar o valor no MP, pausar, gravar, nesta ordem (pausada recusa valor novo). Pausa falhou: restaura o valor.
+- **O que é** (27/12/2026): 20% na próxima mensalidade (39,90 → 31,92), só sobre o plano. Sem dias grátis, sem pausa, data igual.
+- **Quem vê** (`offer.ts#offerFor`): uma vez por conta, só mensal no cartão, em dia, sem cortesia em curso e com a cobrança a mais de 24 h (o MP não muda cobrança já gerada). No app do iPhone não aparece.
+- **Aceitar** (`retention.ts`): baixar o valor no MP e gravar. `amount_cents` recebe o valor com desconto e `pending_change` guarda a volta ao cheio (`offer.fullCents`). O uso é uma linha `cancel_offer` de 0 dias (`0175`), que nunca conta como cortesia.
+- **Voltar ao cheio:** a primeira cobrança aprovada sobe o valor no MP (`settlePendingChange`), pelo aviso ou pelo `billing-sync`.
 - **Trocar de plano:** compara valor cheio com valor cheio; subir espera a cobrança com desconto (`BILLING_OFFER_ACTIVE`); descer e desfazer mantêm a volta.
-- **`billing-sync`:** assinatura em dia com valor no MP diferente do gravado é levada ao da linha (pausada sem cortesia é retomada antes); sem cortesia em curso, busca as cobranças e aplica como o aviso faria.
+- **`billing-sync`:** assinatura em dia com valor no MP diferente do gravado é levada ao da linha (pausada sem cortesia é retomada antes).

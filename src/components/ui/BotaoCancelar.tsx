@@ -1,7 +1,6 @@
 "use client";
 
 import { lazy } from "react";
-import { Botao } from "@/components/ui/Botao";
 import { Reserva } from "@/components/ui/Reserva";
 import { useGlass } from "@/features/glass/useGlass";
 
@@ -14,19 +13,30 @@ const SegurarVidro = lazy(() => import("@/components/ui/SegurarVidro"));
 export function BotaoCancelar({
   label,
   busy = false,
+  busyLabel,
+  disabled = false,
   onConfirm,
   className,
 }: {
   label: string;
   busy?: boolean;
+  busyLabel?: string;
+  disabled?: boolean;
   onConfirm: () => void;
   className: string;
 }) {
   const glass = useGlass();
+  // `<button>` comum: o Botao poria vidro claro por cima do vermelho (vale se a peça de segurar não baixar)
   const comum = (
-    <Botao type="button" disabled={busy} onClick={onConfirm} className={`${className} bg-fail text-white`}>
-      {label}
-    </Botao>
+    <button
+      type="button"
+      disabled={busy || disabled}
+      aria-busy={busy}
+      onClick={onConfirm}
+      className={`${className} bg-fail text-white`}
+    >
+      {busy ? (busyLabel ?? label) : label}
+    </button>
   );
   if (!glass) return comum;
   return (
@@ -34,7 +44,8 @@ export function BotaoCancelar({
       <SegurarVidro
         suave
         busy={busy}
-        busyLabel="Cancelando…"
+        busyLabel={busyLabel ?? "Cancelando…"}
+        disabled={disabled}
         againLabel="Toque de novo para cancelar"
         onConfirm={onConfirm}
       >

@@ -98,7 +98,7 @@ d("loadPlanView: teste grátis e só consulta pós-teste (Postgres real)", () =>
   describe("proposta ao cancelar", () => {
     const next = () => new Date(Date.now() + 20 * DAY);
     const offer = { fullCents: 3990 };
-    const discounted = () => admin`update billing_subscriptions set amount_cents = 3391, pending_change = ${admin.json({
+    const discounted = () => admin`update billing_subscriptions set amount_cents = 3192, pending_change = ${admin.json({
       planId: "individual",
       interval: "month",
       autoAgenda: false,
@@ -110,7 +110,7 @@ d("loadPlanView: teste grátis e só consulta pós-teste (Postgres real)", () =>
     it("mensal em dia sem uso: traz os dois valores", async () => {
       await sub("active", next(), "pre-offer");
       expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({
-        offer: { fullCents: 3990, discountedCents: 3391 },
+        offer: { fullCents: 3990, discountedCents: 3192 },
         discountFullCents: null,
       });
     });
@@ -127,7 +127,7 @@ d("loadPlanView: teste grátis e só consulta pós-teste (Postgres real)", () =>
     it("com desconto: cobrado e cheio", async () => {
       await sub("active", next(), "pre-offer");
       await discounted();
-      expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ amountCents: 3391, discountFullCents: 3990 });
+      expect(await view.loadPlanView(T, "x@y.local", ON)).toMatchObject({ amountCents: 3192, discountFullCents: 3990 });
     });
 
     it("cancelada com desconto: mostra o valor cheio", async () => {

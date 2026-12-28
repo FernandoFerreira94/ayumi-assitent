@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { confirmaAgendamento } from "./agendar";
 
 // O sino calcula os horários abertos na hora de renderizar (matchWaitlist); por isso o teste não precisa do worker:
 // basta a entrada estar na lista e o estúdio ter horário livre nos próximos 7 dias.
@@ -45,7 +46,7 @@ test("lista de espera: aviso no sino, Agendar, salvar e a linha some da ficha", 
   // Cliente, serviço e horário já vêm do aviso: cai direto no "Tudo certo?"
   const folha = page.getByRole("dialog", { name: "Novo agendamento" });
   await expect(folha.getByRole("heading", { name: "Tudo certo?" })).toBeVisible();
-  await page.getByRole("button", { name: "Agendar", exact: true }).last().click();
+  await confirmaAgendamento(page);
   await expect(page.getByRole("heading", { name: /Agendado/ })).toBeVisible();
   await page.getByRole("button", { name: "Fechar" }).click();
 

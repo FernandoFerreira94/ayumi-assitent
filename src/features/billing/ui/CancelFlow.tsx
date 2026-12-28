@@ -9,15 +9,13 @@ import { formatBRL } from "@/lib/dates";
 import { confirmIdentity } from "@/features/native/lock";
 import { acceptRetentionOfferAction, cancelSubscriptionAction, saveCancelFeedbackAction } from "../actions";
 import { closureDates } from "../closure";
-import { OFFER_DAYS, OFFER_PERCENT } from "../offer";
+import { OFFER_PERCENT } from "../offer";
 import type { PlanView } from "../view";
 import { CANCEL_REASONS, type CancelReason } from "./cancel-reasons";
 import { PlanSheetShell, Spinner } from "./PlanSheetShell";
 import { fmtPlanDay } from "./status-line";
 
 const HoldCancel = lazy(() => import("./HoldCancel"));
-
-const DAY_MS = 86_400_000;
 
 type Step = "ask" | "invite" | "offer" | "done";
 type Offer = NonNullable<PlanView["offer"]>;
@@ -29,7 +27,7 @@ const main = "btn-tint flex min-h-13 items-center justify-center gap-2 rounded-2
 /**
  * Cancelar numa folha (sem página nova): segurar para confirmar, convite, proposta só para quem quer ouvir e, depois de
  * cancelado, motivo e novidades opcionais. Sem proposta, segurar já cancela. Nos apps da loja (`store`) nada mostra
- * preço, e no iPhone o desconto não é citado.
+ * preço, e no iPhone não há proposta (ela é só desconto).
  * Quem usa troca a `key` a cada abertura: o que a folha mostra é o do momento em que abriu, mesmo que a tela por baixo
  * se atualize depois de aceitar ou cancelar.
  */
@@ -50,16 +48,15 @@ export function CancelFlow({
   nextPaymentAt: string | null;
   /** Proposta que a conta ainda pode receber; null: segurar já cancela. */
   offer: PlanView["offer"];
-  /** Aceitou a proposta: recebe a nova data da cobrança (ISO) e os valores. */
+  /** Aceitou a proposta: recebe a data da próxima cobrança (ISO) e os valores. */
   onStayed: (nextPaymentAt: string, offer: Offer) => void;
   store?: "ios" | "android";
 }) {
   const router = useRouter();
   const [shown] = useState(() => ({
-    offer,
+    offer: store === "ios" ? null : offer,
     usable: new Date(currentPeriodEnd ?? nextPaymentAt ?? Date.now()),
     charge: nextPaymentAt ?? currentPeriodEnd,
-    openedAt: Date.now(),
   }));
   const [step, setStep] = useState<Step>("ask");
   const [usableUntil, setUsableUntil] = useState(shown.usable);
@@ -75,9 +72,7 @@ export function CancelFlow({
   }, [step]);
 
   const purgeAt = closureDates(shown.usable).purgeAt;
-  // Mesma conta do servidor (`offerFor`): os dias grátis depois da próxima cobrança, ou de agora se ela já passou
   const chargeAt = shown.charge ? new Date(shown.charge) : null;
-  const newChargeAt = chargeAt ? new Date(Math.max(chargeAt.getTime(), shown.openedAt) + OFFER_DAYS * DAY_MS) : null;
 
   function close() {
     onOpenChange(false);
@@ -159,15 +154,10 @@ export function CancelFlow({
       title: "Temos uma proposta para você seguir com a gente",
       description: `Quer ouvir antes de ir? Se continuar, a assinatura é cancelada agora e você usa até ${fmtPlanDay(shown.usable)}.`,
     },
-    offer: !store
-      ? { title: `${OFFER_DAYS} dias grátis e ${OFFER_PERCENT}% de desconto`, description: "O desconto vale na próxima mensalidade." }
-      : {
-          title: `${OFFER_DAYS} dias grátis`,
-          description:
-            store === "android"
-              ? `E ainda ${OFFER_PERCENT}% de desconto na próxima mensalidade.`
-              : "Você continua usando tudo sem pagar nada.",
-        },
+    offer: {
+      title: `${OFFER_PERCENT}% de desconto`,
+      description: "Na próxima mensalidade. A data da cobrança não muda.",
+    },
     done: {
       title: "Assinatura cancelada",
       description: `Você usa tudo até ${fmtPlanDay(usableUntil)} e não será mais cobrado.`,
@@ -227,9 +217,7 @@ export function CancelFlow({
       {step === "offer" && shown.offer ? (
         <div className="grid gap-4 pb-2">
           <dl className="rounded-2xl bg-soft px-4 py-1">
-            <OfferRow label="Próxima cobrança" before={chargeAt ? fmtPlanDay(chargeAt) : null}>
-              {newChargeAt ? fmtPlanDay(newChargeAt) : "-"}
-            </OfferRow>
+            <OfferRow label="Próxima cobrança">{chargeAt ? fmtPlanDay(chargeAt) : "-"}</OfferRow>
             {store ? null : (
               <>
                 <OfferRow label="Valor dela" before={formatBRL(shown.offer.fullCents)}>
