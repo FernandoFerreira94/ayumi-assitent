@@ -38,6 +38,8 @@ d("excluir cliente (Postgres real)", () => {
     await admin`insert into messages (tenant_id,client_id,direction,kind,body) values (${T},${id},'in','client','oi')`;
     await admin`insert into unclear_replies (tenant_id,client_id,question,body,decision)
       values (${T},${id},'reminder','talvez','alerted')`;
+    await admin`insert into ai_conversations (tenant_id, phone, client_id) values
+      (${T}, '+5511900000002', null), (${T}, '+5511900000003', ${id}), (${T}, '+5511900000004', null)`;
 
     const r = await withTenant(T, (tx) => core.deleteClientRow(tx, id));
     expect(r.ok).toBe(true);
@@ -49,6 +51,8 @@ d("excluir cliente (Postgres real)", () => {
     expect(c.anonymized_at).not.toBeNull();
     expect(await admin`select id from messages where client_id = ${id}`).toHaveLength(0);
     expect(await admin`select id from unclear_replies where client_id = ${id}`).toHaveLength(0);
+    // Agenda automática: sai a conversa da ficha e a do mesmo telefone de antes do cadastro
+    expect((await admin`select phone from ai_conversations where tenant_id = ${T}`).map((x) => x.phone)).toEqual(["+5511900000004"]);
     expect(await admin`select id from appointments where client_id = ${id}`).toHaveLength(1);
     // some das listas e do seletor de agendamento
     const list = await withTenant(T, (tx) => core.searchClients(tx, ""));

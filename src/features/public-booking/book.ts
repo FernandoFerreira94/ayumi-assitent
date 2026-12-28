@@ -184,6 +184,12 @@ export async function bookPublic(
  * WhatsApp fora e "Espera meu ok"), Google Agenda e push à dona. Cada parte falha sozinha, sem afetar as outras nem o agendamento.
  */
 export async function notifyBooked(tenantId: string, appointmentId: string, now: Date): Promise<void> {
+  await confirmBooked(tenantId, appointmentId, now);
+  await pushBooked(tenantId, appointmentId);
+}
+
+/** A parte da cliente e do Google. A Agenda automática usa só esta: o push dela sai pela fila de mudanças da agenda. */
+export async function confirmBooked(tenantId: string, appointmentId: string, now: Date): Promise<void> {
   const sent = await sendBookingNow(tenantId, appointmentId, now).catch((e) => {
     log("warn", "public_book_confirm_failed", errCode(e));
     return null;
@@ -192,6 +198,9 @@ export async function notifyBooked(tenantId: string, appointmentId: string, now:
   if (sent && !sent.ok) log("info", "public_book_confirm_skipped", { code: sent.code });
   // Igual a quando a dona agenda no app: o horário vai para o Google Agenda (nunca lança)
   await syncAppointmentSafe(tenantId, appointmentId);
+}
+
+async function pushBooked(tenantId: string, appointmentId: string): Promise<void> {
   try {
     const push = pushFromEnv();
     if (!push) return;

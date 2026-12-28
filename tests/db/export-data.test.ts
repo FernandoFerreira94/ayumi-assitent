@@ -60,6 +60,22 @@ d("exportar meus dados (Postgres real)", () => {
     expect(files.despesas).not.toContain("Estúdio B");
   });
 
+  it("Agenda automática: ajustes e mensagens da IA só deste estúdio; sem uso, não vem", async () => {
+    expect((await exportTenantData(A, now)).agendaAutomatica).toBeNull();
+    for (const [t, phone, body] of [[A, "+5511911110000", "tem vaga?"], [B, "+5511922220000", "segredo da B"]] as const) {
+      await admin`insert into ai_agent_config (tenant_id, enabled) values (${t}, true)`;
+      const [{ id }] = await admin`insert into ai_conversations (tenant_id, phone) values (${t}, ${phone}) returning id`;
+      await admin`insert into ai_guest_messages (tenant_id, conversation_id, direction, body) values (${t}, ${id}, 'in', ${body})`;
+    }
+    await admin`insert into messages (tenant_id, client_id, direction, kind, body)
+      select ${A}, id, 'out', 'ai', 'Tenho às 10h' from clients where tenant_id = ${A}`;
+    const csv = (await exportTenantData(A, now)).agendaAutomatica!;
+    expect(csv).toContain("Agenda automática;Ligada");
+    expect(csv).toContain("+5511911110000;Contato;tem vaga?");
+    expect(csv).toContain("Ana Souza;IA;Tenho às 10h");
+    expect(csv).not.toContain("segredo da B");
+  });
+
   it("despesas.csv é o demonstrativo: perfil, receita só de concluídos e isolamento", async () => {
     const files = await exportTenantData(A, now);
     const lines = files.despesas.slice(bom.length).split("\r\n");

@@ -107,7 +107,7 @@ Gerada por varredura dos imports de `@/features/*` (`api` = rotas em `app/api`).
 | `whatsapp-gupshup-sync` | minuto 45 de cada hora | só com `WHATSAPP_GUPSHUP_ENABLED` (desligada, nem agenda): qualidade, modelos e conta banida de cada salão conectado (`messaging/gupshup-sync`); saldo da carteira abaixo de US$ 20 avisa o dono (`gupshup-watch`, no máximo 1 aviso a cada 24h) |
 | `whatsapp-gupshup-token` | 09:00 BRT | só com a mesma chave: avisa o dono que o token geral da Gupshup vence (14, 7, 2 dias e daí todo dia) ou está ilegível; ntfy e push |
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
-| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90), falha de envio > 30 dias, `whatsapp_gupshup_ids` > 90 dias |
+| `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, conversa da IA sem cadastro > 30 dias, `ai_runs` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90), falha de envio > 30 dias, `whatsapp_gupshup_ids` > 90 dias |
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
 | `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`); com o número fora do ar esperam na fila |
 | `support-ticket-agent` | 1 min | investiga os chamados novos e guarda a sugestão para o dono aprovar (`chamados/agente/runs`); só com o agente ligado; precisa `ANTHROPIC_API_KEY` no worker |

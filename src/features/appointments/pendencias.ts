@@ -16,6 +16,8 @@ export const appointmentRows = (tx: Tx) =>
       priceCents: appointments.priceCents,
       status: appointments.status,
       cancelAskedAt: appointments.cancelAskedAt,
+      /** Marcado ou pedido pela Agenda automática: selo "Pela IA" */
+      byAi: sql<boolean>`(${appointments.bookedVia} is not distinct from 'ai' or ${appointments.aiRequestAt} is not null)`,
       clientId: clients.id,
       clientName: clients.name,
       clientPhone: clients.phoneE164,

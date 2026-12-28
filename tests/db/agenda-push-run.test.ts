@@ -2,7 +2,7 @@
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLIENT_LINK, CLIENT_WHATSAPP, staffAuthor, type ChangeAuthor } from "@/db/author";
+import { AI, CLIENT_LINK, CLIENT_WHATSAPP, staffAuthor, type ChangeAuthor } from "@/db/author";
 import { PushGoneError, type PushPayload, type PushPort } from "@/features/push/port";
 import type { Role } from "@/features/team/permissions";
 
@@ -202,6 +202,35 @@ d("push da mudança que a equipe fez na agenda (Postgres real)", () => {
     expect(sent).toHaveLength(2);
     expect(sent[0]!.tag).not.toBe(sent[1]!.tag);
     expect(sent[1]!.tag).toBe(await tagOf(id));
+  });
+
+  it("agendamento da IA às 23h: para amanhã 14h toca às 6h; para amanhã 8h toca na hora", async () => {
+    const night = at("2030-05-14T23:00");
+    const when = new Date(night.getTime() - 60_000);
+    const late = await book("Duda", { author: AI, startsAt: at("2030-05-15T14:00"), when });
+    await run(port, night);
+    expect(sent).toEqual([]);
+    expect(await pending(late)).toBe(1);
+    await run(port, at("2030-05-15T06:00"));
+    expect(textOf("dona")).toEqual(["Novo horário: Clara | qua 15/05 · 14h. Pela IA."]);
+    sent = [];
+    await book("Duda", { author: AI, startsAt: at("2030-05-15T08:00"), when });
+    await run(port, night);
+    expect(who()).toEqual(["dona"]);
+  });
+
+  it("pedido da IA que espera o ok abre Pendências; reserva esperando o sinal só avisa depois de paga", async () => {
+    await book("Duda", { author: AI, extra: { awaitingOwner: true, status: "pending_confirmation" } });
+    await run(port, NOW);
+    expect(sent).toMatchObject([{ to: "dona", title: "Clara quer um horário", url: "/pendencias" }]);
+    sent = [];
+    const held = await book("Duda", { author: AI, startsAt: hoursAfter(SLOT, 2) });
+    await admin`update appointments set public_hold_until = ${hoursAfter(NOW, 1)} where id = ${held}`;
+    await run(port, NOW);
+    expect(sent).toEqual([]);
+    await admin`update appointments set public_hold_until = null where id = ${held}`;
+    await run(port, NOW);
+    expect(who()).toEqual(["dona"]);
   });
 
   it("profissional desativada não recebe o que passaram ou cancelaram dela; quem recebeu o horário, sim", async () => {

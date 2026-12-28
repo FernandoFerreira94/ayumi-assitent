@@ -84,6 +84,7 @@ export default async function PendenciasPage() {
         past={kind === "fechar"}
         dateBadge={badge(r.startsAt, kind === "fechar")}
         tag={TAGS[kind]}
+        byAi={r.byAi}
       />
     );
 
