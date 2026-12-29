@@ -22,18 +22,20 @@ final class WidgetShots: XCTestCase {
             ("grande", .large, CGSize(width: 338, height: 354))
         ]
         let dir = ProcessInfo.processInfo.environment["SHOT_DIR"]
+        // Tonalizado: sem o vidro do iPhone por trás, só o contraste do que é nosso
+        let looks: [(String, ColorScheme, Bool)] = [("claro", .light, false), ("escuro", .dark, false), ("tonalizado", .dark, true)]
         for (stateName, state) in states {
             for (sizeName, size, frame) in sizes {
-                for scheme in [ColorScheme.light, .dark] {
-                    let renderer = ImageRenderer(content: AgendaScreen(state: state, size: size)
+                for (lookName, scheme, tinted) in looks {
+                    let renderer = ImageRenderer(content: AgendaScreen(state: state, size: size, tinted: tinted)
                         .frame(width: frame.width, height: frame.height)
-                        .background(AgendaBackground())
+                        .background(ZStack { if tinted { Color(white: 0.35) } else { AgendaBackground() } })
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .environment(\.colorScheme, scheme))
                     renderer.scale = 3
                     let png = try XCTUnwrap(renderer.uiImage?.pngData())
                     guard let dir = dir else { continue }
-                    let name = "\(stateName)-\(sizeName)-\(scheme == .dark ? "escuro" : "claro").png"
+                    let name = "\(stateName)-\(sizeName)-\(lookName).png"
                     try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
                 }
             }
