@@ -1,0 +1,16 @@
+# Monitor externo: roda fora do Railway, então avisa mesmo se o Railway inteiro cair.
+# Job vermelho = o GitHub manda e-mail. O agendamento do GitHub pode atrasar alguns minutos.
+name: Monitor
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  saude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/monitor.sh https://app.bubbly.app.br/api/health
+        env:
+          NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}

@@ -76,6 +76,29 @@ d("exportar meus dados (Postgres real)", () => {
     expect(csv).not.toContain("segredo da B");
   });
 
+  it("pacotes, carteira e fichas: só quando há, e só deste estabelecimento", async () => {
+    const vazio = await exportTenantData(A, now);
+    expect([vazio.pacotes, vazio.carteira, vazio.fichas]).toEqual([null, null, null]);
+
+    for (const [t, nome] of [[A, "Ana Souza"], [B, "Bia Lima"]] as const) {
+      const [{ id: cli }] = await admin`select id from clients where tenant_id = ${t} and name = ${nome}`;
+      const [{ id: svc }] = await admin`select id from services where tenant_id = ${t} limit 1`;
+      const [{ id: pac }] = await admin`insert into client_packages (tenant_id, client_id, name, service_id, service_ids, sessions_total, price_cents, sold_on, expires_on)
+        values (${t}, ${cli}, ${"Pacote " + nome}, ${svc}, ${[svc]}, 5, 30000, '2026-11-01', '2027-03-01') returning id`;
+      await admin`insert into client_ledger (tenant_id, client_id, client_package_id, kind, sessions, occurred_at)
+        values (${t}, ${cli}, ${pac}, 'session_grant', 5, '2026-11-01T12:00:00Z'), (${t}, ${cli}, ${pac}, 'session_reserve', 2, '2026-11-02T12:00:00Z')`;
+      await admin`insert into client_ledger (tenant_id, client_id, kind, amount_cents, method, reason, occurred_at)
+        values (${t}, ${cli}, 'credit_in', 2500, 'pix', ${"=motivo " + nome}, '2026-11-03T12:00:00Z')`;
+      await admin`insert into client_fichas (tenant_id, client_id, kind, data) values (${t}, ${cli}, 'color', ${admin.json({ solto: nome })})`;
+    }
+
+    const files = await exportTenantData(A, now);
+    expect(files.pacotes).toContain("Ana Souza;Pacote Ana Souza;5;3;300,00;2026-11-01;2027-03-01;Ativo");
+    expect(files.carteira).toContain("Ana Souza;Crédito;25,00;0;pix;'=motivo Ana Souza");
+    expect(files.fichas).toContain('Ana Souza;Coloração;;"{""solto"":""Ana Souza""}"');
+    for (const csv of [files.pacotes, files.carteira, files.fichas]) expect(csv).not.toContain("Bia");
+  });
+
   it("despesas.csv é o demonstrativo: perfil, receita só de concluídos e isolamento", async () => {
     const files = await exportTenantData(A, now);
     const lines = files.despesas.slice(bom.length).split("\r\n");
