@@ -9,7 +9,7 @@ const NEW = "Senha-nova-2";
 async function accountEmail(page: import("@playwright/test").Page) {
   await page.goto("/perfil");
   return page
-    .getByRole("region", { name: "Você" })
+    .getByRole("list", { name: "Você" })
     .getByText(/@e2e\.test$/)
     .innerText();
 }

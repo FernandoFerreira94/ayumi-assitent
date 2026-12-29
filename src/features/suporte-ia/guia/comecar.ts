@@ -49,7 +49,7 @@ export const comecar: readonly Ficha[] = [
       { p: "Entro pelo Google, preciso de senha?", r: "Não. É só tocar em Entrar com Google." },
       {
         p: "Como troco a senha sem sair do app?",
-        r: "Em Meu perfil, no cartão Você, toque em Trocar na linha Senha. Os outros aparelhos saem da conta. Se entra só pelo Google ou pela Apple, o botão é Criar.",
+        r: "Em Meu perfil, toque em “E-mail e senha”. Os outros aparelhos saem da conta. Se entra só pelo Google ou pela Apple, o botão é Criar.",
       },
       { p: "Disse que confirme o e-mail.", r: "A conta nova só abre depois de tocar no link de confirmação que chega por e-mail. Entrar de novo manda outro link." },
     ],

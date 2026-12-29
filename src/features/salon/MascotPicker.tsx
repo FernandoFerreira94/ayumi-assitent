@@ -13,16 +13,15 @@ import { Switch } from "@/components/ui/Switch";
 import { notify } from "@/components/feedback/toast";
 import { saveMascot, saveMascotFormal } from "./mascot-actions";
 import { MascotChooser } from "./MascotChooser";
-import { TileTitle } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { orOffline } from "@/lib/or-offline";
 
-/** Meu perfil: escolher o mascote, que troca as cores do app inteiro na hora. Bolha em destaque e o resto por categoria. */
-export function MascotPicker() {
+/** Meu perfil: o mascote com o lápis. Tocar abre a folha, e a escolha troca as cores do app inteiro na hora. */
+export function MascotPicker({ size = 104 }: { size?: number }) {
   const side = useSheetSide();
   const current = useMascotKind();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const info = MASCOTS.find((m) => m.id === current) ?? MASCOTS[0];
 
   function pick(kind: MascotKind) {
     if (kind === current) return setOpen(false);
@@ -43,24 +42,15 @@ export function MascotPicker() {
 
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={setOpen}>
-      <section aria-label="Mascote e cores" className="glass grid gap-3 rounded-[1.75rem] p-5">
-        <TileTitle as="h2" icon="sparkles" tint="lavender">
-          Mascote e cores
-        </TileTitle>
-        <Drawer.Trigger
-          disabled={pending}
-          className="flex min-h-16 items-center gap-3 rounded-3xl bg-soft px-3 py-2 text-left disabled:opacity-60"
+      <Drawer.Trigger disabled={pending} aria-label="Trocar mascote e cores" className="relative disabled:opacity-60">
+        <Mascot size={size} mood="neutral" season={null} />
+        <span
+          aria-hidden="true"
+          className="absolute -right-0.5 bottom-1 grid size-8 place-content-center rounded-full border-[3px] border-surface bg-primary text-on-primary"
         >
-          <Mascot size={52} mood="neutral" season={null} />
-          <span className="grid flex-1">
-            <b className="text-base">{info.name}</b>
-            <span className="text-sm font-semibold text-muted">{info.tag}</span>
-          </span>
-          <span className="text-sm font-bold text-primary-text">{pending ? "Salvando…" : "Trocar"}</span>
-        </Drawer.Trigger>
-        {/* Só quem tem voz própria tem intimidade */}
-        {speak(current, 0, "agendou") === null ? null : <Bond />}
-      </section>
+          <Icon name="pencil" size={14} />
+        </span>
+      </Drawer.Trigger>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content
@@ -80,6 +70,8 @@ export function MascotPicker() {
           <div className={SHEET_SCROLL}>
             {/* key: a aba inicial segue o mascote atual a cada vez que abre */}
             <MascotChooser key={open ? current : "closed"} current={current} onPick={pick} />
+            {/* Só quem tem voz própria tem intimidade */}
+            {speak(current, 0, "agendou") === null ? null : <Bond />}
           </div>
         </Drawer.Content>
       </Drawer.Portal>
@@ -106,7 +98,7 @@ function Bond() {
   }
 
   return (
-    <div className="grid gap-2 px-1">
+    <div className="mt-4 grid gap-2 px-1">
       <p className="text-sm font-semibold text-muted">
         <b className="text-base">{BOND_NAMES[level]}</b>
         {bond.formal || left ? (

@@ -97,7 +97,7 @@ for (const href of [
 
 test("Meu perfil mostra o e-mail da conta para a dona e para a gerente", async ({ page }) => {
   await page.goto("/perfil");
-  const email = page.getByRole("region", { name: "Você" }).getByText(/@e2e\.test$/);
+  const email = page.getByRole("list", { name: "Você" }).getByText(/@e2e\.test$/);
   await expect(email).toBeVisible();
   const address = await email.innerText();
 
@@ -105,9 +105,36 @@ test("Meu perfil mostra o e-mail da conta para a dona e para a gerente", async (
   await sql`update memberships set role = 'admin' where user_id = (select id from "user" where email = ${address})`;
   await sql.end();
   await page.reload();
-  // Gerente não edita o estabelecimento, mas vê com que e-mail entra
-  await expect(page.getByRole("region", { name: "Seu estabelecimento" })).toHaveCount(0);
+  // Gerente não edita o estabelecimento, mas vê o cartão e com que e-mail entra
+  await expect(page.getByRole("link", { name: /^(Editar|Editar dados|Adicionar)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Seu nome|Excluir minha conta/ })).toHaveCount(0);
   await expect(email).toHaveText(address);
+});
+
+test("Meu perfil: Editar leva ao Estabelecimento e o telefone novo aparece no cartão", async ({ page }) => {
+  await page.goto("/perfil");
+  await page.waitForLoadState("networkidle");
+  const cartao = page.getByRole("region", { name: "Cartão de visita" });
+  await cartao.getByRole("link", { name: /^Editar/ }).click();
+  await page.getByLabel("Telefone comercial").fill("12987650000");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Estabelecimento atualizado").first()).toBeVisible();
+  await page.getByRole("link", { name: "Voltar" }).click();
+  await expect(cartao.getByText("(12) 98765-0000")).toBeVisible();
+});
+
+test("Meu perfil em 320 px com textos longos: sem rolagem de lado", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/perfil");
+  const email = await page.getByRole("list", { name: "Você" }).getByText(/@e2e\.test$/).innerText();
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const longo = "Espacodebelezaebemestarmariaeduardavasconcelosdealbuquerque";
+  await sql`update tenants set name = ${longo}, owner_name = ${longo}, address = ${longo}, instagram = 'mariaeduardavasconcelos'
+    where id = (select tenant_id from memberships where user_id = (select id from "user" where email = ${email}))`;
+  await sql.end();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Cartão de visita" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("Ajustes tem os links de Política de privacidade e Termos do site público", async ({ page }) => {
