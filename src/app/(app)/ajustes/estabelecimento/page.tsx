@@ -21,6 +21,7 @@ export default async function EstabelecimentoPage() {
       name: tenants.name,
       businessPhone: tenants.businessPhone,
       segments: tenants.segments,
+      instagram: tenants.instagram,
       cep: tenants.addressCep,
       street: tenants.addressStreet,
       number: tenants.addressNumber,
@@ -42,6 +43,7 @@ export default async function EstabelecimentoPage() {
             businessPhone: phone ? maskPhone(phone.replace(/^\+55/, "")) : "",
             phoneFromWhatsapp: !t?.businessPhone && !!phone,
             segments: (t?.segments ?? []) as Segment[],
+            instagram: t?.instagram?.replace(/^@/, "") ?? "",
           }}
         />
         {/* Endereço: convite do cliente, Google e mensagens ({endereco}/{mapa}) */}

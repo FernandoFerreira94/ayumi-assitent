@@ -50,6 +50,7 @@ export async function saveEstablishment(_prev: ActionResult | null, form: FormDa
     name: form.get("name") ?? "",
     businessPhone: form.get("businessPhone") ?? "",
     segments: form.getAll("segments"),
+    instagram: form.get("instagram") ?? undefined,
   });
   if (!p.success) return fail("VALIDATION", String(p.error.issues[0]?.path[0] ?? ""));
   const res = await updateTenant(me.tenantId, p.data);

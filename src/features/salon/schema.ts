@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toE164 } from "@/lib/phone";
+import { normalizeInstagram } from "@/features/clients/schema";
 import { joinOwnerName } from "./owner-name";
 
 /**
@@ -53,7 +54,14 @@ export type SalonInput = z.infer<typeof salonInput>;
 
 /** Meu perfil e Estabelecimento salvam separados: um nunca apaga os campos do outro. */
 export const personInput = salonInput.pick({ ownerName: true });
-export const establishmentInput = salonInput.omit({ ownerName: true });
+export const establishmentInput = salonInput.omit({ ownerName: true }).extend({
+  // Ausente (formulário antigo aberto) = não mexe; vazio = apaga; senão grava sem a arroba
+  instagram: z
+    .string()
+    .refine((v) => normalizeInstagram(v) !== null, "Confira o Instagram")
+    .transform((v) => normalizeInstagram(v) ?? null)
+    .optional(),
+});
 
 /** Nome e sobrenome da entrada (dois campos) que viram `owner_name`. Só o nome é obrigatório. */
 export const personNameInput = z.object({
