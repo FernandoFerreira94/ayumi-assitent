@@ -4,6 +4,8 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Mascot } from "../src/components/brand/Mascot";
 import { iconPage, type IconSpec } from "./lib/icon-render";
 
 // Mesmo roxo do primeiro quadro do splash do PWA: a casca nativa emenda direto no splash do app web
@@ -15,6 +17,12 @@ const ICONS: Array<{ out: string } & IconSpec> = [
   { out: "mobile/assets/icon-only.png", kind: "bolha", size: 1024 },
   { out: "mobile/assets/icon-foreground.png", kind: "bolha", size: 1024, safe: true, background: null },
 ];
+
+/** Bolha do widget: a mesma do app, em PNG (iPhone) e WebP (Android). 480 x 428, com folga para a sombra. */
+const WIDGET = [
+  { mood: "neutral", ios: "bolha", android: "widget_bolha" },
+  { mood: "happy", ios: "bolha-feliz", android: "widget_bolha_feliz" },
+] as const;
 
 async function main() {
   await mkdir("mobile/assets", { recursive: true });
@@ -39,6 +47,25 @@ async function main() {
   for (const out of ["mobile/assets/splash.png", "mobile/assets/splash-dark.png"]) {
     await writeFile(out, splash);
     console.log(`${out} (2732px)`);
+  }
+  await page.setViewportSize({ width: 480, height: 428 });
+  for (const { mood, ios, android } of WIDGET) {
+    const svg = renderToStaticMarkup(<Mascot kind="bolha" mood={mood} size={440} season={null} />, { identifierPrefix: ios });
+    await page.setContent(
+      `<style>html,body{margin:0;background:transparent}svg{display:block;margin:6px 20px}</style>${svg}`,
+    );
+    const png = await page.screenshot({ omitBackground: true });
+    const webp = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const canvas = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height });
+      canvas.getContext("2d")!.drawImage(img, 0, 0);
+      return canvas.toDataURL("image/webp", 0.92).split(",")[1]!;
+    }, png.toString("base64"));
+    await writeFile(`mobile/ios/App/BubblyWidget/Assets.xcassets/${ios}.imageset/${ios}.png`, png);
+    await writeFile(`mobile/android/app/src/main/res/drawable-nodpi/${android}.webp`, Buffer.from(webp, "base64"));
+    console.log(`${ios} (widget)`);
   }
   await browser.close();
 }
