@@ -23,7 +23,7 @@ describe("scripts/monitor.sh", () => {
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const env = { PATH: process.env.PATH, ESPERA: "0", NTFY_TOPIC_URL: `${base}/topico`, NO_PROXY: "127.0.0.1" };
     const code = await new Promise<number>((r) =>
-      execFile("sh", ["scripts/monitor.sh", `${base}/api/health`], { env: env as NodeJS.ProcessEnv }, (e) => r(e ? Number(e.code) : 0)),
+      execFile("sh", ["scripts/monitor.sh", `${base}/api/health`], { env: env as unknown as NodeJS.ProcessEnv }, (e) => r(e ? Number(e.code) : 0)),
     );
     return { code, avisos };
   }
