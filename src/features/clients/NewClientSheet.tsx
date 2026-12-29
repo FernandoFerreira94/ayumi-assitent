@@ -8,7 +8,7 @@ import { SaveButton } from "@/components/feedback/SaveButton";
 import { useSalvo } from "@/components/feedback/useSalvo";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
-import { maskPhone, toE164 } from "@/lib/phone";
+import { maskClientPhone, phoneLabel, toClientE164 } from "@/lib/phone";
 import { useDeviceContacts, ContactsDenied, pickDeviceContact } from "@/features/native/device-contacts";
 import { createClient } from "./actions";
 import { BirthdayField, InstagramField, PhoneField } from "./ContactFields";
@@ -55,8 +55,8 @@ export function NewClientSheet({
       const c = await pickDeviceContact();
       if (!c) return;
       if (c.name) setName(c.name.slice(0, 80));
-      const e164 = toE164(c.phone);
-      setPhone(maskPhone(e164 ? e164.replace(/^\+55/, "") : c.phone));
+      const e164 = toClientE164(c.phone);
+      setPhone(e164 ? phoneLabel(e164) : maskClientPhone(c.phone));
     } catch (e) {
       if (e instanceof ContactsDenied) {
         notify.warning("Sem acesso aos contatos", "Libere em Ajustes do celular → Bubbly → Contatos.");

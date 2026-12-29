@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLIENT_PHONE } from "@/lib/phone";
 import { MAX_DEVICE_ROWS } from "@/features/native/device-contacts-core";
 import { MAX_CANDIDATES } from "./parse";
 
@@ -8,7 +9,7 @@ const importList = z
   .array(
     z.object({
       name: z.string().trim().min(2).max(80),
-      phone: z.string().regex(/^\+55\d{10,11}$/),
+      phone: z.string().regex(CLIENT_PHONE),
       email: z.email().max(200).optional(),
       birthday: birthdaySchema.optional(),
     }),
@@ -42,7 +43,7 @@ export const googleChoiceInput = z
         clientId: z.uuid(),
         accept: z.boolean(),
         name: z.string().trim().min(2).max(80).optional(),
-        phone: z.string().regex(/^\+55\d{10,11}$/).optional(),
+        phone: z.string().regex(CLIENT_PHONE).optional(),
       })
       .refine((c) => c.name !== undefined || c.phone !== undefined),
   )

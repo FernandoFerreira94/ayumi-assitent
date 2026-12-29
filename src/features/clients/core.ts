@@ -1,4 +1,5 @@
 import { and, asc, between, count, desc, eq, gte, ilike, inArray, isNull, lt, ne, or, sql, sum } from "drizzle-orm";
+import { toClientE164 } from "@/lib/phone";
 import type { Tx } from "@/db/client";
 import { aiConversations, appointments, clientLedger, clients, depositProofs, messages, professionals, services, unclearReplies } from "@/db/schema";
 import { serviceLabel } from "@/features/appointments/core";
@@ -55,6 +56,8 @@ const FULL_PHONE = /^\d{10,11}$/;
  * ou 13 dígitos começando por 55, o 55 sai. Com 10 ou 11 dígitos, 55 é o DDD (RS) e fica.
  */
 export function fullPhoneOf(q: string): string | null {
+  const v = q.trim();
+  if (v.startsWith("+") && !v.replace(/\D/g, "").startsWith("55")) return toClientE164(v);
   const digits = q.replace(/\D/g, "");
   const local = /^55\d{10,11}$/.test(digits) ? digits.slice(2) : digits;
   return FULL_PHONE.test(local) ? `+55${local}` : null;
