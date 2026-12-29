@@ -28,11 +28,11 @@ describe("connectionItems", () => {
     }
   });
 
-  it("conta e nomeia as desligadas", () => {
-    const items = connectionItems({ ...allOn, whatsapp: "other", location: false });
+  it("conta e nomeia só as obrigatórias; calendário e localização são opcionais", () => {
+    const items = connectionItems({ ...allOn, whatsapp: "other", push: "off", location: false, calendar: false });
     expect(connectionsDown(items)).toBe(2);
-    expect(downSentence(items)).toBe("WhatsApp e Localização desligados");
-    expect(downSentence(connectionItems({ ...allOn, calendar: false }))).toBe("Calendário desligado");
+    expect(downSentence(items)).toBe("WhatsApp e Notificação desligados");
+    expect(downSentence(connectionItems({ ...allOn, calendar: false }))).toBe("");
   });
 
   it("localização é só a do aparelho: leva sempre ao mesmo lugar (o endereço fica em Estabelecimento)", () => {

@@ -79,11 +79,12 @@ describe("SideNav", () => {
     const { container } = render(<SideNav studioName={null} pendencias={0} whatsapp="other" calendar={false} locationOn />);
     const btn = screen.getByRole("button", { name: /^Conexões/ });
     expect(btn).toHaveAttribute("aria-haspopup", "dialog");
-    expect(within(btn).getByText("2", { exact: false })).toBeInTheDocument();
+    // Só o WhatsApp é obrigatório aqui: o calendário aparece com ✕ no cartão, sem contar
+    expect(within(btn).getByText("1", { exact: false })).toBeInTheDocument();
     const card = container.querySelector<HTMLElement>("dialog.conn-menu")!;
     expect(within(card).getByRole("link", { name: /^Conexões/, hidden: true })).toHaveAttribute("href", "/ajustes");
     expect(within(card).getByRole("link", { name: "WhatsApp, desligado", hidden: true })).toBeInTheDocument();
-    expect(within(card).getByText("WhatsApp e Calendário desligados")).toBeInTheDocument();
+    expect(within(card).getByText("WhatsApp desligado")).toBeInTheDocument();
   });
 
   it("recolher o menu troca o rótulo, marca o estado e grava o cookie", () => {

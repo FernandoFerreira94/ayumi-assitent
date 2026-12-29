@@ -32,6 +32,12 @@ export function MultiSelect<T extends string>({
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const list = useRef<HTMLUListElement>(null);
+
+  // A lista abre no fluxo da página: sem rolar até ela, a barra de botões fixa no rodapé cobria as opções
+  useEffect(() => {
+    if (open) list.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -114,11 +120,14 @@ export function MultiSelect<T extends string>({
       {open ? (
         <ul
           id={listId}
+          ref={list}
           role="listbox"
           aria-label={label}
           aria-multiselectable
           className="grid max-h-72 gap-1 overflow-y-auto overscroll-contain rounded-3xl border p-2"
           style={{
+            // Folga da barra fixa do rodapé ao rolar até a lista
+            scrollMarginBottom: "10rem",
             background: "rgba(255,255,255,0.97)",
             borderColor: "color-mix(in srgb, var(--primary) 30%, #ddd7f5)",
             boxShadow: "0 12px 32px -8px rgba(40,24,110,.25)",

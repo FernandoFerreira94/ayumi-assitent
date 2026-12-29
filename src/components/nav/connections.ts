@@ -59,12 +59,16 @@ export function connectionItems({ whatsapp, calendar, push, location, lock }: Co
   return items;
 }
 
-/** Quantas estão desligadas (as que ainda estão verificando não contam). */
-export const connectionsDown = (items: readonly ConnectionItem[]) => items.filter((i) => i.ok === false).length;
+// O número vermelho e a frase contam só o que Ajustes cobra em "Falta": o resto é opcional e segue com ✕ no cartão
+const REQUIRED: readonly ConnectionKey[] = ["whatsapp", "notificacao", "bloqueio"];
+const missing = (items: readonly ConnectionItem[]) => items.filter((i) => i.ok === false && REQUIRED.includes(i.key));
+
+/** Quantas obrigatórias estão desligadas (as que ainda estão verificando não contam). */
+export const connectionsDown = (items: readonly ConnectionItem[]) => missing(items).length;
 
 /** "WhatsApp e Localização desligados" (vazio quando está tudo ligado). */
 export function downSentence(items: readonly ConnectionItem[]): string {
-  const names = items.filter((i) => i.ok === false).map((i) => i.label);
+  const names = missing(items).map((i) => i.label);
   if (names.length === 0) return "";
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : names[0]!;
   return `${list} ${names.length > 1 ? "desligados" : "desligado"}`;

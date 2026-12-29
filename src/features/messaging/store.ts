@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { clients, messages } from "@/db/schema";
 import type { Intent } from "./replies";
+import { isCourtesy } from "./replies";
 import { clientScope } from "@/features/clients/scope";
 
 export type MessageKind = "manual" | "reminder" | "auto_reply" | "phone" | "client" | "waitlist" | "promo" | "ai";
@@ -118,6 +119,8 @@ export type Unread = {
   count: number;
   lastBody: string;
   lastIntent: Intent | null;
+  /** Escreveu algo além de cortesia depois da mensagem que deu a intenção. */
+  followUp: boolean;
 };
 
 /** Clientes com mensagem nova não lida, com a última recebida (para o sino). `scopeId`: só as clientes da profissional. */
@@ -142,10 +145,14 @@ export async function listUnread(tx: Tx, scopeId?: string): Promise<Unread[]> {
       count: 0,
       lastBody: "",
       lastIntent: null,
+      followUp: false,
     };
     u.count++;
     u.lastBody = r.body;
-    u.lastIntent = (r.intent as Intent | null) ?? u.lastIntent;
+    if (r.intent) {
+      u.lastIntent = r.intent as Intent;
+      u.followUp = false;
+    } else if (u.lastIntent && !isCourtesy(r.body)) u.followUp = true;
     by.set(r.clientId, u);
   }
   return [...by.values()];

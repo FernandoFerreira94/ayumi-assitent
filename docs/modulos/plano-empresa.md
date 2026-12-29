@@ -33,7 +33,7 @@ O salão vira Empresa sozinho quando passa a ter 2 ou mais profissionais ativas;
 
 ### Convites
 - A dona convida **profissional ou gerente**; a gerente só convida profissional.
-- O convite é um link (`/convite/...`), vale 7 dias, uso único. Pode ser preso a um e-mail: aí só a conta daquele e-mail aceita.
+- O convite é um link (`/convite/...`), vale 48 horas, uso único. Pode ser preso a um e-mail: aí só a conta daquele e-mail aceita.
 - A entrada é sempre explícita: quem recebe vê o nome do estabelecimento e o papel, e escolhe **Entrar na equipe** ou **Agora não**. Cadastrar-se nunca coloca a pessoa num estabelecimento sozinho.
 - Uma pessoa, um estabelecimento: quem já tem estabelecimento próprio vê um aviso e não entra por convite.
 - Quem entra por convite vai direto para a agenda (não refaz o primeiro acesso).

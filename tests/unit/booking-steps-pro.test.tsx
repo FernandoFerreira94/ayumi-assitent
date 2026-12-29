@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -33,6 +33,7 @@ vi.mock("@/features/clients/birthday-actions", () => ({
 vi.mock("@/features/payments/actions", () => ({ payoutAction: () => Promise.resolve({ kind: "none" }) }));
 
 import { BookingSteps, type BookingStepsProps } from "@/features/appointments/BookingSteps";
+import { addDays, todayStr } from "@/lib/dates";
 
 Element.prototype.scrollTo ??= () => {};
 window.matchMedia ??= ((q: string) =>
@@ -123,5 +124,26 @@ describe("serviços de quem vai atender", () => {
   it("sem nenhum serviço ligado a ela, explica", () => {
     open({ time: "10:00", professionalId: "p1", servicesByPro: { p1: [], p2: [] } });
     expect(screen.getByText(/Nenhum serviço ligado/)).toBeInTheDocument();
+  });
+});
+
+describe("Quando? sem vaga hoje", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const semVaga = () => slotsFor.mockResolvedValue({ ok: true, data: { slots: [], reserved: [], closed: true } });
+  const props = { date: todayStr(), professionals: [], professionalId: undefined, serviceIds: ["escova"] };
+  const dias = () => new Set((slotsFor.mock.calls as unknown as string[][]).map((c) => c[0]));
+
+  it("dia padrão: procura o próximo dia com vaga", async () => {
+    semVaga();
+    open(props);
+    await waitFor(() => expect(dias()).toContain(addDays(todayStr(), 1)));
+  });
+
+  it("dia que a pessoa está olhando (Calendário): fica nele, para o encaixe", async () => {
+    semVaga();
+    open({ ...props, keepDay: true });
+    expect(await screen.findByRole("button", { name: /Outro horário|Escolher horário/ })).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 100));
+    expect([...dias()]).toEqual([todayStr()]);
   });
 });

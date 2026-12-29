@@ -69,6 +69,11 @@ describe("mensagens novas no sino", () => {
     expect(avisos[1].hint).toContain("2 mensagens novas");
     expect(avisos.map((a) => a.intent)).toEqual(["confirm", "reschedule"]);
   });
+  it("mensagem depois da confirmação muda o título e a cor", () => {
+    const [a] = messageAvisos([{ clientId: "c1", clientName: "Nora Reis", count: 2, lastBody: "queria trocar pra sexta", lastIntent: "confirm", followUp: true }]);
+    expect(a).toMatchObject({ title: "Nora confirmou e escreveu de novo", tone: "warning" });
+    expect(a.hint).toContain("queria trocar");
+  });
   it("quem não respondeu aparece com o horário", () => {
     const [a] = noReplyAvisos([{ id: "a1", clientId: "c9", clientName: "Bia Souza", time: "14:30", startsAt: new Date("2026-12-28T14:30:00-03:00") }]);
     expect(a).toMatchObject({ id: "noreply-a1", title: "Bia não respondeu", href: "?conversa=c9" });

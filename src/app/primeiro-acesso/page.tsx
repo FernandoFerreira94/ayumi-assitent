@@ -81,6 +81,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       {/* O aparelho pode guardar o mascote de outra conta, ou nenhum: vale o que está salvo nesta */}
       <MascotSync value={status.mascot} />
       <EntryFlow
+        resumeKey={userId}
         firstName={firstName(salon?.ownerName) || firstName(userName) || "você"}
         person={person}
         salon={{
