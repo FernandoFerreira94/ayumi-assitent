@@ -33,3 +33,11 @@ describe("botão Entrar com a Apple", () => {
     expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
   });
 });
+
+describe("login vindo do convite", () => {
+  it("abre em Criar conta, com o nome do estabelecimento e o e-mail do convite", () => {
+    render(<LoginForm invite={{ salon: "Espaço Norte", email: "bia@exemplo.com" }} />);
+    expect(screen.getByRole("heading", { name: "Entre na equipe de Espaço Norte" })).toBeTruthy();
+    expect((document.getElementById("signup-email") as HTMLInputElement).defaultValue).toBe("bia@exemplo.com");
+  });
+});

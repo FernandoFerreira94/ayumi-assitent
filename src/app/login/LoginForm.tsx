@@ -135,6 +135,7 @@ export function LoginForm({
   mascot = "bolha",
   inApp = false,
   apple = false,
+  invite = null,
 }: {
   children?: React.ReactNode;
   /** Topete no aparelho de barbearia; Bolha no resto. */
@@ -143,18 +144,20 @@ export function LoginForm({
   inApp?: boolean;
   /** As chaves da Apple existem no servidor. */
   apple?: boolean;
+  /** Veio do convite da equipe pelo "Entrar com e-mail": abre em Criar conta, com o e-mail do convite. */
+  invite?: { salon: string; email: string | null } | null;
 }) {
   const native = useNativeShell(inApp);
   const glass = useGlass();
   const router = useRouter();
   const params = useSearchParams();
   // Sempre começa na tela de entrada, mesmo com o ?criar=1 de links antigos do site (decisão de 23/12/2026)
-  const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : "start");
+  const [view, setView] = useState<View>(params.get("esqueci") ? "forgot" : invite ? "signup" : "start");
   // O plano escolhido vai no link de confirmação: aberto em outro navegador (sem o cookie), o proxy o grava de novo
   const choice = parseSiteChoice(params);
   const verifyCallback = choice ? `${VERIFY_CALLBACK}&${siteChoiceQuery(choice)}` : VERIFY_CALLBACK;
   // E-mail digitado numa tela já vem preenchido na outra (entrar ↔ esqueci a senha)
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(invite?.email ?? "");
   // "Lembrar meu e-mail": o e-mail salvo neste aparelho já vem preenchido (e a caixa marcada)
   const [remember, setRemember] = useState(true);
   const [rememberedEmail, setRememberedEmail] = useState("");
@@ -565,7 +568,7 @@ export function LoginForm({
             <h1 className="mt-1 text-[2.25rem] lg:hidden" aria-label="bubbly">
               <Wordmark />
             </h1>
-            <h2 className="mt-1.5 text-xl font-bold">{HEAD[view][0]}</h2>
+            <h2 className="mt-1.5 text-xl font-bold">{invite && (view === "signup" || view === "email") ? `Entre na equipe de ${invite.salon}` : HEAD[view][0]}</h2>
             <p className="text-sm font-semibold text-muted">{HEAD[view][1]}</p>
           </div>
 
@@ -750,7 +753,7 @@ export function LoginForm({
                     autoComplete="name"
                     autoCapitalize="words"
                     maxLength={80}
-                    placeholder="Como você quer ser chamada"
+                    placeholder="Seu nome"
                     autoFocus
                     className={input}
                     {...textField}

@@ -19,7 +19,7 @@ import { AGENT_LIMITS } from "./limits";
 import { proposalSchema, proposalText, type Proposal } from "./proposal";
 import * as text from "./texts";
 import { openWindow, overBudget } from "./usage";
-import { isPlainYes } from "./yes";
+import { hasHesitation, isPlainYes } from "./yes";
 
 export type RunDeps = {
   portFor: (tenantId: string) => Promise<MessagingPort | null>;
@@ -133,6 +133,10 @@ async function answer(c: Claimed, deps: RunDeps, now: Date): Promise<boolean> {
     const res = await withTenant(c.tenantId, (tx) => checkProposal(tx, c.tenantId, convo, proposal, data.config.levels, now));
     return res.ok ? propose(turn, proposal) : say(turn, text.taken, { proposal: null });
   }
+
+  // A proposta recusada sai do banco: um "ok" depois não pode gravar o que a pessoa não quis
+  if (proposal && hasHesitation(said))
+    await withTenant(c.tenantId, (tx) => tx.update(aiConversations).set({ proposal: sql`null`, proposalAt: null }).where(eq(aiConversations.id, c.id)));
 
   const context = data.context;
   const { output, run } = await runAgendaAgent(

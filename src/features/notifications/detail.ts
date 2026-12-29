@@ -1,11 +1,12 @@
 import "server-only";
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { appointments, clients, messages } from "@/db/schema";
 import { clientScope, scopeFor } from "@/features/clients/scope";
 import { loadAppointmentView, type AppointmentView } from "@/features/recent-actions/store";
 import { canAs, type Actor } from "@/features/team/permissions";
 import { fail, ok, type ActionResult } from "@/lib/errors";
+import { isCourtesy } from "@/features/messaging/replies";
 
 export type AvisoDetail = {
   appointment: AppointmentView | null;
@@ -50,21 +51,16 @@ export async function loadDetail(tx: Tx, me: Actor, ref: AvisoRef, now: Date): P
       .from(clients)
       .where(and(eq(clients.id, ref.clientId), clientScope(scope)));
     if (!client) return fail("NOT_FOUND");
-    const [last] = await tx
-      .select({ body: messages.body, appointmentId: messages.appointmentId })
+    const unread = await tx
+      .select({ body: messages.body, appointmentId: messages.appointmentId, intent: messages.intent })
       .from(messages)
-      .where(
-        and(
-          eq(messages.clientId, ref.clientId),
-          eq(messages.direction, "in"),
-          isNull(messages.readAt),
-          isNotNull(messages.intent),
-        ),
-      )
+      .where(and(eq(messages.clientId, ref.clientId), eq(messages.direction, "in"), isNull(messages.readAt)))
       .orderBy(desc(messages.createdAt))
-      .limit(1);
-    message = last?.body ?? null;
-    appointmentId = last?.appointmentId ?? null;
+      .limit(20);
+    // O horário é o da mensagem com pedido; o texto é o último que diz alguma coisa (não "obrigada")
+    const asked = unread.find((m) => m.intent);
+    message = asked ? (unread.find((m) => !isCourtesy(m.body))?.body ?? asked.body) : null;
+    appointmentId = asked?.appointmentId ?? null;
   }
   const appointment = appointmentId ? await loadAppointmentView(tx, me, appointmentId, now) : null;
   const [sent] = appointment

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { replyText } from "@/features/reminders/text";
-import { legacyOptions, parseIntent, parseOptOut, parseUpsert, phoneCandidates } from "@/features/messaging/replies";
+import { legacyOptions, parseIntent, isCourtesy, parseOptOut, parseUpsert, phoneCandidates } from "@/features/messaging/replies";
 
 describe("resposta ao lembrete", () => {
   it("entende as opções numeradas (desde 30/11: 1 Confirmado, 2 Reagendar, 3 Cancelar)", () => {
@@ -301,5 +301,20 @@ describe("resposta com citação (webhook)", () => {
   it("sem citação não inventa id", () => {
     const r = parseUpsert({ event: "messages.upsert", instance: "s", data: { key, message: { conversation: "1" } } }, "t-1");
     expect(r).not.toHaveProperty("quotedId");
+  });
+});
+
+describe("pedido solto, sem lembrete em aberto", () => {
+  it.each(["ñ vou consegui ir", "n vou conseguir ir"])("%s cancela", (t) => expect(parseIntent(t)).toBe("cancel"));
+  it.each(["queria trocar de horário", "queria trocar pra sexta de tarde", "dá pra mudar pra sexta?", "consegue passar pra amanhã?"])(
+    "%s pede para remarcar",
+    (t) => expect(parseIntent(t)).toBe("reschedule"),
+  );
+  it.each(["vou trocar de celular", "vou mudar a cor pra vermelho", "n sei", "não quero mudar de horário"])("%s não é pedido", (t) =>
+    expect(parseIntent(t)).toBeNull(),
+  );
+  it("cortesia não é assunto novo", () => {
+    for (const t of ["obrigada!", "❤", "ok, até amanhã"]) expect(isCourtesy(t)).toBe(true);
+    for (const t of ["queria trocar", "que horas mesmo?"]) expect(isCourtesy(t)).toBe(false);
   });
 });

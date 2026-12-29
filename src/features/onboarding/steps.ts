@@ -211,3 +211,19 @@ export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRo
     ...lock,
   ];
 }
+
+/** Avisos que este aparelho não tem como mostrar não entram na conta (o contador não pula de 5 para 7). */
+export function hiddenDots(push: PushFact): readonly DotStep[] {
+  return push === "none" || push === "install" ? ["push"] : [];
+}
+
+/**
+ * Onde continuar quando a pessoa fechou o app no meio: o passo salvo neste aparelho, se for adiante do começo. Passado
+ * "Seu estabelecimento" só vale com o perfil gravado; a volta do Google (`startAt` = agenda) manda.
+ */
+export function resumeStep(saved: string | null, startAt: EntryStep, facts: EntryFacts): EntryStep {
+  const at = ENTRY_ORDER.indexOf(saved as EntryStep);
+  if (startAt === "calendar" || at <= ENTRY_ORDER.indexOf(startAt)) return startAt;
+  if (at > ENTRY_ORDER.indexOf("salon") && !facts.profileComplete) return startAt;
+  return resolveStep(saved as EntryStep, facts);
+}

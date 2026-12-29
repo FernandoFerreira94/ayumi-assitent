@@ -13,6 +13,7 @@ import { BrowserOnly } from "@/features/install/BrowserOnly";
 import { isIosStoreApp, isNativeShell } from "@/features/install/platform";
 import { appleConfig } from "@/features/auth/apple";
 import { INVITE_COOKIE } from "@/features/team/invite";
+import { teamInvitePreview } from "@/features/team/invite-server";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { GLASS_COOKIE, glassOnDevice } from "@/features/glass/aparelho";
@@ -51,6 +52,10 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
     hasInvite: jar.has(INVITE_COOKIE),
   });
   const inApp = isNativeShell(userAgent);
+  // "Entrar com e-mail" do convite: o login diz de quem é o convite e já leva o e-mail dele
+  const token = params.convite ? jar.get(INVITE_COOKIE)?.value : undefined;
+  const preview = token ? await teamInvitePreview(token) : null;
+  const invite = preview?.state === "valid" ? { salon: preview.salon, email: preview.email } : null;
   const badges = loginBadges(userAgent);
   return (
     <StoreGate store={store} mascot={mascot}>
@@ -59,7 +64,7 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
         {/* Aparelho em que a conta com a chave já entrou vê o vidro aqui também */}
         <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
-        <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null}>
+        <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null} invite={invite}>
           <LaunchNotice className="mt-6" iosStore={isIosStoreApp(userAgent)} />
           <p className="pt-6 text-center text-xs text-muted">
             Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.

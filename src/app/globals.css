@@ -327,6 +327,12 @@ body::before {
   /* O dedo puxa a lingueta (pointermove) em vez de rolar a página */
   touch-action: none;
 }
+/* Área de toque de 44px sem alargar a aba */
+.next-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 -14px;
+}
 .next-tab-count {
   min-width: 18px;
   padding: 0 4px;

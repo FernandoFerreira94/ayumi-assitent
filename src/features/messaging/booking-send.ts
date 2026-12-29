@@ -192,6 +192,17 @@ export async function sendBookingNow(tenantId: string, appointmentId: string, no
   return o.r === "sent" ? ok() : fail(o.code ?? "UNKNOWN");
 }
 
+/** Marca a próxima tentativa da confirmação, enquanto o agendamento tiver menos de 1 h. */
+async function markBookingRetry(tenantId: string, appointmentId: string, createdAt: Date, now: Date): Promise<void> {
+  if (now.getTime() - createdAt.getTime() >= BOOKING_RETRY_FOR_MS) return;
+  await withTenant(tenantId, (tx) =>
+    tx
+      .update(appointments)
+      .set({ bookingRetryAt: nextSendable(new Date(now.getTime() + BOOKING_RETRY_MS)) })
+      .where(eq(appointments.id, appointmentId)),
+  ).catch((e) => console.error(JSON.stringify({ level: "warn", msg: "booking_retry_mark_failed", ...errCode(e) })));
+}
+
 async function deliverBooking(
   tenantId: string,
   appointmentId: string,
@@ -207,7 +218,10 @@ async function deliverBooking(
     // Só pelo WhatsApp do próprio estúdio: sem WhatsApp conectado, não envia
     const wa = await loadWaTenant(getDb(), tenantId);
     const port = wa ? await messagingForTenant(wa) : null;
-    if (!port) return { r: "skipped", code: "WHATSAPP_OFFLINE" };
+    if (!port) {
+      if (a && !opts.manual && !opts.onlyDeposit) await markBookingRetry(tenantId, appointmentId, a.createdAt, now);
+      return { r: "skipped", code: "WHATSAPP_OFFLINE" };
+    }
     if (!a) return { r: "skipped", code: "NOT_FOUND" };
     // Cliente respondeu SAIR: nada automático. Horário que já passou (atendimento lançado depois) não avisa ninguém
     // Sem telefone (cliente do Instagram): não tem para onde mandar
@@ -272,19 +286,10 @@ async function deliverBooking(
       ).catch((e) =>
         console.error(JSON.stringify({ level: "warn", msg: "booking_failure_record_failed", ...errCode(e) })),
       );
-      // Instabilidade (rede, 5xx, tempo esgotado): o worker tenta de novo em 5 min, por até 1 h desde o agendamento
-      // e nunca de madrugada. Sem saldo também tenta (um pacote comprado logo destrava). Desconectado ou número
-      // recusado não repete
-      const retries = ["WHATSAPP_UNAVAILABLE", "MESSAGES_EXHAUSTED", "MESSAGES_PAUSED"].includes(res.code);
-      if (retries && now.getTime() - a.createdAt.getTime() < BOOKING_RETRY_FOR_MS)
-        await withTenant(tenantId, (tx) =>
-          tx
-            .update(appointments)
-            .set({ bookingRetryAt: nextSendable(new Date(now.getTime() + BOOKING_RETRY_MS)) })
-            .where(eq(appointments.id, appointmentId)),
-        ).catch((e) =>
-          console.error(JSON.stringify({ level: "warn", msg: "booking_retry_mark_failed", ...errCode(e) })),
-        );
+      // Instabilidade (rede, 5xx, tempo esgotado) ou WhatsApp desconectado: o worker tenta de novo em 5 min, por até
+      // 1 h desde o agendamento e nunca de madrugada. Sem saldo também tenta. Número recusado não repete
+      const retries = ["WHATSAPP_UNAVAILABLE", "WHATSAPP_OFFLINE", "MESSAGES_EXHAUSTED", "MESSAGES_PAUSED"].includes(res.code);
+      if (retries) await markBookingRetry(tenantId, appointmentId, a.createdAt, now);
       return { r: "failed", code: res.code };
     }
     // Já saiu: marca quando (a folha do cartão mostra) e tira a nova tentativa pendente. Como 1º aviso, grava também
