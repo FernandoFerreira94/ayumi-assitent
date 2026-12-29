@@ -34,6 +34,12 @@ jobs:
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
           TEST_RUNNER_SHOT_DIR="$RUNNER_TEMP/widget" xcodebuild test -project mobile/ios/App/App.xcodeproj \
             -scheme BubblyWidgetTests -destination "id=$id" CODE_SIGNING_ALLOWED=NO | tail -n 150
+      # Sessão na nuvem lê o log mas não baixa artefato: sem isto ninguém revê a tela do widget de lá.
+      - name: Imagens no log
+        run: |
+          cd "$RUNNER_TEMP/widget" && mkdir ../jpg
+          for f in *.png; do sips -s format jpeg -s formatOptions 75 -Z 700 "$f" --out "../jpg/${f%.png}.jpg" >/dev/null; done
+          echo "IMAGENS-INICIO"; tar -C ../jpg -cf - . | base64 -b 4000; echo "IMAGENS-FIM"
       - name: Compila o app com o widget
         run: |
           set -o pipefail
