@@ -150,7 +150,7 @@ struct AgendaScreen: View {
         return ZStack(alignment: .bottomTrailing) {
             VStack(alignment: .leading, spacing: 4) {
                 if !state.label.isEmpty { text(state.label, 12, palette.label) }
-                text(state.title, 20, palette.text).lineLimit(2)
+                text(state.title, size == .small ? 17 : 20, palette.text).lineLimit(2).minimumScaleFactor(0.8)
                 text(state.footer, 13, palette.secondary).lineLimit(4).privacySensitive(state.kind == .free)
                 Spacer(minLength: 0)
                 if state.kind == .signedOut {
@@ -179,7 +179,7 @@ struct AgendaScreen: View {
             ForEach(state.lines.indices, id: \.self) { i in
                 if i > 0 { palette.divider.frame(height: 1) }
                 HStack(spacing: 6) {
-                    text(state.lines[i].hour, 14, palette.text).frame(minWidth: 44, alignment: .leading).layoutPriority(1)
+                    text(state.lines[i].hour, 14, palette.text).frame(minWidth: 48, alignment: .leading).layoutPriority(1)
                     text(state.lines[i].client, 14, palette.text).privacySensitive()
                     Spacer(minLength: 0)
                     if service { text(state.lines[i].service, 13, palette.secondary).privacySensitive() }
