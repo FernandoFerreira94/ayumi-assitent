@@ -8,7 +8,7 @@ import { OnlineCard } from "@/features/public-booking/OnlineCard";
 import { OnlineScreen } from "@/features/public-booking/online/OnlineScreen";
 import { loadOnlineView } from "@/features/public-booking/online-view";
 import { loadPublicSettings } from "@/features/public-booking/settings";
-import { requireTenant } from "@/lib/tenant";
+import { requireTenantFor } from "@/lib/tenant";
 
 export const metadata: Metadata = { title: "Agendamento online" };
 
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Agendamento online" };
  * tela só, em que cada ajuste salva sozinho; sem ela, o cartão com a folha "Como funciona".
  */
 export default async function AgendamentoPage({ searchParams }: { searchParams: Promise<{ mp?: string }> }) {
-  const { tenantId, userId } = await requireTenant();
+  const { tenantId, userId } = await requireTenantFor("/ajustes/agendamento");
   const glass = glassEnabled(userId);
   if (glass) {
     const { mp } = await searchParams;

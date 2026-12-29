@@ -65,6 +65,7 @@ function flash(id: string) {
 
 export function NewAppointmentSheet({
   date,
+  keepDay,
   clients: clientsProp,
   services: servicesProp,
   servicesByPro: byProProp,
@@ -82,6 +83,8 @@ export function NewAppointmentSheet({
   professionalId,
 }: {
   date: string;
+  /** Dia que a pessoa está olhando: o passo "Quando?" não pula para outro. */
+  keepDay?: boolean;
   /** null enquanto as opções chegam (a folha do "Novo" do nav busca na hora de abrir). */
   clients: PickerOption[] | null;
   services: ServiceOption[] | null;
@@ -497,6 +500,7 @@ export function NewAppointmentSheet({
                 services={services}
                 servicesByPro={freshByPro ?? byProProp}
                 date={date}
+                keepDay={keepDay}
                 time={time}
                 timeTapped={timeTapped}
                 clientId={clientId}

@@ -3,10 +3,11 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { costOf, HAIKU_MODEL, type ModelRequest, type ModelResponse, type Usage } from "@/features/ai/haiku";
 import type { HistoryItem } from "@/features/bolha/reply";
 import { errCode } from "@/lib/log";
-import { guardReply } from "./guard";
+import { guardReply, promisesToCheck } from "./guard";
 import { AGENDA_RULES, contextBlock, PROMPT_VERSION, type AgentContext } from "./prompt";
 import type { Proposal } from "./proposal";
 import { AGENDA_TOOL_DEFS, type AgendaTools, type Period, type ProposeResult, type ToolResult } from "./tools";
+import { hasHesitation } from "./yes";
 
 const MAX_TOKENS = 500;
 const MAX_TOOL_CALLS = 3;
@@ -161,13 +162,16 @@ function parseOutput(raw: string, allowedCents: ReadonlySet<number>): AgentOutpu
   return null;
 }
 
-export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promise<{ output: AgentOutput; run: RunLog }> {
+export async function runAgendaAgent(received: AgentInput, deps: AgentDeps): Promise<{ output: AgentOutput; run: RunLog }> {
+  // Recuou: para o modelo (e para o "mesma proposta = aceitou") não há nada esperando resposta
+  const input = hasHesitation(received.text) ? { ...received, pending: null, pendingProposal: null } : received;
   const started = deps.now().getTime();
   const usage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   const used: string[] = [];
   const allowed = new Set(input.services.map((s) => s.priceCents));
   const messages = toMessages(input.history, input.text);
   let output: AgentOutput = { kind: "failed" };
+  let nudged = false;
   try {
     loop: for (;;) {
       const res = await deps.callModel({
@@ -191,6 +195,15 @@ export async function runAgendaAgent(input: AgentInput, deps: AgentDeps): Promis
         break;
       }
       const said = calls.find((c) => c.name === "responder");
+      // Prometeu consultar em vez de consultar: devolve uma vez; na segunda, é falha
+      const promise = said && calls.length === 1 && promisesToCheck(String((said.input as { text?: unknown })?.text ?? ""));
+      if (promise) {
+        if (nudged) break;
+        nudged = true;
+        messages.push({ role: "assistant", content: [{ ...said, input: said.input ?? {} }] as Anthropic.ToolUseBlockParam[] });
+        messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: said.id, content: '"consulte_agora"', is_error: true }] });
+        continue;
+      }
       // Junto com uma consulta, a resposta veio antes do resultado: vale a consulta
       if (said && calls.length === 1) {
         used.push(said.name);

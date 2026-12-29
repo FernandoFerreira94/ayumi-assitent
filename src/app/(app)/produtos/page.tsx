@@ -52,7 +52,7 @@ export default async function ProdutosPage({ searchParams }: PageProps<"/produto
         sales={sales}
         // Custo e lucro são do dinheiro do estabelecimento
         money={{
-          soldCents: totals.netCents,
+          soldCents: can(role, "finance.salon") ? totals.netCents : null,
           profitCents: can(role, "finance.salon") ? totals.netCents - totals.costCents - totals.feeCents : null,
           missingCost: totals.missingCost,
         }}

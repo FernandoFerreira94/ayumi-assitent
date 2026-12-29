@@ -1093,6 +1093,7 @@ export function AgendaDay({
 
       <NewAppointmentSheet
         date={date}
+        keepDay
         clients={clients}
         services={services}
         servicesByPro={servicesByPro}

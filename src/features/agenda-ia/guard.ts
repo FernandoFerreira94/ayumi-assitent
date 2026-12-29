@@ -7,6 +7,10 @@ const PHONE = /(?:\d[\s().-]*){8}/;
 const centsIn = (text: string) =>
   Array.from(text.matchAll(/R\$\s?(\d[\d.]*)(?:,(\d{2}))?/g), (m) => Number(m[1]!.replace(/\./g, "")) * 100 + Number(m[2] ?? 0));
 
+// "Só um instante, vou verificar": não há próxima rodada, a pessoa ficaria esperando
+const PROMISE = /\b(vou|já|ja)\s+(só\s+)?(verificar|conferir|checar|consultar|ver|olhar|te\s+(falo|aviso|retorno))\b|\b(só\s+)?um\s+(instante|momento|minutinho|segundo)\b/i;
+export const promisesToCheck = (text: string) => PROMISE.test(text);
+
 /** null = não enviar. */
 export function guardReply(text: string, allowedCents: ReadonlySet<number>): string | null {
   const t = text.trim();

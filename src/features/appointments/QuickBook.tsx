@@ -66,6 +66,7 @@ export function QuickBook() {
   return (
     <NewAppointmentSheet
       date={date}
+      keepDay={!!preset.date || pathname === "/calendario"}
       openKey={openKey}
       clientId={preset.clientId}
       time={preset.time}

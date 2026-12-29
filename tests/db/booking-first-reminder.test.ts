@@ -195,6 +195,25 @@ d("confirmação do agendamento x 1º aviso (Postgres real)", () => {
     expect((await admin`select booking_retry_at from appointments where id = ${id}`)[0].booking_retry_at).toBeNull();
   });
 
+  it("WhatsApp desconectado: tenta de novo, envia uma vez ao reconectar e desiste depois de 1 h", async () => {
+    const { sendBookingMessage, sendDueBookingRetries } = await import("@/features/messaging/booking-send");
+    const id = await appt(85);
+    const retryAt = async () => (await admin`select booking_retry_at from appointments where id = ${id}`)[0].booking_retry_at;
+    await admin`update tenants set whatsapp_instance = null where id = ${T}`;
+    expect(await sendBookingMessage(T, id, now)).toBe("skipped");
+    expect(await retryAt()).not.toBeNull();
+    await admin`update tenants set whatsapp_instance = 'studio-b' where id = ${T}`;
+    sent.length = 0;
+    expect((await sendDueBookingRetries(T, new Date(now.getTime() + 6 * 60_000))).sent).toBe(1);
+    expect(sent).toHaveLength(1);
+
+    const old = await appt(86);
+    await admin`update tenants set whatsapp_instance = null where id = ${T}`;
+    await sendBookingMessage(T, old, new Date(now.getTime() + 2 * 3_600_000));
+    expect((await admin`select booking_retry_at from appointments where id = ${old}`)[0].booking_retry_at).toBeNull();
+    await admin`update tenants set whatsapp_instance = 'studio-b' where id = ${T}`;
+  });
+
   it("sem saldo de mensagens: o agendamento tenta de novo e o lembrete volta para a fila", async () => {
     const { sendBookingMessage } = await import("@/features/messaging/booking-send");
     const { sendReminders } = await import("@/features/reminders/core");

@@ -115,7 +115,7 @@ export function NewClientSheet({
           <SidePanelClose />
           <Drawer.Title className="pb-1 text-xl font-bold">Novo cliente</Drawer.Title>
           <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-            Só o nome é obrigatório. Sem WhatsApp, ela não recebe lembretes.
+            Só o nome é obrigatório. Sem WhatsApp, o cliente não recebe lembretes.
           </Drawer.Description>
           {device && (
             <Botao

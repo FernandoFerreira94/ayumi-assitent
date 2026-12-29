@@ -68,3 +68,6 @@ Regra do produto: **o sistema só informa a cliente; a única conversa dele é p
 - Limites: no máximo 3 respostas automáticas por cliente em 24 h; texto acima de 1.000 caracteres nem vai ao modelo.
 - Regras fixas (`replies.parseIntent`): o sim só vale se a mensagem for o sim e nada mais (cortesia pode vir junto); pergunta sobre cancelar não é pedido. O número só vale sozinho ("2", "opção 2").
 - Os avisos **não têm** menu numerado (pedido do Fernando, 24/12; substitui a decisão de 03/12): `reminders/text` fecha com "Pode me confirmar?" e o convite para remarcar ou cancelar por ali. Texto livre é lido pela IA; o número sozinho segue valendo pela regra para avisos antigos (1 Confirmado, 2 Reagendar, 3 Cancelar; antes de 30/11, `legacyOptions`). Remarcar e cancelar viram `reschedule_requested` (nunca cancela sozinho). Só a oferta de horários para remarcar (`reschedule-offers`) ainda pede o número da lista.
+
+## Pedido sem lembrete em aberto (QA 28/12)
+`replies.parseIntent` entende "ñ/n vou consegui ir" (cancelar) e "trocar de horário", "passar pra sexta", "mudar pra amanhã" (remarcar). O verbo sozinho não basta ("trocar de celular" não é pedido).

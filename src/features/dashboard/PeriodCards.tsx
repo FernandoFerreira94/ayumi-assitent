@@ -44,8 +44,10 @@ export function PeriodCards({
       <Cartao aria-label="Ganhos da semana" className={BOX}>
         <h2 className={BOX_TITLE}>Semana</h2>
         <p className="truncate text-2xl font-bold tabular-nums" data-money>{money(week.received)}</p>
+        {/* Duas linhas: numa só, o previsto saía cortado */}
+        <p className="truncate text-xs font-semibold text-muted">{plural(week.count, "atendimento", "atendimentos")}</p>
         <p className="truncate text-xs font-semibold text-muted">
-          {plural(week.count, "atendimento", "atendimentos")} · previsto <span data-money>{money(week.forecast)}</span>
+          previsto <span data-money>{money(week.forecast)}</span>
         </p>
         <Bar pct={week.forecast ? week.received / week.forecast : 0} />
       </Cartao>

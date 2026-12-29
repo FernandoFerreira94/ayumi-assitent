@@ -1,5 +1,6 @@
 "use client";
 
+import { INVITE_TTL_HOURS } from "./invite";
 import Link from "next/link";
 import { lazy, useEffect, useId, useRef, useState } from "react";
 import { Botao } from "@/components/ui/Botao";
@@ -1129,7 +1130,7 @@ export function InvitePanel({
     <div className="grid gap-2">
       <p className="break-all rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">{link.url}</p>
       <p className="text-xs font-semibold text-muted">
-        Vale 7 dias e só funciona uma vez. Mande só para a pessoa convidada.
+        Vale {INVITE_TTL_HOURS} horas e só funciona uma vez. Mande só para a pessoa convidada.
       </p>
       <Botao como="a" acao href={link.whatsappUrl} target="_blank" rel="noopener noreferrer" className={primary}>
         Mandar pelo WhatsApp
