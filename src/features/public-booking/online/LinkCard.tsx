@@ -7,6 +7,7 @@ import { Icon, IconTile } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Switch";
 import { LinkButton } from "../LinkGlass";
 import { Cartao } from "./sheets";
+import { shareLink } from "@/lib/share-link";
 
 const noop = () => () => {};
 /** Endereço do site (sem http); no servidor vai o do app, para o HTML não divergir na hidratação. */
@@ -50,15 +51,7 @@ export function LinkCard({
     }
   }
 
-  async function share() {
-    if (typeof navigator.share !== "function") return copy();
-    try {
-      await navigator.share({ title: "Agendamento online", url: url() });
-    } catch (e) {
-      // Fechar a folha de compartilhar não é erro
-      if (!(e instanceof DOMException && e.name === "AbortError")) await copy();
-    }
-  }
+  const share = () => shareLink("Agendamento online", url());
 
   return (
     <Cartao label="Seu link">

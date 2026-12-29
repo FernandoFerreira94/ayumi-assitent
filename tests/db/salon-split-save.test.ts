@@ -20,7 +20,7 @@ d("Meu perfil e Estabelecimento salvam sem apagar um ao outro (Postgres real)", 
   let actions: typeof import("@/features/salon/actions");
 
   const row = async () =>
-    (await admin`select name, owner_name, business_phone, segments from tenants where id = ${A}`)[0]!;
+    (await admin`select name, owner_name, business_phone, segments, instagram from tenants where id = ${A}`)[0]!;
   const form = (entries: [string, string][]) => {
     const fd = new FormData();
     for (const [k, v] of entries) fd.append(k, v);
@@ -66,5 +66,23 @@ d("Meu perfil e Estabelecimento salvam sem apagar um ao outro (Postgres real)", 
     const fd = form([["name", "Studio"], ["businessPhone", "(11) 98765-4321"], ["segments", "colorista"]]);
     expect(await actions.saveEstablishment(null, fd)).toMatchObject({ ok: true });
     expect(applyReservedGrant).toHaveBeenCalledWith(A);
+  });
+
+  const base: [string, string][] = [["name", "Studio"], ["businessPhone", ""], ["segments", "colorista"]];
+
+  it.each([["@StudioLua", "studiolua"], ["https://instagram.com/studiolua/", "studiolua"], ["", null]])("grava o Instagram %s", async (raw, saved) => {
+    expect(await actions.saveEstablishment(null, form([...base, ["instagram", raw!]]))).toMatchObject({ ok: true });
+    expect(await row()).toMatchObject({ instagram: saved });
+  });
+
+  it("Instagram inválido volta como erro do campo", async () => {
+    const res = await actions.saveEstablishment(null, form([...base, ["instagram", "studio lua!"]]));
+    expect(res).toMatchObject({ ok: false, code: "VALIDATION", field: "instagram" });
+  });
+
+  it("formulário sem o campo mantém o Instagram salvo", async () => {
+    await admin`update tenants set instagram = 'studiolua' where id = ${A}`;
+    expect(await actions.saveEstablishment(null, form(base))).toMatchObject({ ok: true });
+    expect(await row()).toMatchObject({ instagram: "studiolua" });
   });
 });

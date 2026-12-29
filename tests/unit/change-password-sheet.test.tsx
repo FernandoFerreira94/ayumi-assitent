@@ -14,6 +14,7 @@ const currentPushEndpoint = vi.fn(async (): Promise<string | null> => null);
 vi.mock("@/features/push/device", () => ({ currentPushEndpoint: () => currentPushEndpoint() }));
 vi.mock("@/components/feedback/toast", () => ({ notify }));
 vi.mock("@/features/google/actions", () => ({ createPassword: vi.fn() }));
+vi.mock("@/features/salon/actions", () => ({ savePerson: vi.fn(), exportMyData: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/ui/AdaptiveSheet", () => ({
   SidePanelClose: () => null,
@@ -22,7 +23,7 @@ vi.mock("@/components/ui/AdaptiveSheet", () => ({
 }));
 
 const { ChangePasswordSheet } = await import("@/features/auth/ChangePasswordSheet");
-const { PasswordSettings } = await import("@/features/auth/PasswordRow");
+const { ProfileRows } = await import("@/features/salon/ProfileRows");
 
 // fireEvent em vez de userEvent: o Drawer (vaul) usa pointer capture, que o jsdom não tem.
 const fill = (current: string, password: string, confirm = password) => {
@@ -38,13 +39,13 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("linha Senha em Meu perfil", () => {
   it("quem tem senha vê Trocar e abre a folha de troca", () => {
-    render(<PasswordSettings email="a@b.com" hasPassword />);
+    render(<ProfileRows email="a@b.com" hasPassword ownerName="" owner={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Trocar senha" }));
     expect(screen.getByLabelText("Senha atual")).toBeInTheDocument();
   });
 
   it("quem só entra por Google ou Apple vê Criar", () => {
-    render(<PasswordSettings email="a@b.com" hasPassword={false} />);
+    render(<ProfileRows email="a@b.com" hasPassword={false} ownerName="" owner={false} />);
     fireEvent.click(screen.getByRole("button", { name: "Criar senha" }));
     expect(screen.queryByLabelText("Senha atual")).toBeNull();
     expect(screen.getByText(/para entrar com e-mail e senha/)).toBeInTheDocument();

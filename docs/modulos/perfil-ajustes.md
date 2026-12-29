@@ -1,7 +1,5 @@
 # Perfil, Ajustes e casca do app
 
-Atualizado em 07/12/2026
-
 Atualizado em 07/12/2026 (main em #384).
 
 **Finalidade:** Meu perfil (a pessoa e o mascote/tema), Estabelecimento (nome, telefone, segmentos, endereço) e Ajustes. Desde 13/11/2026 Ajustes é uma **lista de partida** no estilo dos Ajustes do iPhone (`/ajustes`): cada linha mostra o estado (Conectado, Desligada, "Seg a Sex") e, quando falta algo, um selo amarelo ("Conectar", "Configurar"); o toque abre a seção, que carrega só os dados dela. "Este aparelho" (atualizar, instalar, rever o tour) fica na própria lista.
@@ -46,9 +44,9 @@ Links internos apontam direto para a seção (`/ajustes/whatsapp`, `/ajustes/cal
 - Ícone da tela de início e login são da Bolha; o mascote escolhido troca cores e splash, não o ícone. Exceção desde 03/12: **aparelho de barbearia** (cookie `bubbly_seg=barbearia`, `lib/segment-device.ts`) vê o Topete no login (painel azul) e instala com o ícone/manifesto do Topete (`public/manifest-barbearia.webmanifest`, `icons/*topete*`, trocados pelo `segmentGate` no `<head>`). Quem grava o cookie: o site (/barbearia e a chave Salão | Barbearia, domínio `.bubbly.app.br`), o proxy (`?seg=` nos links) e o app (`SegmentSync` no layout `(app)` e a entrada, pelos segmentos: `barbeiro` = barbearia). Em "Seu assistente", barbearia já começa no Topete (`suggestedMascot`). O app das lojas (Capacitor) e as telas de abertura do iPhone seguem com a Bolha.
 - Testes: `tests/e2e/ajustes.spec.ts`, `tour.spec.ts`, `install.spec.ts`, `shell.spec.ts`; unit `settings-sections`, `tour`, `salon-profile`, `install-platform`, `update-check`.
 
-## E-mail da conta em Meu perfil
-- `salon/AccountEmail` mostra o e-mail do login (`requireTenant().userEmail`), só leitura: no cartão "Você" do `PersonForm` para o responsável e num cartão "Você" próprio para gerente e profissional. A troca de e-mail ainda não existe; o desenho está em `docs/superpowers/specs/2026-12-24-troca-de-email-design.md`.
-- Abaixo do e-mail, a linha "Senha" (Trocar ou Criar), para todos os papéis: ver [plataforma.md](plataforma.md).
+## Meu perfil
+- `salon/ProfileHeader` (mascote com lápis = `MascotPicker`), `VisitCard` (`profile-card-server`) e `ProfileRows` (nome e baixar dados só do responsável; e-mail só leitura).
+- **Compartilhar** manda só o link `/s/<nome>`, nunca o endereço, e só com o link ligado e a conta ativa. Os dados e o Instagram (`tenants.instagram`, sai na página pública) se editam em Ajustes > Estabelecimento.
 
 ## LGPD em Meu perfil (13/11)
 - **Baixar meus dados** (`salon/ExportDataButton` → `actions.exportMyData` → `export-data.exportTenantData`): 3 CSV (clientes, agendamentos, despesas), `;` + BOM para o Excel. `clientes.csv` e `agendamentos.csv` continuam tabela pura (`salon/export-csv.toCsv`). O `despesas.csv` é um **demonstrativo de gastos e lucro** (`salon/export-demonstrativo.buildDespesasDemonstrativo`): cabeçalho com studio, responsável, telefone, segmentos, período e data de geração (America/Sao_Paulo, dd/mm/aaaa); resumo com receita (só agendamentos `done`, centavos somados e formatados em pt-BR), despesas e lucro; depois a tabela `data;valor;categoria;nota` (categoria com o rótulo de `finance/expenses.categoryLabel`). O período vai da menor à maior data entre atendimentos concluídos e despesas; se não houver nenhum, fica "-". Sem despesas, o arquivo ainda traz cabeçalho, resumo (0,00) e o cabeçalho da tabela. Consulta do perfil do salão entra no mesmo `withTenant`. Testes: `tests/unit/export-demonstrativo.test.ts`, `tests/unit/export-csv.test.ts`, `tests/db/export-data.test.ts`.

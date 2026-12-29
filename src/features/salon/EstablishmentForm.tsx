@@ -27,6 +27,8 @@ export function EstablishmentForm({
     /** O telefone veio do WhatsApp conectado (ainda não salvo) */
     phoneFromWhatsapp: boolean;
     segments: Segment[];
+    /** Sem a arroba; vazio = sem Instagram */
+    instagram: string;
   };
 }) {
   const [phone, setPhone] = useState(initial.businessPhone);
@@ -89,6 +91,31 @@ export function EstablishmentForm({
               {initial.phoneFromWhatsapp && phone === initial.businessPhone
                 ? "Puxamos do seu WhatsApp conectado. Pode trocar se o comercial for outro."
                 : "O número que seus clientes usam para falar com o estabelecimento."}
+            </span>
+          )}
+        </label>
+        <label className="grid gap-1 text-sm font-bold">
+          Instagram
+          <CampoVidro>
+            <input
+              name="instagram"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              defaultValue={initial.instagram ? `@${initial.instagram}` : ""}
+              placeholder="@seuestabelecimento"
+              className={input}
+              aria-invalid={field === "instagram"}
+              aria-describedby="instagram-hint"
+            />
+          </CampoVidro>
+          {field === "instagram" ? (
+            <span role="alert" className="text-xs font-semibold text-primary-text">
+              Confira o Instagram, sem espaços
+            </span>
+          ) : (
+            <span id="instagram-hint" className="text-xs font-semibold text-muted">
+              Aparece para o cliente na página de agendamento.
             </span>
           )}
         </label>

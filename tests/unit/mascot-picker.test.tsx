@@ -8,12 +8,22 @@ import { MascotChooser } from "@/features/salon/MascotChooser";
 import { saveMascotFormal } from "@/features/salon/mascot-actions";
 
 vi.mock("@/features/salon/mascot-actions", () => ({ saveMascot: vi.fn(), saveMascotFormal: vi.fn() }));
+vi.mock("@/components/ui/AdaptiveSheet", () => ({
+  SidePanelClose: () => null,
+  SHEET_SCROLL: "",
+  sheetClass: (_s: string, m: string) => m,
+  useSheetSide: () => "bottom",
+}));
 vi.mock("@/components/feedback/toast", () => ({ notify: { error: vi.fn(), success: vi.fn() } }));
+
+// vaul pergunta pelo matchMedia ao abrir a folha; o jsdom não tem
+window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
 
 const show = (days: number, kind: "gorila" | "caramelo" = "gorila") => {
   applyMascot(kind);
   setBond({ days, formal: false });
   render(<MascotPicker />);
+  fireEvent.click(screen.getByRole("button", { name: "Trocar mascote e cores" }));
 };
 
 describe("intimidade em Meu perfil", () => {
