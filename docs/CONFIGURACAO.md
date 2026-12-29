@@ -38,6 +38,7 @@ Comando de release/deploy: `pnpm db:migrate` antes de `pnpm start`.
 
 - **Healthcheck do Railway:** caminho `/api/health` (200 só se o banco responde).
 - **Sentry (opcional):** crie um projeto Next.js no Sentry e defina `SENTRY_DSN` (servidor) e `NEXT_PUBLIC_SENTRY_DSN` (navegador). Sem DSN fica desligado; os erros sempre saem como JSON nos logs do Railway.
+- **Monitor externo:** `.github/workflows/monitor.yml` chama `/api/health` a cada 10 min (`scripts/monitor.sh`, 3 tentativas). Falhou: o job fica vermelho (e-mail do GitHub) e, com o segredo `NTFY_TOPIC_URL` em Settings > Secrets > Actions, avisa o celular. O GitHub desliga agendamentos após 60 dias sem commit no repositório.
 - **Backup diário:** serviço cron `bubbly-backup` (imagem `infra/backup/Dockerfile`, `0 6 * * *` = 03:00 de Brasília) grava o dump no bucket `bubbly-backups` em `backups/AAAA/MM/`. Falha avisa o dono pelo ntfy.
   Variáveis: `DATABASE_URL`, `BACKUP_BUCKET`, `BACKUP_ENDPOINT`, `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY`, opcionais `BACKUP_REGION` (padrão `auto`), `BACKUP_KEEP_DAYS` (padrão 14) e `NTFY_TOPIC_URL`.
   Subiu a versão do Postgres: subir junto o `FROM postgres:18-alpine` do Dockerfile.

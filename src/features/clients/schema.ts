@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { toE164 } from "@/lib/phone";
+import { toClientE164 } from "@/lib/phone";
 import { parseBirthday } from "./birthday-rules";
 
 export const clientInput = z.object({
@@ -8,7 +8,7 @@ export const clientInput = z.object({
   phone: z
     .string()
     .optional()
-    .transform((v) => (v && v.replace(/\D/g, "") ? toE164(v) : undefined))
+    .transform((v) => (v && v.replace(/\D/g, "") ? toClientE164(v) : undefined))
     .refine((v): v is string | undefined => v !== null, "Telefone inválido"),
   instagram: z
     .string()

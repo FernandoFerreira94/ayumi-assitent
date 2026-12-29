@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
 import { IconTile } from "@/components/ui/Icon";
 import { exportMyData } from "./actions";
+import { RowContent } from "@/features/settings/SettingsList";
 import { TileTitle } from "@/components/ui/Icon";
 
 function download(name: string, content: string) {
@@ -17,7 +18,7 @@ function download(name: string, content: string) {
 }
 
 /** Baixar meus dados (LGPD, portabilidade): clientes, agendamentos e despesas em planilhas CSV. */
-export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row" } = {}) {
+export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row" | "solta" } = {}) {
   const [busy, setBusy] = useState(false);
 
   async function run() {
@@ -31,9 +32,26 @@ export function ExportDataButton({ variant = "card" }: { variant?: "card" | "row
     download(`bubbly-despesas-${day}.csv`, res.data.despesas);
     download(`bubbly-vendas-${day}.csv`, res.data.vendas);
     download(`bubbly-equipe-${day}.csv`, res.data.equipe);
+    for (const nome of ["pacotes", "carteira", "fichas"] as const) {
+      const csv = res.data[nome];
+      if (csv) download(`bubbly-${nome}-${day}.csv`, csv);
+    }
     if (res.data.agendaAutomatica) download(`bubbly-agenda-automatica-${day}.csv`, res.data.agendaAutomatica);
     notify.success("Planilhas baixadas");
   }
+
+  if (variant === "solta")
+    return (
+      <button type="button" onClick={() => void run()} disabled={busy} aria-busy={busy} aria-label="Exportar meus dados" className="linha-solta disabled:opacity-70">
+        <RowContent
+          grande
+          icon="download"
+          tint="teal"
+          title={busy ? "Preparando…" : "Baixar meus dados"}
+          status="Clientes, agenda e despesas em planilhas"
+        />
+      </button>
+    );
 
   if (variant === "row")
     return (

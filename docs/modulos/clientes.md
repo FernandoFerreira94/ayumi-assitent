@@ -18,7 +18,7 @@ Atualizado em 07/12/2026 (main em #384).
 
 ## Regras que não podem quebrar
 
-- Telefone sempre por `lib/phone.ts`.
+- Telefone sempre por `lib/phone.ts`. Cliente aceita número de outro país começando com `+` (`toClientE164`, `maskClientPhone`); sem `+` é Brasil. Link público e WhatsApp do estabelecimento seguem só Brasil.
 - Excluir cliente com agendamentos: conferir o efeito em agenda e financeiro.
 - Clientes por profissional: o que é escondido não sai do servidor ([por profissional](clientes/por-profissional.md)).
 
@@ -38,7 +38,7 @@ Atualizado em 07/12/2026 (main em #384).
 - **Usado por:** appointments (seletor `LetterPicker`, `loadBookingOptions`), messaging/inbound (acha a cliente pelo telefone: `replies.phoneCandidates`), reminders.
 
 ## Cuidados
-- Telefone sempre por `lib/phone.ts`; a resposta do WhatsApp só casa com a cliente se o telefone estiver normalizado.
+- Telefone sempre por `lib/phone.ts`. Cliente aceita número de outro país começando com `+` (`toClientE164`, `maskClientPhone`); sem `+` é Brasil. Link público e WhatsApp do estabelecimento seguem só Brasil. a resposta do WhatsApp só casa com a cliente se o telefone estiver normalizado.
 - Nomes curto/completo aparecem nas mensagens (primeiro nome).
 - Excluir cliente com agendamentos: confira o efeito em agenda e financeiro.
 - Testes: `tests/e2e/clientes.spec.ts`, `tests/e2e/retorno.spec.ts`, `tests/db/contacts.test.ts`.

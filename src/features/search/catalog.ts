@@ -215,11 +215,11 @@ export const CATALOG: readonly SearchItem[] = [
   {
     id: "perfil",
     title: "Meu perfil",
-    subtitle: "Seu nome, senha e mascote",
+    subtitle: "Cartão de visita, nome, senha e mascote",
     path: "Perfil",
     icon: "user",
     tint: "lavender",
-    keywords: ["meu nome", "email", "senha", "mascote", "bolha", "mais formal", "intimidade", "jeito de falar", "foto"],
+    keywords: ["meu nome", "email", "senha", "mascote", "bolha", "mais formal", "intimidade", "jeito de falar", "foto", "cartao de visita", "compartilhar link", "sair da conta", "baixar dados"],
     target: { href: "/perfil" },
   },
   {
@@ -229,7 +229,7 @@ export const CATALOG: readonly SearchItem[] = [
     path: "Ajustes",
     icon: "home",
     tint: "orange",
-    keywords: ["nome do salao", "telefone comercial", "segmentos", "endereco", "cep", "mapa", "logo"],
+    keywords: ["nome do salao", "telefone comercial", "segmentos", "endereco", "cep", "mapa", "logo", "instagram"],
     target: { href: "/ajustes/estabelecimento" },
   },
 

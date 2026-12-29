@@ -1,7 +1,8 @@
 import { a } from "./a";
 
 export const CONTA = [
-  a("salvar", "pencil", "lavender", "Salvar", "Grava o que você mudou nesta tela ou folha.", "Salvar", "Salvar este mês", "Salvar endereço"),
+  a("salvar", "pencil", "lavender", "Salvar", "Grava o que você mudou nesta tela ou folha.", "Salvar", "Salvar este mês", "Salvar endereço", "Salvar nome"),
+  a("mascote", "sparkles", "pink", "Mascote e cores", "Escolhe o mascote. O app inteiro troca de cor junto, só para você.", "Trocar mascote e cores"),
   a("continuar", "arrowRight", "blue", "Continuar", "Segue para o próximo passo. Nada é concluído antes da última tela.", "Continuar", "Continuar para o pagamento"),
   a("notificacoes", "bell", "pink", "Notificações", "Mostra os avisos do app: respostas, pedidos e pendências.", "Notificações"),
   a("marcar-lidas", "check", "blue", "Marcar como lidas", "Some o destaque de todos os avisos. Nenhum é apagado.", "Marcar todas como lidas"),

@@ -212,9 +212,12 @@ test("Meu perfil: campos em vidro, e excluir a conta só segurando e com a palav
   await semWebGL2(context);
   await estudio(context);
   await page.goto("/perfil");
-  await expect(page.locator(".campo-vidro").filter({ has: page.getByLabel("Seu nome") })).toBeVisible({
-    timeout: 15_000,
-  });
+  await page.waitForLoadState("networkidle"); // clique antes da hidratação se perde (CI lento)
+  await page.getByRole("button", { name: /Seu nome/ }).click();
+  const nome = page.getByRole("dialog", { name: "Seu nome" });
+  await expect(nome.locator(".campo-vidro")).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
   const folha = page.getByRole("dialog", { name: "Excluir sua conta?" });
   const segurar = async (botao: Locator) => {
     await botao.scrollIntoViewIfNeeded();

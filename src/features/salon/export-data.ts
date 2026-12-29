@@ -1,12 +1,15 @@
 import { asc, eq, isNull, sql } from "drizzle-orm";
 import { withTenant } from "@/db/client";
-import { aiConversations, aiGuestMessages, appointments, clients, expenseCategories, expenses, messages, professionals, services, tenants } from "@/db/schema";
+import { aiConversations, aiGuestMessages, appointments, clientFichas, clientLedger, clientPackages, clients, expenseCategories, expenses, messages, professionals, services, tenants } from "@/db/schema";
 import { loadAgentConfig } from "@/features/agenda-ia/config";
 import { EMOJI_LABEL, TONE_LABEL } from "@/features/agenda-ia/voice";
 import { LEVEL_LABEL } from "@/features/agenda-ia/config-rules";
 import { receivedCents, serviceLabel } from "@/features/appointments/core";
 import { PAYOUT_LABEL } from "@/features/team/payout";
 import { paidSales, payMethodOf } from "@/features/sales/core";
+import { fichaSummary, parseFicha } from "@/features/fichas/rules";
+import { packageSessionsLeft } from "@/features/wallet/rules";
+import { todayStr } from "@/lib/dates";
 import { toCsv, toCsvGrid } from "./export-csv";
 import { buildDespesasDemonstrativo } from "./export-demonstrativo";
 
@@ -17,6 +20,22 @@ export type ExportFiles = {
   equipe: string;
   vendas: string;
   agendaAutomatica: string | null;
+  pacotes: string | null;
+  carteira: string | null;
+  fichas: string | null;
+};
+
+const LEDGER_LABEL: Record<typeof clientLedger.$inferSelect.kind, string> = {
+  payment: "Pagamento",
+  refund: "Devolução",
+  credit_in: "Crédito",
+  credit_use: "Uso de crédito",
+  retained: "Retido",
+  expire: "Vencido",
+  session_grant: "Sessões do pacote",
+  session_reserve: "Sessão reservada",
+  session_use: "Sessão usada",
+  session_return: "Sessão devolvida",
 };
 
 /** Planilhas CSV só com os dados deste estúdio (LGPD, portabilidade). A da Agenda automática só vem se houver uso. */
@@ -92,6 +111,50 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
         })
         .from(expenses)
         .orderBy(asc(expenses.spentOn)),
+      pacotes: await tx
+        .select({
+          id: clientPackages.id,
+          cliente: clients.name,
+          pacote: clientPackages.name,
+          sessoes: clientPackages.sessionsTotal,
+          valorCentavos: clientPackages.priceCents,
+          vendidoEm: clientPackages.soldOn,
+          valeAte: clientPackages.expiresOn,
+          aReceber: clientPackages.awaitingCents,
+          canceladoEm: clientPackages.cancelledAt,
+        })
+        .from(clientPackages)
+        .innerJoin(clients, eq(clients.id, clientPackages.clientId))
+        .orderBy(asc(clients.name), asc(clientPackages.soldOn)),
+      movs: await tx
+        .select({
+          quando: clientLedger.occurredAt,
+          cliente: clients.name,
+          kind: clientLedger.kind,
+          amountCents: clientLedger.amountCents,
+          sessions: clientLedger.sessions,
+          forma: clientLedger.method,
+          motivo: clientLedger.reason,
+          id: clientLedger.id,
+          appointmentId: clientLedger.appointmentId,
+          reversesId: clientLedger.reversesId,
+          clientPackageId: clientLedger.clientPackageId,
+          occurredAt: clientLedger.occurredAt,
+        })
+        .from(clientLedger)
+        .innerJoin(clients, eq(clients.id, clientLedger.clientId))
+        .orderBy(asc(clientLedger.occurredAt), asc(clientLedger.createdAt)),
+      fichas: await tx
+        .select({
+          quando: clientFichas.createdAt,
+          cliente: clients.name,
+          kind: clientFichas.kind,
+          data: clientFichas.data,
+        })
+        .from(clientFichas)
+        .innerJoin(clients, eq(clients.id, clientFichas.clientId))
+        .where(isNull(clients.anonymizedAt))
+        .orderBy(asc(clients.name), asc(clientFichas.createdAt)),
       cats: await tx
         .select({
           id: expenseCategories.id,
@@ -104,7 +167,59 @@ export async function exportTenantData(tenantId: string, now = new Date()): Prom
   });
   const { ia, iaMsgs } = data;
   const reais = (c: number) => (c / 100).toFixed(2).replace(".", ",");
+  const hoje = todayStr(now);
+  const csvOuNada = (rows: Record<string, string | number | null>[], cols: string[]) => (rows.length ? toCsv(rows, cols) : null);
   return {
+    pacotes: csvOuNada(
+      data.pacotes.map((p) => {
+        const restantes = packageSessionsLeft(data.movs, p.id);
+        const situacao = p.canceladoEm
+          ? "Cancelado"
+          : p.aReceber != null
+            ? "Aguardando pagamento"
+            : p.valeAte && p.valeAte < hoje
+              ? "Vencido"
+              : restantes <= 0
+                ? "Usado"
+                : "Ativo";
+        return {
+          cliente: p.cliente,
+          pacote: p.pacote,
+          sessoes: p.sessoes,
+          restantes,
+          valor: reais(p.valorCentavos),
+          vendido_em: p.vendidoEm,
+          vale_ate: p.valeAte,
+          situacao,
+        };
+      }),
+      ["cliente", "pacote", "sessoes", "restantes", "valor", "vendido_em", "vale_ate", "situacao"],
+    ),
+    carteira: csvOuNada(
+      data.movs.map((m) => ({
+        quando: m.quando.toISOString(),
+        cliente: m.cliente,
+        tipo: LEDGER_LABEL[m.kind],
+        valor: reais(m.amountCents),
+        sessoes: m.sessions,
+        forma: m.forma,
+        motivo: m.motivo,
+      })),
+      ["quando", "cliente", "tipo", "valor", "sessoes", "forma", "motivo"],
+    ),
+    fichas: csvOuNada(
+      data.fichas.map((f) => {
+        const ficha = parseFicha(f.kind, f.data);
+        return {
+          quando: f.quando.toISOString(),
+          cliente: f.cliente,
+          tipo: f.kind === "lash" ? "Cílios" : "Coloração",
+          resumo: ficha ? fichaSummary(f.kind, ficha) : "",
+          dados: JSON.stringify(f.data),
+        };
+      }),
+      ["quando", "cliente", "tipo", "resumo", "dados"],
+    ),
     clientes: toCsv(data.cli, ["nome", "telefone", "email", "observacoes"]),
     // Só a parte dos produtos; a do serviço já está nos agendamentos
     vendas: toCsv(

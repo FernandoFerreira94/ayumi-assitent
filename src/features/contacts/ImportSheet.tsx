@@ -7,7 +7,7 @@ import { CampoBusca } from "@/components/ui/CampoBusca";
 import { Botao } from "@/components/ui/Botao";
 import { notify } from "@/components/feedback/toast";
 import type { ActionResult } from "@/lib/errors";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 import { Icon } from "@/components/ui/Icon";
 import { StepGuide } from "@/components/ui/StepGuide";
 import { PrimaryButton } from "@/features/onboarding/EntryScreen";
@@ -369,7 +369,7 @@ export function ImportSheet({
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-bold">{c.name}</span>
                         <span className="block text-sm font-semibold text-muted">
-                          {maskPhone(c.phone.replace(/^\+55/, ""))}
+                          {phoneLabel(c.phone)}
                           {c.exists ? (own ? " · já é do salão" : " · já cadastrada") : ""}
                         </span>
                       </span>

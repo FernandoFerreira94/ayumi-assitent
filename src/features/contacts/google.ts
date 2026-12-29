@@ -1,6 +1,6 @@
 import { GoogleApiError, GoogleAuthError } from "@/features/google/calendar";
 import { toBirthday, type Birthday } from "@/features/clients/birthday-rules";
-import { toE164 } from "@/lib/phone";
+import { toClientE164 } from "@/lib/phone";
 import type { GPerson } from "./google-sync-rules";
 import { normalize, type Parsed } from "./parse";
 
@@ -58,7 +58,7 @@ export async function fetchGooglePeople(accessToken: string, fetchImpl: typeof f
   const out: GPerson[] = [];
   for (const p of await fetchConnections(accessToken, "names,phoneNumbers", fetchImpl)) {
     const name = (p.names?.[0]?.displayName ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
-    const phones = [...new Set((p.phoneNumbers ?? []).map((ph) => toE164(ph.value ?? "")).filter((x): x is string => !!x))];
+    const phones = [...new Set((p.phoneNumbers ?? []).map((ph) => toClientE164(ph.value ?? "")).filter((x): x is string => !!x))];
     if (p.resourceName && name.length >= 2) out.push({ id: p.resourceName, name, phones });
   }
   return out;

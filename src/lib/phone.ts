@@ -20,7 +20,28 @@ export function toE164(value: string): string | null {
   return d.length === 10 || d.length === 11 ? `+55${d}` : null;
 }
 
-/** Telefone guardado (E.164) para mostrar: "(11) 98765-4321". Cliente sem telefone = "". */
+/** Telefone guardado (E.164) para mostrar: "(11) 98765-4321"; de outro país, como está. Cliente sem telefone = "". */
 export function phoneLabel(e164: string | null | undefined): string {
-  return e164 && e164.startsWith("+") ? maskPhone(e164.replace(/^\+55/, "")) : "";
+  if (!e164?.startsWith("+")) return "";
+  return e164.startsWith("+55") ? maskPhone(e164.slice(3)) : e164;
+}
+
+/** E.164 aceito para cliente: brasileiro completo ou de outro país (8 a 15 dígitos). */
+export const CLIENT_PHONE = /^\+(55\d{10,11}|(?!55)[1-9]\d{7,14})$/;
+
+/**
+ * Telefone de cliente: `+` de outro país é guardado como veio; o resto segue a regra brasileira.
+ * Só para cliente: WhatsApp do estabelecimento, equipe, suporte e link público usam `toE164`.
+ */
+export function toClientE164(value: string): string | null {
+  const v = value.trim();
+  const d = v.replace(/\D/g, "");
+  if (!v.startsWith("+")) return toE164(v);
+  if (d.startsWith("55")) return d.length === 12 || d.length === 13 ? `+${d}` : null;
+  return CLIENT_PHONE.test(`+${d}`) ? `+${d}` : null;
+}
+
+/** Máscara do campo de cliente: começando com `+`, não força o formato brasileiro. */
+export function maskClientPhone(value: string): string {
+  return value.trim().startsWith("+") ? `+${value.replace(/\D/g, "").slice(0, 15)}` : maskPhone(value);
 }

@@ -71,7 +71,7 @@ export async function tenantBySlug(slug: string) {
 }
 
 /** Expediente somado das profissionais ativas; sem nenhuma, o padrão de `getHours`. */
-async function salonWeek(tx: Tx) {
+export async function salonWeek(tx: Tx) {
   const active = await tx.select({ id: professionals.id }).from(professionals).where(eq(professionals.active, true));
   if (!active.length) return getHours(tx);
   return mergeWeeks(await getHoursOfEach(tx, active.map((p) => p.id)));
