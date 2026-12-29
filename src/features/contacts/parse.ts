@@ -1,5 +1,5 @@
 import { toBirthday, type Birthday } from "@/features/clients/birthday-rules";
-import { toE164 } from "@/lib/phone";
+import { toClientE164 } from "@/lib/phone";
 
 export type Candidate = { name: string; phone: string; email?: string; birthday?: Birthday };
 export type Parsed = { candidates: Candidate[]; ignored: number };
@@ -14,7 +14,7 @@ export function normalize(raw: Raw[]): Parsed {
   const seen = new Map<string, Candidate>();
   let ignored = 0;
   for (const r of raw) {
-    const phone = toE164(r.phone);
+    const phone = toClientE164(r.phone);
     const name = r.name.trim().replace(/\s+/g, " ").slice(0, 80);
     if (!phone || name.length < 2) {
       ignored++;

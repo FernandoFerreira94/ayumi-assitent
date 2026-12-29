@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getDb, withTenant } from "@/db/client";
 import { clients } from "@/db/schema";
 import { fail, ok, type ActionResult } from "@/lib/errors";
-import { maskPhone } from "@/lib/phone";
+import { phoneLabel } from "@/lib/phone";
 import { requireTenant } from "@/lib/tenant";
 import { writableOrReadOnly } from "@/lib/writable";
 import { mayActOnAppointment } from "@/features/team/appointment-access";
@@ -154,7 +154,7 @@ export async function loadChatClient(clientId: string): Promise<ActionResult<{ n
         : [],
     );
     if (!cli) return fail("NOT_ALLOWED");
-    return ok({ name: cli.name, phone: cli.phone ? maskPhone(cli.phone) : "" });
+    return ok({ name: cli.name, phone: phoneLabel(cli.phone) });
   } catch {
     return fail("UNKNOWN");
   }

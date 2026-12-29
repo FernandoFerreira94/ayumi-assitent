@@ -1,7 +1,7 @@
 "use client";
 
 import { messageFor, type ActionResult } from "@/lib/errors";
-import { maskPhone } from "@/lib/phone";
+import { maskClientPhone } from "@/lib/phone";
 
 export const fieldClass = "min-h-13 w-full rounded-2xl border px-4 text-base font-semibold";
 
@@ -17,8 +17,10 @@ export function PhoneField({ phone, setPhone, err }: { phone: string; setPhone: 
         inputMode="tel"
         autoComplete="off"
         value={phone}
-        onChange={(e) => setPhone(maskPhone(e.target.value))}
+        onChange={(e) => setPhone(maskClientPhone(e.target.value))}
         placeholder="(11) 98765-4321"
+        // De outro país: começa com + e o código do país
+        title="De outro país, comece com + e o código do país"
         className={fieldClass}
         aria-invalid={err?.field === "phone"}
         aria-describedby="phone-hint"
