@@ -76,3 +76,4 @@ Provado só no emulador API 36. **Não testado:** API 24-30 (e o seletor de widg
 - A chave do widget não expira nem é revogada ao trocar a senha (follow-up).
 - Builds debug do Capacitor podem registrar os argumentos das chamadas de plugin no log: não distribuir o APK debug.
 - `link` só aceita o https do próprio host do app (`WidgetHttp.trustedBase`); `http://localhost` e `10.0.2.2` apenas em build debug.
+- Visual do iPhone (28/12): Liquid Glass desenhado em `WidgetScreens.swift` (`Glass`: corpo translúcido, cor na borda e fio de luz), vale do iOS 15 em diante. Em Claro ou Tonalizado (`widgetRenderingMode`) o iPhone põe o vidro dele no fundo e entra a paleta `tinted`, só com brancos. A Bolha sai de `pnpm icons:app` nos dois celulares: mudou o rosto em `Rostos.tsx`, rode de novo.
