@@ -10,7 +10,24 @@ extension WidgetState {
             Line(hour: "16h", client: "Júlia", service: "Escova"),
             Line(hour: "17h", client: "Carla", service: "Manicure"),
             Line(hour: "18h30", client: "Renata", service: "Coloração")
-        ])
+        ],
+        day: sampleDay,
+        progress: 0.6, countdown: Int64(Date().timeIntervalSince1970 * 1000) + 25 * 60_000)
+
+    /// Das 9h às 21h, agora 14h05.
+    private static let sampleDay: DayBar? = {
+        let h: Int64 = 3_600_000
+        func item(_ i: Int64, _ f: Int64, _ hora: String, _ aberto: Bool) -> WidgetAgenda.Item {
+            .init(i: i, f: f, hora: hora, fim: "", cliente: "", servico: "", aberto: aberto)
+        }
+        let itens = [
+            item(9 * h, 10 * h + h / 2, "9h", false), item(11 * h, 12 * h, "11h", false),
+            item(14 * h + h / 2, 15 * h + h / 2, "14h30", true), item(16 * h, 17 * h, "16h", true),
+            item(17 * h, 18 * h, "17h", true), item(18 * h + h / 2, 19 * h + h / 2, "18h30", true)
+        ]
+        let turno = WidgetAgenda.Turno(i: 9 * h, f: 21 * h, livres: [.init(i: 12 * h, f: 13 * h), .init(i: 19 * h + h / 2, f: 21 * h)])
+        return DayBar(.init(de: 0, ate: 24 * h, itens: itens, turno: turno), now: 14 * h + h / 12)
+    }()
 }
 
 /// Textos nas cores do widget do Android (values/widget.xml e values-night); o vidro é daqui.
@@ -20,6 +37,10 @@ private struct Palette {
     /// Corpo do vidro (de cima para baixo), brilho da borda (canto claro, meio, canto oposto) e sombra.
     let glass, rim: [Color]
     let shadow: Color
+    /// Linha do dia: atendido, próximo (fundo e texto), livre e agora.
+    let done: Color
+    let next: [Color]
+    let onNext, free, now: Color
 
     static func of(_ scheme: ColorScheme, tinted: Bool = false) -> Palette {
         if tinted { return Palette.tinted }
@@ -36,7 +57,8 @@ private struct Palette {
         ],
         glass: [.white.opacity(0.72), .white.opacity(0.4)],
         rim: [.white, .white.opacity(0.35), .white.opacity(0.9)],
-        shadow: rgb(0x28186E).opacity(0.16))
+        shadow: rgb(0x28186E).opacity(0.16),
+        done: rgb(0x6D4AFF).opacity(0.24), next: [rgb(0x7F62FF), rgb(0x5535E6)], onNext: .white, free: rgb(0x1F8A5B), now: rgb(0xE5547F))
 
     private static let dark = Palette(
         base: rgb(0x17122B), text: rgb(0xF6F3FF), secondary: rgb(0xCFC8E6), label: rgb(0xCFC2FF),
@@ -48,13 +70,15 @@ private struct Palette {
         ],
         glass: [.white.opacity(0.2), .white.opacity(0.07)],
         rim: [.white.opacity(0.55), .white.opacity(0.08), .white.opacity(0.3)],
-        shadow: .black.opacity(0.22))
+        shadow: .black.opacity(0.22),
+        done: .white.opacity(0.18), next: [rgb(0x8E73FF), rgb(0x6D4AFF)], onNext: .white, free: rgb(0x6FE0AE), now: rgb(0xFF7FA3))
 
     /// Tela de Início em Claro ou Tonalizado: o iPhone troca o fundo pelo vidro dele e só a transparência das cores vale.
     private static let tinted = Palette(
         base: .clear, text: .white, secondary: .white.opacity(0.78), label: .white.opacity(0.9), divider: .white.opacity(0.2),
         glow: [], glass: [.white.opacity(0.16), .white.opacity(0.08)],
-        rim: [.white.opacity(0.5), .white.opacity(0.1), .white.opacity(0.3)], shadow: .clear)
+        rim: [.white.opacity(0.5), .white.opacity(0.1), .white.opacity(0.3)], shadow: .clear,
+        done: .white.opacity(0.16), next: [.white.opacity(0.42), .white.opacity(0.34)], onNext: .white, free: .white.opacity(0.85), now: .white)
 
     private static func rgb(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -154,22 +178,41 @@ private struct AgendaContent: View {
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // A contagem sai no idioma do app, mesmo com o iPhone em outro
+        .environment(\.locale, Locale(identifier: "pt_BR"))
     }
 
     private var small: some View {
         VStack(alignment: .leading, spacing: 0) {
             text(state.label, 12, palette.label)
             hour(40)
+            if let progress = state.progress { track(progress).padding(.top, 6) }
             Spacer(minLength: 0)
             text(state.client, 17, palette.text).privacySensitive()
-            pill(state.right).padding(.top, 5).padding(.leading, -3)
+            (countdown(prefix: state.kind == .now ? "termina " : "", 13) ?? text(state.right, 13, palette.secondary))
+                .minimumScaleFactor(0.75)
+                .padding(.top, 2)
         }
         .padding(.horizontal, 16)
         .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.bottom, 14)
     }
 
-    private var medium: some View {
+    @ViewBuilder private var medium: some View {
+        if let day = state.day {
+            VStack(alignment: .leading, spacing: 0) {
+                header(20)
+                Spacer(minLength: 6)
+                dayBar(day)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+        } else {
+            mediumList
+        }
+    }
+
+    private var mediumList: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 text(state.label, 12, palette.label)
@@ -200,14 +243,19 @@ private struct AgendaContent: View {
 
     private var large: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                text(state.label, 13, palette.label)
-                Spacer()
-                pill(state.right)
+            if let day = state.day {
+                header(24)
+                dayBar(day).padding(.top, 14)
+            } else {
+                HStack {
+                    text(state.label, 13, palette.label)
+                    Spacer()
+                    pill(state.right)
+                }
+                hour(56)
+                text(state.client, 20, palette.text).padding(.top, 2).privacySensitive()
+                text(state.service, 14, palette.secondary).padding(.top, 2).privacySensitive()
             }
-            hour(56)
-            text(state.client, 20, palette.text).padding(.top, 2).privacySensitive()
-            text(state.service, 14, palette.secondary).padding(.top, 2).privacySensitive()
             if !state.lines.isEmpty {
                 lines(padding: 10, service: true)
                     .padding(.horizontal, 12)
@@ -221,6 +269,116 @@ private struct AgendaContent: View {
             text(state.footer, 13, palette.secondary).privacySensitive()
         }
         .padding(18)
+    }
+
+    /// Quem é o próximo e o botão de agendar (o resto do widget abre o Painel).
+    private func header(_ size: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                text("\(state.label) · \(state.right)", 12, palette.label).minimumScaleFactor(0.8)
+                HStack(spacing: 6) {
+                    text(state.hour, size, palette.text).layoutPriority(1)
+                    text(state.client, size, palette.text).privacySensitive()
+                }
+                HStack(spacing: 0) {
+                    text(state.service, 13, palette.secondary).privacySensitive()
+                    countdown(prefix: state.kind == .now ? ", termina " : ", ", 13)?.layoutPriority(1)
+                }
+            }
+            Spacer(minLength: 0)
+            Link(destination: URL(string: "br.app.bubbly://novo")!) {
+                Image(systemName: "plus")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundColor(palette.onNext)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(LinearGradient(colors: palette.next, startPoint: .top, endPoint: .bottom)))
+                    .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.1)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .shadow(color: palette.shadow, radius: 5, x: 0, y: 3)
+            }
+            .accessibilityLabel("Agendar")
+        }
+    }
+
+    /// "em 25 minutos", andando sozinho. Antes do iOS 18 o iPhone só conta com segundos: fica sem.
+    private func countdown(prefix: String, _ size: CGFloat) -> Text? {
+        guard #available(iOS 18.0, *), let ms = state.countdown else { return nil }
+        let target = Date(timeIntervalSince1970: Double(ms) / 1000)
+        let live = Text(.currentDate, format: .reference(to: target, allowedFields: [.minute], maxFieldCount: 1))
+        return (Text(prefix) + live)
+            .font(.system(size: size, weight: .bold, design: .rounded))
+            .foregroundColor(palette.secondary)
+    }
+
+    private func track(_ progress: Double) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(palette.done)
+                Capsule()
+                    .fill(LinearGradient(colors: [palette.next[1], palette.now], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(7, geo.size.width * CGFloat(progress)))
+            }
+        }
+        .frame(height: 7)
+        .accessibilityHidden(true)
+    }
+
+    private func dayBar(_ day: DayBar) -> some View {
+        let height: CGFloat = 42
+        let inset: CGFloat = 5
+        return VStack(spacing: 4) {
+            GeometryReader { geo in
+                let width = geo.size.width - 2 * inset
+                ZStack(alignment: .topLeading) {
+                    ForEach(day.segments.indices, id: \.self) { i in
+                        let part = day.segments[i]
+                        // 1 pt de cada lado separa atendimentos colados
+                        let w = max(4, width * CGFloat(part.end - part.start) - 2)
+                        segment(part, width: w)
+                            .frame(width: w, height: height - 2 * inset)
+                            .offset(x: inset + 1 + width * CGFloat(part.start), y: inset)
+                    }
+                    if let now = day.now {
+                        Capsule().fill(palette.now)
+                            .frame(width: 3, height: height + 6)
+                            .offset(x: inset + width * CGFloat(now) - 1.5, y: -3)
+                    }
+                }
+            }
+            .frame(height: height)
+            .glass(RoundedRectangle(cornerRadius: 14, style: .continuous), palette)
+            GeometryReader { geo in
+                let width = geo.size.width - 2 * inset
+                ForEach(day.ticks.indices, id: \.self) { i in
+                    let x = inset + width * CGFloat(day.ticks[i].at)
+                    text(day.ticks[i].label, 11, palette.secondary)
+                        .fixedSize()
+                        .position(x: min(max(x, 10), geo.size.width - 12), y: 7)
+                }
+            }
+            .frame(height: 14)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(day.spoken)
+    }
+
+    @ViewBuilder private func segment(_ part: DayBar.Segment, width: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: min(9, width / 2), style: .continuous)
+        switch part.kind {
+        case .free:
+            shape.strokeBorder(palette.free, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+        case .done:
+            shape.fill(palette.done).overlay(segmentHour(part.hour, width, palette.label))
+        case .next:
+            shape.fill(LinearGradient(colors: palette.next, startPoint: .top, endPoint: .bottom))
+                .overlay(segmentHour(part.hour, width, palette.onNext))
+        }
+    }
+
+    /// Só quando cabe: a escala embaixo já diz a hora.
+    @ViewBuilder private func segmentHour(_ hour: String, _ width: CGFloat, _ color: Color) -> some View {
+        if width >= CGFloat(hour.count) * 5.4 {
+            text(hour, 11, color).minimumScaleFactor(0.75).padding(.horizontal, 1)
+        }
     }
 
     /// Sem horário para mostrar: recado e a Bolha.

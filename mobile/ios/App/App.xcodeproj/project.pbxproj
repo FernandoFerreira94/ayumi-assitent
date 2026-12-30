@@ -38,7 +38,9 @@
 		5122B2000000000000000006 /* WidgetAgenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000006 /* WidgetAgenda.swift */; };
 		5122B3000000000000000006 /* WidgetAgenda.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000006 /* WidgetAgenda.swift */; };
 		5122B2000000000000000007 /* WidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000007 /* WidgetState.swift */; };
+		5122B20000000000000000D1 /* DayBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A10000000000000000D1 /* DayBar.swift */; };
 		5122B3000000000000000007 /* WidgetState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000007 /* WidgetState.swift */; };
+		5122B30000000000000000D1 /* DayBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A10000000000000000D1 /* DayBar.swift */; };
 		5122B2000000000000000008 /* WidgetClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000008 /* WidgetClient.swift */; };
 		5122B3000000000000000008 /* WidgetClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000008 /* WidgetClient.swift */; };
 		5122B2000000000000000009 /* WidgetScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5122A1000000000000000009 /* WidgetScreens.swift */; };
@@ -104,6 +106,7 @@
 		5122A1000000000000000005 /* BubblyWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BubblyWidget.swift; sourceTree = "<group>"; };
 		5122A1000000000000000006 /* WidgetAgenda.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetAgenda.swift; sourceTree = "<group>"; };
 		5122A1000000000000000007 /* WidgetState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetState.swift; sourceTree = "<group>"; };
+		5122A10000000000000000D1 /* DayBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayBar.swift; sourceTree = "<group>"; };
 		5122A1000000000000000008 /* WidgetClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetClient.swift; sourceTree = "<group>"; };
 		5122A1000000000000000009 /* WidgetScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetScreens.swift; sourceTree = "<group>"; };
 		5122A100000000000000000A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -231,6 +234,7 @@
 				5122A1000000000000000005 /* BubblyWidget.swift */,
 				5122A1000000000000000006 /* WidgetAgenda.swift */,
 				5122A1000000000000000007 /* WidgetState.swift */,
+				5122A10000000000000000D1 /* DayBar.swift */,
 				5122A1000000000000000008 /* WidgetClient.swift */,
 				5122A1000000000000000009 /* WidgetScreens.swift */,
 				5122A100000000000000000A /* Assets.xcassets */,
@@ -414,6 +418,7 @@
 				5122B2000000000000000005 /* BubblyWidget.swift in Sources */,
 				5122B2000000000000000006 /* WidgetAgenda.swift in Sources */,
 				5122B2000000000000000007 /* WidgetState.swift in Sources */,
+				5122B20000000000000000D1 /* DayBar.swift in Sources */,
 				5122B2000000000000000008 /* WidgetClient.swift in Sources */,
 				5122B2000000000000000009 /* WidgetScreens.swift in Sources */,
 			);
@@ -427,6 +432,7 @@
 				5122B3000000000000000003 /* NoRedirect.swift in Sources */,
 				5122B3000000000000000006 /* WidgetAgenda.swift in Sources */,
 				5122B3000000000000000007 /* WidgetState.swift in Sources */,
+				5122B30000000000000000D1 /* DayBar.swift in Sources */,
 				5122B3000000000000000008 /* WidgetClient.swift in Sources */,
 				5122B3000000000000000009 /* WidgetScreens.swift in Sources */,
 				5122B300000000000000000E /* WidgetStateTests.swift in Sources */,

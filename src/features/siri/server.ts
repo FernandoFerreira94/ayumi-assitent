@@ -10,16 +10,12 @@ import {
   falaProxima,
   falaResumo,
   falaResumoSalao,
-  livresDoDia,
 } from "@/features/atalhos/core";
 import { type DeviceAccess, resolveDevice } from "@/features/atalhos/device-key";
+import { loadLivres } from "@/features/atalhos/livres";
 import { allowIp } from "@/features/atalhos/rate";
 import { clientIp, markTokenUsed } from "@/features/atalhos/server";
 import { bearerToken } from "@/features/atalhos/token";
-import { listBlocks } from "@/features/blocks/core";
-import { getHours } from "@/features/hours/core";
-import { weekdayOf } from "@/features/hours/slots";
-import { listProfessionals } from "@/features/team/core";
 import { canAs } from "@/features/team/permissions";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
 import { errInfo, log } from "@/lib/log";
@@ -53,24 +49,10 @@ const livres =
   (dia: Dia): Command =>
   async ({ tenantId, professionalId }, now) => {
     const date = dayOf(dia, now);
-    return withTenant(tenantId, async (tx) => {
-      let prof = professionalId;
-      if (!prof) {
-        const active = (await listProfessionals(tx)).filter((p) => p.active);
-        // Somar as agendas não diz quando alguém está livre
-        if (active.length > 1)
-          return "Você tem mais de um profissional na equipe. Abra o Bubbly para ver os horários de cada um.";
-        prof = active[0]?.id;
-      }
-      const range = dayRange(date);
-      const day = (await getHours(tx, prof))[weekdayOf(date)] ?? null;
-      const appts = (await listDay(tx, range, prof)).filter((r) => r.status !== "no_show");
-      const busy = [
-        ...appts.map((r) => ({ startsAt: r.startsAt, endsAt: r.blockedUntil })),
-        ...(await listBlocks(tx, range, prof)),
-      ];
-      return falaLivres(dia, date, day, livresDoDia(date, day, busy, now));
-    });
+    const found = await withTenant(tenantId, (tx) => loadLivres(tx, date, professionalId, now));
+    if (found === "varios")
+      return "Você tem mais de um profissional na equipe. Abra o Bubbly para ver os horários de cada um.";
+    return falaLivres(dia, date, found.day, found.livres);
   };
 
 const resumo: Command = async (access, now) => {

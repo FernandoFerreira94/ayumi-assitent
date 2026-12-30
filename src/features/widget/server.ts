@@ -1,5 +1,7 @@
 import "server-only";
 import { type Me, issueDeviceToken, resolveDevice, revokeDeviceToken } from "@/features/atalhos/device-key";
+import { withTenant } from "@/db/client";
+import { loadLivres } from "@/features/atalhos/livres";
 import { allowIp } from "@/features/atalhos/rate";
 import { clientIp, loadRows, markTokenUsed } from "@/features/atalhos/server";
 import { bearerToken } from "@/features/atalhos/token";
@@ -29,9 +31,17 @@ export async function handleWidget(req: Request): Promise<Response> {
     const now = new Date();
     const today = todayStr(now);
     const range: [Date, Date] = [dayRange(today)[0], dayRange(addDays(today, 1))[1]];
-    const rows = await loadRows(access.tenantId, range, access.professionalId);
+    const tomorrow = addDays(today, 1);
+    const [rows, turnos] = await Promise.all([
+      loadRows(access.tenantId, range, access.professionalId),
+      // Dia inteiro (instante zero = nada passou): o aparelho corta pelo relógio, mesmo sem internet
+      withTenant(access.tenantId, async (tx) => [
+        await loadLivres(tx, today, access.professionalId, new Date(0)),
+        await loadLivres(tx, tomorrow, access.professionalId, new Date(0)),
+      ]),
+    ]);
     markTokenUsed(access.tokenId).catch((e) => log("warn", "widget_mark_failed", errInfo(e)));
-    return json(200, buildWidgetPayload(rows, now));
+    return json(200, buildWidgetPayload(rows, now, turnos));
   } catch (e) {
     log("error", "widget_failed", errInfo(e));
     return json(500, { erro: "falha" });

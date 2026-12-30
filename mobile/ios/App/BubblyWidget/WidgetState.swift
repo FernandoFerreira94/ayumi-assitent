@@ -1,6 +1,7 @@
 import Foundation
 
 /// O que o widget mostra em um instante. Mesmas regras e textos do Android (WidgetView.java): mudou aqui, mude lá.
+/// Só daqui: a linha do dia (`day`), o avanço (`progress`) e a contagem (`countdown`).
 struct WidgetState: Equatable {
     enum Kind { case signedOut, empty, free, done, next, now }
 
@@ -13,6 +14,8 @@ struct WidgetState: Equatable {
     private static let staleMs: Int64 = 60 * 60_000
     private static let maxLines = 3
     private static let maxMoments = 96
+    private static let hourMs: Int64 = 60 * 60_000
+    private static let minuteMs: Int64 = 60_000
 
     let kind: Kind
     var label = ""
@@ -25,6 +28,12 @@ struct WidgetState: Equatable {
     var lines: [Line] = []
     /// ms do próximo instante em que a tela muda; nil = nenhum.
     var nextChange: Int64?
+    /// nil = sem expediente conhecido; fica a lista.
+    var day: DayBar?
+    /// De 0 a 1: a hora antes do atendimento, ou o próprio atendimento. nil = falta mais de uma hora ou agenda velha.
+    var progress: Double?
+    /// ms do início (ou do fim, se já começou) quando falta até uma hora.
+    var countdown: Int64?
 
     static func of(linked: Bool, agenda: WidgetAgenda?, now: Int64) -> WidgetState {
         guard linked else {
@@ -62,7 +71,14 @@ struct WidgetState: Equatable {
             state.label = "Próximo"
             state.right = later.isEmpty ? "Último de hoje" : "Faltam \(later.count + 1) hoje"
         }
-        if now - agenda.vistoEm > staleMs {
+        let stale = now - agenda.vistoEm > staleMs
+        if !stale {
+            let target = ongoing ? main.f : main.i
+            let length = ongoing ? main.f - main.i : hourMs
+            if target - now <= hourMs { state.countdown = target }
+            if target - now <= length { state.progress = 1 - Double(target - now) / Double(length) }
+        }
+        if stale {
             state.right = agenda.vistoEm < today.de ? "Visto ontem" : "Visto às \(agenda.visto)"
         }
         state.hour = main.hora
@@ -71,23 +87,31 @@ struct WidgetState: Equatable {
         state.footer = tomorrowFooter(tomorrow, withClient: true)
         state.lines = later.prefix(maxLines).map { Line(hour: $0.hora, client: $0.cliente, service: $0.servico) }
         state.nextChange = change
+        state.day = DayBar(today, now: now)
         return state
     }
 
     /// Instantes em que a tela muda, a partir de agora: o widget vira o horário (e o dia) sozinho, mesmo sem internet.
     static func moments(agenda: WidgetAgenda?, now: Int64) -> [Int64] {
-        guard let agenda = agenda else { return [now] }
-        var all = [now]
-        while let next = of(linked: true, agenda: agenda, now: all[all.count - 1]).nextChange, all.count < maxMoments {
-            all.append(next)
+        guard let agenda = agenda, let end = agenda.dias.last?.ate else { return [now] }
+        var all: Set<Int64> = [now]
+        var last = now
+        while let next = of(linked: true, agenda: agenda, now: last).nextChange, all.count < maxMoments {
+            all.insert(next)
+            last = next
         }
         // A partir daqui aparece "Visto às": só chega se nenhuma busca nova der certo antes
-        let stale = agenda.vistoEm + staleMs + 1
-        if stale > now, !all.contains(stale) {
-            all.append(stale)
-            all.sort()
+        all.insert(agenda.vistoEm + staleMs + 1)
+        // A contagem começa uma hora antes do início ou do fim
+        for item in agenda.dias.flatMap(\.itens) where item.aberto { all.formUnion([item.i - hourMs, item.f - hourMs]) }
+        // O risco do agora e o avanço andam: a cada 5 min nas próximas 2 horas, depois a cada 30
+        var tick = now
+        while tick < end {
+            tick += tick < now + 2 * hourMs ? 5 * minuteMs : 30 * minuteMs
+            let state = of(linked: true, agenda: agenda, now: tick)
+            if state.progress != nil || state.day?.now != nil { all.insert(tick) }
         }
-        return all
+        return Array(all.filter { $0 >= now }.sorted().prefix(maxMoments))
     }
 
     /// Menor instante futuro entre início e fim dos abertos e o fim do dia.

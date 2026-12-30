@@ -136,12 +136,76 @@ final class WidgetStateTests: XCTestCase {
 
     func testLinhaDoTempo() {
         let now = t(d0, 13, 10)
-        XCTAssertEqual(WidgetState.moments(agenda: full(now), now: now), [
-            now, t(d0, 14, 10) + 1, t(d0, 14, 30), t(d0, 15, 30), t(d0, 16), t(d0, 17), t(d0, 18), t(d0, 18, 30),
+        let all = WidgetState.moments(agenda: full(now), now: now)
+        XCTAssertEqual(all, Array(Set(all)).sorted())
+        XCTAssertEqual(all.first, now)
+        XCTAssertLessThanOrEqual(all.count, 96)
+        let turns = [
+            t(d0, 14, 10) + 1, t(d0, 14, 30), t(d0, 15, 30), t(d0, 16), t(d0, 17), t(d0, 18), t(d0, 18, 30),
             t(d0, 19, 30), d1, t(d1, 9), t(d1, 10), d2
-        ])
+        ]
+        XCTAssertTrue(Set(turns).isSubset(of: all))
+        // Uma hora antes de Marina começa a contagem, que anda a cada 5 minutos
+        XCTAssertTrue(Set([t(d0, 13, 30), t(d0, 13, 35), t(d0, 13, 40)]).isSubset(of: all))
+        XCTAssertFalse(all.contains(t(d0, 13, 25)))
         XCTAssertEqual(WidgetState.moments(agenda: nil, now: now), [now])
         XCTAssertEqual(WidgetState.moments(agenda: full(now), now: t(d2, 8)), [t(d2, 8)])
+    }
+
+    func testContagem() {
+        var v = of(full(t(d0, 13, 20)), t(d0, 13, 20))
+        XCTAssertNil(v.countdown)
+        XCTAssertNil(v.progress)
+        v = of(full(t(d0, 14)), t(d0, 14))
+        XCTAssertEqual(v.countdown, t(d0, 14, 30))
+        XCTAssertEqual(v.progress, 0.5)
+        v = of(full(t(d0, 14, 45)), t(d0, 14, 45))
+        XCTAssertEqual(v.countdown, t(d0, 15, 30))
+        XCTAssertEqual(v.progress, 0.25)
+        // Agenda velha não promete minutos
+        v = of(full(t(d0, 12)), t(d0, 14))
+        XCTAssertNil(v.countdown)
+        XCTAssertNil(v.progress)
+    }
+
+    private func withTurno(_ itens: [Item], _ livres: [WidgetAgenda.Span]) -> WidgetAgenda {
+        let turno = WidgetAgenda.Turno(i: t(d0, 9), f: t(d0, 19), livres: livres)
+        return WidgetAgenda(v: 1, visto: "14h", vistoEm: t(d0, 14), dias: [
+            Day(de: d0, ate: d1, itens: itens, turno: turno), Day(de: d1, ate: d2, itens: [])
+        ])
+    }
+
+    func testLinhaDoDia() throws {
+        let done = item(t(d0, 9), t(d0, 10), "9h", "10h", "Lia", aberto: false)
+        let livres: [WidgetAgenda.Span] = [.init(i: t(d0, 10), f: t(d0, 12)), .init(i: t(d0, 13), f: t(d0, 14, 30)), .init(i: t(d0, 18), f: t(d0, 19))]
+        let day = try XCTUnwrap(of(withTurno([done, marina], livres), t(d0, 14)).day)
+        // O livre da manhã passou; o das 13h só vale a partir de agora
+        XCTAssertEqual(day.segments, [
+            .init(kind: .done, start: 0, end: 0.1, hour: "9h"), .init(kind: .next, start: 0.55, end: 0.65, hour: "14h30"),
+            .init(kind: .free, start: 0.5, end: 0.55, hour: ""), .init(kind: .free, start: 0.9, end: 1, hour: "")
+        ])
+        XCTAssertEqual(day.now, 0.5)
+        XCTAssertEqual(day.spoken, "Livre das 14h às 14h30, das 18h às 19h")
+        XCTAssertEqual(day.ticks.map(\.label), ["9h", "11h", "13h", "15h", "17h", "19h"])
+        // Faltando menos de meia hora, deixa de ser livre
+        XCTAssertEqual(of(withTurno([marina], livres), t(d0, 14, 5)).day?.segments.filter { $0.kind == .free }.count, 1)
+    }
+
+    func testLinhaDoDiaForaDoExpediente() throws {
+        // Renata termina 19h30 e o expediente, 19h
+        let day = try XCTUnwrap(of(withTurno([marina, renata], []), t(d0, 8)).day)
+        XCTAssertEqual(day.segments.last?.end, 1)
+        XCTAssertNil(day.now)
+        XCTAssertEqual(day.spoken, "Sem horário livre hoje")
+        XCTAssertNil(of(full(t(d0, 14)), t(d0, 14)).day)
+    }
+
+    func testAgendaComExpediente() {
+        let json = #"{"v":1,"visto":"10h","vistoEm":1,"dias":[{"de":0,"ate":1,"itens":[],"turno":{"i":0,"f":1,"livres":[{"i":0,"f":1}]}},{"de":1,"ate":2,"itens":[]}]}"#
+        let agenda = WidgetAgenda.parse(Data(json.utf8))
+        XCTAssertEqual(agenda?.dias[0].turno?.livres.count, 1)
+        XCTAssertNotNil(agenda)
+        XCTAssertNil(agenda?.dias[1].turno)
     }
 
     func testRespostaDoServidor() {

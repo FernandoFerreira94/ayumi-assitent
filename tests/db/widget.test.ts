@@ -82,6 +82,26 @@ d("chave e rota do widget (Postgres real)", () => {
     expect(await names(prof)).toEqual(["Ana"]);
   });
 
+  it("o expediente e os livres vão para quem é um só; dona de dois profissionais não recebe", async () => {
+    type Turno = { i: number; f: number; livres: { i: number; f: number }[] };
+    const turnos = async (user: string) => {
+      const res = await call(await wid.issueWidgetToken({ tenantId: A, userId: user }));
+      return ((await res.json()) as { dias: { turno?: Turno }[] }).dias.map((x) => x.turno);
+    };
+    // Todo dia aberto, para o teste não depender do dia da semana
+    const week = Array.from({ length: 7 }, (_, i) => i);
+    for (const w of week)
+      await admin`insert into working_hours (tenant_id, professional_id, weekday, opens, closes) values (${A}, ${P1}, ${w}, '08:00', '20:00')`;
+    try {
+      const [, amanha] = await turnos("u-prof-a");
+      expect(amanha!.f - amanha!.i).toBe(12 * 3_600_000);
+      expect(amanha!.livres.length).toBeGreaterThan(0);
+      expect(await turnos("u-dona-a")).toEqual([undefined, undefined]);
+    } finally {
+      await admin`delete from working_hours where tenant_id = ${A}`;
+    }
+  });
+
   it("dona com professional_id ativa recebe só a dela; com ela inativa, as duas", async () => {
     const dona = await wid.issueWidgetToken({ tenantId: A, userId: "u-dona-a" });
     try {

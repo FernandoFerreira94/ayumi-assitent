@@ -13,7 +13,7 @@ A última tela da entrada (`InstallScreen` em `onboarding/EntryFlow.tsx`) e o "T
 ## Arquivos
 
 - Banco: `db/migrations/0146_widget_token_scope.sql` e `db/schema.ts` (escopo `widget` em `api_tokens`).
-- `features/widget/core.ts` (puro): `buildWidgetPayload(rows, now)`. Payload `{ v: 1, visto, vistoEm, dias: [hoje, amanhã] }`; cada dia tem `de`, `ate` (ms) e `itens` com `i`, `f`, `hora`, `fim`, `cliente` (só o primeiro nome), `servico`, `aberto`. **Nunca** sobrenome, telefone, valor, observação ou id. `no_show` fica de fora.
+- `features/widget/core.ts` (puro): `buildWidgetPayload(rows, now, turnos)`. Payload `{ v: 1, visto, vistoEm, dias: [hoje, amanhã] }`; cada dia tem `de`, `ate` (ms) e `itens` com `i`, `f`, `hora`, `fim`, `cliente` (só o primeiro nome), `servico`, `aberto`. **Nunca** sobrenome, telefone, valor, observação ou id. `no_show` fica de fora. O dia leva também `turno` (`i`, `f`, `livres`: expediente e horários livres do dia inteiro, de `features/atalhos/livres.ts`, a mesma conta da Siri), que só o iPhone usa; falta sem expediente ou quando o login vê mais de um profissional ativo.
 - `features/widget/server.ts`: `issueWidgetToken`, `revokeWidgetToken` (os dois sobre `features/atalhos/device-key.ts`), `handleWidget` (casca da rota).
 - `features/widget/actions.ts` (server actions): `linkWidget` (emite a chave, devolve só aí) e `unlinkWidget(token)` (revoga).
 - `app/api/v1/widget/agenda/route.ts`: `GET`, `Authorization: Bearer bub_...`.
@@ -26,6 +26,7 @@ A última tela da entrada (`InstallScreen` em `onboarding/EntryFlow.tsx`) e o "T
 Mesmos textos, regras e servidor do Android, em Swift. **Mudou regra ou texto em `WidgetView.java`, mude `WidgetState.swift`** (e os dois testes).
 
 - **Extensão** `mobile/ios/App/BubblyWidget/` (`br.app.bubbly.widget`, iOS 15+): `WidgetAgenda` (payload), `WidgetState` (o que mostrar e quando muda), `WidgetClient` (busca, decide, guarda a última agenda com o dono), `WidgetScreens` (SwiftUI: pequeno, médio, grande), `BubblyWidget` (linha do tempo).
+- **Linha do dia** (`DayBar`, desde 30/12): no médio e no grande, o dia em uma barra (atendidos, próximos, livres em verde, risco do agora) e o botão + (`br.app.bubbly://novo`). Sem `turno`, o médio e o grande mostram a lista. O pequeno mostra só o próximo, com avanço e contagem na última hora; a contagem anda sozinha a partir do iOS 18, antes disso aparece "Faltam 4 hoje". Agenda velha não tem contagem. O risco e o avanço andam a cada 5 min nas próximas 2 horas e depois a cada 30.
 - **App** `mobile/ios/App/App/Widget/`: `WidgetPlugin` (`BubblyWidget`, mesmo contrato) e `WidgetStore` (chave no Keychain do grupo `br.app.bubbly.shared`, que a extensão também lê; sem App Group). Reinstalou: sem a marca `widget_ligado` no `UserDefaults`, a chave antiga é apagada ao abrir o app.
 - **Atualização:** ao ir para o fundo (`SceneDelegate`), ao ligar e desligar, e um pedido a cada 30 min (o iPhone decide). As viradas de horário e de dia já vão prontas na linha do tempo, então funcionam sem internet.
 - **Bloqueado:** nome, serviço e rodapé são `privacySensitive`. Fora da tela bloqueada.

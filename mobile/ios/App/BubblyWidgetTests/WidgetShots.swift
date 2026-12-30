@@ -8,7 +8,13 @@ final class WidgetShots: XCTestCase {
         guard #available(iOS 16.0, *) else { throw XCTSkip("ImageRenderer só no iOS 16") }
         let last = WidgetState(kind: .now, label: "Agora, até 19h30", hour: "18h30", client: "Maria Fernanda", service: "Coloração e escova",
                                right: "Último de hoje", footer: "Amanhã começa às 9h, com Paula")
+        // Vários profissionais ou agenda guardada antiga: sem a linha do dia
+        var list = WidgetState.sample
+        list.day = nil
+        list.progress = nil
+        list.countdown = nil
         let states: [(String, WidgetState)] = [
+            ("lista", list),
             ("proximo", .sample),
             ("ultimo", last),
             ("livre", WidgetState(kind: .free, label: "Hoje", title: "Agenda livre", footer: "Amanhã começa às 9h, com Paula")),

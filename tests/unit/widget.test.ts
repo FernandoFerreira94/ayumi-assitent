@@ -47,4 +47,16 @@ describe("payload do widget", () => {
     const p = buildWidgetPayload([row(s, e, { status: "no_show" }), row(s, e, { status: "done" })], now);
     expect(p.dias[0].itens.map((x) => x.aberto)).toEqual([false]);
   });
+  it("leva o expediente e os livres; sem expediente ou com vários profissionais, não leva", () => {
+    const day = { opens: "09:00", closes: "19:00" };
+    const livres = [{ start: 18 * 60, end: 19 * 60 }];
+    const p = buildWidgetPayload([], now, [{ day, livres }, "varios"]);
+    expect(p.dias[0].turno).toEqual({
+      i: at("2026-12-15T09:00:00").getTime(),
+      f: at("2026-12-15T19:00:00").getTime(),
+      livres: [{ i: at("2026-12-15T18:00:00").getTime(), f: at("2026-12-15T19:00:00").getTime() }],
+    });
+    expect(p.dias[1]).not.toHaveProperty("turno");
+    expect(buildWidgetPayload([], now, [{ day: null, livres: [] }]).dias[0]).not.toHaveProperty("turno");
+  });
 });

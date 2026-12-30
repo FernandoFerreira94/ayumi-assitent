@@ -16,6 +16,20 @@ struct WidgetAgenda: Decodable, Equatable {
         let de: Int64
         let ate: Int64
         let itens: [Item]
+        /// Falta em agenda guardada por versão antiga, sem expediente no dia ou com vários profissionais.
+        var turno: Turno?
+    }
+
+    struct Span: Decodable, Equatable {
+        let i: Int64
+        let f: Int64
+    }
+
+    /// Expediente e livres do dia inteiro; quem corta o que já passou é o aparelho.
+    struct Turno: Decodable, Equatable {
+        let i: Int64
+        let f: Int64
+        let livres: [Span]
     }
 
     let v: Int
