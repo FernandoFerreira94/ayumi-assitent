@@ -12,8 +12,8 @@ import { AppStoreBadge } from "@/features/install/AppStoreBadge";
 import { PlayBadge } from "@/features/install/PlayBadge";
 import { storeFor } from "@/features/install/store";
 import { useInstall } from "@/features/install/useInstall";
-import { useHasWidget } from "@/features/native/use-has-widget";
-import { WIDGET_PITCH, WIDGET_STEPS, WIDGET_TITLE } from "@/features/native/widget-hint";
+import { useWidgetSteps } from "@/features/native/use-widget-steps";
+import { WIDGET_PITCH, WIDGET_TITLE } from "@/features/native/widget-hint";
 import { LeaveEntry } from "@/features/onboarding/EntryScreen";
 import { describeHours } from "@/features/onboarding/hours";
 import { ERROR_MESSAGES, type ActionResult } from "@/lib/errors";
@@ -81,7 +81,7 @@ export function ProfessionalSetupFlow({
 }) {
   const router = useRouter();
   const install = useInstall();
-  const hasWidget = useHasWidget();
+  const widgetSteps = useWidgetSteps();
   const store = install ? storeFor(install.platform) : null;
   const side = useSheetSide();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -291,11 +291,11 @@ export function ProfessionalSetupFlow({
           >
             Ligar o Google Agenda
           </button>
-          {hasWidget ? (
+          {widgetSteps ? (
             <section className="glass grid gap-2 rounded-2xl p-4 text-sm">
               <h2 className="font-bold">{WIDGET_TITLE}</h2>
               <ol className="grid list-decimal gap-1 pl-5 font-semibold text-muted">
-                {WIDGET_STEPS.map((s) => (
+                {widgetSteps.map((s) => (
                   <li key={s}>{s}</li>
                 ))}
               </ol>

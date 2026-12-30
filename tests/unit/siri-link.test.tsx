@@ -1,10 +1,11 @@
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WidgetPlugin } from "@/features/native/widget-core";
 
 const native = vi.hoisted(() => ({
   platform: "ios",
   plugins: [] as string[],
-  bridges: {} as Record<string, { unlink: () => Promise<{ token?: string }> }>,
+  bridges: {} as Record<string, Partial<WidgetPlugin> & Pick<WidgetPlugin, "unlink">>,
 }));
 vi.mock("@capacitor/core", () => ({
   Capacitor: {
@@ -12,10 +13,15 @@ vi.mock("@capacitor/core", () => ({
     getPlatform: () => native.platform,
     isPluginAvailable: (name: string) => native.plugins.includes(name),
   },
-  registerPlugin: (name: string) => ({ unlink: () => native.bridges[name].unlink() }),
+  registerPlugin: (name: string) => ({
+    status: () => native.bridges[name].status!(),
+    link: (o: Parameters<WidgetPlugin["link"]>[0]) => native.bridges[name].link!(o),
+    unlink: () => native.bridges[name].unlink(),
+  }),
 }));
 const revoke = vi.hoisted(() => ({ widget: vi.fn(), siri: vi.fn() }));
-vi.mock("@/features/widget/actions", () => ({ linkWidget: vi.fn(), unlinkWidget: revoke.widget }));
+const link = vi.hoisted(() => ({ widget: vi.fn(async () => ({ ok: true, data: { token: "chave" } })) }));
+vi.mock("@/features/widget/actions", () => ({ linkWidget: link.widget, unlinkWidget: revoke.widget }));
 vi.mock("@/features/siri/actions", () => ({ linkSiri: vi.fn(), unlinkSiri: revoke.siri }));
 
 const nav = vi.hoisted(() => ({ pathname: "/agenda", search: "", replace: vi.fn(), sheet: vi.fn() }));
@@ -42,6 +48,9 @@ vi.mock("@/features/appointments/actions", () => ({
 import { QuickBook } from "@/features/appointments/QuickBook";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
 import { siriPlugin } from "@/features/native/siri";
+import { WidgetLink } from "@/features/native/WidgetLink";
+import { widgetPlugin } from "@/features/native/widget";
+import { widgetSteps } from "@/features/native/widget-hint";
 
 beforeEach(() => {
   native.platform = "ios";
@@ -70,6 +79,43 @@ describe("siriPlugin", () => {
   });
 });
 
+describe("widgetPlugin", () => {
+  it.each([
+    ["Android com o widget", "android", ["BubblyWidget"], true],
+    ["iPhone com o widget", "ios", ["BubblyWidget"], true],
+    ["iPhone com o app 1.0", "ios", [], false],
+    ["navegador", "web", ["BubblyWidget"], false],
+  ])("%s", (_, platform, plugins, has) => {
+    native.platform = platform;
+    native.plugins = plugins;
+    expect(widgetPlugin() !== null).toBe(has);
+  });
+
+  it("ensina o caminho de cada celular", () => {
+    expect(widgetSteps("ios")[1]).toContain("Adicionar Widget");
+    expect(widgetSteps("android")[1]).toContain("Widgets");
+  });
+});
+
+describe("useDeviceLink", () => {
+  it("recusado enquanto o app estava no fundo: volta a ligar ao voltar para a frente", async () => {
+    native.plugins = ["BubblyWidget"];
+    let owner: string | null = "t:u";
+    native.bridges.BubblyWidget = {
+      status: async () => ({ owner }),
+      link: async (o) => void (owner = o.owner),
+      unlink: async () => ({}),
+    };
+    render(<WidgetLink owner="t:u" />);
+    await vi.waitFor(() => expect(owner).toBe("t:u"));
+    expect(link.widget).not.toHaveBeenCalled();
+    owner = null;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(owner).toBe("t:u"));
+    expect(link.widget).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("unlinkDeviceOnSignOut", () => {
   it("revoga no servidor a chave que o aparelho devolveu", async () => {
     native.bridges.BubblySiri = { unlink: async () => ({ token: "chave-siri" }) };
@@ -78,7 +124,16 @@ describe("unlinkDeviceOnSignOut", () => {
     expect(revoke.widget).not.toHaveBeenCalled();
   });
 
-  // Cada aparelho só tem um dos dois plugins; o que lança não pode derrubar a saída
+  it("iPhone com os dois: desliga o widget e a Siri", async () => {
+    native.plugins = ["BubblySiri", "BubblyWidget"];
+    native.bridges.BubblySiri = { unlink: async () => ({ token: "chave-siri" }) };
+    native.bridges.BubblyWidget = { unlink: async () => ({ token: "chave-widget" }) };
+    await unlinkDeviceOnSignOut();
+    expect(revoke.siri).toHaveBeenCalledWith("chave-siri");
+    expect(revoke.widget).toHaveBeenCalledWith("chave-widget");
+  });
+
+  // O que lança não pode derrubar a saída
   it.each([
     ["BubblyWidget", "android"],
     ["BubblySiri", "ios"],

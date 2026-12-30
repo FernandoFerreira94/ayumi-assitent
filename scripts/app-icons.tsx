@@ -18,10 +18,10 @@ const ICONS: Array<{ out: string } & IconSpec> = [
   { out: "mobile/assets/icon-foreground.png", kind: "bolha", size: 1024, safe: true, background: null },
 ];
 
-/** Bolha do widget: a mesma do app, em WebP (Android). 480 x 428, com folga para a sombra. */
+/** Bolha do widget: a mesma do app, em PNG (iPhone) e WebP (Android). 480 x 428, com folga para a sombra. */
 const WIDGET = [
-  { mood: "neutral", android: "widget_bolha" },
-  { mood: "happy", android: "widget_bolha_feliz" },
+  { mood: "neutral", ios: "bolha", android: "widget_bolha" },
+  { mood: "happy", ios: "bolha-feliz", android: "widget_bolha_feliz" },
 ] as const;
 
 async function main() {
@@ -49,8 +49,8 @@ async function main() {
     console.log(`${out} (2732px)`);
   }
   await page.setViewportSize({ width: 480, height: 428 });
-  for (const { mood, android } of WIDGET) {
-    const svg = renderToStaticMarkup(<Mascot kind="bolha" mood={mood} size={440} season={null} />, { identifierPrefix: android });
+  for (const { mood, ios, android } of WIDGET) {
+    const svg = renderToStaticMarkup(<Mascot kind="bolha" mood={mood} size={440} season={null} />, { identifierPrefix: ios });
     await page.setContent(
       `<style>html,body{margin:0;background:transparent}svg{display:block;margin:6px 20px}</style>${svg}`,
     );
@@ -63,8 +63,9 @@ async function main() {
       canvas.getContext("2d")!.drawImage(img, 0, 0);
       return canvas.toDataURL("image/webp", 0.92).split(",")[1]!;
     }, png.toString("base64"));
+    await writeFile(`mobile/ios/App/BubblyWidget/Assets.xcassets/${ios}.imageset/${ios}.png`, png);
     await writeFile(`mobile/android/app/src/main/res/drawable-nodpi/${android}.webp`, Buffer.from(webp, "base64"));
-    console.log(`${android} (widget)`);
+    console.log(`${ios} (widget)`);
   }
   await browser.close();
 }

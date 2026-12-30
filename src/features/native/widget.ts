@@ -5,8 +5,7 @@ import type { WidgetPlugin } from "./widget-core";
 
 const Bridge = registerPlugin<WidgetPlugin>("BubblyWidget");
 
-/** null fora do app Android da loja ou em app antigo sem o plugin. */
+/** null no navegador ou em app antigo sem o plugin (Android até a versão 3, iPhone 1.0). */
 export function widgetPlugin(): WidgetPlugin | null {
-  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return null;
-  return Capacitor.isPluginAvailable("BubblyWidget") ? Bridge : null;
+  return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("BubblyWidget") ? Bridge : null;
 }

@@ -5,5 +5,6 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SiriPlugin())
         bridge?.registerPluginInstance(LockPlugin())
+        bridge?.registerPluginInstance(WidgetPlugin())
     }
 }

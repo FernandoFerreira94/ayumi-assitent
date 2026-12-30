@@ -5,10 +5,10 @@ const android = "Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile";
 const iphone = "Mozilla/5.0 (iPhone) Version/17 Mobile/15E148 Safari/604.1";
 
 describe("o que a tela final ensina sobre a tela do celular", () => {
-  it("app Android com widget: ensina o widget", () => {
+  it("app com widget: ensina o widget", () => {
     expect(installHowFor({ hasWidget: true, platform: null, ua: `${android} BubblyApp/4` })).toBe("widget");
   });
-  it("app sem widget (iPhone, Android antigo): nada", () => {
+  it("app antigo, sem widget: nada", () => {
     expect(installHowFor({ hasWidget: false, platform: null, ua: `${iphone} BubblyApp/4` })).toBeNull();
   });
   it("navegador: loja no Android, ícone no iPhone, nada no computador", () => {

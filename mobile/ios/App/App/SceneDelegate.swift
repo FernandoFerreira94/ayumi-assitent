@@ -18,6 +18,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         AppLock.shared.didEnterBackground()
+        WidgetPlugin.refresh()
     }
 
     func sceneWillEnterForeground(_ scene: UIScene) {

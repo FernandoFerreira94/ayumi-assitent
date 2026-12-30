@@ -134,8 +134,10 @@ describe("chave no aparelho", () => {
   it("não vai para log nem segue redirecionamento", () => {
     for (const nome of ARQUIVOS) expect(ler(`${SIRI}/${nome}`)).not.toMatch(/\b(print|NSLog|os_log|Logger|CAPLog)\b/);
     const client = ler(`${SIRI}/SiriClient.swift`);
-    expect(client).toContain("willPerformHTTPRedirection");
-    expect(client).toContain("completionHandler(nil)");
+    expect(client).toContain("delegate: NoRedirect()");
+    const semRedirecionar = ler(`${APP}/Shared/NoRedirect.swift`);
+    expect(semRedirecionar).toContain("willPerformHTTPRedirection");
+    expect(semRedirecionar).toContain("completionHandler(nil)");
     expect(client).not.toContain("livre");
   });
 });

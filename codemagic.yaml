@@ -81,6 +81,8 @@ workflows:
         # Pelo nome, porque o Codemagic guarda uma cópia do perfil: ao gerar outro na Apple, buscar de novo lá e trocar aqui.
         provisioning_profiles:
           - bubbly_appstore_2
+          # Da extensão do widget (App ID br.app.bubbly.widget).
+          - bubbly_widget_appstore
         certificates:
           - bubbly_distribution
     scripts:

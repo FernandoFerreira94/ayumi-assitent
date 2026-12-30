@@ -8,7 +8,7 @@
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
-		<!-- Marca "Siri ligada" do SiriStore e escolhas do LockStore: lidas só pelo próprio app -->
+		<!-- Marcas "Siri ligada" e "widget ligado" e escolhas do LockStore: lidas só pelo próprio app -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
