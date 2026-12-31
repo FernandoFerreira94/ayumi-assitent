@@ -1,0 +1,496 @@
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Mascot, type MascotMood } from "@/components/brand/Mascot";
+import { MASCOTS, type MascotKind } from "@/components/brand/mascots";
+import { Icon, type IconName } from "@/components/ui/Icon";
+
+export type Var = "A" | "B" | "C";
+export type Passo =
+  | "login" | "email" | "esqueci" | "enviado" | "criar" | "confirme"
+  | "ola" | "voce" | "salao" | "horas" | "mensagens" | "avisos" | "agenda" | "cidade" | "bubbly" | "pronto" | "painel";
+
+/** Ordem do toque automático e do "Continuar". */
+export const TRILHA: Passo[] = ["login", "criar", "confirme", "ola", "voce", "salao", "horas", "mensagens", "avisos", "agenda", "cidade", "bubbly", "pronto", "painel"];
+export const NOMES: Record<Passo, string> = {
+  login: "Entrar", email: "Entrar com e-mail", esqueci: "Esqueceu a senha?", enviado: "Link enviado", criar: "Criar conta", confirme: "Confirmar e-mail",
+  ola: "Primeiro contato", voce: "Seu nome", salao: "Estabelecimento", horas: "Horários", mensagens: "Mensagens", avisos: "Avisos",
+  agenda: "Agenda do celular", cidade: "Previsão do tempo", bubbly: "O que o Bubbly faz", pronto: "Tudo pronto", painel: "Painel",
+};
+const ENTRADA: Passo[] = ["ola", "voce", "salao", "horas", "mensagens", "avisos", "agenda", "cidade", "bubbly"];
+const PULA: Passo[] = ["ola", "mensagens", "avisos", "agenda", "cidade", "bubbly"];
+const VOLTA: Partial<Record<Passo, Passo>> = { email: "login", esqueci: "email", enviado: "email", criar: "login", confirme: "criar" };
+
+/** cena: mascote inteiro, sem folha · espia: atrás da folha, com as mãos na borda · senta: em cima da folha, à direita */
+type Pose = "cena" | "espia" | "senta" | "topo";
+const POSE: Record<Passo, Pose> = {
+  login: "cena", email: "espia", esqueci: "espia", enviado: "cena", criar: "senta", confirme: "cena", ola: "espia", voce: "espia", salao: "senta",
+  horas: "senta", mensagens: "senta", avisos: "cena", agenda: "cena", cidade: "cena", bubbly: "senta", pronto: "cena", painel: "topo",
+};
+const HUMOR: Record<Passo, MascotMood> = {
+  login: "neutral", email: "neutral", esqueci: "worried", enviado: "happy", criar: "neutral", confirme: "curioso", ola: "happy", voce: "neutral", salao: "neutral",
+  horas: "curioso", mensagens: "happy", avisos: "alert", agenda: "curioso", cidade: "neutral", bubbly: "orgulho", pronto: "estrela", painel: "happy",
+};
+/** Variação C: cada mergulho troca o tom (cores de serviço que já existem no app). */
+const TOM: Record<Passo, string> = {
+  login: "#5535e6", email: "#3b22b8", esqueci: "#3b22b8", enviado: "#1b4a94", criar: "#3b22b8", confirme: "#1b4a94", ola: "#6d4aff", voce: "#a3264c", salao: "#3b22b8",
+  horas: "#1b4a94", mensagens: "#11543a", avisos: "#5535e6", agenda: "#1b4a94", cidade: "#0b5c7a", bubbly: "#3b22b8", pronto: "#5535e6", painel: "#fdfdff",
+};
+
+const EASE = "cubic-bezier(.22,.8,.3,1)";
+const semMov = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Troca o conteúdo sem trocar de página: o antigo desfoca no lugar e o novo entra em cascata. */
+function Troca({ k, lento, className = "", topo = 0, onAltura, children }: { k: string; lento: number; topo?: number; className?: string; onAltura?: (h: number) => void; children: ReactNode }) {
+  const [cur, setCur] = useState({ k, node: children });
+  const [prev, setPrev] = useState<{ k: string; node: ReactNode; topo: number } | null>(null);
+  const ultimo = useRef<ReactNode>(children);
+  const ultimoTopo = useRef(topo);
+  if (cur.k !== k) {
+    setPrev({ k: cur.k, node: ultimo.current, topo: ultimoTopo.current });
+    setCur({ k, node: children });
+  }
+  useEffect(() => {
+    ultimo.current = children;
+    ultimoTopo.current = topo;
+  });
+  useEffect(() => {
+    if (!prev) return;
+    const t = setTimeout(() => setPrev(null), 260 * lento);
+    return () => clearTimeout(t);
+  }, [prev, lento]);
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!onAltura || !el.current) return;
+    const n = el.current;
+    const ler = () => onAltura(n.offsetHeight);
+    ler();
+    const o = new ResizeObserver(ler);
+    o.observe(n);
+    return () => o.disconnect();
+  }, [k, onAltura]);
+  return (
+    <div className={`troca ${className}`}>
+      {(prev && prev.k !== k ? [prev, { k, node: children }] : [{ k, node: children }]).map((x) => (
+        <div key={x.k} ref={x.k === k ? el : undefined} className={x.k === k ? "camada entra" : "camada sai"} style={x.k === k ? undefined : { top: (prev?.topo ?? topo) - topo }} inert={x.k !== k} aria-hidden={x.k !== k || undefined}>
+          {x.node}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const G = () => (
+  <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </svg>
+);
+const Maca = () => (
+  <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+    <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
+  </svg>
+);
+
+type Ev = { clientX: number; clientY: number };
+const Anda = createContext<(para: Passo | undefined, e: Ev) => void>(() => {});
+function Ir({ para, children, icone }: { para?: Passo; children: ReactNode; icone?: IconName }) {
+  const anda = useContext(Anda);
+  return (
+    <button type="button" data-ir className="bt cheio" onClick={(e) => anda(para, e)}>
+      {icone ? <Icon name={icone} size={21} /> : null}
+      {children}
+    </button>
+  );
+}
+
+const SEG = ["Unhas", "Cabelo", "Barbearia", "Sobrancelha", "Estética", "Massagem"];
+const DIAS = ["S", "T", "Q", "Q", "S", "S", "D"];
+const DIA_NOME = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+const OPCOES: MascotKind[] = ["bolha", "topete", "cachos", "mia", "capivara", "pingo"];
+
+export type Comando = { n: number; tipo: "ir" | "proximo"; passo?: Passo };
+
+export function Palco({ v, lento, cmd, onPasso }: { v: Var; lento: number; cmd: Comando; onPasso: (p: Passo) => void }) {
+  const [p, setP] = useState<Passo>("login");
+  const [nome, setNome] = useState("Carla");
+  const [email, setEmail] = useState("carla@email.com");
+  const [salao, setSalao] = useState("Studio Carla");
+  const [segs, setSegs] = useState(new Set(["Unhas"]));
+  const [dias, setDias] = useState(new Set([0, 1, 2, 3, 4]));
+  const [msgs, setMsgs] = useState([true, true, true, false]);
+  const [tipo, setTipo] = useState<MascotKind>("bolha");
+  const [foco, setFoco] = useState<"texto" | "senha" | null>(null);
+  const [ver, setVer] = useState(false);
+  const [alt, setAlt] = useState(300);
+  const [altT, setAltT] = useState(120);
+  const [ondas, setOndas] = useState<{ n: number; x: number; y: number; cor: string }[]>([{ n: 0, x: 195, y: 700, cor: TOM.login }]);
+  const palco = useRef<HTMLDivElement>(null);
+  const corpo = useRef<HTMLDivElement>(null);
+  const atual = useRef<Passo>("login");
+  const M = MASCOTS.find((m) => m.id === tipo)!;
+  const eBolha = tipo === "bolha";
+
+  const ir = useCallback((para: Passo, e?: { clientX: number; clientY: number }) => {
+    if (para === atual.current) return;
+    atual.current = para;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const r = palco.current!.getBoundingClientRect();
+    const f = 390 / r.width;
+    const x = e && e.clientX ? (e.clientX - r.left) * f : 195;
+    const y = e && e.clientY ? (e.clientY - r.top) * f : 770;
+    setOndas((o) => [...o.slice(-2), { n: o[o.length - 1].n + 1, x, y, cor: TOM[para] }]);
+    setFoco(null);
+    setP(para);
+    onPasso(para);
+  }, [onPasso]);
+
+  const seguinte = useCallback((): Passo => {
+    const q = atual.current;
+    if (q === "painel") return "login";
+    if (q === "email") return "painel";
+    if (q === "esqueci") return "enviado";
+    if (q === "enviado") return "email";
+    return TRILHA[TRILHA.indexOf(q) + 1];
+  }, []);
+
+  // Comandos de fora (lista de passos e "Tocar sozinho"): mostra o toque e anda
+  useEffect(() => {
+    if (!cmd.n) return;
+    if (cmd.tipo === "ir") return ir(cmd.passo!);
+    const alvo = palco.current?.querySelector<HTMLElement>(atual.current === "login" ? ".entra [data-criar]" : ".entra [data-ir]");
+    const r = alvo?.getBoundingClientRect();
+    const pt = r ? { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 } : undefined;
+    alvo?.classList.add("tocado");
+    const t = setTimeout(() => ir(seguinte(), pt), 320);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cmd.n]);
+
+  // Onde o mascote fica
+  const pose = POSE[p];
+  let x = 195, y = 0, s = 1, atras = true;
+  const folha = pose === "cena" ? 0 : p === "painel" ? 690 : alt;
+  if (v === "A") {
+    const topo = 844 - folha;
+    if (pose === "cena") [x, y, s] = [195, 844 - alt - 26, 1];
+    else if (pose === "espia") [x, y, s] = [195, topo + 34, 0.86];
+    else if (pose === "topo") [x, y, s] = [322, topo + 8, 0.4];
+    else [x, y, s] = [308, topo + 7, 0.52];
+  } else if (v === "B") {
+    const topo = 844 - 14 - alt;
+    if (pose === "cena") [x, y, s] = [195, topo - 22, 0.86];
+    else if (pose === "topo") [x, y, s] = [58, 150, 0.3];
+    else [x, y, s] = [66, topo + 5, 0.44];
+  } else {
+    const c = pose === "cena";
+    [x, y, s] = pose === "topo" ? [58, 150, 0.3] : [195, c ? 330 : 214, c ? 0.88 : 0.48];
+    atras = false;
+  }
+
+  // O mesmo mascote anda de um lugar ao outro: afunda, viaja e reaparece. Nunca é outro elemento.
+  const antes = useRef({ x, y, s, p, tipo });
+  const viagem = useRef<{ de: string; a: { x: number; y: number; s: number }; an: Animation } | null>(null);
+  useLayoutEffect(() => {
+    const a = antes.current;
+    const mudou = a.p !== p;
+    antes.current = { x, y, s, p, tipo };
+    const el = corpo.current;
+    if (!el) return;
+    const T = (q: { x: number; y: number; s: number }, sx = 1, sy = 1, rot = 0) => `translate(${q.x}px,${q.y}px) scale(${q.s * sx},${q.s * sy}) rotate(${rot}deg)`;
+    let de = getComputedStyle(el).transform;
+    el.style.transform = T({ x, y, s });
+    if (semMov()) return;
+    let ini = 0, a0: { x: number; y: number; s: number } = a;
+    const w = viagem.current;
+    if (!mudou && w && w.an.playState !== "finished") {
+      // A altura da folha só é medida depois da troca: a mesma viagem segue, com o destino corrigido
+      if (a.x === x && a.y === y && a.s === s) return;
+      ini = Number(w.an.currentTime ?? 0);
+      de = w.de;
+      a0 = w.a;
+    } else if (!mudou) {
+      if (a.x !== x || a.y !== y || a.s !== s) el.animate([{ transform: de }, { transform: T({ x, y, s }) }], { duration: 420 * lento, easing: EASE });
+      return;
+    }
+    for (const an of el.getAnimations()) an.cancel();
+    const fim = { x, y, s };
+    let an: Animation;
+    if (v === "A") {
+      an = el.animate(
+        [
+          { transform: de, filter: "blur(0px)", opacity: 1, easing: "cubic-bezier(.5,0,.8,.4)" },
+          { transform: T({ x: a0.x + (x - a0.x) * 0.45, y: Math.max(a0.y, y) + 46, s: (a0.s + s) / 2 }, 1.05, 0.93), filter: "blur(7px)", opacity: 0.35, offset: 0.36, easing: "cubic-bezier(.2,.7,.3,1)" },
+          { transform: T({ x, y: y - 12, s }, 0.97, 1.04), filter: "blur(0px)", opacity: 1, offset: 0.78 },
+          { transform: T(fim), filter: "blur(0px)", opacity: 1 },
+        ],
+        { duration: 760 * lento },
+      );
+    } else if (v === "B") {
+      const alto = Math.min(a0.y, y) - 58;
+      an = el.animate(
+        [
+          { transform: de, easing: "ease-out" },
+          { transform: T({ x: a0.x, y: a0.y, s: a0.s }, 1.1, 0.86), offset: 0.14, easing: "cubic-bezier(.2,.7,.4,1)" },
+          { transform: T({ x: (a0.x + x) / 2, y: alto, s: (a0.s + s) / 2 }, 0.95, 1.06, x > a0.x ? 7 : x < a0.x ? -7 : 0), offset: 0.52, easing: "cubic-bezier(.6,0,.8,.5)" },
+          { transform: T(fim, 1.1, 0.87), offset: 0.8, easing: "ease-out" },
+          { transform: T(fim, 0.98, 1.03), offset: 0.91 },
+          { transform: T(fim) },
+        ],
+        { duration: 720 * lento },
+      );
+    } else {
+      an = el.animate(
+        [
+          { transform: de, easing: "ease-in-out" },
+          { transform: T({ x: (a0.x + x) / 2, y: (a0.y + y) / 2 + 20, s: (a0.s + s) / 2 }, 0.9, 1.1), offset: 0.4, easing: EASE },
+          { transform: T({ x, y: y - 9, s }, 1.05, 0.96), offset: 0.76 },
+          { transform: T(fim) },
+        ],
+        { duration: 820 * lento },
+      );
+    }
+    an.currentTime = ini;
+    viagem.current = { de, a: a0, an };
+  });
+
+  const campo = (t: "texto" | "senha" = "texto") => ({ onFocus: () => setFoco(t), onBlur: () => setFoco(null) });
+  const link = (t: string, para: Passo, extra = "") => (
+    <button type="button" className={`lk ${extra}`} onClick={(e) => ir(para, e)}>{t}</button>
+  );
+  const linha = (ic: IconName, a: string, b: string, fim?: ReactNode) => (
+    <div className="lin" key={a}>
+      <span className="ic"><Icon name={ic} size={19} /></span>
+      <span className="tx"><b>{a}</b><small>{b}</small></span>
+      {fim}
+    </div>
+  );
+
+  const primeiro = nome.trim().split(" ")[0];
+  const TITULO: Record<Passo, [string, string?]> = {
+    login: [`Oi, eu sou\n${eBolha ? "a Bolha" : M.name}.`, "Eu cuido da agenda.\nVocê cuida do cliente."],
+    email: ["Que bom\nte ver!"],
+    esqueci: ["Acontece.\nEu te ajudo."],
+    enviado: ["Olhe seu\ne-mail.", "Se existir conta com esse e-mail, o link chega em instantes."],
+    criar: ["Vamos criar\nsua conta."],
+    confirme: ["Falta só\num toque.", `Mandei um link para\n${email}`],
+    ola: [primeiro ? `Prazer, ${primeiro}!` : "Prazer!", "Quem vai cuidar da agenda com você?"],
+    voce: [primeiro ? `Posso te chamar\nde ${primeiro}?` : "Como você\nse chama?"],
+    salao: ["Onde você\natende?"],
+    horas: ["Quando você\natende?"],
+    mensagens: ["Já escrevi\nas mensagens."],
+    avisos: ["Aviso quando\no cliente responder?", "Confirmou, pediu para remarcar ou marcou um horário."],
+    agenda: ["Juntar com a\nagenda do celular?", "É opcional. O Bubbly já tem agenda própria."],
+    cidade: ["Quer saber se\nvai chover?", "Uso só a sua cidade."],
+    bubbly: ["O que eu faço\npor você."],
+    pronto: [primeiro ? `Tudo pronto,\n${primeiro}!` : "Tudo pronto!", "Sua agenda está aberta."],
+    painel: [primeiro ? `Bom dia, ${primeiro}` : "Bom dia", "Quinta, 31 de dezembro"],
+  };
+  const legal = <p className="mini">Ao continuar, você concorda com os <u>Termos de uso</u> e a <u>Privacidade</u>.</p>;
+
+  let c: ReactNode;
+  switch (p) {
+    case "login":
+      c = (
+        <>
+          <button type="button" className="bt preto" onClick={(e) => ir("ola", e)}><Maca />Continuar com a Apple</button>
+          <button type="button" className="bt branco" onClick={(e) => ir("ola", e)}><G />Continuar com o Google</button>
+          <div className="lks">
+            <button type="button" data-criar className="lk" onClick={(e) => ir("criar", e)}>Criar conta</button>
+            <i />
+            {link("Continuar com e-mail", "email")}
+          </div>
+          {link("Esqueceu a senha?", "esqueci", "fraco")}
+          {legal}
+        </>
+      );
+      break;
+    case "email":
+      c = (
+        <>
+          <label>E-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} {...campo()} /></label>
+          <label>Senha<span className="sen"><input type={ver ? "text" : "password"} defaultValue="Bubbly#2027" autoComplete="off" {...campo("senha")} /><button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setVer(!ver)}>{ver ? "Esconder" : "Mostrar"}</button></span></label>
+          <Ir para="painel">Entrar</Ir>
+          <div className="lks">{link("Criar conta", "criar")}<i />{link("Esqueceu a senha?", "esqueci")}</div>
+        </>
+      );
+      break;
+    case "esqueci":
+      c = (
+        <>
+          <label>E-mail da conta<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} {...campo()} /></label>
+          <Ir para="enviado">Enviar link</Ir>
+          {link("Lembrei a senha", "email")}
+        </>
+      );
+      break;
+    case "enviado":
+      c = <><Ir para="email">Voltar para entrar</Ir>{link("Usar outro e-mail", "esqueci")}</>;
+      break;
+    case "criar":
+      c = (
+        <>
+          <label>Seu nome<input value={nome} onChange={(e) => setNome(e.target.value)} {...campo()} /></label>
+          <label>E-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} {...campo()} /></label>
+          <label>Crie uma senha<span className="sen"><input type={ver ? "text" : "password"} defaultValue="Bubbly#2027" autoComplete="off" {...campo("senha")} /><button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setVer(!ver)}>{ver ? "Esconder" : "Mostrar"}</button></span></label>
+          <Ir>Criar conta</Ir>
+          {link("Já tenho conta", "email")}
+        </>
+      );
+      break;
+    case "confirme":
+      c = <><Ir>Já confirmei</Ir>{link("Usar outro e-mail", "criar")}</>;
+      break;
+    case "ola":
+      c = (
+        <>
+          <div className="mas" role="group" aria-label="Escolha seu assistente">
+            {OPCOES.map((k) => (
+              <button type="button" key={k} data-mascot={k} aria-pressed={k === tipo} onClick={() => setTipo(k)}>
+                <Mascot kind={k} size={50} season={null} flat />
+                <span>{MASCOTS.find((m) => m.id === k)!.name}</span>
+              </button>
+            ))}
+          </div>
+          <Ir>Continuar com {eBolha ? "a Bolha" : M.name}</Ir>
+          <button type="button" className="lk">Ver todos</button>
+        </>
+      );
+      break;
+    case "voce":
+      c = (
+        <>
+          <label>Nome<input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Carla" {...campo()} /></label>
+          <label>Sobrenome<input defaultValue="Mendes" {...campo()} /></label>
+          <Ir>Continuar</Ir>
+        </>
+      );
+      break;
+    case "salao":
+      c = (
+        <>
+          <label>Nome do estabelecimento<input value={salao} onChange={(e) => setSalao(e.target.value)} {...campo()} /></label>
+          <label>Telefone (opcional)<input type="tel" placeholder="(11) 98765-4321" {...campo()} /></label>
+          <div className="chips" role="group" aria-label="Segmentos">
+            {SEG.map((g) => (
+              <button type="button" key={g} aria-pressed={segs.has(g)} onClick={() => setSegs((o) => { const n = new Set(o); if (!n.delete(g)) n.add(g); return n; })}>{g}</button>
+            ))}
+          </div>
+          <button type="button" className="lin tocavel"><span className="ic"><Icon name="map" size={19} /></span><span className="tx"><b>Endereço</b><small>Opcional</small></span><Icon name="plus" size={18} /></button>
+          <Ir>Salvar e continuar</Ir>
+        </>
+      );
+      break;
+    case "horas":
+      c = (
+        <>
+          <div className="dias" role="group" aria-label="Dias de atendimento">
+            {DIAS.map((d, i) => (
+              <button type="button" key={i} aria-label={DIA_NOME[i]} aria-pressed={dias.has(i)} onClick={() => setDias((o) => { const n = new Set(o); if (!n.delete(i)) n.add(i); return n; })}>{d}</button>
+            ))}
+          </div>
+          <div className="dois">
+            <label>Abre<input type="time" defaultValue="09:00" {...campo()} /></label>
+            <label>Fecha<input type="time" defaultValue="18:00" {...campo()} /></label>
+          </div>
+          <Ir>Salvar e continuar</Ir>
+          <button type="button" className="lk">Horário diferente por dia</button>
+        </>
+      );
+      break;
+    case "mensagens":
+      c = (
+        <>
+          {([["calendar", "Agendamento feito", "Na hora em que você marca"], ["bell", "Lembrete", "Pede a confirmação"], ["clock", "Mudança de horário", "Quando você remarca"], ["sparkles", "Depois do atendimento", "Agradece a visita"]] as [IconName, string, string][]).map(([i, a, b], n) =>
+            linha(i, a, b, <button type="button" role="switch" aria-checked={msgs[n]} aria-label={a} className="sw" onClick={() => setMsgs((o) => o.map((q, j) => (j === n ? !q : q)))} />))}
+          <Ir>Continuar com {msgs.filter(Boolean).length}</Ir>
+        </>
+      );
+      break;
+    case "avisos":
+      c = <><Ir icone="bell">Ativar avisos</Ir><button type="button" className="bt branco" onClick={(e) => ir("agenda", e)}>Agora não</button></>;
+      break;
+    case "agenda":
+      c = (
+        <>
+          <button type="button" data-ir className="bt cheio" onClick={(e) => ir("cidade", e)}><span className="gb"><G /></span>Conectar Google Agenda</button>
+          <button type="button" className="bt branco" onClick={(e) => ir("cidade", e)}>Usar só a do Bubbly</button>
+          {link("Uso o Calendário do iPhone", "cidade")}
+        </>
+      );
+      break;
+    case "cidade":
+      c = <><Ir icone="map">Usar minha localização</Ir><button type="button" className="bt branco" onClick={(e) => ir("bubbly", e)}>Agora não</button></>;
+      break;
+    case "bubbly":
+      c = (
+        <>
+          {linha("calendar", "Agenda", "Marque em 3 toques")}
+          {linha("users", "Clientes", "Histórico de cada um")}
+          {linha("sparkles", "Vagas", "Horários livres da semana")}
+          {linha("wallet", "Financeiro", "Entrou, saiu e a receber")}
+          <Ir>Continuar</Ir>
+        </>
+      );
+      break;
+    case "pronto":
+      c = <Ir icone="calendar">Abrir minha agenda</Ir>;
+      break;
+    case "painel":
+      c = (
+        <>
+          <div className="lin"><span className="ic"><Icon name="calendar" size={19} /></span><span className="tx"><b>Nenhum horário hoje</b><small>Toque para marcar o primeiro</small></span><Icon name="plus" size={18} /></div>
+          <div className="lin"><span className="ic"><Icon name="chat" size={19} /></span><span className="tx"><b>Conectar o WhatsApp</b><small>Para as mensagens saírem sozinhas</small></span></div>
+          <button type="button" data-ir className="bt cheio" onClick={(e) => ir("login", e)}>Ver de novo</button>
+        </>
+      );
+  }
+
+  const base = p === "painel" ? (v === "A" ? 690 : 640) - alt : 0;
+  const n = ENTRADA.indexOf(p);
+  const volta = VOLTA[p] ?? (n > 0 ? ENTRADA[n - 1] : p === "pronto" ? "bubbly" : null);
+  const humor: MascotMood = foco === "senha" ? (ver ? "peek" : "shy") : HUMOR[p];
+  const claro = v === "B" || p === "painel";
+
+  return (
+    <Anda.Provider value={(para, e) => ir(para ?? seguinte(), e)}>
+    <div className="caixa">
+      <div ref={palco} data-mascot={tipo} data-passo={p} data-pose={pose} className={`palco v${v} ${claro ? "claro" : ""}`} style={{ "--l": lento, "--tom": TOM[p] } as React.CSSProperties}>
+        <div className="fundo" />
+        {v === "A" ? <div className="fundo painelF" /> : null}
+        {v === "C" ? ondas.map((o, i) => (
+          <div key={o.n} className={`onda ${i && o.n ? "abre" : ""}`} style={{ background: o.cor, "--x": `${o.x}px`, "--y": `${o.y}px` } as React.CSSProperties} />
+        )) : null}
+        {v === "C" ? <div key={ondas[ondas.length - 1].n} className="sobe" aria-hidden="true">{[0, 1, 2, 3, 4, 5, 6].map((i) => <i key={i} style={{ left: `${8 + ((i * 37) % 84)}%`, width: 10 + ((i * 7) % 20), height: 10 + ((i * 7) % 20), animationDelay: `calc(${i * 55}ms * var(--l))` }} />)}</div> : null}
+
+        <header className={n >= 0 ? "on" : ""}>
+          <button type="button" className="vol" aria-label="Voltar" disabled={!volta} onClick={(e) => volta && ir(volta, e)}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+          </button>
+          <ol aria-label={n >= 0 ? `Passo ${n + 1} de 9` : undefined}>{ENTRADA.map((_, i) => <li key={i} className={i < n ? "f" : i === n ? "a" : ""} />)}</ol>
+          <button type="button" className="pul" disabled={!PULA.includes(p)} onClick={(e) => ir(seguinte(), e)}>Pular</button>
+        </header>
+
+        <div className="boneco" ref={corpo} style={{ zIndex: v === "B" ? 5 : atras ? 2 : 3 }}>
+          <button type="button" aria-label={M.name} onClick={(e) => e.currentTarget.animate([{ transform: "none" }, { transform: "translateY(-26px) scale(1.04,.97)", offset: 0.4 }, { transform: "scale(1.07,.92)", offset: 0.75 }, { transform: "none" }], { duration: 650 * lento, easing: "ease-out" })}>
+            <span className="respira"><Mascot kind={tipo} mood={humor} size={236} season={null} idle={!foco} look={foco === "texto" ? [-6, 16] : undefined} /></span>
+          </button>
+        </div>
+
+        <div className="titulo" style={v === "B" ? ({ height: altT, bottom: p === "painel" ? 690 : pose === "cena" ? alt + 14 + 232 : alt + 14 + 24 } as React.CSSProperties) : undefined}>
+          <Troca k={p === "voce" ? `voce${primeiro ? 1 : 0}` : p} lento={lento} topo={v === "C" ? (pose === "cena" ? 352 : pose === "topo" ? 92 : 236) : v === "A" ? (pose === "topo" ? 70 : 104) : 0} onAltura={v === "B" ? setAltT : undefined}>
+            <h2>{TITULO[p][0]}</h2>
+            {TITULO[p][1] ? <p>{TITULO[p][1]}</p> : null}
+          </Troca>
+        </div>
+
+        {v === "A" ? <div className="folha" style={{ height: folha }} aria-hidden="true" /> : null}
+        {v === "B" ? <div className="folha" style={{ height: alt, bottom: base + 14 }} aria-hidden="true" /> : null}
+        {v === "A" ? <div className={`maos ${pose === "espia" && eBolha && foco !== "senha" ? "on" : ""}`} style={{ transform: `translateY(${844 - folha}px)` }} aria-hidden="true"><i /><i /></div> : null}
+        <div className="corpo" style={{ height: alt, bottom: base + (v === "B" ? 14 : 0) }}><Troca k={p} lento={lento} topo={844 - base - alt} onAltura={setAlt}>{c}</Troca></div>
+        <div className="casa" aria-hidden="true" />
+      </div>
+    </div>
+    </Anda.Provider>
+  );
+}

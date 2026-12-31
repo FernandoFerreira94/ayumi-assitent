@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Quicksand, Nunito } from "next/font/google";
 import { mascotGate } from "@/components/brand/mascots";
 import { Splash, splashGate } from "@/components/brand/Splash";
+import { passagemGate } from "@/components/entrada/PassagemEntrada";
 import { AutoUpdate } from "@/components/nav/AutoUpdate";
 import { AppToaster } from "@/components/feedback/toast";
 import { STARTUP_IMAGES } from "@/lib/startup-images";
@@ -60,6 +61,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: mascotGate }} />
         {/* Aparelho de barbearia: ícone e manifesto do Topete ao instalar */}
         <script dangerouslySetInnerHTML={{ __html: segmentGate }} />
+        {/* Do login ao primeiro acesso o mascote anda de uma página à outra */}
+        <script dangerouslySetInnerHTML={{ __html: passagemGate }} />
       </head>
       <body className="min-h-full">
         <div className="status-fill" aria-hidden="true" />

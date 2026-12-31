@@ -120,7 +120,7 @@ export function EntryHours({
       step="hours"
       onBack={onBack}
       title="Quando você atende?"
-      icon={{ name: "clock", tint: "lavender" }}
+      humor="curioso"
       how={
         <>
           <p>A agenda só oferece vagas nesses horários. Já deixamos o mais comum marcado: é só ajustar.</p>
@@ -134,7 +134,7 @@ export function EntryHours({
         </PrimaryButton>
       }
     >
-      <div className="glass grid w-full gap-4 rounded-[1.75rem] p-5">
+      <div className="grid w-full gap-4">
         <fieldset className="grid gap-2">
           <legend className="text-xs font-bold text-muted">Dias de atendimento</legend>
           <div className="flex justify-between gap-1">

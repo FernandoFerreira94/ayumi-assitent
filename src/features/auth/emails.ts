@@ -114,7 +114,7 @@ export function existingAccountEmail(to: string, name: string | null | undefined
     greet,
     "",
     "Alguém (talvez você) tentou criar uma conta no Bubbly com este e-mail, mas ele já tem conta.",
-    `Para entrar, abra ${login} e use "Entrar com Google" ou seu e-mail e senha. Esqueceu a senha? Toque em "Esqueci minha senha".`,
+    `Para entrar, abra ${login} e use "Continuar com o Google" ou seu e-mail e senha. Esqueceu a senha? Toque em "Esqueci minha senha".`,
     "",
     "Não foi você? É só ignorar: nada mudou na sua conta.",
     "",
@@ -122,7 +122,7 @@ export function existingAccountEmail(to: string, name: string | null | undefined
   ].join("\n");
   const html = layout(subject, {
     greet,
-    lead: `Alguém (talvez você) tentou criar uma conta no Bubbly com este e-mail, mas ele já tem conta. Para entrar, use <b>Entrar com Google</b> ou seu e-mail e senha. Esqueceu a senha? Toque em <b>Esqueci minha senha</b> na tela de entrar.`,
+    lead: `Alguém (talvez você) tentou criar uma conta no Bubbly com este e-mail, mas ele já tem conta. Para entrar, use <b>Continuar com o Google</b> ou seu e-mail e senha. Esqueceu a senha? Toque em <b>Esqueci minha senha</b> na tela de entrar.`,
     button: { label: "Abrir o Bubbly", url: login },
     foot: "Não foi você? É só ignorar: nada mudou na sua conta.",
   });

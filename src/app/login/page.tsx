@@ -18,6 +18,8 @@ import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { GLASS_COOKIE, glassOnDevice } from "@/features/glass/aparelho";
 import { ClearOfflineCopy } from "@/features/offline/OfflineCopy";
+import { PalcoEspera } from "@/components/entrada/PalcoEspera";
+import { PassagemEntrada } from "@/components/entrada/PassagemEntrada";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = {
@@ -29,8 +31,8 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto grid min-h-dvh max-w-md place-items-center px-6">
-          <div className="skel h-13 w-full rounded-2xl" aria-hidden="true" />
+        <main>
+          <PalcoEspera rotulo="Carregando a entrada" mascote={false} />
         </main>
       }
     >
@@ -63,14 +65,15 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
       <main data-mascot={mascot}>
         <MascotSync value={mascot} persist={false} />
         <ClearOfflineCopy />
+        <PassagemEntrada />
         {/* Aparelho em que a conta com a chave já entrou vê o vidro aqui também */}
         <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
         <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null} invite={invite}>
-          <LaunchNotice className="mt-6" iosStore={isIosStoreApp(userAgent)} />
-          <p className="pt-6 text-center text-xs text-muted">
+          <p className="text-center text-xs font-semibold text-muted [text-wrap:balance]">
             Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
           </p>
+          <LaunchNotice className="mt-2" iosStore={isIosStoreApp(userAgent)} />
           <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
             <BrowserOnly inApp={inApp}>
               <a href={SITE_URL} className="min-h-11 content-center">

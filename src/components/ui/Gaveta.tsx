@@ -36,6 +36,15 @@ function useDuasRefs(deFora: Ref<HTMLDivElement> | undefined) {
 
 const fechada = (el: HTMLElement) => el.dataset.state === "closed";
 
+/**
+ * Tocar num botão enquanto a folha ainda entra não é puxar para fechar: o vaul lê a posição do meio da animação e a
+ * fecharia (no painel lateral ele não tem essa espera). Decidido a cada toque, e só pela animação de entrada.
+ */
+function seguraEntrada(el: HTMLElement | null) {
+  const entrando = el?.getAnimations?.().some((a) => (a as CSSAnimation).animationName?.startsWith("slideFrom"));
+  el?.toggleAttribute("data-vaul-no-drag", !!entrando);
+}
+
 function Root(props: ComponentProps<typeof Vaul.Root>) {
   return (
     <Aberta value={props.open ?? true}>
@@ -52,13 +61,20 @@ function NestedRoot(props: ComponentProps<typeof Vaul.NestedRoot>) {
   );
 }
 
-function Content({ children, ref: deFora, ...props }: ComponentProps<typeof Vaul.Content>) {
+function Content({ children, ref: deFora, onPointerDown, ...props }: ComponentProps<typeof Vaul.Content>) {
   const ref = useDuasRefs(deFora);
   const aberta = useContext(Aberta);
   const glass = useGlass();
   useDespedida(ref, fechada);
   return (
-    <Vaul.Content {...props} ref={ref}>
+    <Vaul.Content
+      {...props}
+      ref={ref}
+      onPointerDown={(e) => {
+        seguraEntrada(ref.current);
+        onPointerDown?.(e);
+      }}
+    >
       <Congela vivo={aberta || !glass}>{children}</Congela>
     </Vaul.Content>
   );

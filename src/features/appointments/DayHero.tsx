@@ -147,6 +147,7 @@ export function DayHero({
         setShown(true);
         setToques((n) => (n % 4) + 1);
       }}
+      data-abertura-alvo=""
       className="grid size-21 shrink-0 place-items-center rounded-full"
     >
       {/* key muda a cada toque: remonta e a animação de pulo roda de novo */}

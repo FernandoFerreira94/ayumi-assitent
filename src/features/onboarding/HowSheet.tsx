@@ -12,7 +12,7 @@ export function HowSheet({ title, children }: { title: string; children: ReactNo
   const side = useSheetSide();
   return (
     <Drawer.Root direction={side}>
-      <Drawer.Trigger className="min-h-11 justify-self-center rounded-full px-4 text-sm font-bold text-primary-text">
+      <Drawer.Trigger className="pal-como">
         Como funciona?
       </Drawer.Trigger>
       <Drawer.Portal>

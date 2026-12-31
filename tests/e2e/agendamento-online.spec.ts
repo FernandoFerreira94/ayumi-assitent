@@ -545,9 +545,9 @@ authed.describe("Ajustes > Agendamento online", () => {
     const openApprove = async () => {
       await page.goto("/agenda");
       const bell = page.getByRole("dialog", { name: "Notificações" });
-      // Antes da hidratação o toque não abre o diálogo: repete até abrir
+      // Antes da hidratação o toque não abre o diálogo: repete até abrir (se abriu com atraso, não toca de novo por baixo dele)
       await expect(async () => {
-        await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
+        if (!(await bell.isVisible())) await page.getByRole("button", { name: /^Notificações/ }).click({ timeout: 1000 });
         await expect(bell).toBeVisible({ timeout: 1000 });
       }).toPass();
       await bell.getByRole("button", { name: /Pedido pelo link/ }).click();

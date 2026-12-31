@@ -45,7 +45,7 @@ export function BringClientsCard({
 }) {
   return (
     <div className="grid w-full gap-3">
-      <ul className="glass grid gap-3 rounded-[1.75rem] p-4 text-left">
+      <ul className={`grid gap-3 text-left ${mode === "entry" ? "" : "glass rounded-[1.75rem] p-4"}`}>
         {ITEMS[mode].map((item, i) => (
           <li key={i} className="flex gap-3 text-sm font-semibold leading-snug">
             <span

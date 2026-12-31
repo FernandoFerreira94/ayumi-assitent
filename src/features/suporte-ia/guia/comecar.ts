@@ -14,7 +14,7 @@ export const comecar: readonly Ficha[] = [
     busca: [],
     passos: [
       "Abra o link no celular.",
-      "Para usar o Google, toque em Entrar com Google e escolha a conta.",
+      "Para usar o Google, toque em Continuar com o Google e escolha a conta.",
       "Para usar e-mail, toque em Criar conta, preencha Seu nome, E-mail e Crie uma senha, e toque em Criar conta.",
       "Abra o e-mail que chegou e toque no link para confirmar. O link vale por 24 horas.",
       "No primeiro acesso, o app pede seus dados, os do estabelecimento e os horários de trabalho. Toque em Continuar em cada tela.",
@@ -30,7 +30,7 @@ export const comecar: readonly Ficha[] = [
   {
     id: "login-senha",
     titulo: "Entrar no app e recuperar a senha",
-    resumo: "Entrar com Google ou e-mail; esqueci minha senha.",
+    resumo: "Continuar com o Google ou e-mail; esqueci minha senha.",
     quem: "todos",
     plano: "todos",
     link: "/login",
@@ -38,7 +38,7 @@ export const comecar: readonly Ficha[] = [
     busca: [],
     passos: [
       "Abra o link.",
-      "Toque em Entrar com Google, ou em Continuar com e-mail.",
+      "Toque em Continuar com o Google, ou em Continuar com e-mail.",
       "Com e-mail, digite o e-mail e a senha e toque em Entrar.",
       "Se esqueceu a senha, toque em Esqueci minha senha, digite o e-mail da conta e toque em Enviar link.",
       "Abra o e-mail e toque no link. Ele vale por 30 minutos e só funciona uma vez.",
@@ -46,7 +46,7 @@ export const comecar: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "O e-mail do link não chegou.", r: "Olhe o spam ou Promoções." },
-      { p: "Entro pelo Google, preciso de senha?", r: "Não. É só tocar em Entrar com Google." },
+      { p: "Entro pelo Google, preciso de senha?", r: "Não. É só tocar em Continuar com o Google." },
       {
         p: "Como troco a senha sem sair do app?",
         r: "Em Meu perfil, toque em “E-mail e senha”. Os outros aparelhos saem da conta. Se entra só pelo Google ou pela Apple, o botão é Criar.",

@@ -171,15 +171,15 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
   }
   const trigger = (
     <InstallSheet install={install}>
-      <Botao como={Drawer.Trigger}
-        className={
-          compact
-            ? "mx-auto min-h-11 px-3 text-sm font-bold text-primary-text"
-            : "btn-glass min-h-12 w-full rounded-full px-5 text-sm font-bold"
-        }
-      >
-        Como instalar o app no celular
-      </Botao>
+      {compact ? (
+        <Drawer.Trigger className="mx-auto min-h-11 px-3 text-sm font-bold text-primary-text">
+          Como instalar o app no celular
+        </Drawer.Trigger>
+      ) : (
+        <Botao como={Drawer.Trigger} className="btn-glass min-h-12 w-full rounded-full px-5 text-sm font-bold">
+          Como instalar o app no celular
+        </Botao>
+      )}
     </InstallSheet>
   );
   // Computador nos ajustes: os selos já à vista, acima do botão
@@ -213,11 +213,11 @@ export function InstallHeaderButton() {
     } catch {
       return; // sem armazenamento não dá para limitar a uma vez por dia: melhor não insistir
     }
-    // Espera a tela assentar antes de falar com ela
+    // Espera a tela assentar antes de falar com ela; com a abertura do app no ar, espera ela terminar
     const t = setTimeout(
       () =>
         notify.invite("Instale o app", "Abre direto da tela de início e fica bem mais rápido.", () => setOpen(true)),
-      1200,
+      "abertura" in document.documentElement.dataset ? 4200 : 1200,
     );
     return () => clearTimeout(t);
   }, [show]);

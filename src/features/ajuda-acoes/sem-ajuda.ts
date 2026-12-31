@@ -29,6 +29,6 @@ export const SEM_AJUDA: readonly string[] = [
   "· Último:", "· dia todo", "pausado", "· pausado", "Talvez seja", "Padrão do Bubbly ·", "1º da fila",
   "Ainda não tenho conta", "recomendado p/ cliente fixo", "↻ recomendado p/ cliente fixo", "+ legenda", "/mês",
   "despesa", "despesas", "vendidos no mês", "Conectado", "Em uso", "Fechamento da equipe", "Seu Pix para o sinal",
-  "Monte sua equipe", "atendimento", "atendimentos", "livre", "livres", "Ver o mascote", "Ver a próxima fala do mascote", "Ouvir o mascote", "Limpar", "Limpar busca",
+  "Monte sua equipe", "atendimento", "atendimentos", "livre", "livres", "Ver o mascote", "Ver a próxima fala do mascote", "Ouvir o mascote", "Bubbly, toque para brincar", "Limpar", "Limpar busca",
   "Colar", "Apagar", "Mensagem enviada", "Preparando a foto", "profissionais ·",
 ];

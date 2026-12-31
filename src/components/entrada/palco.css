@@ -1,0 +1,593 @@
+/*
+ * Palco da entrada (login, cadastro e primeiro acesso): fundo, mascote e folha fixos; só o texto e os campos trocam.
+ * Cores só por variável: o mascote escolhido muda tudo. O palco vale abaixo de lg; de lg em diante é uma coluna comum.
+ */
+.pal {
+  --pal-ease: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --pal-mola: cubic-bezier(0.3, 1.22, 0.5, 1);
+  --pal-topo: env(safe-area-inset-top, 0px);
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  overflow: hidden;
+  /* clip: nem um scrollIntoView (campo com erro, lista aberta) consegue rolar o palco */
+  overflow: clip;
+  isolation: isolate;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pal input,
+.pal textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* O degradê fica no globals.css (.pal-fundo), junto da abertura do app. A barra de status do iPhone o continua */
+@media (max-width: 1023px) {
+  body:has(.pal) > .status-fill {
+    background: var(--pal-alto);
+  }
+}
+.pal-fundo {
+  z-index: 0;
+}
+/* Abertura do app: enquanto o splash segura a tela, a primeira cena espera para entrar em cascata; a folha sobe junto */
+html[data-abertura] .pal :is(.pal-titulo h1, .pal-texto, .pal-corpo, .pal-entra > *, .pal-entra > form > *) {
+  animation-play-state: paused;
+}
+html[data-abertura] .pal :is(.pal-topo, .pal-maos-faixa) {
+  opacity: 0;
+}
+html[data-abertura] .pal .pal-folha {
+  transform: translateY(102%);
+}
+
+/* Mascote: um só elemento, sempre. O JS põe a posição; aqui só o encaixe e o balanço de respirar. */
+.pal-boneco {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 2;
+  transform-origin: 0 0;
+  will-change: transform, filter;
+}
+/* HTML do servidor e tela de espera: o mascote já nasce perto do lugar da primeira cena, até o JS medir */
+.pal-boneco:not([data-pronto]) {
+  --pal-chao: calc(min(340px, 42dvh) + 26px);
+  left: 50%;
+  top: calc(100dvh - var(--pal-chao));
+}
+.pal[data-pose="espia"] .pal-boneco:not([data-pronto]) {
+  --pal-chao: 332px;
+  transform: scale(0.86);
+}
+.pal-folha-espera {
+  height: 366px;
+}
+@media (max-height: 740px) {
+  .pal[data-pose] .pal-boneco:not([data-pronto]) {
+    transform: scale(0.8);
+  }
+}
+.pal-mascote {
+  position: absolute;
+  left: -118px;
+  bottom: 0;
+  width: 236px;
+  padding: 0;
+  line-height: 0;
+  border-radius: 90px;
+  transform-origin: 50% 100%;
+}
+.pal-respira {
+  display: block;
+  transform-origin: 50% 100%;
+  animation: pal-respira 3.4s ease-in-out infinite;
+}
+.pal-brilhos {
+  position: absolute;
+  left: -118px;
+  bottom: 0;
+  width: 236px;
+  height: 236px;
+  pointer-events: none;
+}
+.pal-reacao {
+  display: block;
+  transform-origin: 50% 60%;
+}
+@keyframes pal-respira {
+  50% {
+    transform: scale(1.018, 0.982);
+  }
+}
+
+/* Folha branca única, presa embaixo: só muda de altura */
+.pal-folha {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: var(--kb, 0px);
+  /* Mesmo acabamento da .sheet do app (quase opaca, com a borda de luz), sem o desfoque: a folha muda de altura */
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.96), var(--surface) 72px);
+  border-radius: 34px 34px 0 0;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 0 0 1px var(--glass-line),
+    0 -12px 40px rgb(40 24 110 / 0.18);
+  transition:
+    height 0.52s var(--pal-mola),
+    transform 0.52s var(--pal-mola);
+}
+.pal-folha::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 60px;
+  background: var(--surface);
+}
+.pal[data-pose="cena"] .pal-folha {
+  transition-delay: 0.09s;
+}
+
+.pal-maos-faixa {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0;
+  pointer-events: none;
+  transition:
+    transform 0.52s var(--pal-mola),
+    opacity 0.12s 0.5s;
+}
+.pal-maos {
+  position: relative;
+  width: min(100%, 448px);
+  margin-inline: auto;
+}
+/* --maos: tamanho do mascote sobre o de sempre (0,86); pequeno, as mãos chegam perto e encolhem com ele */
+.pal-maos i {
+  scale: var(--maos, 1);
+  position: absolute;
+  top: -15px;
+  width: 42px;
+  height: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 26%, #fff 0 12%, var(--m-body-1) 48%, var(--m-paw) 100%);
+  box-shadow: 0 5px 9px -3px color-mix(in srgb, var(--primary) 40%, transparent);
+  transform: translateY(34px) scale(0.5);
+  opacity: 0;
+  transition:
+    transform 0.2s ease-in,
+    opacity 0.15s;
+}
+.pal-maos i:first-child {
+  left: calc(50% - 21px - 82px * var(--maos, 1));
+}
+.pal-maos i:last-child {
+  right: calc(50% - 21px - 82px * var(--maos, 1));
+}
+.pal-maos.on i {
+  transform: none;
+  opacity: 1;
+  transition:
+    transform 0.34s var(--pal-mola) 0.42s,
+    opacity 0.12s 0.42s;
+}
+
+/* As cenas (z-index: a passagem entre páginas dá nome à camada, e ela vira um grupo só, acima da folha) */
+.pal-camada {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.pal-camada > * {
+  pointer-events: auto;
+}
+.pal-topo {
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--pal-topo) + 8px);
+  left: 14px;
+  right: 14px;
+  max-width: 448px;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: opacity 0.36s var(--pal-ease) 0.18s;
+}
+.pal-titulo {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--pal-topo) + 64px);
+  left: max(26px, 50% - 198px);
+  width: min(396px, 100% - 52px);
+  pointer-events: none;
+}
+.pal-titulo > * {
+  pointer-events: auto;
+}
+.pal-titulo h1 {
+  margin: 0;
+  font-size: 2.25rem;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  outline: none;
+}
+.pal-texto {
+  margin-top: 10px;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  opacity: 0.94;
+}
+/* O mascote senta à direita da coluna: o título fica do lado */
+.pal-camada[data-pose="senta"] .pal-titulo {
+  width: min(302px, 100% - 146px);
+}
+.pal-titulo[data-longo] h1 {
+  font-size: 1.9rem;
+}
+
+/* Conteúdo: o que cabe na folha rola por dentro; as ações ficam sempre à vista */
+.pal-corpo {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  bottom: var(--kb, 0px);
+  max-width: 448px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: var(--teto);
+  color: var(--fg);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pal-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 24px 22px 0;
+  scrollbar-width: none;
+}
+.pal-area::-webkit-scrollbar {
+  display: none;
+}
+.pal-acoes {
+  flex: none;
+  display: grid;
+  gap: 12px;
+  padding: 12px 22px 24px;
+}
+.pal-area:empty {
+  display: none;
+}
+.pal-area:empty + .pal-acoes {
+  padding-top: 24px;
+}
+.pal-acoes:empty {
+  display: none;
+}
+/* Sem folha (cena): tudo vive sobre o fundo e rola junto; o que passa do teto fica abaixo da dobra */
+.pal-camada[data-pose="cena"] .pal-corpo {
+  overflow-y: auto;
+  max-height: min(var(--teto), 340px, 42dvh);
+  scrollbar-width: none;
+}
+.pal-camada[data-pose="cena"] .pal-area {
+  flex: none;
+  overflow: visible;
+  padding-top: 0;
+}
+.pal-camada[data-pose="cena"] .pal-acoes {
+  padding-top: 12px;
+}
+/* Antes de o palco medir a folha (primeira pintura), o conteúdo já nasce em cima de uma folha branca */
+.pal:not([data-medido]) .pal-camada:not([data-pose="cena"]) .pal-corpo {
+  background: var(--surface);
+  border-radius: 34px 34px 0 0;
+}
+
+/* Teclado aberto: o texto de apoio some e a folha sobe e desce junto, na curva das outras folhas do app */
+html[data-kb] .pal-texto {
+  display: none;
+}
+html[data-kb-anim] .pal-corpo {
+  transition: bottom var(--kb-dur) var(--kb-ease);
+}
+html[data-kb-anim] .pal-folha {
+  transition:
+    height 0.52s var(--pal-mola),
+    bottom var(--kb-dur) var(--kb-ease);
+}
+
+/* Troca sem trocar de página: o antigo desfoca no lugar, o novo ganha foco em cascata */
+.pal-fantasmas {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.pal-fantasma {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: pal-sai 0.2s ease-in both;
+}
+.pal-fantasma * {
+  animation: none !important;
+}
+@keyframes pal-sai {
+  to {
+    opacity: 0;
+    filter: blur(9px);
+  }
+}
+.pal-camada .pal-titulo h1,
+.pal-camada .pal-texto {
+  animation: pal-entra 0.36s var(--pal-ease) both;
+  animation-delay: 0.18s;
+}
+.pal-camada .pal-texto {
+  animation-delay: 0.26s;
+}
+.pal-entra > :not(form),
+.pal-entra > form > * {
+  animation: pal-entra 0.36s var(--pal-ease) both;
+  animation-delay: 0.3s;
+}
+.pal-entra > :nth-child(2),
+.pal-entra > form > :nth-child(2) {
+  animation-delay: 0.35s;
+}
+.pal-entra > :nth-child(3),
+.pal-entra > form > :nth-child(3) {
+  animation-delay: 0.4s;
+}
+.pal-entra > :nth-child(4),
+.pal-entra > form > :nth-child(4) {
+  animation-delay: 0.45s;
+}
+.pal-entra > :nth-child(n + 5),
+.pal-entra > form > :nth-child(n + 5) {
+  animation-delay: 0.5s;
+}
+@keyframes pal-entra {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}
+/* Um toque rápido não pode valer duas vezes: a cena nova só aceita toque quando já está nítida */
+.pal-corpo {
+  animation: pal-trava 0.35s;
+}
+@keyframes pal-trava {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+
+/* Botões do alto: vidro claro (o motor desenha por cima deste fundo, na mesma cor) */
+.pal-vidro {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  position: relative;
+  isolation: isolate;
+  color: var(--primary-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  background: rgb(255 255 255 / 0.9);
+}
+.pal-vidro[data-glass-ready] {
+  background: none;
+}
+.pal-vidro.so-icone {
+  padding: 0;
+}
+/* "Como funciona?": link discreto abaixo do título */
+.pal-como {
+  min-height: 44px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.45);
+  text-underline-offset: 4px;
+}
+/* Barra de passos sobre a cor */
+.pal-passos li {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.26);
+  transition: background-color 0.4s var(--pal-ease);
+}
+.pal-passos li[data-estado="now"] {
+  background: rgb(255 255 255 / 0.65);
+}
+.pal-passos li[data-estado="done"] {
+  background: #fff;
+}
+/* Endereços de quem entra sem folha: o mesmo tamanho para Apple e Google */
+.pal-social {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  border-radius: 999px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.pal-social:disabled {
+  opacity: 0.7;
+}
+.pal-social.is-apple {
+  background: #000;
+  color: #fff;
+}
+.pal-social.is-google {
+  background: #fff;
+  color: var(--fg);
+}
+/* Até o motor desenhar (ou sem placa de vídeo) o campo precisa de contorno: a folha também é branca */
+.pal-corpo .campo-vidro:not([data-glass-ready]) {
+  box-shadow: inset 0 0 0 1.5px var(--line);
+}
+.pal-corpo p[role="status"]:empty {
+  display: none;
+}
+.pal-corpo input:not([type="checkbox"], [type="radio"]) {
+  border-radius: 999px;
+  padding-inline-start: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pal-respira {
+    animation: none;
+  }
+  .pal-camada .pal-titulo h1,
+  .pal-camada .pal-texto,
+  .pal-entra > :not(form),
+  .pal-entra > form > * {
+    animation: pal-surge 0.18s both !important;
+  }
+  .pal-folha,
+  .pal-maos-faixa,
+  .pal-maos i {
+    transition-duration: 0.01s !important;
+    transition-delay: 0s !important;
+  }
+  @keyframes pal-surge {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* Computador: sem palco. Uma coluna comum (o painel do mascote fica no lado, no LoginForm e na entrada). */
+@media (min-width: 1024px) {
+  .pal {
+    position: static;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    color: var(--fg);
+    gap: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    max-width: 28rem;
+    margin-inline: auto;
+    padding: 24px 24px;
+  }
+  .pal-fundo,
+  .pal-boneco,
+  .pal-folha,
+  .pal-maos-faixa,
+  .pal-fantasmas {
+    display: none;
+  }
+  .pal-topo:empty {
+    display: none;
+  }
+  .pal-vidro {
+    color: var(--primary-text);
+    background: var(--soft);
+    box-shadow: none;
+  }
+  .pal-como {
+    color: var(--primary-text);
+    text-decoration-color: currentColor;
+  }
+  .pal-passos li {
+    background: var(--line);
+  }
+  .pal-passos li[data-estado="now"] {
+    background: color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  .pal-passos li[data-estado="done"] {
+    background: var(--primary);
+  }
+  .pal-camada {
+    position: static;
+    display: grid;
+    gap: 16px;
+  }
+  .pal-topo,
+  .pal-titulo,
+  .pal-corpo {
+    position: static;
+    max-width: none;
+    margin: 0;
+  }
+  .pal-titulo {
+    text-align: center;
+    pointer-events: auto;
+  }
+  .pal-camada .pal-titulo {
+    width: auto;
+  }
+  .pal-titulo h1,
+  .pal-titulo[data-longo] h1 {
+    font-size: 1.75rem;
+  }
+  .pal-texto {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .pal-corpo,
+  .pal-camada[data-pose="cena"] .pal-corpo {
+    max-height: none;
+    overflow: visible;
+    padding-bottom: 0;
+    animation: none;
+  }
+  .pal-area,
+  .pal-camada[data-pose="cena"] .pal-area {
+    overflow: visible;
+    padding: 0;
+  }
+  .pal-acoes,
+  .pal-camada[data-pose="cena"] .pal-acoes {
+    padding: 0;
+  }
+  .pal:not([data-medido]) .pal-camada:not([data-pose="cena"]) .pal-corpo {
+    background: none;
+  }
+  .pal-camada .pal-titulo h1,
+  .pal-camada .pal-texto,
+  .pal-entra > :not(form),
+  .pal-entra > form > * {
+    animation: none;
+  }
+}

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Mascot } from "@/components/brand/Mascot";
 import { CampoVidro } from "@/components/ui/CampoVidro";
 import { Icon } from "@/components/ui/Icon";
 import { personNameInput } from "@/features/salon/schema";
@@ -46,8 +45,10 @@ export function EntryYou({
       step="you"
       dots={dots}
       onBack={onBack}
-      title="Como você se chama?"
-      icon={{ name: "user", tint: "lavender" }}
+      pose="espia"
+      humor={field ? "worried" : "neutral"}
+      // O nome salvo, não o que está sendo digitado: o título não pode mudar a cada letra
+      title={initial.firstName.trim() ? `Posso te chamar de ${initial.firstName.trim()}?` : "Como você se chama?"}
       how={
         <>
           <p>É assim que o Bubbly fala com você no app.</p>
@@ -61,10 +62,6 @@ export function EntryYou({
         </PrimaryButton>
       }
     >
-      <div className="entry-art">
-        <Mascot size={96} mood={field ? "worried" : "happy"} idle />
-      </div>
-      <div className="glass grid w-full gap-3 rounded-[1.75rem] p-5">
         <div className="grid gap-1">
           <label htmlFor="entry-first" className="grid gap-1 text-sm font-bold">
             Nome
@@ -121,7 +118,6 @@ export function EntryYou({
             </span>
           ) : null}
         </div>
-      </div>
     </EntryScreen>
   );
 }

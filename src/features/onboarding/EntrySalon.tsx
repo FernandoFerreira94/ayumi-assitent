@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { notify } from "@/components/feedback/toast";
-import { Icon, IconTile } from "@/components/ui/Icon";
+import { CampoVidro } from "@/components/ui/CampoVidro";
+import { Icon } from "@/components/ui/Icon";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { AddressFields } from "@/features/salon/AddressFields";
 import { saveOnboardingSalon } from "@/features/salon/actions";
@@ -11,7 +12,7 @@ import { parseOptionalAddress, type StudioAddress } from "@/features/salon/addre
 import { onboardingSalonInput, SEGMENTS, type Segment } from "@/features/salon/schema";
 import { joinOwnerName } from "@/features/salon/owner-name";
 import { maskPhone } from "@/lib/phone";
-import { EntryScreen, LinkButton, PrimaryButton } from "./EntryScreen";
+import { EntryScreen, PrimaryButton } from "./EntryScreen";
 import { DOT_STEPS, PROFILE_DOTS } from "./steps";
 
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
@@ -116,7 +117,7 @@ export function EntrySalon({
       }
       return notify.error(res ? res.code : "NETWORK", () => void submit());
     }
-    notify.success("Dados do estabelecimento salvos");
+    // Sem aviso no topo: a cena seguinte já confirma, e ele cobriria o título e o Voltar dela
     onSaved(parsed.data.name, parsed.data.segments);
   }
 
@@ -124,42 +125,37 @@ export function EntrySalon({
     <EntryScreen
       step="salon"
       dots={dots}
-      align="start"
-      title="Agora, o seu estabelecimento"
-      icon={{ name: "scissors", tint: "pink" }}
+      title="Onde você atende?"
+      onBack={onBack}
       how={<p>O nome e o endereço vão nas mensagens do WhatsApp e no convite que o cliente salva na agenda.</p>}
       actions={
-        <>
-          <PrimaryButton onClick={() => void submit()} busy={busy}>
-            {busy ? null : <Icon name="check" size={22} />}
-            {busy ? "Salvando…" : "Salvar e continuar"}
-          </PrimaryButton>
-          <LinkButton onClick={onBack}>Voltar</LinkButton>
-        </>
+        <PrimaryButton onClick={() => void submit()} busy={busy}>
+          {busy ? null : <Icon name="check" size={22} />}
+          {busy ? "Salvando…" : "Salvar e continuar"}
+        </PrimaryButton>
       }
     >
-      <fieldset disabled={busy} className="glass grid w-full min-w-0 gap-3 rounded-[1.75rem] p-5 disabled:opacity-70">
+      <fieldset disabled={busy} className="grid w-full min-w-0 gap-4 disabled:opacity-70">
         <legend className="sr-only">Seu estabelecimento</legend>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-name" className="grid gap-1 text-sm font-bold">
-            <span className="flex items-center gap-2.5">
-              <IconTile name="home" tint="lavender" />
-              Nome do estabelecimento
-            </span>
-            <input
-              ref={nameRef}
-              id="entry-salon-name"
-              name="name"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (field === "name") setField(null);
-              }}
-              placeholder="Ex.: Studio Carla"
-              className={input}
-              aria-invalid={field === "name"}
-              aria-describedby={field === "name" ? "entry-salon-name-err" : undefined}
-            />
+            Nome do estabelecimento
+            <CampoVidro>
+              <input
+                ref={nameRef}
+                id="entry-salon-name"
+                name="name"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (field === "name") setField(null);
+                }}
+                placeholder="Ex.: Studio Carla"
+                className={input}
+                aria-invalid={field === "name"}
+                aria-describedby={field === "name" ? "entry-salon-name-err" : undefined}
+              />
+            </CampoVidro>
           </label>
           {field === "name" ? (
             <span id="entry-salon-name-err" role="alert" className="text-xs font-semibold text-primary-text">
@@ -169,29 +165,28 @@ export function EntrySalon({
         </div>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-phone" className="grid gap-1 text-sm font-bold">
-            <span className="flex items-center gap-2.5">
-              <IconTile name="phone" tint="green" />
-              <span>
-                Telefone do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
-              </span>
+            <span>
+              Telefone do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
             </span>
-            <input
-              ref={phoneRef}
-              id="entry-salon-phone"
-              name="businessPhone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => {
-                setPhone(maskPhone(e.target.value));
-                if (field === "businessPhone") setField(null);
-              }}
-              placeholder="(11) 98765-4321"
-              className={input}
-              aria-invalid={field === "businessPhone"}
-              aria-describedby={field === "businessPhone" ? "entry-salon-phone-err" : "entry-phone-hint"}
-            />
+            <CampoVidro>
+              <input
+                ref={phoneRef}
+                id="entry-salon-phone"
+                name="businessPhone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(maskPhone(e.target.value));
+                  if (field === "businessPhone") setField(null);
+                }}
+                placeholder="(11) 98765-4321"
+                className={input}
+                aria-invalid={field === "businessPhone"}
+                aria-describedby={field === "businessPhone" ? "entry-salon-phone-err" : "entry-phone-hint"}
+              />
+            </CampoVidro>
           </label>
           {field === "businessPhone" ? (
             <span id="entry-salon-phone-err" role="alert" className="text-xs font-semibold text-primary-text">
@@ -209,8 +204,7 @@ export function EntrySalon({
           </span>
         </div>
         <div ref={segRef} className="grid gap-1 text-sm font-bold">
-          <span id="entry-seg-label" className="flex items-center gap-2.5">
-            <IconTile name="sparkles" tint="orange" />
+          <span id="entry-seg-label">
             Segmentos (marque quantos fizerem sentido)
           </span>
           <MultiSelect
@@ -232,11 +226,8 @@ export function EntrySalon({
           ) : null}
         </div>
         <div ref={addressRef} className="grid gap-3">
-          <p className="flex items-center gap-2.5 text-sm font-bold">
-            <IconTile name="map" tint="pink" />
-            <span>
-              Endereço do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
-            </span>
+          <p className="text-sm font-bold">
+            Endereço do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
           </p>
           <AddressFields
             value={address}
