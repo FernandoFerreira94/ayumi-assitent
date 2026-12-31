@@ -70,6 +70,8 @@ export function TeamChips({
         type="button"
         role="tab"
         aria-selected={on}
+        // Nome em duas partes no tablet: o rótulo garante a leitura inteira
+        aria-label={tabs ? `${name} · ${count}` : undefined}
         data-glass-host={clear || undefined}
         onClick={() => onSelect(id)}
       >

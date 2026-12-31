@@ -136,7 +136,7 @@ describe("gaveta dos Próximos em vidro", () => {
     setGlass(true);
     render(<NextDrawer data={team} isToday />);
     open();
-    await screen.findByTestId("lente");
+    await screen.findAllByTestId("lente");
     await screen.findAllByTestId("vidro");
     expect(controls()).toEqual(before);
 
@@ -149,16 +149,30 @@ describe("gaveta dos Próximos em vidro", () => {
     expect(within(acoes).getByRole("link", { name: "Ficha" })).toBeInTheDocument();
     expect(within(acoes).getByRole("button", { name: "Remarcar" })).toBeInTheDocument();
 
-    // Chip marcado: visto, sem vidro; os outros em vidro
+    // Profissionais: o mesmo tablet com gota das abas do dia; a marcada leva o visto
+    const pros = screen.getByRole("tablist", { name: "Profissional" });
+    expect(pros).toHaveAttribute("data-glass-host");
     const marcado = screen.getByRole("tab", { name: "Bia · 1" });
-    expect(marcado).not.toHaveAttribute("data-glass-host");
+    expect(marcado.querySelector("[data-glass-highlight]")).not.toBeNull();
     expect(marcado.querySelector("svg")).not.toBeNull();
-    expect(screen.getByRole("tab", { name: "Carla · 1" })).toHaveAttribute("data-glass-host");
-    // Só as camadas da prancha: abas (a lente), X, ações e os 2 chips não marcados
-    expect(hosts()).toHaveLength(5);
-    expect(screen.getAllByTestId("vidro")).toHaveLength(4);
+    expect(screen.getByRole("tab", { name: "Carla · 1" })).not.toHaveAttribute("data-glass-host");
+    // Só as camadas da prancha: os 2 tablets (cada um com a lente), X e ações
+    expect(hosts()).toHaveLength(4);
+    expect(screen.getAllByTestId("lente")).toHaveLength(2);
+    expect(screen.getAllByTestId("vidro")).toHaveLength(2);
     // Nada de puxar o vidro: o gesto é da gaveta (fechar) e da rolagem
     for (const v of screen.getAllByTestId("vidro")) expect(v).toHaveAttribute("data-pull", "false");
+  });
+
+  it("equipe maior que o tablet: pílulas que rolam, as não marcadas em vidro claro", async () => {
+    setGlass(true);
+    const groups = ["Bia", "Carla", "Duda", "Eva"].map((n) => group(n.toLowerCase(), n));
+    render(<NextDrawer data={data(day({ count: 4, groups }), { initial: "bia" })} isToday />);
+    open();
+    await screen.findAllByTestId("vidro");
+    expect(screen.getByRole("tablist", { name: "Profissional" })).not.toHaveAttribute("data-glass-host");
+    expect(screen.getByRole("tab", { name: "Bia · 1" })).not.toHaveAttribute("data-glass-host");
+    expect(screen.getByRole("tab", { name: "Eva · 1" })).toHaveAttribute("data-glass-host");
   });
 
   it("Concluir e Agendar são vidro colorido", async () => {
