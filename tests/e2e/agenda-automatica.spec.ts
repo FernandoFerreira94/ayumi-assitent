@@ -54,7 +54,9 @@ test("liga a IA em Ajustes depois que a conta é liberada", async ({ page }) => 
 
 test("testa a IA no app: propõe, confirma e a agenda continua vazia", async ({ page }) => {
   const tid = await liberada(page);
-  const day = addDays(todayStr(), 3);
+  // Daqui a 3 dias, pulando o domingo (em que a IA não propõe horário): sem isso o teste falha às quintas
+  let day = addDays(todayStr(), 3);
+  if (new Date(`${day}T12:00:00Z`).getUTCDay() === 0) day = addDays(day, 1);
   await sql`insert into services (tenant_id, name, duration_min, price_cents) values (${tid}, 'AAA Limpeza', 60, 12000)`;
   await sql`delete from working_hours where tenant_id = ${tid}`;
   await sql`insert into working_hours (tenant_id, professional_id, weekday, opens, closes)
