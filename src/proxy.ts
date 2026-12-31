@@ -97,6 +97,6 @@ function route(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|\\.well-known|_next/static|_next/image|icons|manifest-barbearia.webmanifest|sw.js|offline|icon.png|og.png).*)",
+    "/((?!api|\\.well-known|_next/static|_next/image|icons|manifest-barbearia.webmanifest|sw.js|offline.html|fonts/|icon.png|og.png).*)",
   ],
 };

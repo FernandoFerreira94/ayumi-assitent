@@ -19,7 +19,8 @@ Fechar, em ordem de risco e de dependência, o que os clientes dos concorrentes 
 | 2 | Importar serviços e horários futuros de outro sistema | prancha da tela aprovada |
 | 2 | Telefone estrangeiro | nada (mexe em muitos pontos, plano próprio) |
 | 3 | Link público para duas pessoas ou dois profissionais | prancha aprovada |
-| 3 | Agenda offline só de leitura | nada |
+| 3 | Agenda offline só de leitura (web e app instalado pelo navegador) | nada (plano 2026-12-31) |
+| 3 | Agenda offline no app da loja | build novo do app |
 | quando houver resposta | Regras de cobrança nos Termos | decisão de reembolso do anual |
 | quando houver aparelho | Medir o Liquid Glass em Android simples | celular ou PC com o aparelho |
 

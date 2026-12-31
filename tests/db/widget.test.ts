@@ -176,4 +176,22 @@ d("chave e rota do widget (Postgres real)", () => {
     const list = await atalhos.listApiTokens(A);
     expect(list.every((x) => x.name !== "Widget")).toBe(true);
   });
+
+  describe("cópia da agenda para ver sem internet", () => {
+    const copy = async (user: string | null) => {
+      const res = await wid.handleAgendaCopy(user);
+      expect(res.headers.get("cache-control")).toContain("no-store");
+      const j = (await res.json()) as { erro?: string; dias?: { itens: { cliente: string }[] }[] };
+      return { status: res.status, erro: j.erro, names: j.dias?.flatMap((x) => x.itens.map((i) => i.cliente)).sort() };
+    };
+
+    it("dona recebe todas; login de profissional só a própria", async () => {
+      expect((await copy("u-dona-a")).names).toEqual(["Ana", "Bia"]);
+      expect((await copy("u-prof-a")).names).toEqual(["Ana"]);
+    });
+
+    it.each([null, "u-sem-vinculo", "u-prof-sem"])("%s: 401 e nenhuma agenda", async (user) => {
+      expect(await copy(user)).toEqual({ status: 401, erro: "desligado", names: undefined });
+    });
+  });
 });

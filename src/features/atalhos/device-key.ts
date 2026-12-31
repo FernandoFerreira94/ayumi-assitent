@@ -2,7 +2,7 @@ import "server-only";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { getDb, withTenant } from "@/db/client";
 import { apiTokens } from "@/db/schema";
-import { membershipOf } from "@/features/team/membership";
+import { type Membership, membershipOf } from "@/features/team/membership";
 import type { Actor } from "@/features/team/permissions";
 import { listProfessionals } from "@/features/team/core";
 import { allowToken } from "./rate";
@@ -82,6 +82,17 @@ export async function revokeSiriKeysOfUser(userId: string): Promise<void> {
 }
 
 /**
+ * De quem é a agenda que este login vê. Login de profissional: só a dela, sem ela null (nunca cai no salão todo).
+ * Dona/gerente com profissional ativa: só a dela; sem profissional (ou com ela inativa): todas (`professionalId` vazio).
+ */
+export async function agendaScope(m: Membership): Promise<{ professionalId?: string } | null> {
+  if (m.role === "professional") return m.professionalId ? { professionalId: m.professionalId } : null;
+  if (!m.professionalId) return {};
+  const pros = await withTenant(m.tenantId, (tx) => listProfessionals(tx));
+  return pros.some((p) => p.id === m.professionalId && p.active) ? { professionalId: m.professionalId } : {};
+}
+
+/**
  * Chave do escopo pedido → limite por chave → vínculo atual do login (null se saiu do estúdio ou a profissional foi
  * desativada) → agenda que pode ver. `"limite"` = chave válida que passou do limite. Quem chama freia por IP antes.
  */
@@ -92,20 +103,12 @@ export async function resolveDevice(token: string, scope: DeviceScope): Promise<
   const m = await membershipOf(t.userId);
   if (!m || m.tenantId !== t.tenantId) return null;
 
-  // Login de profissional: só a agenda dela, sem ela desliga (nunca cai no salão todo). Dona/gerente com profissional
-  // ativa: só a dela; sem profissional (ou com ela inativa): todas.
-  let professionalId: string | undefined;
-  if (m.role === "professional") {
-    professionalId = m.professionalId ?? undefined;
-    if (!professionalId) return null;
-  } else if (m.professionalId) {
-    const pros = await withTenant(m.tenantId, (tx) => listProfessionals(tx));
-    if (pros.some((p) => p.id === m.professionalId && p.active)) professionalId = m.professionalId;
-  }
+  const agenda = await agendaScope(m);
+  if (!agenda) return null;
   return {
     tokenId: t.id,
     tenantId: m.tenantId,
     actor: { role: m.role, professionalId: m.professionalId },
-    professionalId,
+    professionalId: agenda.professionalId,
   };
 }

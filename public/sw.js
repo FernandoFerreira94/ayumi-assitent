@@ -1,9 +1,11 @@
-// Service worker mínimo: pré-carrega a tela offline e usa rede primeiro nas páginas.
-const CACHE = "assist-agent-v1";
-const OFFLINE_URL = "/offline";
+// Service worker mínimo: pré-carrega a tela sem internet (e a letra dela) e usa rede primeiro nas páginas.
+// Mudou o offline.html? Suba o número do CACHE, senão os aparelhos seguem com a página antiga.
+const CACHE = "assist-agent-v2";
+const OFFLINE_URL = "/offline.html";
+const FONTS = ["/fonts/quicksand-500.ttf", "/fonts/quicksand-700.ttf"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE_URL)));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE_URL, ...FONTS])));
   self.skipWaiting();
 });
 
@@ -18,7 +20,12 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET" || req.mode !== "navigate") return;
+  if (req.method !== "GET") return;
+  if (FONTS.includes(new URL(req.url).pathname)) {
+    event.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
+    return;
+  }
+  if (req.mode !== "navigate") return;
   event.respondWith(fetch(req).catch(() => caches.match(OFFLINE_URL)));
 });
 

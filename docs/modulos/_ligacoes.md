@@ -41,8 +41,9 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 | loose-requests | messaging, reminders, team | — | appointments |
 | management | clients, finance, hours, payroll, salon, settings, team | api, appointments, finance, team | — |
 | messaging | admin, appointments, clients, deposit-proofs, google, hours, payments, public-booking, push, reminders, reschedule-offers, salon, shell, team, waitlist, wallet | admin, api, appointments, billing, bolha, broadcasts, chamados, clients, dashboard, deposit-proofs, fixed-slots, loose-requests, notifications, payments, public-booking, recent-actions, reminders, reschedule-offers, returns, salon, services, shell, suporte-ia, team, waitlist, wallet, welcome, whatsapp, worker | appointments, clients, messages, professionals, services, team_invites, tenants, unclear_replies, whatsapp_meta_accounts, whatsapp_meta_templates |
-| native | clients, contacts, install, push, siri, widget | api, clients, contacts, google, onboarding, push, salon | — |
+| native | clients, contacts, install, offline, push, siri, widget | api, clients, contacts, google, onboarding, push, salon | — |
 | notifications | appointment-history, appointments, contacts, messaging, public-booking, recent-actions, waitlist | appointment-history, chamados, public-booking, waitlist | — |
+| offline | widget | native, shell | — |
 | onboarding | contacts, hours, install, launch, native, owner-notices, push, reminders, salon | contacts, team | working_hours |
 | owner-notices | admin, clients, hours, push, settings, suporte-ia, team | admin, appointments, fixed-slots, onboarding, settings, worker | appointments, blocks, clients, messages, owner_notices, push_subscriptions, tenants |
 | payments | appointments, calendar-feed, google, hours, messaging, push, reminders, salon, team, wallet | admin, api, appointments, billing, deposit-proofs, messaging, payroll, public-booking, recent-actions, reminders, wallet, worker | appointments, client_ledger, client_packages, clients, deposit_proofs, payment_accounts, payment_events, payments_online, professionals, services, tenants |
@@ -71,7 +72,7 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 | wallet | appointments, blocks, clients, fixed-slots, hours, messaging, payments, services, team | appointments, clients, conferencia, deposit-proofs, finance, fixed-slots, messaging, payments, payroll, public-booking, recent-actions, reminders, services, settings, team, waitlist, worker | appointment_services, appointments, client_ledger, client_packages, clients, package_nudges, package_templates, payments_online, professionals, promotions, services, tenants |
 | welcome | auth, messaging, support | auth, salon | — |
 | whatsapp | billing, google, install, messaging, reminders, team | appointments, clients, payroll, settings, suporte-ia, worker | tenants, whatsapp_meta_accounts, whatsapp_meta_templates |
-| widget | atalhos, team | api, native | api_tokens |
+| widget | atalhos, team | api, native, offline | api_tokens |
 
 ## Fluxos que cruzam módulos
 
@@ -88,7 +89,7 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 - **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp. Com `in_app`, a volta é só aviso com link e a resposta é no sistema (Painel → `TicketSheet`); o que chega pelo WhatsApp não é gravado.
 - **Agente dos chamados**: falha de envio (`messaging/send-failures`) → worker `support-ticket-agent` → `chamados/agente` (`findings` → `diagnose` → `support_ticket_runs`) → aviso ao dono → aprovação em `/admin/suporte` (`decide`) → fila do chamado e, no reenvio, `appointments.booking_retry_at` → `send-reminders`.
 - **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` (código de uso único, 2 min) → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
-- **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar ao app; recarrega só sem sheet/diálogo/campo em foco; depois só o toast "App atualizado".
+- **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar; recarrega só sem sheet/diálogo/campo em foco; depois, um toast.
 
 ## Jobs do worker (pg-boss)
 
@@ -114,7 +115,7 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 | `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, conversa da IA sem cadastro > 30 dias, `ai_runs` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90), falha de envio > 30 dias, `whatsapp_gupshup_ids` > 90 dias |
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
 | `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`); com o número fora do ar esperam na fila |
-| `support-ticket-agent` | 1 min | investiga os chamados novos e guarda a sugestão para o dono aprovar (`chamados/agente/runs`); só com o agente ligado; precisa `ANTHROPIC_API_KEY` no worker |
+| `support-ticket-agent` | 1 min | investiga chamados novos e guarda a sugestão para o dono (`chamados/agente/runs`); só com o agente ligado; precisa `ANTHROPIC_API_KEY` no worker |
 | `support-ticket-nudge` | de hora em hora, 9h às 20h BRT | lembrete ao chamado `in_app` em "Esperando você" há 24 h (`chamados/nudge`): mensagem, push e aviso na fila |
 | `support-ticket-close` | 10:00 BRT | encerra o chamado em "Esperando você" há 7 dias sem resposta, com aviso (sem `in_app`, mensagem dela no WhatsApp segura) |
 | `admin-digest` | 09:00 BRT | resumo do dia anterior ao dono (precisa `ADMIN_USER_IDS` no worker) |
