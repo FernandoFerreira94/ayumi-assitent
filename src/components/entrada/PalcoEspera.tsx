@@ -1,6 +1,6 @@
 import { Mascot } from "@/components/brand/Mascot";
 import { LoadingRegion } from "@/components/ui/Skeleton";
-import { PassagemEntrada } from "./PassagemEntrada";
+import { PALCO_ID, PassagemEntrada } from "./PassagemEntrada";
 import "./palco.css";
 
 /**
@@ -12,7 +12,7 @@ export function PalcoEspera({ rotulo, mascote = true }: { rotulo: string; mascot
   return (
     <LoadingRegion label={rotulo}>
       <PassagemEntrada />
-      <div className="pal" data-pose={mascote ? "espia" : "cena"}>
+      <div id={PALCO_ID} className="pal" data-pose={mascote ? "espia" : "cena"}>
         <div className="pal-fundo" data-glass-skip="" />
         {mascote ? (
           <>

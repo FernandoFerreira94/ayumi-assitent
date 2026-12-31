@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { expect, test } from "./fixtures";
+import { passStoreGate } from "./store-gate";
 
 // Onboarding V2: telas "Você" e "Seu salão" antes de Horários (conta nova) ou sozinhas (conta antiga sem os dados)
 
@@ -90,6 +91,28 @@ test.describe("conta nova", () => {
     await page.getByRole("button", { name: "Voltar" }).click();
     // Nome e salão já estão salvos e se pulam: a tela anterior que aparece é o mascote
     await expect(page.getByRole("heading", { name: /^Prazer/ })).toBeVisible();
+  });
+
+  test("do login para o primeiro acesso o mascote e a folha andam de uma página à outra", async ({ page, context }) => {
+    const sessao = await context.cookies();
+    await context.clearCookies();
+    await passStoreGate(page);
+    await page.addInitScript(() => {
+      addEventListener("pagereveal", (e) => {
+        void (e as Event & { viewTransition?: { ready: Promise<void> } }).viewTransition?.ready.then(() => {
+          const partes = document.getAnimations().map((a) => (a.effect as KeyframeEffect).pseudoElement);
+          sessionStorage.setItem("passagem", JSON.stringify(partes));
+        });
+      });
+    });
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await context.addCookies(sessao);
+    await page.evaluate(() => location.assign("/entrar"));
+    await expect(page.getByRole("heading", { name: /^Prazer/ })).toBeVisible();
+    const partes = await page.evaluate(() => sessionStorage.getItem("passagem"));
+    expect(partes).toContain("::view-transition-group(pal-mascote)");
+    expect(partes).toContain("::view-transition-group(pal-folha)");
   });
 
   test("Você tem Voltar e volta para o mascote", async ({ page }) => {

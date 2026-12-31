@@ -183,10 +183,11 @@ html[data-abertura] .pal .pal-folha {
     opacity 0.12s 0.42s;
 }
 
-/* As cenas */
+/* As cenas (z-index: a passagem entre páginas dá nome à camada, e ela vira um grupo só, acima da folha) */
 .pal-camada {
   position: absolute;
   inset: 0;
+  z-index: 5;
   pointer-events: none;
 }
 .pal-camada > * {
@@ -305,9 +306,17 @@ html[data-abertura] .pal .pal-folha {
   border-radius: 34px 34px 0 0;
 }
 
-/* Teclado aberto: o texto de apoio some e a folha sobe junto */
+/* Teclado aberto: o texto de apoio some e a folha sobe e desce junto, na curva das outras folhas do app */
 html[data-kb] .pal-texto {
   display: none;
+}
+html[data-kb-anim] .pal-corpo {
+  transition: bottom var(--kb-dur) var(--kb-ease);
+}
+html[data-kb-anim] .pal-folha {
+  transition:
+    height 0.52s var(--pal-mola),
+    bottom var(--kb-dur) var(--kb-ease);
 }
 
 /* Troca sem trocar de página: o antigo desfoca no lugar, o novo ganha foco em cascata */

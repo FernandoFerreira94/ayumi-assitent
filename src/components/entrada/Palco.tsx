@@ -6,6 +6,7 @@ import type { MascotKind } from "@/components/brand/mascots";
 import { useMascotKind } from "@/components/brand/useMascotKind";
 import { seguirVidro } from "@/components/ui/seguirVidro";
 import { PalcoCtx, semMovimento, type Pedido, type PalcoApi } from "./contexto";
+import { PALCO_ID } from "./PassagemEntrada";
 import { lugarDoMascote, tetoDaFolha, type Lugar, type Pose } from "./poses";
 import { EASE, quadrosDaViagem, transforma, VIAGEM_MS } from "./viagem";
 import "./palco.css";
@@ -153,6 +154,8 @@ export function Palco({
   const [classeReacao] = (reacao ?? "").split("#");
   const humor: MascotMood = pedido.humor;
   const folhaAltura = pedido.pose === "cena" ? 0 : pedido.folha;
+  // Antes de medir, a folha já nasce na altura da tela de espera: a página que chega não a faz subir de novo
+  const espera = !pedido.id && inicio !== "cena";
 
   const figura = (
     <span className="pal-respira">
@@ -166,6 +169,7 @@ export function Palco({
     <PalcoCtx.Provider value={api}>
       <div
         ref={raiz}
+        id={PALCO_ID}
         data-palco
         data-pose={pedido.id ? pedido.pose : inicio}
         data-kb-aberto={kb > 0 ? "" : undefined}
@@ -191,7 +195,7 @@ export function Palco({
             </div>
           ) : null}
         </div>
-        <div className="pal-folha" style={{ height: folhaAltura }} aria-hidden="true" />
+        <div className={`pal-folha ${espera ? "pal-folha-espera" : ""}`} style={espera ? undefined : { height: folhaAltura }} aria-hidden="true" />
         <div className="pal-maos-faixa" style={{ transform: `translateY(${visivel - folhaAltura}px)` }} aria-hidden="true">
           <div className={`pal-maos ${maos && s > 0 ? "on" : ""}`} style={{ "--maos": s / 0.86 } as CSSProperties}>
             <i />

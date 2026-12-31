@@ -1,14 +1,28 @@
 /**
- * Passagem entre documentos (login → /entrar → primeiro acesso): o navegador leva o mascote e o fundo de uma página à
- * outra. Só nestas duas páginas; onde não há suporte nada muda, e com "reduzir movimento" fica desligado.
+ * Passagem entre documentos (login → /entrar → primeiro acesso): o navegador leva o mascote de uma página à outra, a
+ * folha sobe e o texto antigo desfoca, como numa troca de cena. O fundo fica de fora: é o mesmo nas duas páginas. Só
+ * nestas duas; onde não há suporte nada muda, e com "reduzir movimento" fica desligado.
  */
 const CSS = `@media (prefers-reduced-motion: no-preference) and (max-width: 1023px) {
   @view-transition { navigation: auto; }
   .pal-mascote { view-transition-name: pal-mascote; }
-  .pal-fundo { view-transition-name: pal-fundo; }
-  html[data-sweep] :is(.pal-mascote, .pal-fundo) { view-transition-name: none; }
-  ::view-transition-group(pal-mascote) { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.22, 0.8, 0.3, 1); z-index: 1; }
+  .pal-folha { view-transition-name: pal-folha; }
+  .pal-camada { view-transition-name: pal-camada; }
+  .pal-fantasma .pal-camada, html[data-sweep] :is(.pal-mascote, .pal-folha, .pal-camada) { view-transition-name: none; }
+  ::view-transition-group(pal-mascote), ::view-transition-group(pal-folha) { animation-duration: 0.5s; animation-timing-function: cubic-bezier(0.22, 0.8, 0.3, 1); }
+  ::view-transition-old(pal-camada) { animation: pal-sai 0.2s ease-in both; }
+  ::view-transition-new(pal-camada), ::view-transition-new(pal-folha) { animation: none; }
+  ::view-transition-old(pal-folha) { display: none; }
 }`;
+
+/** O palco (de verdade ou o de espera) leva este id. */
+export const PALCO_ID = "palco";
+
+/**
+ * Roda no <head>: a página nova só aparece com o palco já lido, senão o mascote antigo não teria para onde ir e a
+ * passagem viraria um esmaecer. Por script porque o React põe este `<link>` no corpo, onde o navegador o ignora.
+ */
+export const passagemGate = `try{if(/^\\/(login|primeiro-acesso)$/.test(location.pathname)){var l=document.createElement("link");l.rel="expect";l.href="#${PALCO_ID}";l.blocking="render";document.head.appendChild(l)}}catch(e){}`;
 
 export function PassagemEntrada() {
   return (

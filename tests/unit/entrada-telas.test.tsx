@@ -99,7 +99,7 @@ describe("primeiro acesso: uma tela só, com o mascote trocando de lugar", () =>
 
   it("localização: enquanto o aparelho não responde, a tela da agenda continua no palco", async () => {
     const user = userEvent.setup();
-    let responde = (_: boolean) => {};
+    let responde: (v: boolean) => void = () => {};
     granted.mockReturnValue(new Promise<boolean>((r) => (responde = r)));
     fluxo({ startAt: "calendar" });
     await user.click(screen.getByRole("button", { name: "Usar só a agenda do Bubbly" }));
