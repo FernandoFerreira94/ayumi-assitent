@@ -1,6 +1,6 @@
 # Ligações entre módulos
 
-Leia se a mudança cruza módulos, muda assinatura usada fora ou mexe no worker. Módulos: [README.md](README.md).
+Leia se a mudança cruza módulos, assinatura usada fora ou o worker. Módulos: [README.md](README.md).
 
 ## Matriz de ligações
 
@@ -121,4 +121,4 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 | `admin-digest` | 09:00 BRT | resumo do dia anterior ao dono (precisa `ADMIN_USER_IDS` no worker) |
 | `birthdays` | 09:00 BRT (`0 12 * * *`) | parabéns automático (`clients/birthday-run`): só salões com `birthday_auto_send` e WhatsApp; janela 9h-20h; idempotente por cliente/ano (`birthday_sends`) |
 
-Partida do worker: desagenda `push-pendencias` (antiga) e reaponta o webhook de todas as instâncias.
+Partida do worker: desagenda `push-pendencias` (antiga) e reaponta o webhook das instâncias.
