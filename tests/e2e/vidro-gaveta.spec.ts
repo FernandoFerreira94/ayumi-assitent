@@ -100,7 +100,14 @@ test("gaveta dos Próximos em vidro: desenha dentro dela e o motor sai ao fechar
     const x = gaveta.getByRole("button", { name: "Fechar" });
     const pronto = async (alvo: typeof x) => expect(alvo).toHaveAttribute("data-glass-ready", "", { timeout: 20_000 });
     await pronto(x);
+    // Profissionais no tablet de vidro, como Hoje/Amanhã
+    await expect(gaveta.getByRole("tablist", { name: "Profissional" })).toHaveClass(/abas-vidro/);
+    if (process.env.PRINTS_DIR) await page.screenshot({ path: `${process.env.PRINTS_DIR}/tablet-todas.png` });
     await gaveta.getByRole("tab", { name: /^Vidro Bia/ }).tap();
+    if (process.env.PRINTS_DIR) {
+      await page.waitForTimeout(2000);
+      await page.screenshot({ path: `${process.env.PRINTS_DIR}/tablet-bia.png` });
+    }
     await pronto(gaveta.getByRole("group", { name: "Ações do atendimento" }));
     await pronto(gaveta.getByRole("link", { name: "Concluir" }));
 
