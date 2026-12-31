@@ -14,14 +14,14 @@ window.matchMedia ??= ((q: string) =>
 
 const { LoginForm } = await import("@/app/login/LoginForm");
 
-const appleButton = () => screen.queryByRole("button", { name: "Entrar com a Apple" });
+const appleButton = () => screen.queryByRole("button", { name: "Continuar com a Apple" });
 
-describe("botão Entrar com a Apple", () => {
+describe("botão Continuar com a Apple", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("sem a Apple configurada não aparece", () => {
     render(<LoginForm />);
-    expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar com o Google" })).toBeInTheDocument();
     expect(appleButton()).not.toBeInTheDocument();
   });
 
@@ -30,7 +30,7 @@ describe("botão Entrar com a Apple", () => {
     fireEvent.click(appleButton()!);
     expect(social).toHaveBeenCalledWith({ provider: "apple", callbackURL: "/entrar", errorCallbackURL: "/login" });
     expect(screen.getByRole("button", { name: "Abrindo a Apple…" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Entrar com Google" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continuar com o Google" })).toBeDisabled();
   });
 });
 

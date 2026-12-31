@@ -10,7 +10,7 @@ test.beforeEach(({ page }) => passStoreGate(page));
 test("sem sessão, a agenda manda para o login", async ({ page }) => {
   await page.goto("/agenda");
   await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
 });
 
 test("login mostra mensagem quando a conta não tem acesso", async ({ page }) => {
@@ -30,7 +30,7 @@ test("clicar em entrar mostra o carregamento", async ({ page }) => {
     await route.abort();
   });
   await page.goto("/login");
-  await page.getByRole("button", { name: "Entrar com Google" }).click();
+  await page.getByRole("button", { name: "Continuar com o Google" }).click();
   await expect(page.getByRole("button", { name: "Abrindo o Google…" })).toBeDisabled();
 });
 
@@ -48,7 +48,7 @@ test.describe("cadastro por e-mail e senha", () => {
     await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Crie uma senha").fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Criar conta" }).click();
-    await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Falta só um toque." })).toBeVisible();
     await expect(page.getByText(email)).toBeVisible();
     await expect(page.getByRole("button", { name: /Reenviar em \d+s/ })).toBeDisabled();
 
@@ -56,7 +56,7 @@ test.describe("cadastro por e-mail e senha", () => {
     await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Senha", { exact: true }).fill("Senha-segura-123!");
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Confirme seu e-mail" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Falta só um toque." })).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
   });
 
@@ -151,7 +151,7 @@ test.describe("sair e entrar de novo", () => {
     await page.getByRole("button", { name: "Sair da conta" }).click();
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole("heading", { name: "Que bom te ver!" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Oi, eu sou a Bolha." })).toBeVisible();
     // Nenhum diálogo modal sobrando por trás do login
     await expect.poll(() => page.evaluate(() => document.querySelectorAll("dialog:modal").length)).toBe(0);
     await entrar(page);
@@ -169,7 +169,7 @@ test.describe("esqueci a senha", () => {
     await page.goto("/login?esqueci=1");
     await page.getByLabel("E-mail da conta").fill("ninguem@e2e.test");
     await page.getByRole("button", { name: "Enviar link" }).click();
-    await expect(page.getByRole("heading", { name: "Confira seu e-mail" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Olhe seu e-mail." })).toBeVisible();
   });
 
   test("pede o link, cria a senha nova e já entra; o link não vale de novo", async ({ page }) => {
@@ -189,7 +189,7 @@ test.describe("esqueci a senha", () => {
     await page.getByRole("button", { name: "Esqueci minha senha" }).click();
     await page.getByLabel("E-mail da conta").fill(email);
     await page.getByRole("button", { name: "Enviar link" }).click();
-    await expect(page.getByRole("heading", { name: "Confira seu e-mail" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Olhe seu e-mail." })).toBeVisible();
 
     // O token que iria no e-mail
     const sql = postgres(process.env.DATABASE_URL!, { max: 1 });

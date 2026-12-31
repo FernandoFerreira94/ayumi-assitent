@@ -94,3 +94,33 @@ describe("entrar, reenviar e link vencido", () => {
     expect(replace).toHaveBeenCalledWith(`/login?${PLAN}`);
   });
 });
+
+describe("uma tela só, com o mascote trocando de lugar", () => {
+  const ir = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+
+  it("Esqueceu a senha? abre direto o pedido do link", () => {
+    query = "";
+    render(<LoginForm />);
+    ir("Esqueceu a senha?");
+    expect(screen.getByLabelText("E-mail da conta")).toBeInTheDocument();
+  });
+
+  it("o e-mail digitado para entrar vai junto para Criar conta, com o mesmo mascote na tela", () => {
+    query = "";
+    render(<LoginForm />);
+    const mascote = document.querySelector("[data-mascote]");
+    ir("Continuar com e-mail");
+    fireEvent.input(document.querySelector('input[name="email"]')!, { target: { value: "bia@x.com" } });
+    ir("Criar conta");
+    expect((document.querySelector("#signup-email") as HTMLInputElement).value).toBe("bia@x.com");
+    expect(document.querySelector("[data-mascote]")).toBe(mascote);
+  });
+
+  it("voltou do provedor com erro: aviso e os dois botões na tela", () => {
+    query = "error=ACCESS_DENIED";
+    render(<LoginForm apple />);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continuar com a Apple" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Continuar com o Google" })).toBeEnabled();
+  });
+});

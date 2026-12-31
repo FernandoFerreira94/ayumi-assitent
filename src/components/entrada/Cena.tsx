@@ -20,6 +20,11 @@ function copiaInerte(origem: HTMLElement): HTMLElement {
     if (campo instanceof HTMLInputElement && campo.type === "password") igual.value = "";
     else igual.value = campo.value;
   });
+  // O vidro pinta num canvas, que a cópia traz vazio: leva o desenho como ficou, senão o botão some antes do texto
+  const telas = copia.querySelectorAll("canvas");
+  origem.querySelectorAll("canvas").forEach((tela, i) => {
+    if (tela.width && tela.height) telas[i]?.getContext("2d")?.drawImage(tela, 0, 0);
+  });
   for (const el of [copia, ...copia.querySelectorAll<HTMLElement>("*")]) {
     el.removeAttribute("id");
     el.removeAttribute("name");
@@ -57,8 +62,6 @@ type Props = {
   acoes?: ReactNode;
   /** Conteúdo da folha: rola por dentro quando não cabe. */
   children?: ReactNode;
-  /** `Palco` ao redor usa isto para a cena nova não aceitar toque nos primeiros instantes. */
-  className?: string;
 };
 
 /**
@@ -83,6 +86,7 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
   const id = useId();
   const camada = useRef<HTMLDivElement>(null);
   const corpo = useRef<HTMLDivElement>(null);
+  const cabeca = useRef<HTMLDivElement>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
   const olharX = olhar?.[0];
   const olharY = olhar?.[1];
@@ -101,14 +105,20 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
         clima,
         folha: pose === "cena" ? 0 : h,
         acoes: pose === "cena" ? h : 0,
+        titulo: cabeca.current ? cabeca.current.offsetTop + cabeca.current.offsetHeight : 0,
       });
     };
     dizer();
     if (typeof ResizeObserver === "undefined") return;
     const o = new ResizeObserver(dizer);
     o.observe(el);
+    if (cabeca.current) o.observe(cabeca.current);
     return () => o.disconnect();
   }, [palco, id, pose, humor, olharX, olharY, clima]);
+
+  useLayoutEffect(() => {
+    palco.porTopo(topo);
+  }, [palco, topo]);
 
   // Ao sair deixa uma cópia que desfoca e some; ao entrar (menos na primeira vez) o foco vai ao título
   useLayoutEffect(() => {
@@ -121,8 +131,7 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
     };
   }, [palco]);
   useEffect(() => {
-    const primeira = palco.primeira.current;
-    palco.primeira.current = false;
+    const primeira = palco.ePrimeira();
     const el = camada.current;
     // Campo com foco automático (login) fica com ele: o teclado não pode sumir
     if (primeira || !el || el.contains(document.activeElement)) return;
@@ -131,8 +140,7 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
 
   return (
     <div ref={camada} data-cena data-pose={pose} className="pal-camada">
-      {topo ? <div className="pal-topo">{topo}</div> : null}
-      <div className="pal-titulo">
+      <div ref={cabeca} className="pal-titulo" data-longo={titulo.length > 28 || undefined}>
         <h1 ref={h1} tabIndex={-1}>
           {titulo}
         </h1>

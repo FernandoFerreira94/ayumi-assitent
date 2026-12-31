@@ -13,7 +13,7 @@ test("abrir o app mostra o splash uma vez; recarregar na mesma abertura não rep
   await expect(splash).toBeVisible();
   await expect(splash).toContainText("sua agenda com carinho");
   // Não segura o toque: o login por baixo já responde
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeEnabled();
   await expect(splash).toHaveCount(0, { timeout: 7000 });
 
   await page.reload();
@@ -22,7 +22,7 @@ test("abrir o app mostra o splash uma vez; recarregar na mesma abertura não rep
 
 test("o nome é a marca: bubbly em Nunito grossa, com as bolhinhas subindo", async ({ page }) => {
   await page.goto("/login");
-  const word = page.getByRole("heading", { level: 1, name: "bubbly" }).locator(":scope > span");
+  const word = page.getByRole("img", { name: "bubbly" }).locator(":scope > span");
   const [weight, bubbles] = await word.evaluate((el) => [
     getComputedStyle(el).fontWeight,
     el.querySelectorAll("span[aria-hidden='true']").length,

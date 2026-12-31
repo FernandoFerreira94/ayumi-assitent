@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, type RefObject } from "react";
+import { createContext, type ReactNode, type RefObject } from "react";
 import type { MascotMood, MascotWeather } from "@/components/brand/Mascot";
 import type { Pose } from "./poses";
 
@@ -16,12 +16,16 @@ export type Pedido = {
   folha: number;
   /** Altura do rodapé quando não há folha. */
   acoes: number;
+  /** Onde o título e o texto terminam, em px. */
+  titulo: number;
 };
 
 export type PalcoApi = {
   publicar: (p: Pedido) => void;
-  /** Verdadeiro até a primeira cena aparecer: nela o foco não vai ao título. */
-  primeira: { current: boolean };
+  /** Barra do alto: mora no palco, para voltar, progresso e pular não piscarem a cada troca. */
+  porTopo: (topo: ReactNode) => void;
+  /** Verdadeiro só para a primeira cena a aparecer (nela o foco não vai ao título); chamar uma vez por cena. */
+  ePrimeira: () => boolean;
   /** Onde a cópia da cena que sai fica enquanto some (fora do React). */
   fantasmas: RefObject<HTMLDivElement | null>;
 };

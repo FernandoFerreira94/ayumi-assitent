@@ -67,10 +67,10 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
         <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
         <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null} invite={invite}>
-          <LaunchNotice className="mt-6" iosStore={isIosStoreApp(userAgent)} />
-          <p className="pt-6 text-center text-xs text-muted">
+          <p className="text-center text-xs font-semibold text-muted [text-wrap:balance]">
             Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
           </p>
+          <LaunchNotice className="mt-2" iosStore={isIosStoreApp(userAgent)} />
           <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
             <BrowserOnly inApp={inApp}>
               <a href={SITE_URL} className="min-h-11 content-center">

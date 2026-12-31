@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Mascot, type MascotMood } from "@/components/brand/Mascot";
 import type { MascotKind } from "@/components/brand/mascots";
 import { useMascotKind } from "@/components/brand/useMascotKind";
+import { seguirVidro } from "@/components/ui/seguirVidro";
 import { PalcoCtx, semMovimento, type Pedido, type PalcoApi } from "./contexto";
 import { lugarDoMascote, tetoDaFolha, type Lugar } from "./poses";
 import "./palco.css";
@@ -11,7 +12,7 @@ import "./palco.css";
 /** A coluna das cenas nunca passa disto (tablet em pé): o mascote e a folha seguem essa coluna. */
 const COLUNA = 448;
 const EASE = "cubic-bezier(.22,.8,.3,1)";
-const VAZIO: Pedido = { id: "", pose: "cena", humor: "neutral", folha: 0, acoes: 0 };
+const VAZIO: Pedido = { id: "", pose: "cena", humor: "neutral", folha: 0, acoes: 0, titulo: 0 };
 
 const igual = (a: Pedido, b: Pedido) =>
   a.id === b.id &&
@@ -20,6 +21,7 @@ const igual = (a: Pedido, b: Pedido) =>
   a.clima === b.clima &&
   a.folha === b.folha &&
   a.acoes === b.acoes &&
+  a.titulo === b.titulo &&
   a.olhar?.[0] === b.olhar?.[0] &&
   a.olhar?.[1] === b.olhar?.[1];
 
@@ -68,10 +70,16 @@ export function Palco({
   const primeira = useRef(true);
   const [pedido, setPedido] = useState<Pedido>(VAZIO);
   const [tela, setTela] = useState({ w: 0, h: 0 });
+  const [topo, porTopo] = useState<ReactNode>(null);
   const kb = useTeclado();
 
   const publicar = useCallback((p: Pedido) => setPedido((o) => (igual(o, p) ? o : p)), []);
-  const api = useMemo<PalcoApi>(() => ({ publicar, primeira, fantasmas }), [publicar]);
+  const ePrimeira = useCallback(() => {
+    const e = primeira.current;
+    primeira.current = false;
+    return e;
+  }, []);
+  const api = useMemo<PalcoApi>(() => ({ publicar, porTopo, ePrimeira, fantasmas }), [publicar, ePrimeira]);
 
   useLayoutEffect(() => {
     const el = raiz.current;
@@ -84,6 +92,9 @@ export function Palco({
     return () => o.disconnect();
   }, []);
 
+  // O teclado move a folha por CSS: o vidro dos campos e botões acompanha até ela parar
+  useEffect(() => seguirVidro(raiz.current), [kb]);
+
   const visivel = Math.max(0, tela.h - kb);
   const largura = Math.min(tela.w, COLUNA);
   const margem = (tela.w - largura) / 2;
@@ -94,6 +105,8 @@ export function Palco({
     altura: visivel,
     folha: pedido.folha,
     acoes: pedido.acoes,
+    // Com o teclado aberto só a cabeça aparece, por trás da folha
+    titulo: kb > 0 ? 0 : pedido.titulo,
   });
   const lugar: Lugar = { x: base.x + margem, y: base.y, s: kb > 0 ? base.s * 0.62 : base.s };
   const x = lugar.x;
@@ -155,8 +168,10 @@ export function Palco({
   const folhaAltura = pedido.pose === "cena" ? 0 : pedido.folha;
 
   const figura = (
-    <span key={reacao ?? "parado"} className={`pal-respira ${classeReacao ?? ""}`}>
-      <Mascot kind={tipo} mood={humor} size={236} idle look={pedido.olhar} weather={pedido.clima} />
+    <span className="pal-respira">
+      <span key={reacao ?? "parado"} className={`pal-reacao ${classeReacao ?? ""}`}>
+        <Mascot kind={tipo} mood={humor} size={236} idle look={pedido.olhar} weather={pedido.clima} />
+      </span>
     </span>
   );
 
@@ -182,7 +197,11 @@ export function Palco({
               {figura}
             </div>
           )}
-          {brilhos}
+          {brilhos ? (
+            <div className="pal-brilhos" aria-hidden="true">
+              {brilhos}
+            </div>
+          ) : null}
         </div>
         <div className="pal-folha" style={{ height: folhaAltura }} aria-hidden="true" />
         <div className="pal-maos-faixa" style={{ transform: `translateY(${visivel - folhaAltura}px)` }} aria-hidden="true">
@@ -191,6 +210,7 @@ export function Palco({
             <i />
           </div>
         </div>
+        <div className="pal-topo">{topo}</div>
         <div className="pal-cenas">{children}</div>
         <div ref={fantasmas} className="pal-fantasmas" aria-hidden="true" />
       </div>

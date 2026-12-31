@@ -9,16 +9,16 @@ test.use({ userAgent: ANDROID });
 test("login no Android oferece a Play Store e deixa continuar", async ({ page }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toHaveCount(0);
   await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
 });
 
 test("Contratar: abre direto o formulário, nunca o cadastro, com o plano guardado", async ({ page, context }) => {
   await page.goto("/login?plano=individual&ia=0&periodo=m");
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Criar sua conta" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
   expect((await context.cookies()).some((c) => c.name === SITE_PLAN_COOKIE)).toBe(true);
@@ -26,21 +26,21 @@ test("Contratar: abre direto o formulário, nunca o cadastro, com o plano guarda
 
 test("convite e link vencido abrem o formulário", async ({ page, context }) => {
   await page.goto("/login?confirmado=1&error=TOKEN_EXPIRED");
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
   await context.clearCookies();
   await page.evaluate(() => sessionStorage.clear());
   await context.addCookies([{ name: INVITE_COOKIE, value: "x", url: "http://localhost:3100" }]);
   await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
 });
 
 test("volta do Google com erro: o motivo aparece e a tela da loja não fica na frente", async ({ page }) => {
   await page.goto("/login?error=ACCESS_DENIED");
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
   // o formulário troca o endereço para /login: a tela da loja não pode voltar
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
 });
 
 test("sem sessionStorage, continuar funciona", async ({ page }) => {
@@ -53,7 +53,7 @@ test("sem sessionStorage, continuar funciona", async ({ page }) => {
   );
   await page.goto("/login");
   await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
 });
 
 test("aberto pelo ícone (já instalado), vai direto ao formulário", async ({ page }) => {
@@ -65,7 +65,7 @@ test("aberto pelo ícone (já instalado), vai direto ao formulário", async ({ p
         : real(q);
   });
   await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
 });
 
@@ -73,7 +73,7 @@ test("app da loja (BubblyApp) não vê a tela da Play Store", async ({ browser }
   const context = await browser.newContext({ userAgent: `${ANDROID} BubblyApp/0.1` });
   const page = await context.newPage();
   await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Voltar ao site" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Termos de uso" })).toBeVisible();
@@ -83,7 +83,7 @@ test("app da loja (BubblyApp) não vê a tela da Play Store", async ({ browser }
 test("depois de continuar, o selo fica no fim da login, depois dos links, e nada abaixo de Criar conta", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
-  await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
   const badge = page.getByRole("link", { name: "Disponível no Google Play" });
   await expect(badge).toHaveCount(1);
   await expect(badge).toBeVisible();
@@ -91,9 +91,10 @@ test("depois de continuar, o selo fica no fim da login, depois dos links, e nada
   const terms = await page.getByRole("link", { name: "Termos de uso" }).boundingBox();
   expect((await badge.boundingBox())!.y).toBeGreaterThan(terms!.y);
   await expect(page.getByRole("button", { name: "Como instalar o app no celular" })).toHaveCount(0);
-  // o selo continua único em outro passo do formulário
+  // Só na tela de entrada: nos outros passos a folha fica curta, só com o formulário
   await page.getByRole("button", { name: "Continuar com e-mail" }).click();
-  await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Que bom te ver!" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(0);
 });
 
 test.describe("iPhone", () => {
@@ -104,7 +105,7 @@ test.describe("iPhone", () => {
   test("chave desligada: a login segue como estava, sem tela da loja e sem selo", async ({ page }) => {
     test.skip(appStore.live, "chave da App Store ligada");
     await page.goto("/login");
-    await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(0);
   });
@@ -115,7 +116,7 @@ test.describe("iPhone", () => {
     await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(0);
     await page.getByRole("button", { name: "Continuar pelo navegador" }).click();
-    await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Baixar na App Store" })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Disponível no Google Play" })).toHaveCount(0);
   });
@@ -123,7 +124,7 @@ test.describe("iPhone", () => {
   test("chave ligada: volta do Google com erro não mostra a pergunta", async ({ page }) => {
     test.skip(!appStore.live, "chave da App Store desligada");
     await page.goto("/login?error=ACCESS_DENIED");
-    await expect(page.getByRole("button", { name: "Entrar com Google" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "Baixe o Bubbly" })).toHaveCount(0);
   });
