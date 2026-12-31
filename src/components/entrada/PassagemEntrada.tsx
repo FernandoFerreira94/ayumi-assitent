@@ -21,8 +21,9 @@ export const PALCO_ID = "palco";
 /**
  * Roda no <head>: a página nova só aparece com o palco já lido, senão o mascote antigo não teria para onde ir e a
  * passagem viraria um esmaecer. Por script porque o React põe este `<link>` no corpo, onde o navegador o ignora.
+ * Saindo para outra página (o Painel) a passagem é cancelada aqui: lá ela falharia e viraria erro no Sentry.
  */
-export const passagemGate = `try{if(/^\\/(login|primeiro-acesso)$/.test(location.pathname)){var l=document.createElement("link");l.rel="expect";l.href="#${PALCO_ID}";l.blocking="render";document.head.appendChild(l)}}catch(e){}`;
+export const passagemGate = `try{var r=/^\\/(login|primeiro-acesso)$/;if(r.test(location.pathname)){var l=document.createElement("link");l.rel="expect";l.href="#${PALCO_ID}";l.blocking="render";document.head.appendChild(l);addEventListener("pageswap",function(e){var v=e.viewTransition,a=e.activation;if(!v||a&&a.entry&&r.test(new URL(a.entry.url).pathname))return;[v.ready,v.finished,v.updateCallbackDone].forEach(function(p){p&&p.catch(function(){})});v.skipTransition()})}}catch(e){}`;
 
 export function PassagemEntrada() {
   return (

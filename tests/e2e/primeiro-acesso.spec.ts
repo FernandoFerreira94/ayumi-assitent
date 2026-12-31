@@ -52,6 +52,21 @@ async function mascoteSalvo(salao: string) {
   return m?.mascot;
 }
 
+test("do login para o Painel a passagem entre páginas não deixa erro", async ({ page, context }) => {
+  const sessao = await context.cookies();
+  await context.clearCookies();
+  await passStoreGate(page);
+  const erros: string[] = [];
+  page.on("pageerror", (e) => erros.push(e.message));
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await context.addCookies(sessao);
+  await page.evaluate(() => location.assign("/entrar"));
+  await expect(page).toHaveURL(/\/agenda/);
+  await page.waitForLoadState("load");
+  expect(erros).toEqual([]);
+});
+
 test.describe("conta nova", () => {
   test.use({ tourDone: false, entradaFeita: false, perfilSalao: false });
 
