@@ -70,7 +70,7 @@ export function MascotChooser({
   );
 }
 
-function MascotOption({
+export function MascotOption({
   m,
   current,
   onPick,

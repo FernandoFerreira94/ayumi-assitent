@@ -1,22 +1,31 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mascot } from "@/components/brand/Mascot";
 import { applyMascot } from "@/components/brand/applyMascot";
 import { DEFAULT_MASCOT, MASCOTS, type MascotKind } from "@/components/brand/mascots";
 import { currentMascot, useMascotKind } from "@/components/brand/useMascotKind";
 import { notify } from "@/components/feedback/toast";
 import { saveMascot } from "@/features/salon/mascot-actions";
-import { MascotChooser } from "@/features/salon/MascotChooser";
-import { suggestedMascot } from "@/features/salon/mascot-suggest";
+import { MascotChooser, MascotOption } from "@/features/salon/MascotChooser";
+import { firstMascots, suggestedMascot } from "@/features/salon/mascot-suggest";
 import type { Segment } from "@/features/salon/schema";
-import { EntryScreen, PrimaryButton } from "./EntryScreen";
+import { EntryScreen, LinkButton, PrimaryButton } from "./EntryScreen";
 
 /**
  * Seu assistente: escolhe o mascote (e as cores do app) já no primeiro acesso. Opcional: quem pula fica com a Bolha.
  * A escolha aparece na hora (o app troca de cor) e só é salva no "Continuar"; Meu perfil troca depois.
  */
-export function AssistantScreen({ segments, onBack, onDone }: { segments: Segment[]; onBack?: () => void; onDone: () => void }) {
+export function AssistantScreen({
+  firstName,
+  segments,
+  onBack,
+  onDone,
+}: {
+  firstName: string;
+  segments: Segment[];
+  onBack?: () => void;
+  onDone: () => void;
+}) {
   const saved = useMascotKind();
   // O que valia antes de qualquer prévia, para o "Pular". `saved` muda junto com a prévia (vem do <html>)
   const before = useRef<MascotKind>(DEFAULT_MASCOT);
@@ -32,6 +41,10 @@ export function AssistantScreen({ segments, onBack, onDone }: { segments: Segmen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [busy, setBusy] = useState(false);
+  const [todos, setTodos] = useState(false);
+  // Quem escolheu em "Ver todos" continua vendo a escolha na lista curta
+  const poucos = firstMascots(segments);
+  if (!poucos.includes(kind)) poucos[poucos.length - 1] = kind;
   const name = MASCOTS.find((m) => m.id === kind)?.name ?? "Bolha";
 
   function pick(next: MascotKind) {
@@ -57,8 +70,10 @@ export function AssistantScreen({ segments, onBack, onDone }: { segments: Segmen
   return (
     <EntryScreen
       step="assistant"
-      align="start"
-      title="Escolha seu assistente"
+      pose="espia"
+      humor="happy"
+      title={firstName ? `Prazer, ${firstName}!` : "Prazer!"}
+      texto="Quem vai cuidar da agenda com você?"
       how={
         <>
           <p>Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha.</p>
@@ -68,15 +83,25 @@ export function AssistantScreen({ segments, onBack, onDone }: { segments: Segmen
       onSkip={skip}
       onBack={onBack}
       actions={
-        <PrimaryButton onClick={confirm} busy={busy}>
-          Continuar com {name}
-        </PrimaryButton>
+        <>
+          <PrimaryButton onClick={confirm} busy={busy}>
+            Continuar com {name}
+          </PrimaryButton>
+          <LinkButton onClick={() => setTodos((v) => !v)}>{todos ? "Ver menos" : "Ver todos"}</LinkButton>
+        </>
       }
     >
-      <div aria-hidden="true" className="grid justify-items-center">
-        <Mascot kind={kind} mood="happy" size={112} season={null} />
-      </div>
-      <MascotChooser current={kind} onPick={pick} segments={segments} />
+      {todos ? (
+        <MascotChooser current={kind} onPick={pick} segments={segments} />
+      ) : (
+        <ul aria-label="Assistentes" className="grid grid-cols-3 gap-2">
+          {poucos.map((id) => (
+            <li key={id}>
+              <MascotOption m={MASCOTS.find((m) => m.id === id)!} current={kind} onPick={pick} />
+            </li>
+          ))}
+        </ul>
+      )}
     </EntryScreen>
   );
 }

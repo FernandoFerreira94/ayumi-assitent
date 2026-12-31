@@ -4,25 +4,28 @@ import { expect, test } from "./fixtures";
 
 // Onboarding V2: telas "Você" e "Seu salão" antes de Horários (conta nova) ou sozinhas (conta antiga sem os dados)
 
+/** "Você": com o nome da conta (Google) ele já vem no título. */
+const VOCE = /Como você se chama\?|Posso te chamar de/;
+
 /** Primeira tela da conta nova: o mascote. Quem não quer escolher agora pula e fica com a Bolha. */
 async function pulaMascote(page: import("@playwright/test").Page) {
-  await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Prazer/ })).toBeVisible();
   await page.getByRole("button", { name: "Pular", exact: true }).click();
 }
 
 async function preencheVoceESalao(page: import("@playwright/test").Page, salao: string) {
-  await expect(page.getByRole("heading", { name: "Como você se chama?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: VOCE })).toBeVisible();
   // A explicação mora na folha "Como funciona?", não na tela
   await expect(page.getByText("É assim que o Bubbly fala com você no app.")).toHaveCount(0);
   await page.getByRole("button", { name: "Como funciona?" }).click();
   await expect(page.getByRole("dialog").getByText("É assim que o Bubbly fala com você no app.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("heading", { name: "Como você se chama?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: VOCE })).toBeVisible();
   await page.getByLabel("Nome", { exact: true }).fill("Carla");
   await page.getByLabel("Sobrenome").fill("Mendes");
   await page.getByRole("button", { name: "Continuar" }).click();
 
-  await expect(page.getByRole("heading", { name: "Agora, o seu estabelecimento" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Onde você atende?" })).toBeVisible();
   await page.getByLabel("Nome do estabelecimento").fill(salao);
   // Sem segmento não salva: aponta o campo
   await page.getByLabel("Telefone do estabelecimento").fill("11987654321");
@@ -58,8 +61,10 @@ test.describe("conta nova", () => {
     await expect(page).toHaveURL(/\/primeiro-acesso/);
     const salao = `Studio Carla ${randomUUID().slice(0, 6)}`;
     // Seu assistente vem primeiro: opcional, a escolha troca as cores na hora e fica salva
-    await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Prazer/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Voltar" })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Assistentes" }).getByRole("button")).toHaveCount(6);
+    await page.getByRole("button", { name: "Ver todos" }).click();
     await page.getByRole("tab", { name: "Masculino" }).click();
     await page.getByRole("button", { name: "Topete", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-mascot", "topete");
@@ -82,19 +87,17 @@ test.describe("conta nova", () => {
     await pulaMascote(page);
     await preencheVoceESalao(page, `Studio Carla ${randomUUID().slice(0, 6)}`);
     await expect(page.getByRole("heading", { name: "Quando você atende?" })).toBeVisible();
-    // Ícone acima do título, como nas outras telas padronizadas
-    await expect(page.locator("main .icon-tile").first()).toBeVisible();
     await page.getByRole("button", { name: "Voltar" }).click();
     // Nome e salão já estão salvos e se pulam: a tela anterior que aparece é o mascote
-    await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Prazer/ })).toBeVisible();
   });
 
   test("Você tem Voltar e volta para o mascote", async ({ page }) => {
     await page.goto("/primeiro-acesso");
     await pulaMascote(page);
-    await expect(page.getByRole("heading", { name: "Como você se chama?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: VOCE })).toBeVisible();
     await page.getByRole("button", { name: "Voltar" }).click();
-    await expect(page.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Prazer/ })).toBeVisible();
   });
 
   test("depois de Horários: Mensagens (opcional, já ativas), O que o Bubbly faz e o resumo com WhatsApp para depois", async ({
@@ -106,10 +109,12 @@ test.describe("conta nova", () => {
     await preencheVoceESalao(page, `Studio Carla ${randomUUID().slice(0, 6)}`);
     await page.getByRole("button", { name: "Salvar horários" }).click();
 
-    await expect(page.getByRole("heading", { name: "Suas mensagens já estão prontas" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Já escrevi as mensagens." })).toBeVisible();
     await expect(page.getByText("Opcional · leva 1 minuto")).toHaveCount(0);
     await expect(page.getByText("5 de 9")).toBeVisible();
     await expect(page.getByText("Assim o cliente recebe o lembrete")).toHaveCount(0);
+    // Fechada, diz quais são e como estão; nada para ligar sem querer
+    await expect(page.getByRole("list", { name: "Mensagens" }).getByText("Ativa", { exact: true })).toHaveCount(7);
     await page.getByRole("button", { name: "Ver e editar mensagens" }).click();
     await expect(page.getByRole("region").first()).toHaveAccessibleName("Ao agendar");
     if (process.env.SHOT_DIR)
@@ -117,19 +122,16 @@ test.describe("conta nova", () => {
     await page.getByRole("button", { name: "Continuar", exact: true }).click();
 
     // Avisos, Agenda e Localização dependem do aparelho: pula as que aparecerem
-    const intro = page.getByRole("heading", { name: "Tudo o que o Bubbly faz por você" });
+    const intro = page.getByRole("heading", { name: "O que eu faço por você." });
     for (let i = 0; i < 4 && !(await intro.isVisible()); i++) {
       await page.getByRole("button", { name: "Pular", exact: true }).click();
       await page.waitForTimeout(200);
     }
     await expect(intro).toBeVisible();
-    // Cada cartão tem título, frase explicativa e exemplo
+    // As quatro partes numa lista só, cada uma com a sua frase
     await expect(page.getByText("Marque em 3 toques", { exact: false })).toBeVisible();
-    for (const name of ["Agenda", "Clientes", "Vagas"]) {
-      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "Próximo" }).click();
-    }
-    await expect(page.getByRole("heading", { name: "Financeiro", exact: true })).toBeVisible();
+    for (const name of ["Agenda", "Clientes", "Vagas", "Financeiro"])
+      await expect(page.getByText(name, { exact: true })).toBeVisible();
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/entrada-intro.png` });
     await page.getByRole("button", { name: "Continuar" }).click();
 
@@ -148,6 +150,29 @@ test.describe("conta nova", () => {
   });
 });
 
+test.describe("celular pequeno", () => {
+  test.use({ tourDone: false, entradaFeita: false, perfilSalao: false, viewport: { width: 375, height: 667 } });
+
+  test("o endereço cabe: a folha rola por dentro, o botão fica à vista e o título não é coberto", async ({ page }) => {
+    await page.goto("/primeiro-acesso");
+    await pulaMascote(page);
+    await page.getByLabel("Nome", { exact: true }).fill("Carla");
+    await page.getByRole("button", { name: "Continuar" }).click();
+    const titulo = page.getByRole("heading", { name: "Onde você atende?" });
+    await expect(titulo).toBeVisible();
+    await expect(page.locator("[data-fantasma]")).toHaveCount(0);
+    const ultimo = page.getByLabel("UF");
+    await ultimo.scrollIntoViewIfNeeded();
+    const salvar = (await page.getByRole("button", { name: "Salvar e continuar" }).boundingBox())!;
+    const campo = (await ultimo.boundingBox())!;
+    expect(salvar.y + salvar.height).toBeLessThanOrEqual(667);
+    expect(campo.y + campo.height).toBeLessThanOrEqual(salvar.y + 1);
+    const t = (await titulo.boundingBox())!;
+    const folha = (await page.locator(".pal-folha").boundingBox())!;
+    expect(t.y + t.height).toBeLessThanOrEqual(folha.y);
+  });
+});
+
 test.describe("conta antiga sem os dados do salão", () => {
   test.use({ perfilSalao: false });
 
@@ -155,7 +180,7 @@ test.describe("conta antiga sem os dados do salão", () => {
     await page.goto("/agenda");
     await expect(page).toHaveURL(/\/primeiro-acesso/);
     // Conta antiga só preenche o perfil: nada de mascote, e Você não tem Voltar
-    await expect(page.getByRole("heading", { name: "Como você se chama?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: VOCE })).toBeVisible();
     await expect(page.getByRole("button", { name: "Voltar" })).toHaveCount(0);
     await preencheVoceESalao(page, `Studio Carla ${randomUUID().slice(0, 6)}`);
     await expect(page).toHaveURL(/\/agenda/);

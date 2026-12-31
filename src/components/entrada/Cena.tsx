@@ -25,17 +25,19 @@ function copiaInerte(origem: HTMLElement): HTMLElement {
   origem.querySelectorAll("canvas").forEach((tela, i) => {
     if (tela.width && tela.height) telas[i]?.getContext("2d")?.drawImage(tela, 0, 0);
   });
-  for (const el of [copia, ...copia.querySelectorAll<HTMLElement>("*")]) {
-    el.removeAttribute("id");
-    el.removeAttribute("name");
-    el.removeAttribute("for");
-    el.removeAttribute("autofocus");
+  for (const el of [copia, ...copia.querySelectorAll<HTMLElement>("*")])
+    for (const a of ["id", "name", "for", "autofocus", "aria-label", "data-cena"]) el.removeAttribute(a);
+  // Rótulo em volta do campo ainda o nomearia: vira uma caixa comum, com o mesmo desenho
+  for (const rotulo of copia.querySelectorAll("label")) {
+    const caixa = document.createElement("div");
+    caixa.className = rotulo.className;
+    caixa.append(...rotulo.childNodes);
+    rotulo.replaceWith(caixa);
   }
   return copia;
 }
 
-function deixarFantasma(origem: HTMLElement, destino: HTMLElement) {
-  destino.querySelectorAll("[data-fantasma]").forEach((f) => f.remove());
+function deixarFantasma(origem: HTMLElement, destino: HTMLElement): HTMLElement {
   const fantasma = document.createElement("div");
   fantasma.setAttribute("data-fantasma", "");
   fantasma.setAttribute("aria-hidden", "true");
@@ -46,7 +48,12 @@ function deixarFantasma(origem: HTMLElement, destino: HTMLElement) {
   const area = origem.querySelector<HTMLElement>(".pal-area");
   const areaCopia = fantasma.querySelector<HTMLElement>(".pal-area");
   if (area && areaCopia) areaCopia.scrollTop = area.scrollTop;
+  // Só a última fica. Depois da troca: no StrictMode a cópia da cena nova é desfeita no mesmo passo
+  queueMicrotask(() => {
+    if (fantasma.isConnected) destino.querySelectorAll("[data-fantasma]").forEach((f) => f !== fantasma && f.remove());
+  });
   setTimeout(() => fantasma.remove(), FANTASMA_MS);
+  return fantasma;
 }
 
 type Props = {
@@ -121,13 +128,16 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
   }, [palco, topo]);
 
   // Ao sair deixa uma cópia que desfoca e some; ao entrar (menos na primeira vez) o foco vai ao título
+  const minhaCopia = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const el = camada.current;
+    // Montou de novo sem ter saído (StrictMode, em desenvolvimento): a cópia dela mesma não vale
+    minhaCopia.current?.remove();
     return () => {
       // Lido na saída: ao montar, o palco ainda não tinha ligado o lugar das cópias
       const destino = palco.fantasmas.current;
       if (!el || !destino || !el.isConnected || semMovimento() || telaLarga()) return;
-      deixarFantasma(el, destino);
+      minhaCopia.current = deixarFantasma(el, destino);
     };
   }, [palco]);
   useEffect(() => {

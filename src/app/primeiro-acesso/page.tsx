@@ -82,7 +82,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       <MascotSync value={status.mascot} />
       <EntryFlow
         resumeKey={userId}
-        firstName={firstName(salon?.ownerName) || firstName(userName) || "você"}
+        firstName={firstName(salon?.ownerName) || firstName(userName)}
         person={person}
         salon={{
           name: salon?.name ?? "",

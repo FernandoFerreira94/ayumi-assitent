@@ -68,10 +68,11 @@ describe("palco da entrada", () => {
     expect(fantasmas()).toHaveLength(0);
   });
 
-  it("duas trocas seguidas deixam no máximo uma cópia", () => {
+  it("duas trocas seguidas deixam no máximo uma cópia", async () => {
     const { rerender } = render(<Tela passo="a" />);
     rerender(<Tela passo="b" />);
     rerender(<Tela passo="c" />);
+    await Promise.resolve();
     expect(fantasmas().length).toBeLessThanOrEqual(1);
     act(() => void vi.advanceTimersByTime(260));
     expect(fantasmas()).toHaveLength(0);

@@ -340,7 +340,7 @@ test("profissional convidada vê o convite de trazer clientes no primeiro acesso
   const pro = await ctx.newPage();
   await pro.goto("/primeiro-acesso");
   // Mascote primeiro (cada pessoa escolhe o dela); com o perfil pronto, em seguida vem o convite
-  await expect(pro.getByRole("heading", { name: "Escolha seu assistente" })).toBeVisible();
+  await expect(pro.getByRole("heading", { name: /^Prazer/ })).toBeVisible();
   await pro.getByRole("button", { name: "Pular", exact: true }).click();
   await expect(pro.getByRole("heading", { name: "Quer trazer seus clientes?" })).toBeVisible();
   await pro.getByRole("button", { name: "Agora não" }).click();

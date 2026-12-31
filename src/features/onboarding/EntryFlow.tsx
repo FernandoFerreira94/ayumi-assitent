@@ -2,12 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Mascot } from "@/components/brand/Mascot";
 import { segmentOf, writeSegCookie } from "@/lib/segment-device";
 import { notify } from "@/components/feedback/toast";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
-import { activeSummary } from "@/features/reminders/center";
+import { activeSummary, isOn, MESSAGE_GROUPS, MESSAGE_NAME } from "@/features/reminders/center";
 import type { MessageSettings } from "@/features/reminders/core";
 import { MessagesCenter } from "@/features/reminders/MessagesCenter";
 import { authClient } from "@/lib/auth-client";
@@ -32,12 +31,11 @@ import { enableDeviceLocation } from "@/features/owner-notices/enable-location";
 import { enablePush } from "@/features/push/enable";
 import { usePushState } from "@/features/push/use-push-state";
 import { finishOnboarding } from "./actions";
-import { CalendarArt, PushArt, WeatherArt } from "./EntryArt";
 import { EntryHours } from "./EntryHours";
 import { EntrySalon } from "./EntrySalon";
 import { EntryYou } from "./EntryYou";
 import { continuesToHours } from "./profile";
-import { EntryScreen, HiddenDots, LinkButton, Note, PrimaryButton, SecondaryButton } from "./EntryScreen";
+import { EntryScreen, EntryStage, HiddenDots, LinkButton, Note, PrimaryButton, SecondaryButton } from "./EntryScreen";
 import { describeHours } from "./hours";
 import type { StudioAddress } from "@/features/salon/address";
 import type { Segment } from "@/features/salon/schema";
@@ -103,6 +101,29 @@ function useLockFact(): { fact: LockFact; kind: LockStatus["kind"] } {
     };
   }, []);
   return state;
+}
+
+/** Localização: com a permissão já dada, salva a cidade em silêncio e segue. Verdadeiro quando a tela pode aparecer. */
+function useLocationProbe(active: boolean, onGranted: () => void): boolean {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    void (async () => {
+      if (await locationGranted()) {
+        const res = await enableDeviceLocation();
+        if (alive && res.ok) return onGranted();
+      }
+      if (alive) setDone(true);
+    })();
+    return () => {
+      alive = false;
+      setDone(false);
+    };
+    // onGranted muda a cada render; a sondagem roda só ao chegar ao passo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+  return done;
 }
 
 type Sub = "main" | "iphone";
@@ -244,122 +265,142 @@ export function EntryFlow({
   // Voltou do Google já com a agenda aceita (ou o aparelho já tinha tudo): não mostra a tela à toa
   const shown = step === "done" ? step : resolveStep(step, facts);
   // Avisos aparecem só quando o aparelho já respondeu se dá para pedir; "pronto" resolve sozinho
-  const waiting = (shown === "push" && push === "checking") || (shown === "lock" && lock.fact === "checking");
+  const located = useLocationProbe(shown === "location", () => {
+    setLocationNow(true);
+    advance("location", { location: "on" }, { locationOn: true });
+  });
+  const waiting =
+    (shown === "push" && push === "checking") ||
+    (shown === "lock" && lock.fact === "checking") ||
+    (shown === "location" && !located);
+  // Enquanto o aparelho não responde, a tela anterior continua no palco: nada pisca
+  const [seen, setSeen] = useState<EntryStep | null>(waiting ? null : shown);
+  if (!waiting && seen !== shown) setSeen(shown);
+  const tela = waiting ? seen : shown;
 
   return (
     <HiddenDots.Provider value={hiddenDots(push)}>
-      {shown === "you" && (
-        <EntryYou
-          initial={person}
-          profileOnly={profileOnly}
-          // Conta antiga só preenche o perfil: não passa pelo mascote, então não há para onde voltar
-          onBack={profileOnly ? undefined : back("you")}
-          onContinue={(next) => {
-            setPerson(next);
-            setGreetName(firstName(next.firstName) || greetName);
-            advance("you");
-          }}
-        />
-      )}
-      {shown === "salon" && (
-        <EntrySalon
-          person={person}
-          initial={{
-            name: initialSalon.name,
-            businessPhone: initialSalon.businessPhone,
-            segments: initialSalon.segments,
-          }}
-          address={address}
-          phoneFromWhatsapp={initialSalon.phoneFromWhatsapp}
-          profileOnly={profileOnly}
-          onBack={() => setStep("you")}
-          onSaved={(name, segs) => {
-            setSalonName(name);
-            setSegments(segs);
-            // Barbearia: o aparelho já lembra (login e ícone com o Topete)
-            writeSegCookie(segmentOf(segs));
-            setGreetName(firstName(person.firstName) || greetName);
-            if (profileOnly) {
+      <EntryStage>
+        {tela === "you" && (
+          <EntryYou
+            initial={person}
+            profileOnly={profileOnly}
+            // Conta antiga só preenche o perfil: não passa pelo mascote, então não há para onde voltar
+            onBack={profileOnly ? undefined : back("you")}
+            onContinue={(next) => {
+              setPerson(next);
+              setGreetName(firstName(next.firstName) || greetName);
+              advance("you");
+            }}
+          />
+        )}
+        {tela === "salon" && (
+          <EntrySalon
+            person={person}
+            initial={{
+              name: initialSalon.name,
+              businessPhone: initialSalon.businessPhone,
+              segments: initialSalon.segments,
+            }}
+            address={address}
+            phoneFromWhatsapp={initialSalon.phoneFromWhatsapp}
+            profileOnly={profileOnly}
+            onBack={() => setStep("you")}
+            onSaved={(name, segs) => {
+              setSalonName(name);
+              setSegments(segs);
+              // Barbearia: o aparelho já lembra (login e ícone com o Topete)
+              writeSegCookie(segmentOf(segs));
+              setGreetName(firstName(person.firstName) || greetName);
+              if (profileOnly) {
+                router.replace("/agenda");
+                return;
+              }
+              advance("salon");
+              // A prévia das mensagens usa o nome e o endereço que acabaram de ser salvos
+              router.refresh();
+            }}
+          />
+        )}
+        {tela === "assistant" && (
+          <AssistantScreen
+            firstName={greetName}
+            segments={segments}
+            onBack={back("assistant")}
+            onDone={() => advance("assistant")}
+          />
+        )}
+        {tela === "contacts" && <ContactsScreen salonName={salonName} onBack={back("contacts")} onDone={() => advance("contacts")} />}
+        {tela === "hours" && (
+          <EntryHours
+            initial={initialWeek}
+            holidaysOff={holidaysOff}
+            onBack={back("hours")}
+            onSaved={(w) => {
+              setWeek(w);
+              advance("hours");
+            }}
+          />
+        )}
+        {tela === "messages" && (
+          <MessagesScreen
+            settings={messages}
+            salonName={salonName}
+            address={messageAddress}
+            onBack={back("messages")}
+            onDone={() => advance("messages")}
+          />
+        )}
+        {tela === "push" && <PushScreen push={push} publicKey={publicKey} phone={phone} onBack={back("push")} onDone={advance} />}
+        {tela === "calendar" &&
+          (sub === "iphone" ? (
+            <IphoneScreen
+              card={iphoneCard}
+              onBack={() => setSub("main")}
+              onDone={() => advance("calendar", { calendar: "iphone" })}
+            />
+          ) : (
+            <CalendarScreen
+              failed={googleFailed}
+              onBack={back("calendar")}
+              onIphone={() => setSub("iphone")}
+              onSkip={() => advance("calendar", { calendar: "skipped" })}
+              onOnlyBubbly={() => advance("calendar", { calendar: "bubbly" })}
+            />
+          ))}
+        {tela === "location" && (
+          <LocationScreen
+            phone={phone}
+            onBack={back("location")}
+            onDone={(r) => {
+              if (r === "on") setLocationNow(true);
+              advance("location", { location: r }, { locationOn: r === "on" });
+            }}
+          />
+        )}
+        {tela === "lock" && (
+          <LockScreen kind={lock.kind} onBack={back("lock")} onDone={(r) => advance("lock", { lock: r })} />
+        )}
+        {tela === "intro" && <IntroScreen onBack={back("intro")} onDone={() => advance("intro")} />}
+        {tela === "install" && installHow && (
+          <InstallScreen how={installHow} onBack={back("install")} onDone={() => advance("install")} />
+        )}
+        {tela === "done" && (
+          <DoneScreen
+            firstName={greetName}
+            salonName={salonName}
+            hours={describeHours(week)}
+            rows={summaryRows(results, facts)}
+            messagesOn={activeSummary(messages).on}
+            whatsappOn={whatsappOn}
+            onGo={async () => {
+              const res = await finishOnboarding().catch(() => null);
+              if (!res?.ok) return notify.error(res ? res.code : "NETWORK");
               router.replace("/agenda");
-              return;
-            }
-            advance("salon");
-            // A prévia das mensagens usa o nome e o endereço que acabaram de ser salvos
-            router.refresh();
-          }}
-        />
-      )}
-      {shown === "assistant" && <AssistantScreen segments={segments} onBack={back("assistant")} onDone={() => advance("assistant")} />}
-      {shown === "contacts" && <ContactsScreen salonName={salonName} onBack={back("contacts")} onDone={() => advance("contacts")} />}
-      {shown === "hours" && (
-        <EntryHours
-          initial={initialWeek}
-          holidaysOff={holidaysOff}
-          onBack={back("hours")}
-          onSaved={(w) => {
-            setWeek(w);
-            advance("hours");
-          }}
-        />
-      )}
-      {shown === "messages" && (
-        <MessagesScreen
-          settings={messages}
-          salonName={salonName}
-          address={messageAddress}
-          onBack={back("messages")}
-          onDone={() => advance("messages")}
-        />
-      )}
-      {shown === "push" && !waiting && <PushScreen push={push} publicKey={publicKey} phone={phone} onBack={back("push")} onDone={advance} />}
-      {shown === "calendar" &&
-        (sub === "iphone" ? (
-          <IphoneScreen
-            card={iphoneCard}
-            onBack={() => setSub("main")}
-            onDone={() => advance("calendar", { calendar: "iphone" })}
+            }}
           />
-        ) : (
-          <CalendarScreen
-            failed={googleFailed}
-            onBack={back("calendar")}
-            onIphone={() => setSub("iphone")}
-            onSkip={() => advance("calendar", { calendar: "skipped" })}
-            onOnlyBubbly={() => advance("calendar", { calendar: "bubbly" })}
-          />
-        ))}
-      {shown === "location" && (
-        <LocationScreen
-          phone={phone}
-          onBack={back("location")}
-          onDone={(r) => {
-            if (r === "on") setLocationNow(true);
-            advance("location", { location: r }, { locationOn: r === "on" });
-          }}
-        />
-      )}
-      {shown === "lock" && !waiting && (
-        <LockScreen kind={lock.kind} onBack={back("lock")} onDone={(r) => advance("lock", { lock: r })} />
-      )}
-      {shown === "intro" && <IntroScreen onBack={back("intro")} onDone={() => advance("intro")} />}
-      {shown === "install" && installHow && (
-        <InstallScreen how={installHow} onBack={back("install")} onDone={() => advance("install")} />
-      )}
-      {shown === "done" && (
-        <DoneScreen
-          firstName={greetName}
-          salonName={salonName}
-          hours={describeHours(week)}
-          rows={summaryRows(results, facts)}
-          messagesOn={activeSummary(messages).on}
-          whatsappOn={whatsappOn}
-          onGo={async () => {
-            const res = await finishOnboarding().catch(() => null);
-            if (!res?.ok) return notify.error(res ? res.code : "NETWORK");
-            router.replace("/agenda");
-          }}
-        />
-      )}
+        )}
+      </EntryStage>
     </HiddenDots.Provider>
   );
 }
@@ -386,8 +427,8 @@ function MessagesScreen({
   return (
     <EntryScreen
       step="messages"
-      align={open ? "start" : "center"}
-      title="Suas mensagens já estão prontas"
+      humor="happy"
+      title="Já escrevi as mensagens."
       how={
         <p>
           Elas só saem depois que você conectar o WhatsApp, em Ajustes. Você pode mudar o texto ou desligar qualquer uma.
@@ -397,20 +438,27 @@ function MessagesScreen({
       onBack={onBack}
       actions={<PrimaryButton onClick={onDone}>Continuar</PrimaryButton>}
     >
-      {open ? null : <Mascot size={96} mood="happy" idle />}
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="min-h-11 rounded-full px-4 text-sm font-bold text-primary-text"
-      >
-        {open ? "Esconder mensagens" : "Ver e editar mensagens"}
-      </button>
       {open ? (
-        <div className="w-full">
-          <MessagesCenter compact settings={settings} salonName={salonName} address={address} />
-        </div>
-      ) : null}
+        <MessagesCenter compact settings={settings} salonName={salonName} address={address} />
+      ) : (
+        <ul aria-label="Mensagens" className="grid gap-1">
+          {MESSAGE_GROUPS.flatMap((g) =>
+            g.keys.map((key) => (
+              <SummaryItem
+                key={key}
+                icon={g.icon}
+                tint={g.tint}
+                label={MESSAGE_NAME[key]}
+                status={isOn(key, settings) ? "Ativa" : "Desligada"}
+                ok={isOn(key, settings)}
+              />
+            )),
+          )}
+        </ul>
+      )}
+      <LinkButton aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? "Esconder mensagens" : "Ver e editar mensagens"}
+      </LinkButton>
     </EntryScreen>
   );
 }
@@ -430,8 +478,8 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
       step="contacts"
       dots={CONTACTS_DOTS}
       onBack={onBack}
+      humor="curioso"
       title="Quer trazer seus clientes?"
-      icon={{ name: "users", tint: "orange" }}
       how={<p>Você escolhe quais contatos do seu celular ou do Google entram no {salonName}. Assim fica fácil agendar.</p>}
     >
       <BringClientsCard mode="entry" onPick={() => setPicking(true)} onSkip={skip} />
@@ -440,102 +488,36 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
   );
 }
 
-/** Cartões de "O que o Bubbly faz": uma frase e um mini exemplo de cada parte do app. */
-const INTRO: { title: string; text: string; icon: IconName; tint: Tint; sample: [string, string, boolean][] }[] = [
-  {
-    title: "Agenda",
-    text: "Marque em 3 toques. O Bubbly avisa, lembra e pede a confirmação do cliente sozinho.",
-    icon: "calendar",
-    tint: "lavender",
-    sample: [
-      ["09:00 · Carla · Sobrancelha", "Confirmou", true],
-      ["11:00 · Bia · Unhas", "Aguardando", false],
-      ["14:00 · Vaga livre", "", false],
-    ],
-  },
-  {
-    title: "Clientes",
-    text: "Cada cliente com telefone, histórico e o que costuma fazer. Dá para trazer do celular.",
-    icon: "users",
-    tint: "orange",
-    sample: [
-      ["Carla Souza", "12 visitas", true],
-      ["Bia Lima", "Faz 40 dias", false],
-      ["Ana Reis", "Nova", false],
-    ],
-  },
-  {
-    title: "Vagas",
-    text: "Os horários livres da semana num lugar só, prontos para oferecer a quem quer encaixe.",
-    icon: "sparkles",
-    tint: "blue",
-    sample: [
-      ["Hoje · 14:00", "1 h livre", true],
-      ["Amanhã · 10:30", "2 h livres", true],
-      ["Sex · 16:00", "1 h livre", true],
-    ],
-  },
-  {
-    title: "Financeiro",
-    text: "Quanto entrou, quanto saiu e o que ainda vai entrar, sem planilha.",
-    icon: "wallet",
-    tint: "green",
-    sample: [
-      ["Recebido no mês", "R$ 3.240", true],
-      ["Despesas", "R$ 820", false],
-      ["A receber", "R$ 610", false],
-    ],
-  },
+/** O que o Bubbly faz: uma frase para cada parte do app. */
+const INTRO: { title: string; text: string; icon: IconName; tint: Tint }[] = [
+  { title: "Agenda", text: "Marque em 3 toques. Eu aviso, lembro e peço a confirmação do cliente.", icon: "calendar", tint: "lavender" },
+  { title: "Clientes", text: "Cada um com telefone, histórico e o que costuma fazer.", icon: "users", tint: "orange" },
+  { title: "Vagas", text: "Os horários livres da semana, prontos para oferecer.", icon: "sparkles", tint: "blue" },
+  { title: "Financeiro", text: "O que entrou, o que saiu e o que ainda vai entrar.", icon: "wallet", tint: "green" },
 ];
 
-/** "O que o Bubbly faz": 4 cartões, um por vez, com "Pular apresentação". Onde a atenção está alta. */
+/** "O que eu faço por você": as quatro partes do app numa lista só. */
 function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => void }) {
-  const [at, setAt] = useState(0);
-  const card = INTRO[at];
-  const last = at === INTRO.length - 1;
   return (
     <EntryScreen
       step="intro"
-      title="Tudo o que o Bubbly faz por você"
+      humor="orgulho"
+      title="O que eu faço por você."
       onSkip={onDone}
       onBack={onBack}
-      skipLabel="Pular apresentação"
-      actions={
-        <>
-          <PrimaryButton onClick={() => (last ? onDone() : setAt(at + 1))}>
-            {last ? "Continuar" : "Próximo"}
-          </PrimaryButton>
-          {at > 0 ? <LinkButton onClick={() => setAt(at - 1)}>Voltar</LinkButton> : null}
-        </>
-      }
+      actions={<PrimaryButton onClick={onDone}>Continuar</PrimaryButton>}
     >
-      <section
-        aria-label={`${card.title}, ${at + 1} de ${INTRO.length}`}
-        aria-live="polite"
-        className="glass grid w-full gap-3 rounded-[1.75rem] p-4 text-left"
-      >
-        <div className="flex items-center gap-3">
-          <IconTile name={card.icon} tint={card.tint} size="lg" />
-          <h2 className="flex-1 text-lg font-bold">{card.title}</h2>
-          <span className="text-xs font-bold tabular-nums text-muted">
-            {at + 1} de {INTRO.length}
-          </span>
-        </div>
-        <p className="text-[15px] font-semibold leading-snug text-muted">{card.text}</p>
-        <ul aria-label="Exemplo" className="grid gap-1.5">
-          {card.sample.map(([label, status, ok]) => (
-            <li key={label} className="flex items-center gap-2 rounded-2xl bg-soft px-3 py-2.5 text-sm font-bold">
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              {status ? <span className={`text-xs ${ok ? "text-ok" : "text-muted"}`}>{status}</span> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <div className="flex gap-1.5" aria-hidden="true">
-        {INTRO.map((c, i) => (
-          <span key={c.title} className={`h-1.5 rounded-full ${i === at ? "w-5 bg-primary" : "w-1.5 bg-line"}`} />
+      <ul className="grid gap-4">
+        {INTRO.map((p) => (
+          <li key={p.title} className="flex items-center gap-3">
+            <IconTile name={p.icon} tint={p.tint} size="lg" />
+            <span className="grid gap-0.5">
+              <b className="text-base">{p.title}</b>
+              <span className="text-sm font-semibold leading-snug text-muted">{p.text}</span>
+            </span>
+          </li>
         ))}
-      </div>
+      </ul>
     </EntryScreen>
   );
 }
@@ -570,6 +552,9 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   return (
     <EntryScreen
       step="install"
+      pose={inApp || widget ? "senta" : "cena"}
+      humor="happy"
+      texto={android ? WIDGET_PITCH : undefined}
       title={
         widget
           ? WIDGET_TITLE
@@ -613,19 +598,14 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
       {inApp || widget ? (
         <ol className="grid w-full gap-2.5">
           {steps.map(([label, icon], i) => (
-            <li key={label} className="glass flex items-center gap-3 rounded-[1.5rem] px-4 py-3 text-sm font-bold">
+            <li key={label} className="flex min-h-12 items-center gap-3 text-sm font-bold">
               <span className="grid size-7 place-content-center rounded-full bg-primary text-xs text-on-primary">{i + 1}</span>
               <span className="flex-1">{label}</span>
               <Icon name={icon} size={20} />
             </li>
           ))}
         </ol>
-      ) : (
-        <>
-          <Mascot size={120} mood="happy" idle />
-          {android ? <p className="text-center text-sm font-semibold text-muted">{WIDGET_PITCH}</p> : null}
-        </>
-      )}
+      ) : null}
       {install ? <InstallSheet install={install} open={sheet} onOpenChange={setSheet} /> : null}
     </EntryScreen>
   );
@@ -661,7 +641,10 @@ function PushScreen({
   return (
     <EntryScreen
       step="push"
-      title="Saiba na hora quando o cliente responder"
+      pose="cena"
+      humor={denied ? "worried" : "alert"}
+      title="Aviso quando o cliente responder?"
+      texto="Confirmou, pediu para remarcar ou marcou um horário."
       how={
         <>
           <p>
@@ -692,9 +675,7 @@ function PushScreen({
           </>
         )
       }
-    >
-      <PushArt muted={denied} />
-    </EntryScreen>
+    />
   );
 }
 
@@ -740,7 +721,10 @@ function CalendarScreen({
   return (
     <EntryScreen
       step="calendar"
-      title="Quer juntar com a agenda do celular?"
+      pose="cena"
+      humor="curioso"
+      title="Juntar com a agenda do celular?"
+      texto="É opcional. O Bubbly já tem agenda própria."
       how={
         <p>
           É opcional: o Bubbly já tem agenda própria. Juntando, seus horários vão para o Google Agenda e o que já está
@@ -762,9 +746,7 @@ function CalendarScreen({
         ) : (
           <>
             <PrimaryButton onClick={() => void connect()} busy={busy}>
-              <span className="grid size-7 place-content-center rounded-full bg-white">
-                <Icon name="google" size={18} />
-              </span>
+              <Icon name="google" size={20} />
               Conectar Google Agenda
             </PrimaryButton>
             <SecondaryButton onClick={onOnlyBubbly}>Usar só a agenda do Bubbly</SecondaryButton>
@@ -772,9 +754,7 @@ function CalendarScreen({
           </>
         )
       }
-    >
-      <CalendarArt muted={failed} />
-    </EntryScreen>
+    />
   );
 }
 
@@ -783,7 +763,9 @@ function IphoneScreen({ card, onBack, onDone }: { card: ReactNode; onBack: () =>
   return (
     <EntryScreen
       step="calendar"
+      humor="curioso"
       title="Calendário do iPhone"
+      onBack={onBack}
       how={
         <p>
           Siga o passo a passo para ver seus agendamentos no app Calendário. Dá para fazer agora ou depois, em Ajustes
@@ -791,10 +773,7 @@ function IphoneScreen({ card, onBack, onDone }: { card: ReactNode; onBack: () =>
         </p>
       }
       actions={
-        <>
-          <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
-          <LinkButton onClick={onBack}>Voltar</LinkButton>
-        </>
+        <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
       }
     >
       <div className="grid w-full gap-3">{card}</div>
@@ -813,24 +792,6 @@ function LocationScreen({
 }) {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
-  // Permissão já dada: salva a cidade em silêncio e segue, sem mostrar a tela
-  const [probing, setProbing] = useState(true);
-
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      if (await locationGranted()) {
-        const res = await enableDeviceLocation();
-        if (alive && res.ok) return onDone("on");
-      }
-      if (alive) setProbing(false);
-    })();
-    return () => {
-      alive = false;
-    };
-    // onDone muda a cada render do pai; a sondagem roda só ao abrir a tela
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   async function enable() {
     setBusy(true);
@@ -843,12 +804,15 @@ function LocationScreen({
     notify.error(res.code, () => void enable());
   }
 
-  if (probing) return null;
   const skip = () => onDone(refused ? "denied" : "skipped");
   return (
     <EntryScreen
       step="location"
-      title="Quer ver a previsão do tempo da sua cidade?"
+      pose="cena"
+      humor={refused ? "worried" : "neutral"}
+      clima="rain"
+      title="Quer saber se vai chover?"
+      texto="Uso só a sua cidade."
       how={
         <>
           <p>
@@ -879,9 +843,7 @@ function LocationScreen({
           </>
         )
       }
-    >
-      <WeatherArt muted={refused} />
-    </EntryScreen>
+    />
   );
 }
 
@@ -917,7 +879,8 @@ function DoneScreen({
   return (
     <EntryScreen
       step="done"
-      title={`Tudo pronto, ${firstName}!`}
+      humor="estrela"
+      title={firstName ? `Tudo pronto, ${firstName}!` : "Tudo pronto!"}
       actions={
         <PrimaryButton
           busy={busy}
@@ -931,8 +894,7 @@ function DoneScreen({
         </PrimaryButton>
       }
     >
-      <Mascot size={120} mood="happy" idle />
-      <ul className="glass grid w-full gap-1 rounded-[1.75rem] p-3">
+      <ul className="grid w-full gap-1">
         <SummaryItem icon="scissors" tint="pink" label="Estabelecimento" status={salonLabel} ok />
         <SummaryItem icon="clock" tint="lavender" label="Horários" status={hours} ok />
         <SummaryItem

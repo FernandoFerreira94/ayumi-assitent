@@ -10,6 +10,8 @@
   inset: 0;
   height: 100dvh;
   overflow: hidden;
+  /* clip: nem um scrollIntoView (campo com erro, lista aberta) consegue rolar o palco */
+  overflow: clip;
   isolation: isolate;
   color: #fff;
   user-select: none;
@@ -383,6 +385,30 @@ html[data-kb] .pal-texto {
 .pal-vidro.so-icone {
   padding: 0;
 }
+/* "Como funciona?": link discreto abaixo do título */
+.pal-como {
+  min-height: 44px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.45);
+  text-underline-offset: 4px;
+}
+/* Barra de passos sobre a cor */
+.pal-passos li {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.26);
+  transition: background-color 0.4s var(--pal-ease);
+}
+.pal-passos li[data-estado="now"] {
+  background: rgb(255 255 255 / 0.65);
+}
+.pal-passos li[data-estado="done"] {
+  background: #fff;
+}
 /* Endereços de quem entra sem folha: o mesmo tamanho para Apple e Google */
 .pal-social {
   position: relative;
@@ -472,6 +498,19 @@ html[data-kb] .pal-texto {
     color: var(--primary-text);
     background: var(--soft);
     box-shadow: none;
+  }
+  .pal-como {
+    color: var(--primary-text);
+    text-decoration-color: currentColor;
+  }
+  .pal-passos li {
+    background: var(--line);
+  }
+  .pal-passos li[data-estado="now"] {
+    background: color-mix(in srgb, var(--primary) 45%, transparent);
+  }
+  .pal-passos li[data-estado="done"] {
+    background: var(--primary);
   }
   .pal-camada {
     position: static;

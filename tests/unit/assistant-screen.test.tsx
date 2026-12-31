@@ -25,7 +25,8 @@ describe("Seu assistente (primeiro acesso)", () => {
   it("salva no servidor o mascote que a pessoa escolheu (a prévia não conta como salvo)", async () => {
     const user = userEvent.setup();
     const onDone = vi.fn();
-    render(<AssistantScreen segments={[]} onDone={onDone} />);
+    render(<AssistantScreen firstName="Carla" segments={[]} onDone={onDone} />);
+    await user.click(screen.getByRole("button", { name: "Ver todos" }));
     await user.click(screen.getByRole("tab", { name: "Masculino" }));
     await user.click(screen.getByRole("button", { name: "Topete" }));
     await user.click(screen.getByRole("button", { name: "Continuar com Topete" }));
@@ -36,7 +37,7 @@ describe("Seu assistente (primeiro acesso)", () => {
   it("salva o Topete sugerido para barbearia, mesmo sem a pessoa tocar em nada", async () => {
     const user = userEvent.setup();
     const onDone = vi.fn();
-    render(<AssistantScreen segments={["barbeiro"]} onDone={onDone} />);
+    render(<AssistantScreen firstName="Carla" segments={["barbeiro"]} onDone={onDone} />);
     await user.click(screen.getByRole("button", { name: "Continuar com Topete" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(saveMascot).toHaveBeenCalledWith("topete");
@@ -45,7 +46,8 @@ describe("Seu assistente (primeiro acesso)", () => {
   it("Pular desfaz a prévia e não salva nada", async () => {
     const user = userEvent.setup();
     const onDone = vi.fn();
-    render(<AssistantScreen segments={[]} onDone={onDone} />);
+    render(<AssistantScreen firstName="Carla" segments={[]} onDone={onDone} />);
+    await user.click(screen.getByRole("button", { name: "Ver todos" }));
     await user.click(screen.getByRole("tab", { name: "Masculino" }));
     await user.click(screen.getByRole("button", { name: "Topete" }));
     await user.click(screen.getByRole("button", { name: "Pular" }));
@@ -57,7 +59,7 @@ describe("Seu assistente (primeiro acesso)", () => {
   it("reaberto no meio do primeiro acesso, mostra e mantém o mascote já escolhido", async () => {
     const user = userEvent.setup();
     const onDone = vi.fn();
-    const tela = <AssistantScreen segments={[]} onDone={onDone} />;
+    const tela = <AssistantScreen firstName="Carla" segments={[]} onDone={onDone} />;
     // Como no navegador: o HTML vem do servidor (sempre Bolha) e o <html> já está com a escolha
     const container = document.body.appendChild(document.createElement("div"));
     container.innerHTML = renderToString(tela);

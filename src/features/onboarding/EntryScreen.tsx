@@ -1,9 +1,12 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Mascot } from "@/components/brand/Mascot";
+import { createContext, useContext, useState, type AriaAttributes, type ReactNode } from "react";
+import { Mascot, type MascotMood, type MascotWeather } from "@/components/brand/Mascot";
+import { BotaoPalco, VoltarPalco } from "@/components/entrada/BotaoPalco";
+import { Cena } from "@/components/entrada/Cena";
+import { Palco } from "@/components/entrada/Palco";
+import type { Pose } from "@/components/entrada/poses";
 import { Botao } from "@/components/ui/Botao";
-import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { signOutAndReload } from "@/components/nav/SignOutButton";
 import { HowSheet } from "./HowSheet";
@@ -23,7 +26,7 @@ function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] })
   const at = states.indexOf("now");
   const total = shownDots.length;
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+    <div className="pal-passos flex min-w-0 flex-1 items-center gap-2.5 px-1.5">
       <ol
         className="flex min-w-0 flex-1 items-center gap-1"
         aria-label={at >= 0 ? `Passo ${at + 1} de ${total}` : "Passos concluídos"}
@@ -32,14 +35,12 @@ function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] })
           <li
             key={i}
             aria-current={s === "now" ? "step" : undefined}
-            className={`h-1.5 min-w-0 flex-1 rounded-full transition-colors ${
-              s === "now" ? "bg-primary/45" : s === "done" ? "bg-primary" : "bg-line"
-            }`}
+            data-estado={s}
           />
         ))}
       </ol>
       {at >= 0 ? (
-        <span aria-hidden="true" className="shrink-0 text-xs font-bold tabular-nums text-muted">
+        <span aria-hidden="true" className="shrink-0 text-xs font-bold tabular-nums">
           {at + 1} de {total}
         </span>
       ) : null}
@@ -86,16 +87,30 @@ function EntryPanel() {
   );
 }
 
+/** O palco da entrada inteira: fundo, mascote e folha ficam; cada passo (`EntryScreen`) é uma cena dentro dele. */
+export function EntryStage({ children }: { children: ReactNode }) {
+  return (
+    <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
+      <EntryPanel />
+      <main>
+        <Palco>{children}</Palco>
+      </main>
+    </div>
+  );
+}
+
 /**
- * Moldura das telas da entrada (mesma da prancha): barra de progresso e "Pular" no alto, título, desenho no meio e as
- * ações embaixo. Ao trocar de tela o foco vai para o título, para o leitor de tela anunciar o passo novo.
+ * Um passo da entrada: barra de progresso, Voltar e "Pular" no alto, título, e o conteúdo e as ações na folha. Quem dá
+ * o lugar e o humor do mascote é o passo. Ao trocar de tela o foco vai para o título, para o leitor de tela anunciar.
  */
 export function EntryScreen({
   step,
   dots = DOT_STEPS,
-  align = "center",
+  pose = "senta",
+  humor,
+  clima,
   title,
-  icon,
+  texto,
   how,
   onSkip,
   onBack,
@@ -105,11 +120,12 @@ export function EntryScreen({
 }: {
   step: EntryStep;
   dots?: readonly DotStep[];
-  /** Formulário longo (Seu salão) começa no topo; o restante centra a arte. */
-  align?: "center" | "start";
+  pose?: Pose;
+  humor?: MascotMood;
+  clima?: MascotWeather;
   title: string;
-  /** Quadradinho colorido acima do título, para dizer do que se trata antes de ler. */
-  icon?: { name: IconName; tint: Tint };
+  /** Uma frase abaixo do título; o resto da explicação mora em "Como funciona?". */
+  texto?: string;
   /** Explicação da tela, que mora na folha "Como funciona?". Sem ela, não há link. */
   how?: ReactNode;
   onSkip?: () => void;
@@ -119,47 +135,38 @@ export function EntryScreen({
   children?: ReactNode;
   actions?: ReactNode;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [step, title]);
   return (
-    <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
-      <EntryPanel />
-      <main className="entry-main mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[calc(env(safe-area-inset-top)+16px)] lg:min-h-0">
-        <div className="flex h-11 items-center justify-between gap-3">
-          {onBack ? (
-            <button type="button" onClick={onBack} className="-ml-2 min-h-11 rounded-full px-3 text-sm font-bold text-muted">
-              Voltar
-            </button>
-          ) : null}
-          {step === "done" ? <span /> : <Progress step={step} dots={dots} />}
-          {onSkip && canSkip(step) ? (
-            <button type="button" onClick={onSkip} className="min-h-11 rounded-full px-4 text-sm font-bold text-muted">
-              {skipLabel}
-            </button>
-          ) : (
-            <span />
-          )}
-        </div>
-        <header className="grid justify-items-center gap-2 px-1 pt-4 text-center">
-          {icon ? <IconTile name={icon.name} tint={icon.tint} size="lg" /> : null}
-          <h1 ref={heading} tabIndex={-1} className="text-2xl font-bold leading-tight !outline-none">
-            {title}
-          </h1>
-          {how ? <HowSheet title={title}>{how}</HowSheet> : null}
-        </header>
-        <div
-          className={`grid flex-1 justify-items-center gap-4 py-5 ${align === "start" ? "content-start" : "content-center"}`}
-        >
-          {children}
-        </div>
-        <div className="entry-dock grid gap-2">
+    <Cena
+      pose={pose}
+      humor={humor}
+      clima={clima}
+      titulo={title}
+      texto={
+        texto || how ? (
+          <>
+            {texto ? <p>{texto}</p> : null}
+            {how ? <HowSheet title={title}>{how}</HowSheet> : null}
+          </>
+        ) : null
+      }
+      topo={
+        step === "done" ? null : (
+          <>
+            {onBack ? <VoltarPalco onClick={onBack} /> : null}
+            <Progress step={step} dots={dots} />
+            {onSkip && canSkip(step) ? <BotaoPalco onClick={onSkip}>{skipLabel}</BotaoPalco> : null}
+          </>
+        )
+      }
+      acoes={
+        <>
           {actions}
           {step === "done" || canSkip(step) ? null : <LeaveEntry />}
-        </div>
-      </main>
-    </div>
+        </>
+      }
+    >
+      {children}
+    </Cena>
   );
 }
 
@@ -189,22 +196,22 @@ export function PrimaryButton({
   );
 }
 
-/** Segunda opção com o mesmo peso de escolha (contorno de vidro): ex. "Usar só a agenda do Bubbly". */
+/** Segunda opção com o mesmo peso de escolha (vidro claro): ex. "Usar só a agenda do Bubbly". */
 export function SecondaryButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button
+    <Botao
       type="button"
       onClick={onClick}
-      className="glass flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 text-base font-bold text-primary-text"
+      className="btn-glass flex min-h-13 w-full items-center justify-center gap-2 rounded-full px-5 text-base font-bold"
     >
       {children}
-    </button>
+    </Botao>
   );
 }
 
-export function LinkButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+export function LinkButton({ children, onClick, ...props }: { children: ReactNode; onClick: () => void } & AriaAttributes) {
   return (
-    <button type="button" onClick={onClick} className="min-h-11 rounded-full px-4 text-sm font-bold text-primary-text">
+    <button type="button" {...props} onClick={onClick} className="min-h-11 rounded-full px-4 text-sm font-bold text-primary-text">
       {children}
     </button>
   );

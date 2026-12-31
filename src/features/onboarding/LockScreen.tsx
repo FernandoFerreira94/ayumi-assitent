@@ -34,7 +34,8 @@ export function LockScreen({
     <EntryScreen
       step="lock"
       title="Proteger o app"
-      icon={{ name: "lock", tint: "lavender" }}
+      pose="cena"
+      humor="happy"
       how={
         <>
           <p>O celular confirma que é você ao abrir o app e antes de cancelar ou excluir.</p>
