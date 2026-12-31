@@ -1,0 +1,199 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Mascot, type MascotMood } from "@/components/brand/Mascot";
+import type { MascotKind } from "@/components/brand/mascots";
+import { useMascotKind } from "@/components/brand/useMascotKind";
+import { PalcoCtx, semMovimento, type Pedido, type PalcoApi } from "./contexto";
+import { lugarDoMascote, tetoDaFolha, type Lugar } from "./poses";
+import "./palco.css";
+
+/** A coluna das cenas nunca passa disto (tablet em pé): o mascote e a folha seguem essa coluna. */
+const COLUNA = 448;
+const EASE = "cubic-bezier(.22,.8,.3,1)";
+const VAZIO: Pedido = { id: "", pose: "cena", humor: "neutral", folha: 0, acoes: 0 };
+
+const igual = (a: Pedido, b: Pedido) =>
+  a.id === b.id &&
+  a.pose === b.pose &&
+  a.humor === b.humor &&
+  a.clima === b.clima &&
+  a.folha === b.folha &&
+  a.acoes === b.acoes &&
+  a.olhar?.[0] === b.olhar?.[0] &&
+  a.olhar?.[1] === b.olhar?.[1];
+
+/** Parte da tela coberta pelo teclado (px), como o `KeyboardWatcher` publica no `<html>`. */
+function useTeclado(): number {
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const ler = () => setKb("kb" in raiz.dataset ? Number.parseFloat(raiz.style.getPropertyValue("--kb")) || 0 : 0);
+    ler();
+    const o = new MutationObserver(ler);
+    o.observe(raiz, { attributes: true, attributeFilter: ["data-kb", "style"] });
+    return () => o.disconnect();
+  }, []);
+  return kb;
+}
+
+const transforma = (q: Lugar, sx = 1, sy = 1) => `translate(${q.x}px,${q.y}px) scale(${q.s * sx},${q.s * sy})`;
+
+/**
+ * O palco da entrada (login, cadastro, primeiro contato e primeiro acesso): fundo, mascote e folha que nunca
+ * desmontam. Cada tela é uma `Cena` dentro dele; a pessoa sente uma página só. A partir de `lg` o palco some e as
+ * cenas ficam em coluna.
+ */
+export function Palco({
+  children,
+  kind,
+  onToque,
+  reacao,
+  brilhos,
+}: {
+  children: ReactNode;
+  kind?: MascotKind;
+  /** Com ele o mascote vira botão ("toque para brincar"); sem ele é só enfeite. */
+  onToque?: () => void;
+  /** Classe de animação do mascote (ex.: `react-pulo`); `#n` no fim reinicia a mesma reação. */
+  reacao?: string | null;
+  /** Desenhado junto do mascote (corações, bolhas). */
+  brilhos?: ReactNode;
+}) {
+  const escolhido = useMascotKind();
+  const tipo = kind ?? escolhido;
+  const raiz = useRef<HTMLDivElement>(null);
+  const boneco = useRef<HTMLDivElement>(null);
+  const fantasmas = useRef<HTMLDivElement>(null);
+  const primeira = useRef(true);
+  const [pedido, setPedido] = useState<Pedido>(VAZIO);
+  const [tela, setTela] = useState({ w: 0, h: 0 });
+  const kb = useTeclado();
+
+  const publicar = useCallback((p: Pedido) => setPedido((o) => (igual(o, p) ? o : p)), []);
+  const api = useMemo<PalcoApi>(() => ({ publicar, primeira, fantasmas }), [publicar]);
+
+  useLayoutEffect(() => {
+    const el = raiz.current;
+    if (!el) return;
+    const ler = () => setTela((t) => (t.w === el.clientWidth && t.h === el.clientHeight ? t : { w: el.clientWidth, h: el.clientHeight }));
+    ler();
+    if (typeof ResizeObserver === "undefined") return;
+    const o = new ResizeObserver(ler);
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+
+  const visivel = Math.max(0, tela.h - kb);
+  const largura = Math.min(tela.w, COLUNA);
+  const margem = (tela.w - largura) / 2;
+  // Teclado aberto: o mascote fica pequeno atrás da folha, só a cabeça aparece
+  const base = lugarDoMascote({
+    pose: kb > 0 ? "espia" : pedido.pose,
+    largura,
+    altura: visivel,
+    folha: pedido.folha,
+    acoes: pedido.acoes,
+  });
+  const lugar: Lugar = { x: base.x + margem, y: base.y, s: kb > 0 ? base.s * 0.62 : base.s };
+  const x = lugar.x;
+  const y = lugar.y;
+  const s = lugar.s;
+
+  // O mesmo mascote anda de um lugar ao outro: afunda, viaja e reaparece. Nunca é outro elemento.
+  const antes = useRef<{ lugar: Lugar; id: string } | null>(null);
+  const viagem = useRef<{ de: string; a: Lugar; an: Animation } | null>(null);
+  useLayoutEffect(() => {
+    const el = boneco.current;
+    if (!el || tela.w === 0 || !pedido.id) return;
+    const a = antes.current;
+    const alvo: Lugar = { x, y, s };
+    antes.current = { lugar: alvo, id: pedido.id };
+    let de = getComputedStyle(el).transform;
+    el.style.transform = transforma(alvo);
+    el.dataset.pronto = "";
+    if (!a || typeof el.animate !== "function" || semMovimento()) return;
+    const mudou = a.id !== pedido.id;
+    let ini = 0;
+    let a0 = a.lugar;
+    const w = viagem.current;
+    if (!mudou && w && w.an.playState !== "finished") {
+      // A altura da folha só é medida depois da troca: a mesma viagem segue, com o destino corrigido
+      if (a.lugar.x === x && a.lugar.y === y && a.lugar.s === s) return;
+      ini = Number(w.an.currentTime ?? 0);
+      de = w.de;
+      a0 = w.a;
+    } else if (!mudou) {
+      if (a.lugar.x !== x || a.lugar.y !== y || a.lugar.s !== s) {
+        el.animate([{ transform: de }, { transform: transforma(alvo) }], { duration: 420, easing: EASE });
+      }
+      return;
+    }
+    for (const an of el.getAnimations()) an.cancel();
+    const an = el.animate(
+      [
+        { transform: de, filter: "blur(0px)", opacity: 1, easing: "cubic-bezier(.5,0,.8,.4)" },
+        {
+          transform: transforma({ x: a0.x + (x - a0.x) * 0.45, y: Math.max(a0.y, y) + 46, s: (a0.s + s) / 2 }, 1.05, 0.93),
+          filter: "blur(7px)",
+          opacity: 0.35,
+          offset: 0.36,
+          easing: "cubic-bezier(.2,.7,.3,1)",
+        },
+        { transform: transforma({ x, y: y - 12, s }, 0.97, 1.04), filter: "blur(0px)", opacity: 1, offset: 0.78 },
+        { transform: transforma(alvo), filter: "blur(0px)", opacity: 1 },
+      ],
+      { duration: 760 },
+    );
+    an.currentTime = ini;
+    viagem.current = { de, a: a0, an };
+  });
+
+  const maos = tipo === "bolha" && pedido.pose === "espia" && kb === 0 && pedido.humor !== "shy" && pedido.humor !== "peek";
+  const [classeReacao] = (reacao ?? "").split("#");
+  const humor: MascotMood = pedido.humor;
+  const folhaAltura = pedido.pose === "cena" ? 0 : pedido.folha;
+
+  const figura = (
+    <span key={reacao ?? "parado"} className={`pal-respira ${classeReacao ?? ""}`}>
+      <Mascot kind={tipo} mood={humor} size={236} idle look={pedido.olhar} weather={pedido.clima} />
+    </span>
+  );
+
+  return (
+    <PalcoCtx.Provider value={api}>
+      <div
+        ref={raiz}
+        data-palco
+        data-pose={pedido.pose}
+        data-kb-aberto={kb > 0 ? "" : undefined}
+        data-medido={pedido.id ? "" : undefined}
+        className="pal"
+        style={{ "--teto": `${tetoDaFolha(visivel)}px` } as CSSProperties}
+      >
+        <div className="pal-fundo" aria-hidden="true" />
+        <div ref={boneco} data-mascote className="pal-boneco">
+          {onToque ? (
+            <button type="button" aria-label="Bubbly, toque para brincar" onClick={onToque} className="pal-mascote">
+              {figura}
+            </button>
+          ) : (
+            <div aria-hidden="true" className="pal-mascote">
+              {figura}
+            </div>
+          )}
+          {brilhos}
+        </div>
+        <div className="pal-folha" style={{ height: folhaAltura }} aria-hidden="true" />
+        <div className="pal-maos-faixa" style={{ transform: `translateY(${visivel - folhaAltura}px)` }} aria-hidden="true">
+          <div className={`pal-maos ${maos ? "on" : ""}`}>
+            <i />
+            <i />
+          </div>
+        </div>
+        <div className="pal-cenas">{children}</div>
+        <div ref={fantasmas} className="pal-fantasmas" aria-hidden="true" />
+      </div>
+    </PalcoCtx.Provider>
+  );
+}
