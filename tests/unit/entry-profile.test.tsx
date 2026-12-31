@@ -145,7 +145,7 @@ describe("EntrySalon", () => {
     expect(fd.get("name")).toBe("Studio Carla");
     expect(fd.get("businessPhone")).toBe("(12) 98765-4321");
     expect(fd.getAll("segments")).toEqual(["nail_designer"]);
-    expect(notify.success).toHaveBeenCalledWith("Dados do estabelecimento salvos");
+    expect(notify.success).not.toHaveBeenCalled();
     expect(onSaved).toHaveBeenCalledWith("Studio Carla", ["nail_designer"]);
   });
 

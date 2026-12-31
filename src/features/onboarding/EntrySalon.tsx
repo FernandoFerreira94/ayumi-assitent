@@ -117,7 +117,7 @@ export function EntrySalon({
       }
       return notify.error(res ? res.code : "NETWORK", () => void submit());
     }
-    notify.success("Dados do estabelecimento salvos");
+    // Sem aviso no topo: a cena seguinte já confirma, e ele cobriria o título e o Voltar dela
     onSaved(parsed.data.name, parsed.data.segments);
   }
 
