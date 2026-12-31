@@ -68,6 +68,9 @@ O mesmo caminho do Android, atrás de uma chave. Desenho: `docs/superpowers/spec
 - **Como ligar:** (1) conferir que `https://apps.apple.com/br/app/id6851317208` abre (em 24/12 respondia 404); (2) `live: true`; (3) `pnpm site:paginas`; (4) testes; (5) PR.
 - iPad recente se apresenta como Mac: não vê a pergunta e vê os dois selos no fim da login.
 
+## Próxima versão: obrigatório (31/12)
+Não enviar build novo a nenhuma das lojas sem a **agenda sem internet** (pedido do usuário). Hoje ela só existe na web. Falta: guardar a cópia de `features/offline/copy.ts` no nativo (plugin), apagar ao sair da conta e fazer `www/offline.html` mostrar o mesmo que `public/offline.html`. Pede plano próprio, teste em aparelho e respeitar o bloqueio do app.
+
 ## Versão mínima da loja
 `MIN_ANDROID_BUILD` (`features/native/store-version.ts`) é o menor `versionCode` aceito; o app abaixo dele mostra "Atualize o Bubbly" (`StoreUpdateNotice`, no root layout), com "Atualizar" (Play Store) e "Agora não" (volta no dia seguinte, fuso de São Paulo). Não trava o app. Está em **4** (publicada em 15/12, já com o widget); 0 desliga o aviso. O código vem da web e o `@capacitor/app` já está nos apps instalados, então vale também para eles. APK local (versionCode 1) e versão ilegível nunca incomodam.
 Quando algo de `mobile/` que afeta o Android entra na main, `.github/workflows/loja.yml` abre a tarefa "Publicar versão nova na Play Store" (atribuída ao Fernando; se já houver uma aberta, comenta nela). Passos:
