@@ -845,6 +845,24 @@ body::before {
   flex: 1;
   font-size: 14px;
 }
+/* Tablet de profissionais: cada aba na largura do nome, repartindo a sobra */
+.next-drawer .next-pros-vidro button {
+  flex: auto;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.next-pros-vidro button > span:last-child {
+  max-width: 100%;
+  gap: 6px;
+}
+.next-pros-vidro i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 9px;
+}
 .next-drawer .next-x.is-vidro {
   position: relative;
   color: var(--primary-text);
