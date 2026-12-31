@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use } from "react";
 import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
+import { TabLabel, TabMark, TabsLens } from "@/components/ui/TabsLens";
 import type { Status } from "@/features/appointments/schema";
 import { formatTime, todayStr } from "@/lib/dates";
 import { LineText } from "./DayTrail";
@@ -22,7 +23,13 @@ export type LaterItem = {
   status: Status;
 };
 
-/** Chips "Todas · N" e um por profissional (com a bolinha da cor dela), rolando de lado quando não cabem. */
+/** Até quantas profissionais (fora "Todas") cabem lado a lado no tablet de vidro (o mesmo do filtro da agenda). */
+const MAX_TABS = 3;
+
+/**
+ * Chips "Todas · N" e um por profissional (com a bolinha da cor dela). Com vidro e equipe pequena viram um tablet
+ * com a gota, como Hoje/Amanhã; equipe maior rola de lado em pílulas, que é o que cabe no celular.
+ */
 export function TeamChips({
   groups,
   selected,
@@ -34,10 +41,29 @@ export function TeamChips({
 }) {
   const glass = use(DrawerGlass);
   const total = groups.reduce((n, g) => n + g.count, 0);
-  const chip = (id: string, label: string, color?: string | null) => {
+  const tabs = glass && groups.length <= MAX_TABS;
+  const chip = (id: string, name: string, count: number, color?: string | null) => {
     const on = selected === id;
-    // Com vidro: os não marcados são vidro claro; o marcado fica cheio, com o visto no lugar da bolinha
-    const clear = glass && !on;
+    // Pílulas com vidro: as não marcadas são vidro claro; a marcada fica cheia, com o visto no lugar da bolinha
+    const clear = glass && !tabs && !on;
+    const content = (
+      <>
+        {glass && on ? (
+          <Icon name="check" size={15} />
+        ) : color !== undefined ? (
+          <i aria-hidden="true" style={{ background: color ? `var(--svc-${color})` : "var(--primary)" }} />
+        ) : null}
+        {/* No tablet o nome encurta e a contagem fica inteira */}
+        {tabs ? (
+          <>
+            <span className="truncate">{name}</span>
+            <span className="-ml-1.5 shrink-0 whitespace-pre"> · {count}</span>
+          </>
+        ) : (
+          `${name} · ${count}`
+        )}
+      </>
+    );
     return (
       <button
         key={id}
@@ -47,20 +73,30 @@ export function TeamChips({
         data-glass-host={clear || undefined}
         onClick={() => onSelect(id)}
       >
-        {clear ? <GlassFill kind="clear" /> : null}
-        {glass && on ? (
-          <Icon name="check" size={15} />
-        ) : color !== undefined ? (
-          <i aria-hidden="true" style={{ background: color ? `var(--svc-${color})` : "var(--primary)" }} />
-        ) : null}
-        {label}
+        {tabs ? (
+          <>
+            <TabMark on={on} />
+            <TabLabel>{content}</TabLabel>
+          </>
+        ) : (
+          <>
+            {clear ? <GlassFill kind="clear" /> : null}
+            {content}
+          </>
+        )}
       </button>
     );
   };
   return (
-    <div role="tablist" aria-label="Profissional" className={glass ? "next-chips is-vidro" : "next-chips"}>
-      {chip("all", `Todas · ${total}`)}
-      {groups.map((g) => chip(g.professionalId, `${g.label} · ${g.count}`, g.color))}
+    <div
+      role="tablist"
+      aria-label="Profissional"
+      data-glass-host={tabs || undefined}
+      className={tabs ? "abas-vidro next-tabs-vidro next-pros-vidro" : glass ? "next-chips is-vidro" : "next-chips"}
+    >
+      {tabs ? <TabsLens value={selected} /> : null}
+      {chip("all", "Todas", total)}
+      {groups.map((g) => chip(g.professionalId, g.label, g.count, g.color))}
     </div>
   );
 }
