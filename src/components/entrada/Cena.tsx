@@ -25,7 +25,8 @@ function copiaInerte(origem: HTMLElement): HTMLElement {
   origem.querySelectorAll("canvas").forEach((tela, i) => {
     if (tela.width && tela.height) telas[i]?.getContext("2d")?.drawImage(tela, 0, 0);
   });
-  for (const el of [copia, ...copia.querySelectorAll<HTMLElement>("*")])
+  // Dentro de um desenho o id fica: é por ele que o degradê pinta (a cena de verdade já saiu da página)
+  for (const el of [copia, ...copia.querySelectorAll<HTMLElement>(":not(svg *)")])
     for (const a of ["id", "name", "for", "autofocus", "aria-label", "data-cena"]) el.removeAttribute(a);
   // Rótulo em volta do campo ainda o nomearia: vira uma caixa comum, com o mesmo desenho
   for (const rotulo of copia.querySelectorAll("label")) {

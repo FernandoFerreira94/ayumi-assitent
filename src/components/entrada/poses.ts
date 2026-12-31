@@ -9,10 +9,12 @@ export type Lugar = { x: number; y: number; s: number };
 
 /** Lado do desenho do mascote, em px. */
 const DESENHO = 236;
-/** Escala mínima numa tela baixa (ele encolhe para caber entre o título e a folha ou os botões). */
-const PISO_ESCALA = 0.42;
+/** Menor que isto o mascote vira um borrão: numa tela baixa demais ele sai, em vez de cobrir o título. */
+const PISO_ESCALA = 0.25;
 /** Espaço mínimo entre o alto da tela e o alto da folha (título e barra de passos). */
 const RESERVA_TOPO = 210;
+/** Abaixo do título, o que fica à vista para a cabeça do mascote aparecer por trás da folha. */
+const CABECA = 76;
 const TETO_MINIMO = 320;
 
 export function lugarDoMascote(d: {
@@ -27,7 +29,10 @@ export function lugarDoMascote(d: {
   titulo?: number;
 }): Lugar {
   const { pose, largura, altura, folha, acoes, titulo = 0 } = d;
-  const cabe = (pe: number, teto: number) => Math.max(PISO_ESCALA, Math.min(teto, (pe - titulo - 8) / DESENHO));
+  const cabe = (pe: number, teto: number) => {
+    const s = Math.min(teto, (pe - titulo - 8) / DESENHO);
+    return s < PISO_ESCALA ? 0 : s;
+  };
   if (pose === "espia") {
     const y = altura - folha + 34;
     return { x: largura / 2, y, s: cabe(y, 0.86) };
@@ -37,7 +42,11 @@ export function lugarDoMascote(d: {
   return { x: largura / 2, y, s: cabe(y, 1) };
 }
 
-/** Altura máxima da folha: o que sobra abaixo do título; por cima disso, ela rola por dentro. */
-export function tetoDaFolha(altura: number): number {
-  return Math.max(TETO_MINIMO, altura - RESERVA_TOPO);
+/**
+ * Altura máxima da folha: o que sobra abaixo do título; por cima disso, ela rola por dentro. `titulo` é onde o texto
+ * termina, já com o recorte do alto do aparelho: nem numa tela baixa a folha passa por cima dele.
+ */
+export function tetoDaFolha(altura: number, titulo = 0): number {
+  const piso = Math.min(TETO_MINIMO, altura - titulo - 16);
+  return Math.max(piso, altura - Math.max(RESERVA_TOPO, titulo + CABECA));
 }

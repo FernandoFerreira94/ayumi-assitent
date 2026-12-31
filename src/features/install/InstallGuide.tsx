@@ -213,11 +213,11 @@ export function InstallHeaderButton() {
     } catch {
       return; // sem armazenamento não dá para limitar a uma vez por dia: melhor não insistir
     }
-    // Espera a tela assentar antes de falar com ela
+    // Espera a tela assentar antes de falar com ela; com a abertura do app no ar, espera ela terminar
     const t = setTimeout(
       () =>
         notify.invite("Instale o app", "Abre direto da tela de início e fica bem mais rápido.", () => setOpen(true)),
-      1200,
+      "abertura" in document.documentElement.dataset ? 4200 : 1200,
     );
     return () => clearTimeout(t);
   }, [show]);

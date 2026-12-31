@@ -32,6 +32,7 @@ export function writeSegCookie(seg: DeviceSegment) {
 /**
  * Roda no <head> antes da pintura: aparelho de barbearia instala com o ícone e o manifesto do Topete
  * (iOS lê o apple-touch-icon na hora de "Adicionar à Tela de Início"; Chrome relê o manifesto quando o href muda).
+ * No login, o tema do Topete já entra na primeira pintura: a abertura do app e o login são dele.
  * O Next pode inserir os links de metadados depois (streaming): um observador corrige os que chegarem até o load.
  */
-export const segmentGate = `(function(){try{if(!/(?:^|; )${SEG_COOKIE}=barbearia(?:;|$)/.test(document.cookie))return;var f=function(){document.querySelectorAll('link[rel="manifest"]').forEach(function(l){l.href="/manifest-barbearia.webmanifest"});document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(function(l){l.href="/icons/apple-icon-topete.png"})};f();var o=new MutationObserver(f);o.observe(document.documentElement,{childList:true,subtree:true});addEventListener("load",function(){f();setTimeout(function(){o.disconnect()},3000)})}catch(e){}})()`;
+export const segmentGate = `(function(){try{if(!/(?:^|; )${SEG_COOKIE}=barbearia(?:;|$)/.test(document.cookie))return;if(location.pathname.indexOf("/login")===0)document.documentElement.dataset.mascot="topete";var f=function(){document.querySelectorAll('link[rel="manifest"]').forEach(function(l){l.href="/manifest-barbearia.webmanifest"});document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(function(l){l.href="/icons/apple-icon-topete.png"})};f();var o=new MutationObserver(f);o.observe(document.documentElement,{childList:true,subtree:true});addEventListener("load",function(){f();setTimeout(function(){o.disconnect()},3000)})}catch(e){}})()`;

@@ -30,4 +30,16 @@ describe("poses do mascote no palco", () => {
     expect(tetoDaFolha(844)).toBe(634);
     expect(tetoDaFolha(500)).toBe(320);
   });
+
+  it("folha cheia para abaixo do título e deixa a cabeça do mascote (aparelho com recorte no alto)", () => {
+    expect(tetoDaFolha(852, 299)).toBe(852 - 299 - 76);
+  });
+
+  it("tela deitada: a folha não cobre o título, mesmo abaixo do piso", () => {
+    expect(tetoDaFolha(390, 115)).toBe(259);
+  });
+
+  it("sem lugar para o mascote, ele sai em vez de cobrir o texto", () => {
+    expect(lugarDoMascote({ pose: "espia", largura: 448, altura: 390, folha: 259, acoes: 0, titulo: 115 }).s).toBe(0);
+  });
 });

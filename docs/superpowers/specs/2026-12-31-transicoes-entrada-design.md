@@ -18,6 +18,18 @@ Do login ao fim do primeiro acesso, a pessoa deve sentir uma página só. Quem l
 - **Primeiro contato** é a escolha do assistente que já existe, com o mascote se apresentando. Não cria passo.
 - **Primeiro acesso:** os mesmos passos, na mesma ordem, com as mesmas regras de pular.
 
+## Abertura do app (pedido de 31/12, 10h38)
+O splash deixa de ser uma peça à parte e vira o primeiro ato da mesma animação. O destino já era decidido antes de pintar (`proxy.ts`: com sessão vai ao Painel, sem sessão ao login); muda só o que a pessoa vê.
+- **Começo igual:** cor lisa do app nativo, a bolha cresce, vira o mascote e o fundo ganha o degradê do palco. O nome aparece acima dele, em branco, onde o título do login entra depois. Dura cerca de 2,2 s.
+- **Sem sessão (login) ou no meio do primeiro acesso:** o mascote do palco parte de onde o do splash está e viaja até o lugar dele, com a mesma viagem das cenas. Título, botões e topo só entram nessa hora, em cascata.
+- **Com sessão (Painel):** a folha sobe até cobrir a tela e, já da cor da página, some e revela o Painel; o mascote viaja por cima até o lugar dele no topo. Em página sem mascote grande, a folha cobre o mascote.
+- **Página ainda carregando:** o mascote espera respirando no centro, até 4,5 s; depois segue de qualquer jeito.
+- **Barbearia:** abre com o Topete, como o login dela.
+- **Reduzir movimento:** mascote parado e um esmaecer. **Sem JS ou com erro:** o CSS some com o splash sozinho.
+- Continua uma vez por abertura do app, e nunca em `/privacidade` e `/termos`.
+
+Caminhos: (a) o próprio splash entrega o mascote à tela por medição na hora (escolhido: serve a qualquer página, não segura a rota); (b) uma rota `/abrir` que decide o destino com o palco montado (mais um redirecionamento em toda abertura, atalhos e notificações teriam de passar por ela); (c) View Transition entre o splash e a tela (sem suporte em parte dos iPhones, e a tela congela enquanto roda).
+
 ## Fora
 Computador (a partir de `lg`): continuam as duas colunas com o painel do mascote; ganha só a troca de conteúdo. Convite da equipe, `/boas-vindas`, `/redefinir-senha`, o envio do e-mail de senha, regras de login, tabelas e jobs.
 

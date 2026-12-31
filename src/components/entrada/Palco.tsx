@@ -6,12 +6,12 @@ import type { MascotKind } from "@/components/brand/mascots";
 import { useMascotKind } from "@/components/brand/useMascotKind";
 import { seguirVidro } from "@/components/ui/seguirVidro";
 import { PalcoCtx, semMovimento, type Pedido, type PalcoApi } from "./contexto";
-import { lugarDoMascote, tetoDaFolha, type Lugar } from "./poses";
+import { lugarDoMascote, tetoDaFolha, type Lugar, type Pose } from "./poses";
+import { EASE, quadrosDaViagem, transforma, VIAGEM_MS } from "./viagem";
 import "./palco.css";
 
 /** A coluna das cenas nunca passa disto (tablet em pé): o mascote e a folha seguem essa coluna. */
 const COLUNA = 448;
-const EASE = "cubic-bezier(.22,.8,.3,1)";
 const VAZIO: Pedido = { id: "", pose: "cena", humor: "neutral", folha: 0, acoes: 0, titulo: 0 };
 
 const igual = (a: Pedido, b: Pedido) =>
@@ -39,8 +39,6 @@ function useTeclado(): number {
   return kb;
 }
 
-const transforma = (q: Lugar, sx = 1, sy = 1) => `translate(${q.x}px,${q.y}px) scale(${q.s * sx},${q.s * sy})`;
-
 /**
  * O palco da entrada (login, cadastro, primeiro contato e primeiro acesso): fundo, mascote e folha que nunca
  * desmontam. Cada tela é uma `Cena` dentro dele; a pessoa sente uma página só. A partir de `lg` o palco some e as
@@ -48,12 +46,15 @@ const transforma = (q: Lugar, sx = 1, sy = 1) => `translate(${q.x}px,${q.y}px) s
  */
 export function Palco({
   children,
+  inicio = "cena",
   kind,
   onToque,
   reacao,
   brilhos,
 }: {
   children: ReactNode;
+  /** Pose da primeira cena: onde o mascote já nasce no HTML do servidor, antes de o palco medir a tela. */
+  inicio?: Pose;
   kind?: MascotKind;
   /** Com ele o mascote vira botão ("toque para brincar"); sem ele é só enfeite. */
   onToque?: () => void;
@@ -143,21 +144,7 @@ export function Palco({
       return;
     }
     for (const an of el.getAnimations()) an.cancel();
-    const an = el.animate(
-      [
-        { transform: de, filter: "blur(0px)", opacity: 1, easing: "cubic-bezier(.5,0,.8,.4)" },
-        {
-          transform: transforma({ x: a0.x + (x - a0.x) * 0.45, y: Math.max(a0.y, y) + 46, s: (a0.s + s) / 2 }, 1.05, 0.93),
-          filter: "blur(7px)",
-          opacity: 0.35,
-          offset: 0.36,
-          easing: "cubic-bezier(.2,.7,.3,1)",
-        },
-        { transform: transforma({ x, y: y - 12, s }, 0.97, 1.04), filter: "blur(0px)", opacity: 1, offset: 0.78 },
-        { transform: transforma(alvo), filter: "blur(0px)", opacity: 1 },
-      ],
-      { duration: 760 },
-    );
+    const an = el.animate(quadrosDaViagem(a0, alvo, de), { duration: VIAGEM_MS });
     an.currentTime = ini;
     viagem.current = { de, a: a0, an };
   });
@@ -180,20 +167,21 @@ export function Palco({
       <div
         ref={raiz}
         data-palco
-        data-pose={pedido.pose}
+        data-pose={pedido.id ? pedido.pose : inicio}
         data-kb-aberto={kb > 0 ? "" : undefined}
         data-medido={pedido.id ? "" : undefined}
         className="pal"
-        style={{ "--teto": `${tetoDaFolha(visivel)}px` } as CSSProperties}
+        style={{ "--teto": `${tetoDaFolha(visivel, pedido.titulo)}px` } as CSSProperties}
       >
-        <div className="pal-fundo" aria-hidden="true" />
+        {/* data-glass-skip: o vidro claro fica quase branco, como no resto do app; sobre o roxo o texto dele sumiria */}
+        <div className="pal-fundo" aria-hidden="true" data-glass-skip="" />
         <div ref={boneco} data-mascote className="pal-boneco">
           {onToque ? (
-            <button type="button" aria-label="Bubbly, toque para brincar" onClick={onToque} className="pal-mascote">
+            <button type="button" aria-label="Bubbly, toque para brincar" onClick={onToque} data-abertura-alvo="" className="pal-mascote">
               {figura}
             </button>
           ) : (
-            <div aria-hidden="true" className="pal-mascote">
+            <div aria-hidden="true" data-abertura-alvo="" className="pal-mascote">
               {figura}
             </div>
           )}
@@ -205,7 +193,7 @@ export function Palco({
         </div>
         <div className="pal-folha" style={{ height: folhaAltura }} aria-hidden="true" />
         <div className="pal-maos-faixa" style={{ transform: `translateY(${visivel - folhaAltura}px)` }} aria-hidden="true">
-          <div className={`pal-maos ${maos ? "on" : ""}`}>
+          <div className={`pal-maos ${maos && s > 0 ? "on" : ""}`} style={{ "--maos": s / 0.86 } as CSSProperties}>
             <i />
             <i />
           </div>

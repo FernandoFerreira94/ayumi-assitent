@@ -1,6 +1,6 @@
 # Entrada "Folha que cresce" · Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Uma sessão Sonnet executa as 4 tarefas em ordem e se autocheca. Passos com checkbox.
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans. Uma sessão (Opus, a pedido do usuário) executa as 5 tarefas em ordem e se autocheca. Passos com checkbox.
 
 **Goal:** login, cadastro, primeiro contato e primeiro acesso parecerem uma página só.
 
@@ -18,6 +18,7 @@
 | [2](tarefa-2.md) | Login e cadastro no palco |
 | [3](tarefa-3.md) | Primeiro contato e primeiro acesso no palco |
 | [4](tarefa-4.md) | Passagem entre as rotas, conferência visual, docs e PR |
+| [5](tarefa-5.md) | Abertura do app unida à mesma animação (login ou Painel) |
 
 ## Global Constraints
 - Ler antes: `docs/regras-ui.md`, `docs/modulos/liquid-glass.md`, `docs/modulos/marca-ui.md`.

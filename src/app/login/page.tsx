@@ -18,6 +18,8 @@ import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { GLASS_COOKIE, glassOnDevice } from "@/features/glass/aparelho";
 import { ClearOfflineCopy } from "@/features/offline/OfflineCopy";
+import { PalcoEspera } from "@/components/entrada/PalcoEspera";
+import { PassagemEntrada } from "@/components/entrada/PassagemEntrada";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = {
@@ -29,8 +31,8 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto grid min-h-dvh max-w-md place-items-center px-6">
-          <div className="skel h-13 w-full rounded-2xl" aria-hidden="true" />
+        <main>
+          <PalcoEspera rotulo="Carregando a entrada" mascote={false} />
         </main>
       }
     >
@@ -63,6 +65,7 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
       <main data-mascot={mascot}>
         <MascotSync value={mascot} persist={false} />
         <ClearOfflineCopy />
+        <PassagemEntrada />
         {/* Aparelho em que a conta com a chave já entrou vê o vidro aqui também */}
         <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
         {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}

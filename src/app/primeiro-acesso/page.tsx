@@ -11,6 +11,7 @@ import { isGoogleCalendarConnected } from "@/features/google/server";
 import { calendarProfessionalId } from "@/features/team/professional-server";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { glassEnabled, glassPreview } from "@/features/glass/flag";
+import { PassagemEntrada } from "@/components/entrada/PassagemEntrada";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
@@ -80,6 +81,7 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
       <GlassSync on={glassEnabled(userId)} preview={glassPreview(userId)} />
       {/* O aparelho pode guardar o mascote de outra conta, ou nenhum: vale o que está salvo nesta */}
       <MascotSync value={status.mascot} />
+      <PassagemEntrada />
       <EntryFlow
         resumeKey={userId}
         firstName={firstName(salon?.ownerName) || firstName(userName)}

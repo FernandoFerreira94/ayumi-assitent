@@ -93,7 +93,7 @@ export function EntryStage({ children }: { children: ReactNode }) {
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-2 lg:gap-6 lg:p-6">
       <EntryPanel />
       <main>
-        <Palco>{children}</Palco>
+        <Palco inicio="espia">{children}</Palco>
       </main>
     </div>
   );

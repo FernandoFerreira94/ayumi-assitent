@@ -825,6 +825,7 @@ export function LoginForm({
             type="button"
             onClick={tapMascot}
             aria-label="Bubbly, toque para brincar"
+            data-abertura-alvo=""
             className="login-mascot relative grid justify-items-center rounded-3xl"
           >
             <span key={mascotKey} className={motion === "mascot-float" ? "login-hop" : motion}>

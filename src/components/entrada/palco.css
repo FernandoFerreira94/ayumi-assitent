@@ -23,27 +23,24 @@
   -webkit-user-select: text;
 }
 
-/* A barra de status do iPhone continua o alto do palco, sem emenda */
-body:has(.pal) {
-  --pal-alto: color-mix(in srgb, var(--primary-text) 78%, black);
-}
+/* O degradê fica no globals.css (.pal-fundo), junto da abertura do app. A barra de status do iPhone o continua */
 @media (max-width: 1023px) {
   body:has(.pal) > .status-fill {
     background: var(--pal-alto);
   }
 }
 .pal-fundo {
-  position: absolute;
-  inset: 0;
   z-index: 0;
-  /* O alto usa a cor de texto do mascote: escura o bastante para o branco em todos eles (Mel é amarela) */
-  background: linear-gradient(
-    180deg,
-    var(--pal-alto) max(env(safe-area-inset-top, 0px), 6px),
-    var(--primary-text) 34%,
-    color-mix(in srgb, var(--primary) 62%, white) 62%,
-    color-mix(in srgb, var(--primary) 12%, white) 82%
-  );
+}
+/* Abertura do app: enquanto o splash segura a tela, a primeira cena espera para entrar em cascata; a folha sobe junto */
+html[data-abertura] .pal :is(.pal-titulo h1, .pal-texto, .pal-corpo, .pal-entra > *, .pal-entra > form > *) {
+  animation-play-state: paused;
+}
+html[data-abertura] .pal :is(.pal-topo, .pal-maos-faixa) {
+  opacity: 0;
+}
+html[data-abertura] .pal .pal-folha {
+  transform: translateY(102%);
 }
 
 /* Mascote: um só elemento, sempre. O JS põe a posição; aqui só o encaixe e o balanço de respirar. */
@@ -56,10 +53,24 @@ body:has(.pal) {
   z-index: 2;
   transform-origin: 0 0;
   will-change: transform, filter;
-  visibility: hidden;
 }
-.pal-boneco[data-pronto] {
-  visibility: visible;
+/* HTML do servidor e tela de espera: o mascote já nasce perto do lugar da primeira cena, até o JS medir */
+.pal-boneco:not([data-pronto]) {
+  --pal-chao: calc(min(340px, 42dvh) + 26px);
+  left: 50%;
+  top: calc(100dvh - var(--pal-chao));
+}
+.pal[data-pose="espia"] .pal-boneco:not([data-pronto]) {
+  --pal-chao: 332px;
+  transform: scale(0.86);
+}
+.pal-folha-espera {
+  height: 366px;
+}
+@media (max-height: 740px) {
+  .pal[data-pose] .pal-boneco:not([data-pronto]) {
+    transform: scale(0.8);
+  }
 }
 .pal-mascote {
   position: absolute;
@@ -108,7 +119,9 @@ body:has(.pal) {
     inset 0 1px 0 #fff,
     inset 0 0 0 1px var(--glass-line),
     0 -12px 40px rgb(40 24 110 / 0.18);
-  transition: height 0.52s var(--pal-mola);
+  transition:
+    height 0.52s var(--pal-mola),
+    transform 0.52s var(--pal-mola);
 }
 .pal-folha::after {
   content: "";
@@ -131,14 +144,18 @@ body:has(.pal) {
   top: 0;
   height: 0;
   pointer-events: none;
-  transition: transform 0.52s var(--pal-mola);
+  transition:
+    transform 0.52s var(--pal-mola),
+    opacity 0.12s 0.5s;
 }
 .pal-maos {
   position: relative;
   width: min(100%, 448px);
   margin-inline: auto;
 }
+/* --maos: tamanho do mascote sobre o de sempre (0,86); pequeno, as mãos chegam perto e encolhem com ele */
 .pal-maos i {
+  scale: var(--maos, 1);
   position: absolute;
   top: -15px;
   width: 42px;
@@ -153,10 +170,10 @@ body:has(.pal) {
     opacity 0.15s;
 }
 .pal-maos i:first-child {
-  left: 92px;
+  left: calc(50% - 21px - 82px * var(--maos, 1));
 }
 .pal-maos i:last-child {
-  right: 92px;
+  right: calc(50% - 21px - 82px * var(--maos, 1));
 }
 .pal-maos.on i {
   transform: none;
@@ -186,15 +203,14 @@ body:has(.pal) {
   display: flex;
   align-items: center;
   gap: 8px;
+  transition: opacity 0.36s var(--pal-ease) 0.18s;
 }
 .pal-titulo {
   position: absolute;
   z-index: 4;
   top: calc(var(--pal-topo) + 64px);
-  left: 26px;
-  right: 26px;
-  max-width: 396px;
-  margin-inline: auto;
+  left: max(26px, 50% - 198px);
+  width: min(396px, 100% - 52px);
   pointer-events: none;
 }
 .pal-titulo > * {
@@ -217,8 +233,9 @@ body:has(.pal) {
   overflow-wrap: anywhere;
   opacity: 0.94;
 }
+/* O mascote senta à direita da coluna: o título fica do lado */
 .pal-camada[data-pose="senta"] .pal-titulo {
-  right: 120px;
+  width: min(302px, 100% - 146px);
 }
 .pal-titulo[data-longo] h1 {
   font-size: 1.9rem;
@@ -528,8 +545,8 @@ html[data-kb] .pal-texto {
     text-align: center;
     pointer-events: auto;
   }
-  .pal-camada[data-pose="senta"] .pal-titulo {
-    right: auto;
+  .pal-camada .pal-titulo {
+    width: auto;
   }
   .pal-titulo h1,
   .pal-titulo[data-longo] h1 {

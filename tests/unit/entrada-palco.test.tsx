@@ -91,4 +91,22 @@ describe("palco da entrada", () => {
     rerender(<Tela passo="b" />);
     expect(fantasmas()).toHaveLength(0);
   });
+
+  it("a cópia da cena mantém as cores dos desenhos (degradê por id dentro do svg)", () => {
+    const Desenho = ({ passo }: { passo: string }) => (
+      <Palco>
+        <Cena key={passo} pose="espia" titulo={passo}>
+          <svg>
+            <linearGradient id="cor" />
+            <circle fill="url(#cor)" />
+          </svg>
+          <p id="fora">texto</p>
+        </Cena>
+      </Palco>
+    );
+    const { rerender } = render(<Desenho passo="a" />);
+    rerender(<Desenho passo="b" />);
+    expect(document.querySelector("[data-fantasma] #cor")).not.toBeNull();
+    expect(document.querySelector("[data-fantasma] #fora")).toBeNull();
+  });
 });
