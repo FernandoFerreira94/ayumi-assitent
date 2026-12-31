@@ -6,6 +6,7 @@ import { BondSync } from "@/components/brand/BondSync";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { SegmentSync } from "@/components/brand/SegmentSync";
 import { SiriLink } from "@/features/native/SiriLink";
+import { OfflineCopy } from "@/features/offline/OfflineCopy";
 import { WidgetLink } from "@/features/native/WidgetLink";
 import { PushResync } from "@/features/push/PushResync";
 import { segmentOf } from "@/lib/segment-device";
@@ -143,6 +144,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {rows[0] ? <BondSync initial={{ days: rows[0].bond_days, formal: rows[0].mascot_formal }} /> : null}
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SiriLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
+      {rows[0] ? <OfflineCopy owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
       {notice ? <PlanNoticeDialog notice={notice} /> : null}

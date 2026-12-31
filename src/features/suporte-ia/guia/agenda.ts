@@ -23,6 +23,7 @@ export const agenda: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "Não aparece um atendimento que o Google ou o iPhone tem.", r: "Toque em “Atualizar a agenda” para trazer os compromissos de lá. Eles aparecem como horário ocupado." },
+      { p: "Dá para ver a agenda sem internet?", r: "No navegador e no app instalado pelo navegador, sim: aparecem os atendimentos de hoje e amanhã, só para consultar. No app baixado da loja ainda não. Para marcar ou mudar, precisa de internet." },
     ],
     fonte: "agenda/paineis.md",
   },

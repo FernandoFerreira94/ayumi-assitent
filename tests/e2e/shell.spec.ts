@@ -84,7 +84,7 @@ test("página inexistente mostra o 404 com saída", async ({ page }) => {
 });
 
 test("tela offline existe e explica", async ({ page }) => {
-  await page.goto("/offline");
+  await page.goto("/offline.html");
   await expect(page.getByRole("heading", { name: "Você está sem internet" })).toBeVisible();
 });
 
