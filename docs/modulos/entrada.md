@@ -10,6 +10,7 @@ Atualizado em 31/12/2026 (PR 622). Parte da ficha [Marca e UI](marca-ui.md).
 - `Palco` guarda o que nunca desmonta (fundo, mascote, folha, barra do alto); cada tela é uma `Cena` com `key` própria, `pose` (`cena` inteiro, `espia` atrás da folha, `senta` em cima dela), título, conteúdo e ações.
 - A cena mede a folha e o título e o palco calcula o lugar do mascote (`poses.ts`, só contas); ele viaja por `viagem.ts`.
 - A cena que sai deixa uma cópia inerte por 0,26 s.
+- A tela de entrada do login não tem saudação: o título vai só para o leitor de tela (`tituloOculto`) e o mascote fica no meio do espaço livre. Apple e Google são os únicos botões; Criar conta, Continuar com e-mail e Esqueceu a senha? são links de texto com toque de 44 px.
 - Regras: o mascote e a folha nunca cobrem o título; tela nova entra como `Cena`, nunca com fundo ou mascote próprios; o degradê (`.pal-fundo`) leva `data-glass-skip`, senão o vidro claro escurece e o texto some.
 - Do login para `/primeiro-acesso` a página muda de verdade: `PassagemEntrada` (view transition) e `PalcoEspera` seguram a emenda.
 

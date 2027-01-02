@@ -6,6 +6,12 @@ describe("poses do mascote no palco", () => {
     expect(lugarDoMascote({ pose: "cena", largura: 390, altura: 844, folha: 0, acoes: 300 })).toEqual({ x: 195, y: 518, s: 1 });
   });
 
+  it("cena sem título: no meio do espaço livre, com a mesma folga em cima e embaixo", () => {
+    const { y, s } = lugarDoMascote({ pose: "cena", largura: 390, altura: 844, folha: 0, acoes: 300, titulo: 64, centro: true });
+    expect(s).toBe(1);
+    expect(y - 236 - 64).toBe(844 - 300 - y);
+  });
+
   it("espia: atrás da folha, no meio", () => {
     expect(lugarDoMascote({ pose: "espia", largura: 390, altura: 844, folha: 400, acoes: 0 })).toEqual({ x: 195, y: 478, s: 0.86 });
   });

@@ -18,6 +18,8 @@ export type Pedido = {
   acoes: number;
   /** Onde o título e o texto terminam, em px. */
   titulo: number;
+  /** Sem título à vista: o mascote fica no meio do espaço livre, não encostado nos botões. */
+  centro?: boolean;
 };
 
 export type PalcoApi = {
