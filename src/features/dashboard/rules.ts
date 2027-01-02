@@ -1,3 +1,5 @@
+import type { Traduz } from "@/i18n/entrada-pt";
+import { ptPainel } from "@/i18n/painel-pt";
 import type { Status } from "@/features/appointments/schema";
 import { todayStr } from "@/lib/dates";
 
@@ -71,13 +73,13 @@ export function sameTimeNext(groups: { next: { row: { startsAt: Date }; current:
 }
 
 /** "em 20 min", "em 2h05", "agora"; null quando já começou. */
-export function untilLabel(start: Date, now: Date): string {
+export function untilLabel(start: Date, now: Date, t: Traduz = ptPainel): string {
   const min = Math.round((start.getTime() - now.getTime()) / 60_000);
-  if (min <= 0) return "agora";
-  if (min < 60) return `em ${min} min`;
+  if (min <= 0) return t("tempo.agora");
+  if (min < 60) return t("tempo.em", { tempo: `${min} min` });
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return m ? `em ${h}h${String(m).padStart(2, "0")}` : `em ${h}h`;
+  return t("tempo.em", { tempo: m ? `${h}h${String(m).padStart(2, "0")}` : `${h}h` });
 }
 
 /** Confirmações do dia: dos que ainda vão acontecer ou já foram, quantos a cliente confirmou. */

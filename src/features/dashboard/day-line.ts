@@ -1,4 +1,6 @@
 // Regras puras da linha do dia da gaveta dos Próximos: a barra, os horários livres, o trilho e os textos de tempo.
+import type { Traduz } from "@/i18n/entrada-pt";
+import { ptPainel } from "@/i18n/painel-pt";
 import { freeGaps, minuteOf, timelineWindow, type Span } from "@/features/appointments/timeline";
 import type { Status } from "@/features/appointments/schema";
 import { clipToDay } from "@/features/blocks/days";
@@ -62,13 +64,13 @@ export function trail<T extends { startsAt: Date }>(later: T[], gaps: Span[], af
 }
 
 /** Quanto falta para acabar; passou do horário, "agora" (nunca tempo negativo). */
-export function leftLabel(end: Date, now: Date): string {
+export function leftLabel(end: Date, now: Date, t: Traduz = ptPainel): string {
   const min = Math.round((end.getTime() - now.getTime()) / 60_000);
-  if (min <= 0) return "agora";
+  if (min <= 0) return t("tempo.agora");
   const h = Math.floor(min / 60);
   const m = min % 60;
   const text = !h ? `${m} min` : m ? `${h}h${String(m).padStart(2, "0")}` : `${h}h`;
-  return `${min === 1 || min === 60 ? "falta" : "faltam"} ${text}`;
+  return t(min === 1 || min === 60 ? "tempo.faltaUm" : "tempo.faltam", { tempo: text });
 }
 
 export function progressPct(start: Date, end: Date, now: Date): number {
@@ -80,4 +82,13 @@ export function progressPct(start: Date, end: Date, now: Date): number {
 const WEEKDAYS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 /** "Sáb 26": nome da aba de um dia que não é hoje nem amanhã. */
-export const shortDay = (date: string) => `${WEEKDAYS[weekdayOf(date)]} ${Number(date.slice(8))}`;
+export const shortDay = (date: string, locale = "pt-BR") => {
+  const day =
+    locale === "pt-BR"
+      ? WEEKDAYS[weekdayOf(date)]
+      : new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
+          .format(new Date(`${date}T12:00:00Z`))
+          .replace(".", "")
+          .replace(/^./, (c) => c.toUpperCase());
+  return `${day} ${Number(date.slice(8))}`;
+};

@@ -137,7 +137,7 @@ export function TeamAll({ groups, onPick, isToday }: { groups: TeamGroup[]; onPi
       {groups.map((g) => {
         const next = g.next;
         if (!next) return null;
-        const when = !isToday || !now ? formatTime(next.startsAt) : next.current ? t("tempo.agora") : untilLabel(next.startsAt, now);
+        const when = !isToday || !now ? formatTime(next.startsAt) : next.current ? t("tempo.agora") : untilLabel(next.startsAt, now, t);
         return (
           <section key={g.professionalId} aria-label={t("proximosDa", { nome: g.label })} className="next-team">
             <div className="flex items-center gap-2">

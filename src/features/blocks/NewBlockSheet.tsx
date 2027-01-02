@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import { useState, useTransition, type FormEvent } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
@@ -28,9 +29,9 @@ const radioChip = `${chip} has-[:checked]:border-primary has-[:checked]:bg-prima
 /** De 15 em 15, como a agenda: dá para bloquear 12:15–12:45. */
 const TIMES = timeOptions();
 const MODES = [
-  { id: "hours", label: "Horário" },
-  { id: "day", label: "Dia todo" },
-  { id: "days", label: "Vários dias" },
+  { id: "hours", chave: "bloqueio.modoHorario" },
+  { id: "day", chave: "bloqueio.modoDia" },
+  { id: "days", chave: "bloqueio.modoDias" },
 ] as const;
 type Mode = (typeof MODES)[number]["id"];
 
@@ -58,6 +59,7 @@ export function NewBlockSheet({
   week?: Day[];
 }) {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   const side = useSheetSide();
   const Rotulo = useGlass() ? "div" : "label";
   const [ownOpen, setOwnOpen] = useState(false);
@@ -99,7 +101,7 @@ export function NewBlockSheet({
           const from = String(fd.get("date"));
           const days = daysBetween(from, String(fd.get("endDate") ?? from));
           await salvo(
-            fd.get("mode") !== "days" ? "Horário bloqueado" : days === 1 ? "Dia bloqueado" : `${days} dias bloqueados`,
+            fd.get("mode") !== "days" ? t("bloqueio.horarioBloqueado") : days === 1 ? t("bloqueio.diaBloqueado") : t("bloqueio.diasBloqueados", { n: days }),
           );
           setOpen(false);
           return;
@@ -185,7 +187,7 @@ export function NewBlockSheet({
                 <fieldset className="grid gap-1" disabled={pending} onChange={reset}>
                   <legend className="pb-1 text-sm font-bold">{t("bloqueio.bloquearPara")}</legend>
                   <div className="flex flex-wrap gap-2">
-                    {[{ id: "", label: "Estabelecimento todo", color: null }, ...choices].map((c) => (
+                    {[{ id: "", label: t("bloqueio.todoEstabelecimento"), color: null }, ...choices].map((c) => (
                       <label key={c.id} className={radioChip}>
                         <input
                           type="radio"
@@ -216,7 +218,7 @@ export function NewBlockSheet({
                         }}
                         className="sr-only"
                       />
-                      {m.label}
+                      {t(m.chave)}
                     </label>
                   ))}
                 </div>
@@ -240,9 +242,9 @@ export function NewBlockSheet({
                         {picked ? (
                           <>
                             <p className="text-base font-bold">
-                              {daysLabel(picked.days)} {picked.days === 1 ? t("bloqueio.bloqueado") : t("bloqueio.bloqueados")}
+                              {daysLabel(picked.days, t)} {picked.days === 1 ? t("bloqueio.bloqueado") : t("bloqueio.bloqueados")}
                             </p>
-                            <p className="text-sm font-semibold text-muted">{rangeText(picked.from, picked.to, week)}</p>
+                            <p className="text-sm font-semibold text-muted">{rangeText(picked.from, picked.to, week, t, fmt.locale)}</p>
                           </>
                         ) : null}
                       </div>
@@ -254,11 +256,11 @@ export function NewBlockSheet({
                     <div className="grid grid-cols-2 gap-3">
                       <Rotulo className="grid gap-1 text-sm font-bold">
                         {t("bloqueio.inicio")}
-                        <CampoHora ariaLabel="Início" name="start" defaultValue="12:00" opcoes={TIMES} className={input} />
+                        <CampoHora ariaLabel={t("bloqueio.campoInicio")} name="start" defaultValue="12:00" opcoes={TIMES} className={input} />
                       </Rotulo>
                       <Rotulo className="grid gap-1 text-sm font-bold">
                         {t("bloqueio.fim")}
-                        <CampoHora ariaLabel="Fim" name="end" defaultValue="13:00" opcoes={TIMES} aria-invalid={error?.field === "end"} className={input} />
+                        <CampoHora ariaLabel={t("bloqueio.campoFim")} name="end" defaultValue="13:00" opcoes={TIMES} aria-invalid={error?.field === "end"} className={input} />
                       </Rotulo>
                     </div>
                   ) : null}
@@ -291,7 +293,7 @@ export function NewBlockSheet({
                       : mode === "day"
                         ? t("bloqueio.diaTodo")
                         : picked
-                          ? `Bloquear ${daysLabel(picked.days)}`
+                          ? t("bloqueio.bloquearDias", { dias: daysLabel(picked.days, t) })
                           : t("bloqueio.escolhaDias")}
                   </SaveButton>
                 </fieldset>

@@ -33,7 +33,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
   const current = isToday && (next.current || (now !== null && now >= next.startsAt));
   const title = !isToday ? t("proximo.primeiroDia") : current ? t("proximo.atendendo") : t("proximo.cliente");
   const start = formatTime(next.startsAt);
-  const when = !isToday || !now ? start : current ? leftLabel(next.endsAt, now) : untilLabel(next.startsAt, now);
+  const when = !isToday || !now ? start : current ? leftLabel(next.endsAt, now, t) : untilLabel(next.startsAt, now, t);
   const color = next.serviceColor || "lav";
   const status = NEXT_STATUS[next.status];
   const progress = current && now ? progressPct(next.startsAt, next.endsAt, now) : null;

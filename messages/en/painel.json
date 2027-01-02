@@ -149,7 +149,24 @@
     "tituloBloqueado": "Blocked",
     "diaInteiro": "· all day",
     "de": "From",
-    "dias": "days)"
+    "dias": "days)",
+    "remover": "Remove",
+    "removerDia": "Remove the day",
+    "removerDias": "Remove the {n} days",
+    "diaAberto": "Day open for appointments",
+    "folgaRestaurada": "Day off restored",
+    "removido": "Block removed",
+    "restaurado": "Block restored",
+    "modoHorario": "Time slot",
+    "modoDia": "All day",
+    "modoDias": "Several days",
+    "horarioBloqueado": "Time blocked",
+    "diaBloqueado": "Day blocked",
+    "diasBloqueados": "{n} days blocked",
+    "todoEstabelecimento": "Whole business",
+    "bloquearDias": "Block {dias}",
+    "campoInicio": "Start",
+    "campoFim": "End"
   },
   "voltar": "Back",
   "abrindo": "Opening…",
@@ -251,7 +268,8 @@
   "tempo": {
     "agora": "now",
     "faltaUm": "{tempo} left",
-    "faltam": "{tempo} left"
+    "faltam": "{tempo} left",
+    "em": "in {tempo}"
   },
   "mesAno": "{mes} {ano}",
   "hojeParenteses": "(today)",
@@ -261,5 +279,12 @@
   "anoAnterior": "Previous year",
   "proximoAno": "Next year",
   "faltaN": "{n} left",
-  "faltamN": "{n} left"
+  "faltamN": "{n} left",
+  "dias": {
+    "um": "1 day",
+    "varios": "{n} days"
+  },
+  "periodoDe": "{de} to {ate}",
+  "voltaNo": "Back on {dia}.",
+  "voltaNa": "Back on {dia}."
 }

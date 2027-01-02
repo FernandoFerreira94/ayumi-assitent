@@ -79,7 +79,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
         </div>
         <div className="shrink-0 text-right">
           <p className="text-2xl font-bold text-primary-text" aria-live="polite">
-            {!isToday ? formatTime(next.startsAt) : next.current ? t("proximo.agora") : now ? untilLabel(next.startsAt, now) : formatTime(next.startsAt)}
+            {!isToday ? formatTime(next.startsAt) : next.current ? t("proximo.agora") : now ? untilLabel(next.startsAt, now, t) : formatTime(next.startsAt)}
           </p>
           {next.after ? (
             <p className="text-xs font-semibold text-muted">

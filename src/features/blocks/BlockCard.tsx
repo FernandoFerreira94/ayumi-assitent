@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
@@ -28,16 +29,17 @@ type Props = {
 
 export function BlockCard({ id, date, start, end, reason, professionalId, range, clashes = 0, holiday }: Props) {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   const [pending, startT] = useTransition();
-  const removeLabel = !range ? "Remover" : range.days === 1 ? "Remover o dia" : `Remover os ${range.days} dias`;
+  const removeLabel = !range ? t("bloqueio.remover") : range.days === 1 ? t("bloqueio.removerDia") : t("bloqueio.removerDias", { n: range.days });
 
   function openHoliday(date: string) {
     startT(async () => {
       const res = await orOffline(saveHolidayOpen(date, true));
       if (!res.ok) return void notify.error(res.code, () => openHoliday(date));
-      notify.undoable("Dia aberto para atendimento", async () => {
+      notify.undoable(t("bloqueio.diaAberto"), async () => {
         const back = await orOffline(saveHolidayOpen(date, false));
-        if (back.ok) notify.success("Folga restaurada");
+        if (back.ok) notify.success(t("bloqueio.folgaRestaurada"));
         else notify.error(back.code);
       });
     });
@@ -47,7 +49,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
     startT(async () => {
       const res = await orOffline(deleteBlock(id));
       if (!res.ok) return void notify.error(res.code, remove);
-      notify.undoable("Bloqueio removido", async () => {
+      notify.undoable(t("bloqueio.removido"), async () => {
         const fd = new FormData();
         if (range) {
           fd.set("mode", "days");
@@ -62,7 +64,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
         if (reason) fd.set("reason", reason);
         if (professionalId) fd.set("professionalId", professionalId);
         const back = await orOffline(createBlock(null, fd));
-        if (back.ok) notify.success("Bloqueio restaurado");
+        if (back.ok) notify.success(t("bloqueio.restaurado"));
         else notify.error(back.code);
       });
     });
@@ -80,7 +82,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
         {range ? (
           <>
             <p className="font-bold text-primary-text">
-              {periodText(range.from, range.to)} · {daysLabel(range.days)}
+              {periodText(range.from, range.to, t, fmt.locale)} · {daysLabel(range.days, t)}
             </p>
             {reason ? <p className="text-sm font-semibold text-muted">{reason}</p> : null}
             {clashes ? (

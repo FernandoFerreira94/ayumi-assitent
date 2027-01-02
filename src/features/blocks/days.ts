@@ -1,4 +1,6 @@
 // Bloqueio de dia inteiro é um registro comum em `blocks`, de 00:00 a 00:00: estas regras o reconhecem pelas horas.
+import type { Traduz } from "@/i18n/entrada-pt";
+import { ptPainel } from "@/i18n/painel-pt";
 import type { Span } from "@/features/appointments/timeline";
 import { weekdayOf, type Day } from "@/features/hours/slots";
 import { addDays, dayRange, todayStr } from "@/lib/dates";
@@ -30,7 +32,7 @@ export function clipToDay(b: { startsAt: Date; endsAt: Date }, date: string): Sp
   return { start: minutes(b.startsAt), end: minutes(b.endsAt) };
 }
 
-export const daysLabel = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
+export const daysLabel = (n: number, t: Traduz = ptPainel) => (n === 1 ? t("dias.um") : t("dias.varios", { n }));
 
 /** Próximo dia em que o salão abre depois de `to`; sem expediente (ou tudo fechado), o dia seguinte. */
 export function returnDay(to: string, week?: Day[]): string {
@@ -38,17 +40,23 @@ export function returnDay(to: string, week?: Day[]): string {
   return next.find((d) => week?.[weekdayOf(d)]) ?? next[0];
 }
 
-const shortDay = (date: string) => `${WEEKDAYS[weekdayOf(date)]}, ${date.slice(8)}/${date.slice(5, 7)}`;
+const shortDay = (date: string, locale = "pt-BR") => {
+  const day =
+    locale === "pt-BR"
+      ? WEEKDAYS[weekdayOf(date)]
+      : new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`)).replace(".", "");
+  return `${day}, ${date.slice(8)}/${date.slice(5, 7)}`;
+};
 
 /** "De ter, 05/01 a qui, 14/01"; um dia só, "Ter, 05/01". */
-export function periodText(from: string, to: string): string {
-  const first = shortDay(from);
-  return from === to ? first.charAt(0).toUpperCase() + first.slice(1) : `De ${first} a ${shortDay(to)}`;
+export function periodText(from: string, to: string, t: Traduz = ptPainel, locale = "pt-BR"): string {
+  const first = shortDay(from, locale);
+  return from === to ? first.charAt(0).toUpperCase() + first.slice(1) : t("periodoDe", { de: first, ate: shortDay(to, locale) });
 }
 
-export function rangeText(from: string, to: string, week?: Day[]): string {
-  const period = periodText(from, to);
+export function rangeText(from: string, to: string, week?: Day[], t: Traduz = ptPainel, locale = "pt-BR"): string {
+  const period = periodText(from, to, t, locale);
   const back = returnDay(to, week);
-  const article = [0, 6].includes(weekdayOf(back)) ? "no" : "na"; // no domingo, no sábado
-  return `${period}. Volta ${article} ${shortDay(back)}.`;
+  const key = [0, 6].includes(weekdayOf(back)) ? "voltaNo" : "voltaNa"; // no domingo, no sábado
+  return `${period}. ${t(key, { dia: shortDay(back, locale) })}`;
 }

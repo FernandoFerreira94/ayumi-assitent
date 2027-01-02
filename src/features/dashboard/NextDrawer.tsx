@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { useSurfaceGlass, GlassFill } from "@/components/ui/GlassFill";
@@ -64,6 +65,7 @@ function DayPanel({ day, isToday, selected, onPick }: {
  */
 export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boolean }) {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useCloseOnHide(ref);
@@ -81,7 +83,7 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
   const glass = surface && shown;
   const { count } = data;
 
-  const names = [isToday ? t("hoje") : shortDay(data.days[0].date), isToday ? t("amanha") : shortDay(data.days[1].date)];
+  const names = [isToday ? t("hoje") : shortDay(data.days[0].date, fmt.locale), isToday ? t("amanha") : shortDay(data.days[1].date, fmt.locale)];
   const tabLabel = (i: number) => {
     const d = data.days[i];
     const total = d.groups ? d.groups.reduce((n, g) => n + g.count, 0) : d.count;

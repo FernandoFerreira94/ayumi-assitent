@@ -149,7 +149,24 @@
     "tituloBloqueado": "Bloqueado",
     "diaInteiro": "· todo el día",
     "de": "De",
-    "dias": "días)"
+    "dias": "días)",
+    "remover": "Quitar",
+    "removerDia": "Quitar el día",
+    "removerDias": "Quitar los {n} días",
+    "diaAberto": "Día abierto para atender",
+    "folgaRestaurada": "Descanso restaurado",
+    "removido": "Bloqueo quitado",
+    "restaurado": "Bloqueo restaurado",
+    "modoHorario": "Horario",
+    "modoDia": "Todo el día",
+    "modoDias": "Varios días",
+    "horarioBloqueado": "Horario bloqueado",
+    "diaBloqueado": "Día bloqueado",
+    "diasBloqueados": "{n} días bloqueados",
+    "todoEstabelecimento": "Todo el negocio",
+    "bloquearDias": "Bloquear {dias}",
+    "campoInicio": "Inicio",
+    "campoFim": "Fin"
   },
   "voltar": "Volver",
   "abrindo": "Abriendo…",
@@ -251,7 +268,8 @@
   "tempo": {
     "agora": "ahora",
     "faltaUm": "falta {tempo}",
-    "faltam": "faltan {tempo}"
+    "faltam": "faltan {tempo}",
+    "em": "en {tempo}"
   },
   "mesAno": "{mes} de {ano}",
   "hojeParenteses": "(hoy)",
@@ -261,5 +279,12 @@
   "anoAnterior": "Año anterior",
   "proximoAno": "Año siguiente",
   "faltaN": "Falta {n}",
-  "faltamN": "Faltan {n}"
+  "faltamN": "Faltan {n}",
+  "dias": {
+    "um": "1 día",
+    "varios": "{n} días"
+  },
+  "periodoDe": "Del {de} al {ate}",
+  "voltaNo": "Vuelve el {dia}.",
+  "voltaNa": "Vuelve el {dia}."
 }
