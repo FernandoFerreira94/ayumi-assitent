@@ -3,6 +3,7 @@
 // GlassRating (WebCode) — nota em estrelas sobre vidro. São radios de verdade: setas do teclado e formulário.
 //
 //   <GlassRating aria-label="Como foi o atendimento?" value={nota} onValueChange={setNota} />
+import { useTranslations } from "next-intl";
 
 import { useId, useState } from 'react'
 
@@ -27,6 +28,7 @@ export type GlassRatingProps = {
 }
 
 export function GlassRating({ value, defaultValue = 0, onValueChange, max = 5, words, starClassName = 'text-amber-500', name, disabled = false, tint = 0.75, className = '', ...aria }: GlassRatingProps) {
+  const t = useTranslations("ui");
   const id = useId()
   const [now, setNow] = useValue(value, defaultValue, onValueChange)
   const [hover, setHover] = useState(0)
@@ -53,7 +55,7 @@ export function GlassRating({ value, defaultValue = 0, onValueChange, max = 5, w
             checked={now === n}
             disabled={disabled}
             onChange={() => setNow(n)}
-            aria-label={words?.[n - 1] ? `${n} de ${max}: ${words[n - 1]}` : `${n} de ${max}`}
+            aria-label={words?.[n - 1] ? `${t("nota", { n, max })}: ${words[n - 1]}` : t("nota", { n, max })}
             className="absolute inset-0 size-full cursor-pointer opacity-0"
           />
           <GlassIcon name="star" fill={n <= shown} className={`pointer-events-none size-6 transition-transform duration-200 motion-reduce:transition-none ${n <= shown ? `scale-110 ${starClassName}` : 'opacity-60'}`} />
@@ -61,7 +63,7 @@ export function GlassRating({ value, defaultValue = 0, onValueChange, max = 5, w
       ))}
       {words && (
         <span aria-hidden className="min-w-18 px-2 text-sm font-semibold">
-          {words[shown - 1] ?? 'Sem nota'}
+          {words[shown - 1] ?? t("kit.semNota")}
         </span>
       )}
     </div>

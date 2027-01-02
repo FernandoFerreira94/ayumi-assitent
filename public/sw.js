@@ -1,6 +1,6 @@
 // Service worker mínimo: pré-carrega a tela sem internet (e a letra dela) e usa rede primeiro nas páginas.
 // Mudou o offline.html? Suba o número do CACHE, senão os aparelhos seguem com a página antiga.
-const CACHE = "assist-agent-v2";
+const CACHE = "assist-agent-v3";
 const OFFLINE_URL = "/offline.html";
 const FONTS = ["/fonts/quicksand-500.ttf", "/fonts/quicksand-700.ttf"];
 

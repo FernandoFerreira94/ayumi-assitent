@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Botao } from "@/components/ui/Botao";
+import { useTranslations } from "next-intl";
 
 export type GuideStep = {
   /** Ilustração (SVG inline). Decorativa: o texto do passo é a descrição, então ela fica fora do leitor de tela. */
@@ -31,6 +32,7 @@ function Chevron({ dir }: { dir: "left" | "right" }) {
  * `data-vaul-no-drag`: arrastar para o lado aqui não puxa a folha.
  */
 export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string }) {
+  const t = useTranslations("ui");
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -63,7 +65,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
         data-vaul-no-drag=""
         tabIndex={0}
         role="group"
-        aria-label={`${label}: arraste para o lado para ver os passos`}
+        aria-label={t("guiaArraste", { nome: label })}
       >
         {steps.map((s, i) => (
           <div
@@ -72,7 +74,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             className="guide-slide grid content-start gap-3 p-3"
             role="group"
             aria-roledescription="passo"
-            aria-label={`Passo ${i + 1} de ${steps.length}`}
+            aria-label={t("guiaPasso", { n: i + 1, total: steps.length })}
             aria-hidden={i !== index ? true : undefined}
           >
             <div className="overflow-hidden rounded-2xl bg-soft" aria-hidden="true">
@@ -97,7 +99,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             className={nav}
             onClick={() => go(index - 1)}
             disabled={index === 0}
-            aria-label="Passo anterior"
+            aria-label={t("passoAnterior")}
           >
             <Chevron dir="left" />
           </Botao>
@@ -107,7 +109,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
                 key={i}
                 type="button"
                 onClick={() => go(i)}
-                aria-label={`Ir para o passo ${i + 1}`}
+                aria-label={t("guiaIr", { n: i + 1 })}
                 aria-current={i === index ? "step" : undefined}
                 aria-controls={`${id}-${i}`}
                 className="grid size-8 place-content-center"
@@ -125,14 +127,14 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             className={nav}
             onClick={() => go(index + 1)}
             disabled={index === last}
-            aria-label="Próximo passo"
+            aria-label={t("proximoPasso")}
           >
             <Chevron dir="right" />
           </Botao>
         </div>
       ) : null}
       <p className="sr-only" aria-live="polite">
-        Passo {index + 1} de {steps.length}
+        {t("passoDe", { n: index + 1, total: steps.length })}
       </p>
     </section>
   );

@@ -3,6 +3,7 @@
 // GlassPhotoCard (WebCode) — foto com legenda de vidro que sobe para mostrar o resto.
 //
 //   <GlassPhotoCard media={<img …/>} title="Corte e escova" meta="R$ 120 · 1h10" details="Inclui lavagem…" />
+import { useTranslations } from "next-intl";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
@@ -24,6 +25,7 @@ export type GlassPhotoCardProps = {
 }
 
 export function GlassPhotoCard({ media, title, meta, details, action, defaultOpen = false, className = 'aspect-[4/5] w-full max-w-xs rounded-[32px]' }: GlassPhotoCardProps) {
+  const t = useTranslations("ui");
   const [open, setOpen] = useState(defaultOpen)
   const id = useId()
   const root = useRef<HTMLElement>(null)
@@ -42,7 +44,7 @@ export function GlassPhotoCard({ media, title, meta, details, action, defaultOpe
             {meta && <p className="truncate text-sm font-medium">{meta}</p>}
           </div>
           {details && (
-            <button type="button" aria-expanded={open} aria-controls={id} aria-label={open ? 'Recolher detalhes' : 'Ver detalhes'} onClick={() => setOpen(!open)} className={`size-10 bg-current/10 ${PLAIN}`}>
+            <button type="button" aria-expanded={open} aria-controls={id} aria-label={open ? t("kit.recolher") : t("kit.verDetalhes")} onClick={() => setOpen(!open)} className={`size-10 bg-current/10 ${PLAIN}`}>
               <GlassIcon name="down" className={`size-5 transition-transform duration-300 motion-reduce:transition-none ${open ? '' : 'rotate-180'}`} />
             </button>
           )}

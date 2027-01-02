@@ -4,10 +4,10 @@ import { useState } from "react";
 import { daysBetween } from "@/features/blocks/days";
 import { monthGrid } from "@/components/ui/Calendario";
 import { Icon } from "@/components/ui/Icon";
-import { formatMonthYear } from "@/lib/dates";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/i18n/useFormat";
 
-const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
-const WEEK_LONG = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const DIAS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 /** Mês YYYY-MM deslocado `n` meses. */
 const shift = (ym: string, n: number) => {
@@ -39,26 +39,28 @@ export function DayRangePicker({
   /** Ganha o contorno de hoje, como no DateField */
   today?: string;
 }) {
+  const datas = useFormat();
+  const t = useTranslations("ui");
   const [month, setMonth] = useState((value?.from ?? min).slice(0, 7));
   const arrow = "grid size-11 place-items-center rounded-full bg-white/70 text-fg";
 
   return (
-    <div role="group" aria-label="Primeiro e último dia" className="rounded-3xl bg-bg p-3">
+    <div role="group" aria-label={t("periodo")} className="rounded-3xl bg-bg p-3">
       <div className="mb-2 flex items-center justify-between">
-        <button type="button" aria-label="Mês anterior" onClick={() => setMonth((m) => shift(m, -1))} className={arrow}>
+        <button type="button" aria-label={t("mesAnterior")} onClick={() => setMonth((m) => shift(m, -1))} className={arrow}>
           <Icon name="arrowLeft" size={18} />
         </button>
         <p aria-live="polite" className="text-base font-bold">
-          {formatMonthYear(`${month}-01`)}
+          {datas.monthYear(`${month}-01`)}
         </p>
-        <button type="button" aria-label="Próximo mês" onClick={() => setMonth((m) => shift(m, 1))} className={arrow}>
+        <button type="button" aria-label={t("proximoMes")} onClick={() => setMonth((m) => shift(m, 1))} className={arrow}>
           <Icon name="arrowRight" size={18} />
         </button>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">
-        {WEEK.map((w, i) => (
+        {DIAS.map((i) => (
           <span key={i} aria-hidden="true" className="py-1 text-xs font-bold text-muted">
-            {w}
+            {t(`diaLetra${i}`)}
           </span>
         ))}
         {monthGrid(month).map(({ date, inMonth }, i) => {
@@ -75,7 +77,7 @@ export function DayRangePicker({
               disabled={disabled}
               onClick={() => onChange(nextRange(value, date))}
               aria-pressed={end}
-              aria-label={`${Number(date.slice(8))}, ${WEEK_LONG[i % 7]}${isToday ? ", hoje" : ""}${middle ? ", no período" : ""}`}
+              aria-label={`${Number(date.slice(8))}, ${t(`diaLongo${i % 7}`)}${isToday ? t("diaHoje") : ""}${middle ? t("diaNoPeriodo") : ""}`}
               className={`mx-auto grid size-11 place-items-center rounded-full text-base font-bold tabular-nums ${
                 end
                   ? "bg-primary text-on-primary"

@@ -1,7 +1,7 @@
 /** Logo "Agenda com brilho": calendário arredondado + dois brilhos. */
 export function Logo({ size = 48, className = "" }: { size?: number; className?: string }) {
   return (
-    <svg viewBox="0 0 96 96" width={size} height={size} className={className} role="img" aria-label="Assist Agent">
+    <svg viewBox="0 0 96 96" width={size} height={size} className={className} role="img" aria-label="Assist Agent"> {/* i18n-ok: marca */}
       <path
         fill="currentColor"
         fillRule="evenodd"

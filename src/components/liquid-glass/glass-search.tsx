@@ -37,6 +37,7 @@
 // included: a press lights it where it lands and nothing is pulled. Needs @ui-sdk/core and
 // @ui-sdk/react. Without WebGL2 it is a plain frosted field with round buttons at its end.
 // COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
+import { useTranslations } from "next-intl";
 
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList, createCommandController } from '@ui-sdk/react/command'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
@@ -243,7 +244,7 @@ export function GlassSearch({
   onLayerChange,
   layersAfter = 2000,
   arrive = false,
-  empty = 'Nenhum resultado',
+  empty: none,
   limit = 50,
   material = 'clear',
   tint = 0.74,
@@ -252,6 +253,8 @@ export function GlassSearch({
   tempo,
   className = '',
 }: GlassSearchProps) {
+  const t = useTranslations("ui");
+  const empty = none ?? t("kit.semResultado");
   const { gap: GAP, bodyMin: BODY_MIN, meltMs: MELT_MS } = SEARCH
   const quick = useGlassTempo(tempo) === 'quick'
   const time = quick ? SEARCH_QUICK : SEARCH

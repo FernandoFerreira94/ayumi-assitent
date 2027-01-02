@@ -5,6 +5,7 @@
 //   <GlassLike count={128} pressed={curtiu} onPressedChange={setCurtiu} />
 //
 // `count` é o total sem o seu toque; o componente soma 1 quando está curtido.
+import { useTranslations } from "next-intl";
 
 import type { ReactNode } from 'react'
 
@@ -28,7 +29,9 @@ export type GlassLikeProps = {
   className?: string
 }
 
-export function GlassLike({ pressed, defaultPressed = false, onPressedChange, count, label = 'Curtir', icon, activeClassName = 'text-rose-600', tint = 0.7, className = '' }: GlassLikeProps) {
+export function GlassLike({ pressed, defaultPressed = false, onPressedChange, count, label: given, icon, activeClassName = 'text-rose-600', tint = 0.7, className = '' }: GlassLikeProps) {
+  const t = useTranslations("ui");
+  const label = given ?? t("kit.curtir");
   const [on, setOn] = useValue(pressed, defaultPressed, onPressedChange)
   const total = count === undefined ? undefined : count + (on ? 1 : 0)
   return (

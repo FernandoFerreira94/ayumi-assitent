@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { useEffect, useRef, useState } from "react";
 import { Botao } from "@/components/ui/Botao";
 import { Drawer } from "@/components/ui/Gaveta";
@@ -28,6 +30,7 @@ function dismissedToday(): boolean {
  * Não trava o app (a loja libera a versão aos poucos), aparece no máximo uma vez por dia e espera outra folha fechar.
  */
 export function StoreUpdateNotice() {
+  const t = useTranslations("ui");
   const [open, setOpen] = useState(false);
   const openRef = useRef(false);
   const side = useSheetSide();
@@ -84,9 +87,9 @@ export function StoreUpdateNotice() {
           <SidePanelClose />
           <div className={SHEET_SCROLL}>
             <Mascot mood="happy" size={72} className="mx-auto" />
-            <Drawer.Title className="pt-2 text-center text-xl font-bold">Atualize o Bubbly</Drawer.Title>
+            <Drawer.Title className="pt-2 text-center text-xl font-bold">{t("app.atualizeTitulo")}</Drawer.Title>
             <Drawer.Description className="pb-4 text-center text-sm font-semibold text-muted">
-              Tem uma versão nova na Play Store. Leva um minuto e seus dados continuam aqui.
+              {t("app.atualizeTexto")}
             </Drawer.Description>
             <div className="grid gap-2">
               <Botao
@@ -96,10 +99,10 @@ export function StoreUpdateNotice() {
                 href={PLAY_STORE_URL}
                 className="flex min-h-12 items-center justify-center rounded-full bg-primary px-5 font-bold text-on-primary"
               >
-                Atualizar
+                {t("app.atualizar")}
               </Botao>
               <button type="button" onClick={later} className="min-h-11 px-4 text-sm font-bold text-muted">
-                Agora não
+                {t("app.agoraNao")}
               </button>
             </div>
           </div>

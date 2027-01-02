@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { fmtPlanDay } from "@/features/billing/ui/status-line";
 import { TopBanner } from "./TopBanner";
 
@@ -15,6 +16,7 @@ export function ReadOnlyBanner({
   cta?: "Reativar" | "Assinar" | null;
   iosStore?: boolean;
 }) {
-  const text = until ? `Conta só para consulta até ${fmtPlanDay(until)}.` : "Conta só para consulta.";
-  return <TopBanner text={text} cta={cta} icon="lock" iosStore={iosStore} />;
+  const t = useTranslations("ui.faixa");
+  const text = until ? t("soConsultaAte", { data: fmtPlanDay(until) }) : t("soConsulta");
+  return <TopBanner text={text} cta={cta ? t(cta === "Assinar" ? "assinar" : "reativar") : null} icon="lock" iosStore={iosStore} />;
 }

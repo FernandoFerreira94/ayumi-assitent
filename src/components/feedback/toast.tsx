@@ -4,12 +4,14 @@ import { lazy } from "react";
 import { toast, Toaster, type ExternalToast } from "sonner";
 import { Mascot } from "@/components/brand/Mascot";
 import { FEEDBACK_MOOD, type FeedbackKind, type FeedbackMood } from "@/components/brand/moods";
-import { messageFor, type ErrorCode } from "@/lib/errors";
+import { type ErrorCode } from "@/lib/errors";
 import { haptic } from "@/features/native/haptics";
 import { useGlass } from "@/features/glass/useGlass";
 import { contaAviso } from "./ultimo-aviso";
 import { getToastSink, type ToastPayload } from "./toast-sink";
 import { Reserva } from "@/components/ui/Reserva";
+import { agora } from "@/i18n/agora";
+import { errorNow } from "@/i18n/errorNow";
 
 // Pilha em vidro só com a chave da conta; até ela carregar, o aviso sai pelo Sonner
 const GlassToasts = lazy(() => import("./GlassToasts").then((m) => ({ default: m.GlassToasts })));
@@ -86,17 +88,17 @@ export const notify = {
       description,
       duration: 9000,
       mood: "success",
-      action: { label: "Como instalar", onClick: onAction },
+      action: { label: agora("ui")("comoInstalar"), onClick: onAction },
     }),
   /** Pergunta curta com botão de ação e um "Agora não" (ex.: salvar a ficha do atendimento). Some em 10 s. */
-  ask: (title: string, actionLabel: string, onAction: () => void, cancelLabel = "Agora não") =>
+  ask: (title: string, actionLabel: string, onAction: () => void, cancelLabel = agora("ui")("agoraNao")) =>
     show("info", title, {
       duration: 10000,
       action: { label: actionLabel, onClick: onAction },
       cancel: { label: cancelLabel, onClick: () => {} },
     }),
   error: (code: ErrorCode | undefined, retry?: () => void) =>
-    show("error", messageFor(code), retry ? { action: { label: "Tentar de novo", onClick: retry } } : undefined),
+    show("error", errorNow(code), retry ? { action: { label: agora("ui")("tentarDeNovo"), onClick: retry } } : undefined),
   /** Falha explicada na hora, com texto próprio, sem código de erro do servidor. */
   problem: (title: string, description?: string) => show("error", title, { description }),
   /** Ação já feita, com Desfazer por 6 s. "warning" para o que a pessoa pode estranhar (cancelar, faltou). */
@@ -106,5 +108,5 @@ export const notify = {
     description?: string,
     kind: "success" | "warning" = "success",
     mood?: FeedbackMood,
-  ) => show(kind, title, { description, duration: 6000, mood, action: { label: "Desfazer", onClick: undo } }),
+  ) => show(kind, title, { description, duration: 6000, mood, action: { label: agora("ui")("desfazer"), onClick: undo } }),
 };

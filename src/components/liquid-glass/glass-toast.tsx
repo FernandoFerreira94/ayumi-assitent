@@ -35,6 +35,7 @@
 // every surface that opens over the page. Needs @ui-sdk/core and @ui-sdk/react.
 // Without WebGL2 it is a plain frosted panel and the page stays still.
 // COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
+import { useTranslations } from "next-intl";
 
 import { Toast, ToastAction, ToastClose, ToastDescription, ToastRegion, ToastTitle, toast as pageToaster, type ToastData, type ToastItem, type ToastRegionProps } from '@ui-sdk/react/toast'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FocusEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
@@ -310,6 +311,7 @@ function useOneStand(toaster: typeof pageToaster, place: string) {
  * edge (the top right corner), or on the side and the end you give it.
  */
 export function GlassToaster({ children, gather = true, offset = 16, title, labels, tint = TINT, blur = BLUR, optics, className = '', side = 'top', align = 'end', expanded = false, toaster, ...rest }: GlassToasterProps) {
+  const t = useTranslations("ui");
   const moved = useFollow()
   useOneStand(toaster ?? pageToaster, `${side} ${align}`)
   // The stack is a pile until it is pressed, then a list until it is told to show less.
@@ -444,8 +446,8 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
             side={side}
             lift={lift}
             title={title}
-            less={expanded ? undefined : (labels?.less ?? 'Mostrar menos')}
-            clear={labels?.clear ?? 'Limpar'}
+            less={expanded ? undefined : (labels?.less ?? t("kit.mostrarMenos"))}
+            clear={labels?.clear ?? t("kit.limpar")}
             moved={moved}
             onLess={() => setListed(false)}
             // (The list stays a list while its toasts go: it closes once they have.)
@@ -731,9 +733,10 @@ export function GlassToastClose({ className = '', ...rest }: { className?: strin
  * It is gone the moment the toast begins to leave.
  */
 function ToastCorner() {
+  const t = useTranslations("ui");
   return (
     <ToastClose
-      aria-label="Fechar"
+      aria-label={t("kit.fechar")}
       className="absolute -top-1.5 -left-1.5 z-[1] grid size-5.5 cursor-pointer place-items-center rounded-full bg-white text-neutral-600 opacity-0 shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_2px_6px_rgb(0_0_0/0.12)] outline-none transition-[opacity,scale] duration-150 group-hover/toast:opacity-100 group-focus-visible/toast:opacity-100 group-has-[:focus-visible]/toast:opacity-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.92] motion-reduce:active:scale-100 group-[:not([data-front])]/toast:[visibility:var(--glass-toast-behind)] group-data-[ending-style]/toast:invisible! group-data-[glass-tone=dark]/toast:bg-neutral-800 group-data-[glass-tone=dark]/toast:text-neutral-300 group-data-[glass-tone=dark]/toast:shadow-[0_0_0_0.5px_rgb(255_255_255/0.2),0_2px_6px_rgb(0_0_0/0.3)] group-data-[glass-tone=dark]/toast:hover:text-white [@media(hover:none)]:opacity-100"
     >
       <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" className="pointer-events-none size-2.5">

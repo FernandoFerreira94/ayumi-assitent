@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { formatDuration } from "@/features/services/catalog";
 import { useGlass } from "@/features/glass/useGlass";
 import { Contador } from "./Contador";
@@ -57,8 +58,9 @@ export function Quantidade({
 export function Duracao({ minutes }: { minutes: number }) {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
+  const t = useTranslations("ui");
   if (!useGlass()) return formatDuration(minutes);
-  if (!h) return <><Contador value={m}>{m}</Contador> min</>;
+  if (!h) return <><Contador value={m}>{m}</Contador> {t("minutos")}</>;
   return (
     <>
       <Contador value={h}>{h}</Contador>h

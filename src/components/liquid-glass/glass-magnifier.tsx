@@ -5,6 +5,7 @@
 //   <GlassMagnifier zoom={2}><img src="/mapa.png" alt="…" /></GlassMagnifier>
 //
 // A lente aumenta a página de verdade (WebGL2). Sem WebGL2 ela vira só um aro: o conteúdo continua legível.
+import { useTranslations } from "next-intl";
 
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
@@ -24,7 +25,9 @@ export type GlassMagnifierProps = {
   className?: string
 }
 
-export function GlassMagnifier({ children, zoom = 1.8, size = 120, defaultPosition = { x: 0.5, y: 0.5 }, label = 'Lupa', className = '' }: GlassMagnifierProps) {
+export function GlassMagnifier({ children, zoom = 1.8, size = 120, defaultPosition = { x: 0.5, y: 0.5 }, label: given, className = '' }: GlassMagnifierProps) {
+  const t = useTranslations("ui");
+  const label = given ?? t("kit.lupa");
   const rootRef = useRef<HTMLDivElement>(null)
   const lensRef = useRef<HTMLButtonElement>(null)
   const id = useId()
@@ -81,7 +84,7 @@ export function GlassMagnifier({ children, zoom = 1.8, size = 120, defaultPositi
         <GlassLayer tint={0} pull={false} optics={optics} />
       </button>
       <span id={id} className="sr-only">
-        Arraste ou use as setas do teclado para mover.
+        {t("kit.moverLupa")}
       </span>
     </div>
   )

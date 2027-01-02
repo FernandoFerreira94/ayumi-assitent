@@ -5,6 +5,7 @@ import { Drawer } from "@/components/ui/Gaveta";
 import { useGlass } from "@/features/glass/useGlass";
 import { useIsWide } from "@/lib/use-media";
 import { Vidro } from "./Vidro";
+import { useTranslations } from "next-intl";
 
 export type SheetSide = "bottom" | "right";
 
@@ -48,10 +49,11 @@ const FOCO = "focus-visible:outline-2 focus-visible:outline-primary";
 
 /** O X de vidro da prancha 14, para a folha que não fecha pelo `SidePanelClose`. Só em tela que já conferiu `useGlass()`. */
 export function FecharVidro({ onClose, className }: { onClose: () => void; className: string }) {
+  const t = useTranslations("ui");
   return (
     <button
       type="button"
-      aria-label="Fechar"
+      aria-label={t("fechar")}
       onClick={onClose}
       data-glass-host=""
       className={`vidro vidro-claro folha-x grid size-11 shrink-0 place-content-center rounded-full ${FOCO} ${className}`}
@@ -65,10 +67,11 @@ export function FecharVidro({ onClose, className }: { onClose: () => void; class
 /** No painel lateral não há "puxar para baixo": botão Fechar visível. Esc também fecha (vaul). No Liquid Glass o X aparece
     também na folha do celular (prancha 14). */
 export function SidePanelClose() {
+  const t = useTranslations("ui");
   const glass = useGlass();
   return (
     <Drawer.Close
-      aria-label="Fechar"
+      aria-label={t("fechar")}
       data-glass-host={glass ? "" : undefined}
       className={`right-4 top-[max(env(safe-area-inset-top),16px)] size-11 place-content-center rounded-full ${FOCO} ${
         glass ? "vidro vidro-claro folha-x absolute! grid max-md:top-3" : "absolute hidden text-muted md:grid"

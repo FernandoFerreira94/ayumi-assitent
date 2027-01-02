@@ -9,6 +9,7 @@ import { GlassFill, useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { LoadingRegion, Skeleton } from "@/components/ui/Skeleton";
 import { useArmado } from "@/lib/use-armado";
+import { useTranslations } from "next-intl";
 
 export type Linha = { label: string; value: string; antes?: string };
 export type Item = { id: string; titulo: string; detalhe: string; valor?: string };
@@ -57,6 +58,7 @@ const BTN = "flex min-h-13 items-center justify-center gap-2 rounded-full px-5 t
  * resto rola no meio, para nada sair da tela em aparelho baixo ou com fonte ampliada.
  */
 export function Conferencia(props: Props) {
+  const t = useTranslations("ui");
   const { open, nested = false, estado = "ready", ocupado = false, onBack } = props;
   const side = useSheetSide();
   // No celular a folha fica solta das bordas, em vidro. No computador segue no painel ao lado
@@ -87,7 +89,7 @@ export function Conferencia(props: Props) {
         >
           {glass ? <GlassFill kind="clear" parado /> : null}
           {glass ? (
-            <button type="button" aria-label="Fechar" disabled={ocupado} onClick={onBack} className="folha-solta-x">
+            <button type="button" aria-label={t("fechar")} disabled={ocupado} onClick={onBack} className="folha-solta-x">
               <Icon name="close" size={18} />
             </button>
           ) : (
@@ -133,7 +135,7 @@ function Corpo({
   voltar,
   titulo,
   estado = "ready",
-  erro = "Não deu para carregar. Tente de novo.",
+  erro,
   aviso,
   linhas = [],
   itens = [],
@@ -153,6 +155,7 @@ function Corpo({
   armado: () => boolean;
   voltar: Ref<HTMLButtonElement>;
 }) {
+  const t = useTranslations("ui");
   const [marcada, setMarcada] = useState(false);
   const pronta = estado === "ready";
   // Caixa que sumiu depois de marcada não pode mandar mensagem
@@ -172,7 +175,7 @@ function Corpo({
       {/* A rolagem fica num filho: o vaul põe touch-action: none na folha e, se ela mesma rolar, o iPhone trava */}
       <div
         role="region"
-        aria-label="Resumo"
+        aria-label={t("resumo")}
         tabIndex={0}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain"
       >
@@ -198,7 +201,7 @@ function Corpo({
 
         {pronta && itens.length > 0 ? (
           // Altura própria: os efeitos aparecem logo depois da lista, não no fim de 50 itens
-          <ul aria-label="Itens" tabIndex={0} className="max-h-[35dvh] space-y-2 overflow-y-auto">
+          <ul aria-label={t("itens")} tabIndex={0} className="max-h-[35dvh] space-y-2 overflow-y-auto">
             {itens.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-soft px-4 py-2">
                 <span className="min-w-0">
@@ -214,7 +217,7 @@ function Corpo({
         <Descricao folha={folha}>
           <div className="grid gap-2">
             {estado === "loading" ? (
-              <LoadingRegion label="Carregando o resumo">
+              <LoadingRegion label={t("carregandoResumo")}>
                 <div className="grid gap-2">
                   <Skeleton className="h-5 w-full rounded-xl" />
                   <Skeleton className="h-13 w-full rounded-2xl" />
@@ -277,7 +280,7 @@ function Corpo({
             )
           ) : onRetry ? (
             <Botao key="tentar" type="button" onClick={onRetry} className={`${BTN} btn-tint`}>
-              Tentar de novo
+              {t("tentarDeNovo")}
             </Botao>
           ) : null}
           <button
@@ -289,7 +292,7 @@ function Corpo({
             onClick={onBack}
             className={`${BTN} min-h-11 text-primary-text`}
           >
-            Voltar
+            {t("voltar")}
           </button>
         </div>
       </div>

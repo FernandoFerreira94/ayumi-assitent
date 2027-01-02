@@ -9,6 +9,7 @@ import { GlassButton } from "@/components/liquid-glass/glass-button";
 import GlassCodeInput from "@/components/liquid-glass/glass-code-input";
 import { GlassIcon } from "@/components/liquid-glass/glass-kit";
 import { useMediaQuery } from "@/lib/use-media";
+import { useTranslations } from "next-intl";
 
 const TOTAL = 6;
 const TECLAS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;
@@ -36,6 +37,7 @@ export default function TecladoCodigo({
   onComplete: (code: string) => void;
   disabled: boolean;
 }) {
+  const t = useTranslations("ui");
   const dedo = useMediaQuery("(pointer: coarse)");
   const colar = useSyncExternalStore(
     () => () => {},
@@ -97,7 +99,7 @@ export default function TecladoCodigo({
         />
       </div>
       {dedo ? (
-        <div role="group" aria-label="Teclado do código" className="grid grid-cols-3 gap-3 justify-self-center">
+        <div role="group" aria-label={t("tecladoCodigo")} className="grid grid-cols-3 gap-3 justify-self-center">
           {TECLAS.map(digito)}
           {colar ? (
             <GlassButton
@@ -107,7 +109,7 @@ export default function TecladoCodigo({
               onClick={() => void cola()}
               className={`${tecla} text-sm! font-bold!`}
             >
-              Colar
+              {t("colar")}
             </GlassButton>
           ) : (
             <span />
@@ -116,7 +118,7 @@ export default function TecladoCodigo({
           <GlassButton
             tint={0.86}
             pull={false}
-            aria-label="Apagar"
+            aria-label={t("apagar")}
             disabled={disabled || !value}
             onClick={() => escreve(atual.current.slice(0, -1))}
             className={tecla}

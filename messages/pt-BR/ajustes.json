@@ -109,5 +109,11 @@
     "rotulo": "Documentos legais",
     "privacidade": "Política de privacidade",
     "termos": "Termos"
+  },
+  "conexao": {
+    "google": "Google Agenda",
+    "iphone": "Calendário do iPhone",
+    "notificacao": "Notificação",
+    "localizacao": "Localização"
   }
 }

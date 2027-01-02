@@ -115,7 +115,7 @@ export function useGlassCap({
 export function Checkbox({
   checked = true,
   onChange,
-  label = 'Lembrar deste aparelho',
+  label = 'Lembrar deste aparelho', // i18n-ok: padrão do kit; quem usa passa o texto traduzido
   description,
   theme,
   color,

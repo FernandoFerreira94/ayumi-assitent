@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { useState, useSyncExternalStore } from "react";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
@@ -29,6 +31,7 @@ const noop = () => () => {};
 
 /** Contas que já existiam: pergunta uma vez por aparelho se quer ligar o bloqueio. Só no app da loja. */
 export function LockInvite() {
+  const t = useTranslations("ui");
   const side = useSheetSide();
   const status = useLockStatus();
   const seen = useSyncExternalStore(noop, seenBefore, () => true);
@@ -74,9 +77,9 @@ export function LockInvite() {
           <div className={SHEET_SCROLL}>
             <div className="grid justify-items-center gap-2 pt-2 text-center">
               <IconTile name="lock" tint="lavender" size="lg" />
-              <Drawer.Title className="text-xl font-bold">Proteger o app</Drawer.Title>
+              <Drawer.Title className="text-xl font-bold">{t("app.protegerTitulo")}</Drawer.Title>
               <Drawer.Description className="text-balance text-sm font-semibold text-muted">
-                O celular confirma que é você ao abrir o app e antes de cancelar ou excluir. Dá para mudar em Ajustes.
+                {t("app.protegerTexto")}
               </Drawer.Description>
             </div>
             <div className="grid gap-2 pt-4">
@@ -84,7 +87,7 @@ export function LockInvite() {
                 {lockButtonLabel(status.kind)}
               </Botao>
               <button type="button" onClick={close} className="min-h-11 rounded-full text-sm font-bold text-primary-text">
-                Agora não
+                {t("app.agoraNao")}
               </button>
             </div>
           </div>
