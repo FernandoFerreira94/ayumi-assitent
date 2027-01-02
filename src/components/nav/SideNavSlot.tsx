@@ -16,6 +16,7 @@ async function SideNavWithData() {
       role={m.role}
       activePros={m.activePros}
       ownsOffers={m.ownsOffers}
+      conversa={m.duet}
       studioName={m.studioName}
       userName={m.userName}
       pendencias={m.pendencias}

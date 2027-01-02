@@ -16,7 +16,7 @@ export type Hit = { item: SearchItem; ranges: { title: Range[]; subtitle: Range[
 export type SearchOptions = {
   items?: readonly SearchItem[];
   isOwner?: boolean;
-  flags?: { billing?: boolean };
+  flags?: { billing?: boolean; duet?: boolean };
   limit?: number;
   /** Erros de digitação aceitos em palavras de 4+ letras (padrão 1). */
   typos?: number;
@@ -114,7 +114,7 @@ export function searchCatalog(query: string, opts: SearchOptions = {}): Hit[] {
   const scored: { hit: Hit; score: number; order: number }[] = [];
   items.forEach((item, order) => {
     if (item.ownerOnly && !isOwner) return;
-    if (item.flag === "billing" && !flags.billing) return;
+    if (item.flag && !flags[item.flag]) return;
     const res = scoreItem(item, qWords, typos);
     if (res) scored.push({ ...res, order });
   });

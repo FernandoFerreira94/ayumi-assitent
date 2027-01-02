@@ -38,7 +38,7 @@
 - Chave: `modulo.tela.item`, em português sem acento (`login.entrada.criarConta`). Plural e variável em ICU, nunca frase montada com `+`.
 - Textos neutros, sem travessão. Inglês dos Estados Unidos, espanhol neutro com "tú".
 - Glossário: estabelecimento = business / negocio; cliente = client / cliente; serviço = service / servicio; agendamento = appointment / cita; sinal = deposit / anticipo; vaga = opening / hueco; expediente = working hours / horario; despesa = expense / gasto; Financeiro = Finances / Finanzas; lembrete = reminder / recordatorio; responsável = owner / responsable.
-- Migration só entra na main com o ok do Fernando.
+- Migration só entra na main com o ok do dono.
 
 ## Review Focus
 

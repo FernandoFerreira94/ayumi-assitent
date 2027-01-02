@@ -27,7 +27,8 @@
     "ajustes": "Ajustes",
     "ajustes_plano": "Meu plano",
     "ajustes_suporte": "Ajuda e suporte",
-    "admin": "Admin"
+    "admin": "Admin",
+    "conversa": "Conversa"
   },
   "dicas": {
     "agenda": "O dia de hoje num olhar: próximos clientes e resumo.",
@@ -48,7 +49,8 @@
     "pagamentos": "Cobranças recebidas e a receber.",
     "ajustes": "Seu perfil, horários, conexões e preferências.",
     "ajustes_plano": "O plano que você assina na Bubbly.",
-    "admin": "Assinaturas, receita e operação do Bubbly."
+    "admin": "Assinaturas, receita e operação do Bubbly.",
+    "conversa": "Peça para a Bubbly: agenda, horários livres, clientes e despesas."
   },
   "curto": {
     "caixa": "Caixa"

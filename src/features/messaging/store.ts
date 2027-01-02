@@ -121,6 +121,8 @@ export type Unread = {
   lastIntent: Intent | null;
   /** Escreveu algo além de cortesia depois da mensagem que deu a intenção. */
   followUp: boolean;
+  /** Quando chegou a última. */
+  lastAt?: Date;
 };
 
 /** Clientes com mensagem nova não lida, com a última recebida (para o sino). `scopeId`: só as clientes da profissional. */
@@ -149,6 +151,7 @@ export async function listUnread(tx: Tx, scopeId?: string): Promise<Unread[]> {
     };
     u.count++;
     u.lastBody = r.body;
+    u.lastAt = r.createdAt;
     if (r.intent) {
       u.lastIntent = r.intent as Intent;
       u.followUp = false;

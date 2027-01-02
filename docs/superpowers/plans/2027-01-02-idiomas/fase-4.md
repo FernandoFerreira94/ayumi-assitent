@@ -13,4 +13,4 @@
 ## PR 3: apps das lojas
 - [ ] iPhone: `InfoPlist.strings` em `pt-BR`, `en` e `es` para os textos de localização, rosto e contatos; `CFBundleLocalizations`. Android: `values-en` e `values-es`.
 - [ ] Siri e widget: textos pelo idioma do aparelho.
-- [ ] Ficha das lojas nos três idiomas. Exige versão nova do app: só enviar depois da resposta da Apple sobre a migração da conta, com o ok do Fernando.
+- [ ] Ficha das lojas nos três idiomas. Exige versão nova do app: só enviar depois da resposta da Apple sobre a migração da conta, com o ok do dono.

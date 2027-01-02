@@ -3,6 +3,7 @@
  * em qualquer lugar. Cada nav embrulha no próprio <svg> (tamanho e espessura dele).
  */
 export const NAV_ICONS = {
+  conversa: <path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19Z" />,
   ajuda: (
     <>
       <circle cx="12" cy="12" r="9" />

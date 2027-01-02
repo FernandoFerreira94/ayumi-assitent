@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Pergunta } from "@/components/ui/Pergunta";
+import { apagarConversas } from "@/features/conversa/guardado";
 import { useGlass } from "@/features/glass/useGlass";
 import { unlinkDeviceOnSignOut } from "@/features/native/device-link";
 import { resetLock } from "@/features/native/lock";
@@ -27,6 +28,7 @@ export async function signOutAndReload(): Promise<boolean> {
   }
   // Só depois de sair de verdade: se a saída falha, a conta segue aberta e protegida
   await resetLock();
+  apagarConversas();
   window.location.replace("/login");
   return true;
 }

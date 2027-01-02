@@ -26,7 +26,7 @@ export function balao(chave: string, target: string, advance: TourStep["advance"
 }
 
 export const TOUR_STEPS: TourStep[] = [
-  balao("inicio", '.tabbar, [data-tour="sidenav"]'),
+  balao("inicio", '.tabbar, .duet-nav, [data-tour="sidenav"]'),
   // O botão do menu muda de nome com o idioma
   balao("resto", 'button[aria-label^="Abrir menu"], button[aria-label^="Open menu"], button[aria-label^="Abrir menú"], [data-tour="sidenav"] a[href="/ajustes"]'),
 ];

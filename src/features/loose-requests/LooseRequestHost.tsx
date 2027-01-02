@@ -65,7 +65,8 @@ export function LooseRequestHost() {
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [load]);
 
-  const item = queue[0];
+  // Na conversa com a Bubbly o mesmo pedido já está num cartão, com as ações
+  const item = pathname === "/conversa" ? undefined : queue[0];
   useEffect(() => {
     if (item && !ref.current?.open) ref.current?.showModal();
     if (!item && ref.current?.open) ref.current.close();

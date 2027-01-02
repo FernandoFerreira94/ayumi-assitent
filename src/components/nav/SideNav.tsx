@@ -60,6 +60,7 @@ export function SideNav({
   role = "owner",
   activePros = 1,
   ownsOffers = false,
+  conversa = false,
   studioName,
   userName = null,
   userEmail = null,
@@ -78,6 +79,8 @@ export function SideNav({
   activePros?: number;
   /** Profissional com a chave de criar ofertas: mostra Planos. */
   ownsOffers?: boolean;
+  /** A conta tem a conversa com a Bubbly. */
+  conversa?: boolean;
   studioName: string | null;
   /** Nome de quem está logado, embaixo de "bubbly". Vazio = linha some. */
   userName?: string | null;
@@ -185,7 +188,7 @@ export function SideNav({
     </li>
   );
 
-  const secoes = navFor(role, activePros, ownsOffers);
+  const secoes = navFor(role, activePros, ownsOffers, conversa);
   const grupos = secoes.map((g) => (
     // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
     // dos formulários (getByLabel). O título fica como texto lido antes da lista.

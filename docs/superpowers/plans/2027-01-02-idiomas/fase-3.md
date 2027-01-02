@@ -35,6 +35,6 @@ expect(parseIntent("no canceles", false, "es")).toBeNull();
 ## PR 4: número oficial
 **Files:** `src/features/messaging/{meta-templates,gupshup-templates,templates}.ts` e a sincronização.
 - [ ] Um modelo por idioma (`pt_BR`, `en`, `es`), enviado para aprovação. Enquanto o do idioma não estiver aprovado, sai o de português.
-- [ ] Conferir na documentação atual da Meta e da Gupshup os códigos de idioma e o custo antes de enviar. Envio para aprovação é ação externa: só com o ok do Fernando.
+- [ ] Conferir na documentação atual da Meta e da Gupshup os códigos de idioma e o custo antes de enviar. Envio para aprovação é ação externa: só com o ok do dono.
 
 A Agenda automática (IA que marca sozinha) responde no idioma do cliente só depois de passar na avaliação por idioma. Até lá, cliente em `en` ou `es` vai para atendimento da pessoa.

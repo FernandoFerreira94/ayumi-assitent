@@ -21,7 +21,7 @@ export function PendenciasBoard({ total, blocks }: { total: number; blocks: Bloc
 
   return (
     <div className="grid grid-cols-1 gap-5">
-      <div role="group" aria-label="Pendências de qual profissional" className="flex gap-2 overflow-x-auto pb-1">
+      <div data-keep-open="" role="group" aria-label="Pendências de qual profissional" className="flex gap-2 overflow-x-auto pb-1">
         {glass ? (
           <ChipVidro on={current === null} onClick={() => setSelected(null)}>
             Todos <span className="text-xs">{total}</span>

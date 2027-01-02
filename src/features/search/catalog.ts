@@ -18,7 +18,7 @@ export type SearchItem = {
   /** Só o dono vê (passa a valer no plano Empresa; hoje todo mundo é dono). */
   ownerOnly?: boolean;
   /** Só aparece com a flag ligada. */
-  flag?: "billing";
+  flag?: "billing" | "duet";
 };
 
 /** Os 3 do estado vazio da busca. */
@@ -62,6 +62,17 @@ export const CATALOG: readonly SearchItem[] = [
   },
 
   // Telas do menu
+  {
+    id: "conversa",
+    title: "Conversa",
+    subtitle: "Pedir para a Bubbly e ver as novidades",
+    path: "Menu › Conversa",
+    icon: "chat",
+    tint: "lavender",
+    keywords: ["bubbly", "assistente", "falar", "perguntar", "pedir", "novidades", "chat"],
+    target: { href: "/conversa" },
+    flag: "duet",
+  },
   {
     id: "painel",
     title: "Painel",

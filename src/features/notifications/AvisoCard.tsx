@@ -44,6 +44,8 @@ const ICON: Record<AcaoId, React.ComponentProps<typeof Icon>["name"]> = {
   oferecer: "message",
   agendar: "calendar",
   ir: "chevronRight",
+  atendido: "check",
+  faltou: "userX",
   desfazer: "undo",
 };
 
@@ -68,6 +70,7 @@ export function AvisoCard({
   onPausar,
   onResolved,
   onUndone,
+  sugestao,
 }: {
   aviso: Aviso;
   open: boolean;
@@ -83,6 +86,8 @@ export function AvisoCard({
   onPausar: (aberta: boolean) => void;
   onResolved: (texto: string, desfaz?: Desfazer) => void;
   onUndone: () => void;
+  /** Na conversa, o que a Bubbly sugere fazer */
+  sugestao?: (detail: AvisoDetail | null) => string;
 }) {
   const router = useRouter();
   const ref = useRef<HTMLLIElement>(null);
@@ -165,6 +170,15 @@ export function AvisoCard({
       return null;
     });
 
+  const fechar = (id: "atendido" | "faltou") =>
+    void run(id, async () => {
+      const res = await orOffline(updateStatus(a!.id, id === "atendido" ? "done" : "no_show", false));
+      if (!res.ok) return res.code;
+      warnSync(res.data.sync);
+      done(id === "atendido" ? "Atendimento concluído" : "Marcado como falta", restore(a!.id, a!.status));
+      return null;
+    });
+
   const pedir = () =>
     void run("pedir", async () => {
       const res = await orOffline(sendAppointmentMessageAction(a!.id, "confirm"));
@@ -221,6 +235,7 @@ export function AvisoCard({
     setError(null);
     if (id === "confirmar") return confirmar();
     if (id === "pedir") return pedir();
+    if (id === "atendido" || id === "faltou") return fechar(id);
     if (id === "cancelar" || id === "recusar" || id === "aceitar") return setEtapa(id);
     if (id === "remarcar" || id === "escolher") return setEtapa("remarcar");
     if (id === "aprovar" || id === "oferecer" || id === "agendar" || id === "ir" || id === "whatsapp") return onFolha(id);
@@ -434,6 +449,7 @@ export function AvisoCard({
             ))}
           </dl>
         ) : null}
+        {sugestao && (!needsDetail || detail) ? <p className="nt-sugestao">{sugestao(detail)}</p> : null}
         {acoes.principal ? (
           <Botao
             type="button"

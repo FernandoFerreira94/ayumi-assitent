@@ -18,6 +18,7 @@ export const test = base.extend<{
   pilula: boolean;
   studioAddress: string;
   plano: "individual" | "empresa";
+  conta: string;
 }>({
   // A maioria dos testes já entra com a entrada e o tour vistos; o spec do tour liga com test.use({ tourDone: false })
   tourDone: [true, { option: true }],
@@ -32,12 +33,15 @@ export const test = base.extend<{
   studioAddress: ["", { option: true }],
   // A vaga segue o plano da conta (Individual = 1 pessoa): os testes de equipe partem do Empresa; equipe.spec testa o Individual
   plano: ["empresa", { option: true }],
-  context: async ({ context, tourDone, pageToursDone, entradaFeita, perfilSalao, pilula, studioAddress, plano }, use) => {
+  // Login de id fixo (contas com chave, como DUET): recomeça do zero a cada teste; o arquivo roda um teste por vez
+  conta: ["", { option: true }],
+  context: async ({ context, conta, tourDone, pageToursDone, entradaFeita, perfilSalao, pilula, studioAddress, plano }, use) => {
     if (!pilula) await semPilula(context);
     const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
-    const uid = randomUUID();
+    const uid = conta || randomUUID();
     const token = randomUUID().replace(/-/g, "");
-    await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'E2E', ${uid + "@e2e.test"}, true)`;
+    await sql`insert into "user" (id, name, email, "emailVerified") values (${uid}, 'E2E', ${uid + "@e2e.test"}, true) on conflict (id) do nothing`;
+    if (conta) await sql`delete from tenants where id in (select tenant_id from memberships where user_id = ${uid})`;
     await sql`insert into session (id, "expiresAt", token, "userId") values (${randomUUID()}, now() + interval '1 day', ${token}, ${uid})`;
     const p = perfilSalao ? perfilCompleto("E2E") : { ownerName: null, businessPhone: null, segments: [] };
     const [{ id: tid }] = studioAddress

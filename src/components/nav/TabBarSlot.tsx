@@ -4,7 +4,9 @@ import { TabBar } from "./TabBar";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 
 async function TabBarWithRole() {
-  const { role } = await getMenuData();
+  const { role, duet } = await getMenuData();
+  // Casca do Duet: a barra dela toma este lugar (features/duet/Barra)
+  if (duet) return null;
   return (
     <LocaleProvider>
       <TabBar role={role} />

@@ -107,9 +107,9 @@ export async function listNoReplies(
   tx: Tx,
   now: Date,
   professionalId?: string,
-): Promise<{ id: string; clientId: string; clientName: string; time: string; startsAt: Date }[]> {
-  const rows = await tx.execute<{ id: string; client_id: string; client: string; starts_at: Date }>(sql`
-    select a.id, a.client_id, a.starts_at, cl.name as client
+): Promise<{ id: string; clientId: string; clientName: string; time: string; startsAt: Date; noReplyAt: Date | null }[]> {
+  const rows = await tx.execute<{ id: string; client_id: string; client: string; starts_at: Date; no_reply_at: Date | null }>(sql`
+    select a.id, a.client_id, a.starts_at, a.no_reply_at, cl.name as client
     from appointments a join clients cl on cl.id = a.client_id
     where ${IS_NO_REPLY} and a.reply_at is null and a.status = 'pending_confirmation'
       and a.awaiting_owner = false
@@ -123,5 +123,6 @@ export async function listNoReplies(
     clientName: r.client,
     time: formatTime(new Date(r.starts_at)),
     startsAt: new Date(r.starts_at),
+    noReplyAt: r.no_reply_at ? new Date(r.no_reply_at) : null,
   }));
 }

@@ -12,6 +12,15 @@ import { PushResync } from "@/features/push/PushResync";
 import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
+import { BarraSlot } from "@/features/duet/BarraSlot";
+import { AoVivo } from "@/features/conversa/AoVivo";
+import { DuetSync } from "@/features/duet/DuetSync";
+import { MenuSlot } from "@/features/duet/MenuSlot";
+import { MoverHost } from "@/features/duet/mover";
+import { Palco } from "@/features/duet/Palco";
+import { TopoSlot } from "@/features/duet/TopoSlot";
+import { duetEnabled } from "@/features/duet/flag";
+import "@/features/duet/duet.css";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { LocaleSync } from "@/i18n/LocaleSync";
@@ -144,6 +153,8 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {usage ? <UsageBanner view={usage} paysPlan={paysPlan} /> : null}
       {rows[0] ? <PushResync /> : null}
       <GlassSync on={glassEnabled(session.user.id)} preview={glassPreview(session.user.id)} />
+      <DuetSync on={duetEnabled(session.user.id)} />
+      {duetEnabled(session.user.id) ? <AoVivo /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <LocaleSync value={effectiveLocale(rows[0].locale, languagesEnabled(session.user.id))} /> : null}
       {rows[0] ? <BondSync initial={{ days: rows[0].bond_days, formal: rows[0].mascot_formal }} /> : null}
@@ -161,23 +172,35 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <OfflineBanner />
-      <div className="md:flex">
-        <SideNavSlot />
-        <div className="min-w-0 flex-1">
-          <Suspense
-            fallback={
-              <LoadingRegion label="Verificando seu acesso">
-                <Skeleton className="h-8 w-40" />
-                <Skeleton className="h-24 w-full" />
-              </LoadingRegion>
-            }
-          >
-            <AuthGate>{children}</AuthGate>
-          </Suspense>
+      <MenuSlot />
+      {/* Com o menu do Duet aberto, a página, o topo e a barra recuam juntos; fechado, é só um invólucro sem estilo */}
+      <Palco
+        casca={
+          <>
+            <TopoSlot />
+            <BarraSlot />
+          </>
+        }
+      >
+        <div className="md:flex">
+          <SideNavSlot />
+          <div className="min-w-0 flex-1">
+            <Suspense
+              fallback={
+                <LoadingRegion label="Verificando seu acesso">
+                  <Skeleton className="h-8 w-40" />
+                  <Skeleton className="h-24 w-full" />
+                </LoadingRegion>
+              }
+            >
+              <AuthGate>{children}</AuthGate>
+            </Suspense>
+          </div>
         </div>
-      </div>
+      </Palco>
       <TabBarSlot />
       <NavHistory />
+      <MoverHost />
       <Suspense fallback={null}>
         <Shortcuts />
       </Suspense>

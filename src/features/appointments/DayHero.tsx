@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useBond } from "@/components/brand/bond-store";
 import { diaDe, humorAgora } from "@/components/brand/humor";
 import { Mascot } from "@/components/brand/Mascot";
@@ -14,6 +14,8 @@ import { Dica } from "@/components/ui/Dica";
 import { GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { seguirVidro } from "@/components/ui/seguirVidro";
+import { falar, repouso, useToqueNoMascote } from "@/features/duet/mascote";
+import { useDuet } from "@/features/duet/useDuet";
 import { useGlass } from "@/features/glass/useGlass";
 import { setValuesHidden, useValuesHidden } from "@/features/finance/hide-values";
 import { formatBRL, todayStr } from "@/lib/dates";
@@ -118,9 +120,37 @@ export function DayHero({
   const vestido = !!roupa || (hora !== null && !!seasonOn(todayStr()));
   const objeto = vestido && humor.objeto !== "cobertor" && humor.objeto !== "moeda" ? undefined : humor.objeto;
 
+  // Casca do Duet: quem mostra a cara e a fala é o mascote do topo; aqui ficam só os ganhos
+  const duet = useDuet();
+  const proxima = useRef(0);
+  const falas = useRef(lines);
+  useEffect(() => {
+    falas.current = lines;
+  });
+  useEffect(() => {
+    if (duet) repouso({ mood: humor.mood, objeto, weather: roupa });
+  }, [duet, humor.mood, objeto, roupa]);
+  const dizer = useCallback(() => {
+    const fala = falas.current[proxima.current++ % Math.max(falas.current.length, 1)];
+    if (fala) falar({ mood: "happy", texto: fala, ms: SHOW_MS });
+  }, []);
+  // Uma fala ao chegar; as outras saem ao tocar no mascote
+  useEffect(() => {
+    if (!duet) return;
+    const id = setTimeout(dizer, FIRST_MS);
+    return () => clearTimeout(id);
+  }, [duet, dizer]);
+  const tocou = useCallback(() => {
+    setHop((n) => n + 1);
+    setToques((n) => (n % 4) + 1);
+    dizer();
+  }, [dizer]);
+  useToqueNoMascote(duet ? tocou : null);
+
   // Ciclo: aparece, fica SHOW_MS, some, espera GAP_MS e volta com a próxima fala
   useEffect(() => {
     clearTimeout(timer.current);
+    if (duet) return;
     timer.current = setTimeout(
       () => {
         if (shown) setShown(false);
@@ -132,10 +162,17 @@ export function DayHero({
       shown ? SHOW_MS : i === 0 ? FIRST_MS : GAP_MS,
     );
     return () => clearTimeout(timer.current);
-  }, [shown, i]);
+  }, [shown, i, duet]);
 
   // i começa em 1 na primeira fala: o resumo do dia
   const line = lines[(Math.max(i, 1) - 1) % lines.length];
+
+  if (duet)
+    return receivedCents !== null && forecastCents !== null ? (
+      <div className="mb-3 flex">
+        <DayEarnings isToday={isToday} receivedCents={receivedCents} forecastCents={forecastCents} glass={glass} />
+      </div>
+    ) : null;
 
   const mascot = (
     <button

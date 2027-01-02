@@ -128,7 +128,7 @@ async function runTenant(tenantId: string, port: MessagingPort, now: Date): Prom
 export async function listFailedBirthdays(
   tx: Tx,
   now: Date,
-): Promise<{ id: string; clientId: string; clientName: string }[]> {
+): Promise<{ id: string; clientId: string; clientName: string; at: Date }[]> {
   const year = Number(todayStr(now).slice(0, 4));
   const since = new Date(`${todayStr(now)}T00:00:00-03:00`);
   const rows = await tx
@@ -136,5 +136,5 @@ export async function listFailedBirthdays(
     .from(birthdaySends)
     .innerJoin(clients, eq(clients.id, birthdaySends.clientId))
     .where(and(eq(birthdaySends.status, "failed"), eq(birthdaySends.year, year)));
-  return rows.filter((r) => r.at >= since).map(({ id, clientId, clientName }) => ({ id, clientId, clientName }));
+  return rows.filter((r) => r.at >= since);
 }

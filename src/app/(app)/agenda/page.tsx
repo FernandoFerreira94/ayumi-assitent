@@ -13,6 +13,7 @@ import { DaySchedule } from "@/features/appointments/DaySchedule";
 import { DayHero } from "@/features/appointments/DayHero";
 import { AgendaTabs } from "@/features/dashboard/AgendaTabs";
 import { loadMascotFacts } from "@/features/dashboard/mascot-facts";
+import { duetEnabled } from "@/features/duet/flag";
 import { loadDrawer } from "@/features/dashboard/drawer";
 import { NextDrawer } from "@/features/dashboard/NextDrawer";
 import { BoxSkeleton, DeskKpis, DeskNext, DeskSide, DeskWeek } from "@/features/dashboard/Desk";
@@ -62,7 +63,8 @@ export default async function PainelPage({ searchParams }: PageProps<"/agenda">)
   const professionalId = ownAgendaId(me);
   // Gaveta dos próximos: só no celular, para o dia aberto (hoje ou outro) e o dia seguinte; o desktop já tem a caixa DeskNext.
   // Com 2+ profissionais: chips "Todas" + uma por profissional, abrindo na do filtro do Painel
-  const drawer = !desk
+  // No Duet a aba laranja, na casca, traz os próximos de qualquer tela
+  const drawer = !desk && !duetEnabled(userId)
     ? await withTenant(tenantId, (tx) => loadDrawer(tx, { rows, date, now: new Date(), scope, professionalId, seeMoney }))
     : null;
   const p = { tenantId, date, professionalId, seeMoney };

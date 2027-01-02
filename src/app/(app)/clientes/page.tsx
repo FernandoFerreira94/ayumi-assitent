@@ -202,7 +202,7 @@ export default async function ClientesPage({ searchParams }: PageProps<"/cliente
                   >
                     <h2
                       id={`letra-${g.letter === "#" ? "outros" : g.letter}`}
-                      className="sticky top-[max(env(safe-area-inset-top),6px)] z-10 -mx-1 mb-1.5 rounded-full bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] px-3 py-1 text-sm font-bold text-primary-text backdrop-blur-md"
+                      className="letra-pagina sticky top-[max(env(safe-area-inset-top),6px)] z-10 -mx-1 mb-1.5 rounded-full bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] px-3 py-1 text-sm font-bold text-primary-text backdrop-blur-md"
                     >
                       {g.letter}
                     </h2>

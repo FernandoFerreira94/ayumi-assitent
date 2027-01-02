@@ -11,6 +11,7 @@ import { KeyboardWatcher } from "@/components/system/KeyboardWatcher";
 import { NativeBridge } from "@/features/native/NativeBridge";
 import { StoreUpdateNotice } from "@/features/native/StoreUpdateNotice";
 import { SHARE_DESCRIPTION, shareMeta, siteUrl } from "@/lib/share-meta";
+import { duetGate } from "@/features/duet/aparelho";
 import { segmentGate } from "@/lib/segment-device";
 import { BaseMessages } from "@/i18n/ClientMessages";
 import { langGate } from "@/i18n/locales";
@@ -65,6 +66,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: mascotGate }} />
         {/* Aparelho de barbearia: ícone e manifesto do Topete ao instalar */}
         <script dangerouslySetInnerHTML={{ __html: segmentGate }} />
+        {/* Casca do Duet já na primeira pintura, no aparelho de quem tem a chave (o servidor confirma em DuetSync) */}
+        <script dangerouslySetInnerHTML={{ __html: duetGate }} />
         {/* Do login ao primeiro acesso o mascote anda de uma página à outra */}
         <script dangerouslySetInnerHTML={{ __html: passagemGate }} />
       </head>

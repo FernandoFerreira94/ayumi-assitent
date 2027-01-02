@@ -24,7 +24,8 @@ describe("barra de baixo com vidro", () => {
     media(null);
     setGlass(true);
     render(<TabBar />);
-    expect(await screen.findAllByTestId("vidro", {}, { timeout: 5000 })).toHaveLength(2);
+    // Cada vidro vem de um arquivo à parte: espera os dois, não só o primeiro que chegar
+    await vi.waitFor(() => expect(screen.getAllByTestId("vidro")).toHaveLength(2), 5000);
     expect(screen.getByRole("link", { name: "Painel" })).toHaveAttribute("href", "/agenda");
     expect(screen.getByRole("button", { name: "Criar" })).toBeInTheDocument();
   });

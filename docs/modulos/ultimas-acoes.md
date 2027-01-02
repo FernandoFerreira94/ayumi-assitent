@@ -67,3 +67,4 @@ No toque, o servidor confere tudo de novo: `UNDO_STALE` (dois toques ou dois apa
 
 ## Testes
 `tests/unit/recent-actions*.test.ts(x)`, `recent-pill.test.tsx`, `notifications-recent-tab.test.tsx`, `tests/db/recent-actions.test.ts`, `tests/db/recent-undo.test.ts` (resumo e selo), `tests/db/appointment-events.test.ts`, `tests/e2e/ultimas-acoes.spec.ts`.
+- No Duet ([conversa.md](conversa.md)) não há pílula: o balão do mascote conta a ação com Desfazer, que abre o resumo dela.

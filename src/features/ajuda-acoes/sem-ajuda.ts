@@ -11,6 +11,8 @@ export const SEM_AJUDA: readonly string[] = [
   "Mês anterior", "Próximo mês", "Semana anterior", "Próxima semana", "Ano anterior", "Próximo ano",
   "Mostrar a semana", "Mostrar o mês", "trocar mês", "Passo anterior", "Próximo passo", "Expandir menu lateral",
   "Recolher menu lateral",
+  // Casca do Duet: abre as abas ou o leque de criar, e brinca com o mascote
+  "Mostrar as abas", "Criar", "Falar com a Bubbly", "Mexer com a Bubbly",
   // Mostrar ou esconder
   "Mostrar menos", "Recolher", "Ver", "Ver todos", "Ver todas (", "Ver concluídos", "Ver período", "Ver horários",
   "Ver avisos", "Ver compras", "Anteriores (", "Esconder encerrados", "Mais", "Corrigir", "Ajustar", "Mudar", "Trocar",

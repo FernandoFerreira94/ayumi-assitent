@@ -8,6 +8,11 @@ vi.mock("@/db/client", () => ({ withTenant: vi.fn((_id: string, fn: (tx: unknown
 vi.mock("@/features/recent-actions/store", () => ({ loadRecentActions: vi.fn() }));
 vi.mock("@/lib/log", async (original) => ({ ...(await original<typeof import("@/lib/log")>()), log: vi.fn() }));
 
+const duet = vi.hoisted(() => ({ on: false }));
+vi.mock("@/features/duet/useDuet", () => ({ useDuet: () => duet.on }));
+const falar = vi.hoisted(() => vi.fn());
+vi.mock("@/features/duet/mascote", () => ({ falar }));
+
 const { RecentPill } = await import("@/features/recent-actions/RecentPill");
 const { RecentPillSlot } = await import("@/features/recent-actions/RecentPillSlot");
 const { requireTenant, isTenantReadOnly } = await import("@/lib/tenant");
@@ -39,6 +44,38 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 afterEach(() => vi.useRealTimers());
+
+describe("no Duet", () => {
+  beforeEach(() => void (duet.on = true));
+  afterEach(() => void (duet.on = false));
+
+  it("sem pílula: a Bubbly conta uma vez, e Desfazer abre o resumo da ação", async () => {
+    const um = await mount(<RecentPill action={action()} readOnly={false} />);
+    await tick(600);
+    expect(pill()).toBeNull();
+    expect(falar).toHaveBeenCalledTimes(1);
+    const fala = falar.mock.calls[0][0];
+    expect(fala).toMatchObject({ texto: "Marcou Ana", ms: 6000, acao: { rotulo: "Desfazer" } });
+    fala.acao.fazer();
+    expect(open).toHaveBeenCalledWith("e:1", true);
+    um.unmount();
+    await mount(<RecentPill action={action()} readOnly={false} />);
+    await tick(600);
+    expect(falar).toHaveBeenCalledTimes(1);
+  });
+
+  it("ação de antes não vira fala, nem a que já mostrou o próprio Desfazer", async () => {
+    await mount(<RecentPill action={action({ at: ago(1) })} readOnly={false} />);
+    await tick(600);
+    const aviso = document.body.appendChild(document.createElement("li"));
+    aviso.setAttribute("data-sonner-toast", "");
+    aviso.innerHTML = "<button>Desfazer</button>";
+    await mount(<RecentPill action={action({ id: "e:2" })} readOnly={false} />);
+    await tick(600);
+    aviso.remove();
+    expect(falar).not.toHaveBeenCalled();
+  });
+});
 
 describe("pílula", () => {
   it("mostra o primeiro nome e anuncia o nome completo", async () => {

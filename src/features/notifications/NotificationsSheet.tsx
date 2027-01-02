@@ -11,6 +11,7 @@ import { RecentTab } from "@/features/recent-actions/RecentTab";
 import { markAllAvisosRead, markClientAvisoRead } from "./actions";
 import { AvisoCard, type FolhaDoSino, type Resolvido } from "./AvisoCard";
 import type { Aviso } from "./core";
+import { keyOf, onSeenChange, readSeen, writeSeen } from "./lidos";
 import type { Desfazer } from "./Remarcar";
 import { useSinoPausa } from "./useSinoPausa";
 import type { ErrorCode } from "@/lib/errors";
@@ -22,30 +23,12 @@ import { OPEN_STAGES } from "@/features/waitlist/answer-rules";
 import { refusePublicBookingAction } from "@/features/public-booking/actions";
 import { ApproveSheet } from "@/features/public-booking/ApproveSheet";
 
-const READ_KEY = "mimo:avisos-lidos";
 const TAB_CLASS =
   "flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-full px-3 text-base font-bold text-muted transition-colors aria-selected:bg-primary aria-selected:text-on-primary aria-selected:shadow-sm";
 const TABS = [
   { id: "avisos", label: "Avisos" },
   { id: "feito", label: "O que eu fiz" },
 ] as const;
-
-/** Chave de um aviso. O título entra porque traz a contagem: se mudar, o aviso volta como novo. */
-const keyOf = (a: Aviso) => `${a.id}|${a.title}`;
-
-function readSeen(): string[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(READ_KEY) ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-function writeSeen(keys: string[]) {
-  try {
-    localStorage.setItem(READ_KEY, JSON.stringify(keys.slice(-60)));
-  } catch {}
-}
 
 /**
  * Sino em vidro que abre os avisos num diálogo no meio da tela. Tocar num aviso abre o card ali mesmo, com as
@@ -87,7 +70,9 @@ export function NotificationsSheet({ avisos }: { avisos: Aviso[] }) {
 
   // localStorage só existe no navegador: lê depois da hidratação, fora do corpo do efeito
   useEffect(() => {
-    void Promise.resolve().then(() => setSeen(readSeen()));
+    const ler = () => setSeen(readSeen());
+    void Promise.resolve().then(ler);
+    return onSeenChange(ler);
   }, []);
 
   // O aviso vem sempre do `avisos` atual: depois do router.refresh a folha enxerga a oferta e a fila novas

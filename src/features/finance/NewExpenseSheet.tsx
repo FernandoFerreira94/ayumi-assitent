@@ -34,6 +34,9 @@ export function NewExpenseSheet({
   recurring = false,
   categories,
   openFromUrl = false,
+  trigger = true,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   /** Dia sugerido para a despesa avulsa */
   date: string;
@@ -45,13 +48,19 @@ export function NewExpenseSheet({
   categories?: CustomCategoryRow[];
   /** Abre sozinha com `?abrir=despesa` (destino da busca) e tira o parâmetro da URL ao fechar. Só a instância principal da tela. */
   openFromUrl?: boolean;
+  /** Controlada de fora (+ da barra): `trigger={false}` com `open`/`onOpenChange`. */
+  trigger?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const side = useSheetSide();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const wantsOpen = params.get("abrir") === "despesa";
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const [amount, setAmount] = useState("");
   const [repeat, setRepeat] = useState(recurring);
   // Vale também com a tela já aberta: a busca navega para a mesma rota com o parâmetro novo
@@ -98,23 +107,25 @@ export function NewExpenseSheet({
         else clearUrl();
       }}
     >
-      <Botao
-        como={Drawer.Trigger}
-        className={
-          recurring
-            ? "btn-glass inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-primary-text"
-            : "btn-tint min-h-12 w-full rounded-full px-4 text-base font-bold"
-        }
-      >
-        {recurring ? (
-          <>
-            <Icon name="plus" size={18} />
-            Nova despesa fixa
-          </>
-        ) : (
-          "Lançar despesa"
-        )}
-      </Botao>
+      {trigger ? (
+        <Botao
+          como={Drawer.Trigger}
+          className={
+            recurring
+              ? "btn-glass inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-primary-text"
+              : "btn-tint min-h-12 w-full rounded-full px-4 text-base font-bold"
+          }
+        >
+          {recurring ? (
+            <>
+              <Icon name="plus" size={18} />
+              Nova despesa fixa
+            </>
+          ) : (
+            "Lançar despesa"
+          )}
+        </Botao>
+      ) : null}
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
         <Drawer.Content

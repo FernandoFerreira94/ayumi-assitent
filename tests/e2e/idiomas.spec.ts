@@ -49,6 +49,8 @@ test.describe("celular em espanhol", () => {
 
   test("conta nova vê Español marcado, continua e cai no assistente em espanhol", async ({ page, context }) => {
     await entrarComo(context, "e2e-idioma-nova", { entradaFeita: false });
+    test.slow();
+    await semVidro(page);
     await page.goto("/primeiro-acesso");
     await expect(page.getByRole("heading", { name: "¿En qué idioma hablamos?" })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
@@ -113,6 +115,8 @@ test.describe("primeiro acesso traduzido", () => {
 
   test("os passos saem em inglês, sem chave crua e sem rolagem lateral", async ({ page, context }) => {
     await entrarComo(context, "e2e-idioma-passos", { entradaFeita: false });
+    test.slow();
+    await semVidro(page);
     await page.goto("/primeiro-acesso");
     const semRolagem = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.getByRole("button", { name: "Continue", exact: true }).click();

@@ -27,7 +27,8 @@
     "ajustes": "Settings",
     "ajustes_plano": "My plan",
     "ajustes_suporte": "Help and support",
-    "admin": "Admin"
+    "admin": "Admin",
+    "conversa": "Chat"
   },
   "dicas": {
     "agenda": "Today at a glance: upcoming clients and summary.",
@@ -48,7 +49,8 @@
     "pagamentos": "Payments received and due.",
     "ajustes": "Your profile, hours, connections and preferences.",
     "ajustes_plano": "The plan you subscribe to on Bubbly.",
-    "admin": "Subscriptions, revenue and operation of Bubbly."
+    "admin": "Subscriptions, revenue and operation of Bubbly.",
+    "conversa": "Ask Bubbly: schedule, free times, clients and expenses."
   },
   "curto": {
     "caixa": "Register"
