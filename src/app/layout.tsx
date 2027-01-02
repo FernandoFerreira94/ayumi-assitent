@@ -74,13 +74,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <div className="status-fill" aria-hidden="true" />
         <Splash />
-        <BaseMessages>{children}</BaseMessages>
-        <AutoUpdate />
-        <AppToaster />
-        <ServiceWorkerRegister />
-        <KeyboardWatcher />
-        <NativeBridge />
-        <StoreUpdateNotice />
+        <BaseMessages>
+          {children}
+          <AutoUpdate />
+          <AppToaster />
+          <ServiceWorkerRegister />
+          <KeyboardWatcher />
+          <NativeBridge />
+          <StoreUpdateNotice />
+        </BaseMessages>
       </body>
     </html>
   );

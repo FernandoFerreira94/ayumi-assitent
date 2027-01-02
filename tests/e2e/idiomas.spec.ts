@@ -130,8 +130,8 @@ test.describe("primeiro acesso traduzido", () => {
 });
 
 for (const [lang, t] of [
-  ["en", { abrir: /^Open menu/, equipe: "Team", conta: "Account", aba: "Connections", titulo: "Settings" }],
-  ["es", { abrir: /^Abrir menú/, equipe: "Equipo", conta: "Cuenta", aba: "Conexiones", titulo: "Ajustes" }],
+  ["en", { abrir: /^Open menu/, equipe: "Team", conta: "Account", aba: "Connections", titulo: "Settings", tour: "Replay the app tour", balao: "It all starts here", depois: "Next" }],
+  ["es", { abrir: /^Abrir menú/, equipe: "Equipo", conta: "Cuenta", aba: "Conexiones", titulo: "Ajustes", tour: "Volver a ver el recorrido", balao: "Todo empieza aquí", depois: "Siguiente" }],
 ] as const) {
   test(`menu e Ajustes em ${lang}, sem chave crua e sem rolagem lateral em 320 px`, async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 640 });
@@ -142,9 +142,18 @@ for (const [lang, t] of [
     await page.goto("/ajustes");
     await expect(page.getByRole("heading", { level: 1, name: t.titulo })).toBeVisible();
     await expect(page.getByRole("tab", { name: t.aba })).toBeVisible();
-    await expect(page.locator("main")).not.toContainText(/ajustes\.|Atendimento|Não conectado|Falta 1 coisa|Faltam/);
+    // Enquanto a página chega em pedaços há mais de um <main> escondido
+    await expect(page.locator("main").filter({ visible: true })).not.toContainText(/ajustes\.|Atendimento|Não conectado|Falta 1 coisa|Faltam/);
     await semRolagem();
     await page.getByRole("tab", { name: t.conta }).click();
+    await semRolagem();
+    // Peças comuns: o tour abre traduzido e o botão do menu do 2º balão continua sendo achado
+    const balao = page.getByRole("heading", { name: t.balao });
+    await expect(async () => {
+      if (!(await balao.isVisible())) await page.getByRole("button", { name: t.tour }).click({ timeout: 10_000 });
+      await expect(balao).toBeVisible({ timeout: 3000 });
+    }).toPass();
+    await expect(page.getByRole("button", { name: t.depois })).toBeVisible();
     await semRolagem();
     // O avatar com o menu mora no Painel (Ajustes abre com o Voltar)
     await page.goto("/agenda");

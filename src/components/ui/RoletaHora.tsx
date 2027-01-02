@@ -2,6 +2,7 @@
 
 import { lazy, useImperativeHandle, useRef, type Ref } from "react";
 import { Reserva } from "@/components/ui/Reserva";
+import { useTranslations } from "next-intl";
 
 const GlassDateReel = lazy(() =>
   import("@/components/liquid-glass/glass-date-reel").then((m) => ({ default: m.GlassDateReel })),
@@ -21,7 +22,7 @@ export function RoletaHora({
   inicio,
   ref,
   passo = 5,
-  rotulo = "Horário",
+  rotulo,
   entrada = true,
   onChange,
 }: {
@@ -34,6 +35,7 @@ export function RoletaHora({
   /** A cada parada, para a tela que avisa na hora (fora do expediente, pausa). */
   onChange?: (hora: string) => void;
 }) {
+  const t = useTranslations("ui");
   const caixa = useRef<HTMLDivElement>(null);
   const valor = useRef(inicio);
   const muda = (v: string) => {
@@ -57,13 +59,13 @@ export function RoletaHora({
   return (
     // A roleta gira com o dedo: sem o no-drag, a folha viria junto
     <div ref={caixa} data-vaul-no-drag="" className="grid gap-1 text-[13px] font-bold text-muted">
-      <span>{rotulo}</span>
+      <span>{rotulo ?? t("horario")}</span>
       <Reserva
         fallback={<div className="h-[216px]" aria-busy="true" />}
         failed={
           <input
             type="time"
-            aria-label={rotulo}
+            aria-label={rotulo ?? t("horario")}
             defaultValue={inicio}
             onChange={(e) => {
               if (e.target.value) muda(e.target.value);
@@ -74,7 +76,7 @@ export function RoletaHora({
       >
         <GlassDateReel
           mode="time"
-          aria-label={rotulo}
+          aria-label={rotulo ?? t("horario")}
           className="roleta-vidro"
           defaultValue={inicio}
           minuteStep={passo}

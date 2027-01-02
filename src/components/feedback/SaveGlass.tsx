@@ -8,6 +8,7 @@ import "@/components/ui/vidro-motor";
 import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
 import { useSlow } from "./SubmitButton";
 import type { Salvar } from "./useSalvo";
+import { useTranslations } from "next-intl";
 
 /** Sem envio nesse tempo, o formulário barrou por um campo: o botão volta ao começo, sem dizer que falhou. */
 const SEM_ENVIO_MS = 500;
@@ -31,6 +32,7 @@ export function SaveGlass({
   pending?: boolean;
   disabled?: boolean;
 }) {
+  const t = useTranslations("ui");
   const status = useFormStatus();
   const busy = pending ?? status.pending;
   const slow = useSlow(busy);
@@ -92,7 +94,7 @@ export function SaveGlass({
         {label}
       </GlassActionButton>
       <p role="status" className="min-h-4 text-center text-xs text-muted">
-        {busy && slow ? "Está demorando mais que o normal…" : ""}
+        {busy && slow ? t("demorando") : ""}
       </p>
     </div>
   );

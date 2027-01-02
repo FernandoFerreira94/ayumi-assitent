@@ -1,5 +1,6 @@
 "use client";
 
+import { agora } from "@/i18n/agora";
 import { Capacitor } from "@capacitor/core";
 import { ANDROID_CHANNEL, type NativePlatform } from "@/features/push/native-core";
 
@@ -46,8 +47,8 @@ export async function registerNativePush(): Promise<string> {
   if (Capacitor.getPlatform() === "android") {
     await PushNotifications.createChannel({
       id: ANDROID_CHANNEL,
-      name: "Avisos",
-      description: "Pendências, respostas dos clientes e avisos do dia",
+      name: agora("ui")("app.canalNome"),
+      description: agora("ui")("app.canalTexto"),
       importance: 4,
       visibility: 1,
       lightColor: "#6D4AFF",

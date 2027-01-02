@@ -1,11 +1,12 @@
 "use client";
 
 import { Icon } from "@/components/ui/Icon";
-import { addDays, formatMonthYear } from "@/lib/dates";
+import { addDays } from "@/lib/dates";
 import { GlassFill, useSurfaceGlass } from "./GlassFill";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/i18n/useFormat";
 
-const WEEK = ["D", "S", "T", "Q", "Q", "S", "S"];
-const WEEK_LONG = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const DIAS = [0, 1, 2, 3, 4, 5, 6] as const;
 
 /** Mês YYYY-MM deslocado `n` meses. */
 const shift = (ym: string, n: number) => {
@@ -70,6 +71,8 @@ export function Calendario({
   box?: string;
   children?: React.ReactNode;
 }) {
+  const datas = useFormat();
+  const t = useTranslations("ui");
   const glass = useSurfaceGlass();
   const arrow = "grid size-11 place-items-center rounded-full bg-white/70 text-fg";
   return (
@@ -89,20 +92,20 @@ export function Calendario({
           <div data-glass-host={glass ? "" : undefined} className={`rounded-3xl p-3 ${glass ? "calendario-vidro" : `${box} bg-bg`}`}>
             {glass ? <GlassFill kind="clear" parado /> : null}
             <div className="mb-2 flex items-center justify-between">
-              <button type="button" aria-label="Mês anterior" onClick={() => onMonth(shift(month, -1))} className={arrow}>
+              <button type="button" aria-label={t("mesAnterior")} onClick={() => onMonth(shift(month, -1))} className={arrow}>
                 <Icon name="arrowLeft" size={18} />
               </button>
               <p aria-live="polite" className="text-base font-bold">
-                {formatMonthYear(`${month}-01`)}
+                {datas.monthYear(`${month}-01`)}
               </p>
-              <button type="button" aria-label="Próximo mês" onClick={() => onMonth(shift(month, 1))} className={arrow}>
+              <button type="button" aria-label={t("proximoMes")} onClick={() => onMonth(shift(month, 1))} className={arrow}>
                 <Icon name="arrowRight" size={18} />
               </button>
             </div>
             <div className="grid grid-cols-7 gap-1 text-center">
-              {WEEK.map((w, i) => (
+              {DIAS.map((i) => (
                 <span key={i} aria-hidden="true" className="py-1 text-xs font-bold text-muted">
-                  {w}
+                  {t(`diaLetra${i}`)}
                 </span>
               ))}
               {monthGrid(month).map(({ date, inMonth }, i) => {
@@ -115,7 +118,7 @@ export function Calendario({
                     disabled={(!!min && date < min) || (!!max && date > max)}
                     onClick={() => onPick(date)}
                     aria-pressed={sel}
-                    aria-label={`${Number(date.slice(8))}, ${WEEK_LONG[i % 7]}${isToday ? ", hoje" : ""}`}
+                    aria-label={`${Number(date.slice(8))}, ${t(`diaLongo${i % 7}`)}${isToday ? t("diaHoje") : ""}`}
                     className={`mx-auto grid size-11 place-items-center rounded-full text-base font-bold tabular-nums disabled:opacity-30 ${
                       sel
                         ? "bg-primary text-on-primary"

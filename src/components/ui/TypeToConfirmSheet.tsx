@@ -6,6 +6,7 @@ import { CampoVidro } from "@/components/ui/CampoVidro";
 import { Drawer } from "@/components/ui/Gaveta";
 import { Reserva } from "@/components/ui/Reserva";
 import { useGlass } from "@/features/glass/useGlass";
+import { useTranslations } from "next-intl";
 
 const SegurarVidro = lazy(() => import("@/components/ui/SegurarVidro"));
 
@@ -21,7 +22,7 @@ export function TypeToConfirmSheet({
   description,
   word,
   confirmLabel,
-  busyLabel = "Excluindo…",
+  busyLabel,
   onConfirm,
   semVolta = false,
   children,
@@ -40,6 +41,7 @@ export function TypeToConfirmSheet({
   /** conteúdo extra entre a explicação e o campo (ex.: o que acontece com quem já usou) */
   children?: ReactNode;
 }) {
+  const t = useTranslations("ui");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const glass = useGlass();
@@ -88,7 +90,7 @@ export function TypeToConfirmSheet({
           {children}
           {digita ? (
             <label className="grid gap-1 pb-4 text-sm font-bold">
-              Digite {word} para confirmar
+              {t("digiteConfirmar", { palavra: word })}
               <CampoVidro>
                 <input
                   value={text}
@@ -117,7 +119,7 @@ export function TypeToConfirmSheet({
               disabled={busy}
               className="btn-glass flex min-h-13 items-center justify-center rounded-2xl px-5 font-bold"
             >
-              Cancelar
+              {t("cancelar")}
             </Botao>
           </div>
         </Drawer.Content>

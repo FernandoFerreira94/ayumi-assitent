@@ -5,6 +5,7 @@ import { useDespedida } from "./despedida";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useSurfaceGlass } from "./GlassFill";
 import { Reserva } from "@/components/ui/Reserva";
+import { useTranslations } from "next-intl";
 
 const DialogGlass = lazy(() => import("@/features/launch/DialogGlass"));
 
@@ -39,6 +40,7 @@ export function Pergunta({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const t = useTranslations("ui");
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
   useDespedida(ref);
@@ -86,7 +88,7 @@ export function Pergunta({
               onClick={() => ref.current?.close()}
               className="min-h-12 rounded-full bg-soft px-4 font-bold text-primary-text"
             >
-              Cancelar
+              {t("cancelar")}
             </button>
             <button
               type="button"

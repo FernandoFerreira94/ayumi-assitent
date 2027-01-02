@@ -4,6 +4,8 @@ import entrada from "./entrada.json";
 import erros from "./erros.json";
 import login from "./login.json";
 import menu from "./menu.json";
+import tour from "./tour.json";
+import ui from "./ui.json";
 
-const messages = { ajustes, comum, entrada, erros, login, menu };
+const messages = { ajustes, comum, entrada, erros, login, menu, tour, ui };
 export default messages;

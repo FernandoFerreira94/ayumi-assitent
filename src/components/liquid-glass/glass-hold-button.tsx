@@ -6,6 +6,7 @@
 //
 // Quem não consegue segurar toca duas vezes: o primeiro toque pede a confirmação, o segundo confirma.
 // Para ação de pagar ou enviar, prefira GlassSlideToConfirm; este é para apagar, cancelar e encerrar.
+import { useTranslations } from "next-intl";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
@@ -33,7 +34,9 @@ type Stage = 'idle' | 'armed' | 'done'
 /** Mais curto que isto é um toque, não uma tentativa de segurar (ms). */
 const TAP = 250
 
-export function GlassHoldButton({ children, onConfirm, duration = 1100, againLabel = 'Toque de novo para confirmar', doneLabel, icon, fillClassName = 'bg-red-700 text-white', disabled = false, tint = 0.75, className = '' }: GlassHoldButtonProps) {
+export function GlassHoldButton({ children, onConfirm, duration = 1100, againLabel: again, doneLabel, icon, fillClassName = 'bg-red-700 text-white', disabled = false, tint = 0.75, className = '' }: GlassHoldButtonProps) {
+  const t = useTranslations("ui");
+  const againLabel = again ?? t("kit.confirmarDeNovo");
   const [stage, setStage] = useState<Stage>('idle')
   const fillRef = useRef<HTMLSpanElement>(null)
   const run = useRef<{ fill: Animation; at: number } | null>(null)

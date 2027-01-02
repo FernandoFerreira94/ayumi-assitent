@@ -39,6 +39,7 @@
 //     <GlassInputError match="valueMissing">Enter your email.</GlassInputError>
 //     <GlassInputError match="typeMismatch">That is not an email address.</GlassInputError>
 //   </Field>
+import { useTranslations } from "next-intl";
 
 import { FieldError } from '@ui-sdk/react/field'
 import { Input, InputGroup, createInputController } from '@ui-sdk/react/input'
@@ -174,7 +175,7 @@ export function GlassInput({
   start,
   end,
   clearable = true,
-  clearLabel = 'Limpar',
+  clearLabel: clearText,
   shake = true,
   material = 'clear',
   tint = 0.74,
@@ -190,6 +191,8 @@ export function GlassInput({
   readOnly,
   ...rest
 }: GlassInputProps) {
+  const t = useTranslations("ui");
+  const clearLabel = clearText ?? t("kit.limpar");
   const s = sizes[size]
   const glass = useMemo<GlassOptics>(() => ({ ...OPTICS, ...optics, dark: { ...OPTICS.dark, ...optics?.dark } }), [optics])
   const [own] = useState(createInputController)

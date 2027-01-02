@@ -1,3 +1,7 @@
+import { createTranslator } from "use-intl/core";
+import type { Traduz } from "@/i18n/entrada-pt";
+import tour from "../../../messages/pt-BR/tour.json";
+
 /**
  * Passos do tour, que abre depois da entrada de primeiro acesso. Bem curto (ninguém presta atenção em tour longo):
  * 2 balões na tela onde a pessoa está, o + com as abas e onde fica Ajustes (inclusive conectar o WhatsApp). `target`
@@ -8,24 +12,23 @@ export type TourStep = {
   target?: string;
   /** Tela onde o passo acontece; sem `path`, fica onde está. */
   path?: "/ajustes";
+  chave: string;
   title: string;
   text: string;
   advance: "next" | "tap";
 };
 
+const ptTour = createTranslator({ locale: "pt-BR", messages: { tour }, namespace: "tour" }) as unknown as Traduz;
+
+/** Balão pela chave em `messages/<idioma>/tour.json`; `title`/`text` ficam em português, a tela troca pelo idioma. */
+export function balao(chave: string, target: string, advance: TourStep["advance"] = "next"): TourStep {
+  return { chave, target, advance, title: ptTour(`${chave}.titulo`), text: ptTour(`${chave}.texto`) };
+}
+
 export const TOUR_STEPS: TourStep[] = [
-  {
-    target: '.tabbar, .duet-nav, [data-tour="sidenav"]',
-    title: "Tudo começa aqui",
-    text: "O + marca um horário. As abas levam aos seus clientes, vagas e ganhos.",
-    advance: "next",
-  },
-  {
-    target: 'button[aria-label^="Abrir menu"], [data-tour="sidenav"] a[href="/ajustes"]',
-    title: "O resto fica em Ajustes",
-    text: "Tudo que se configura fica em Ajustes, inclusive conectar o WhatsApp, quando você quiser.",
-    advance: "next",
-  },
+  balao("inicio", '.tabbar, .duet-nav, [data-tour="sidenav"]'),
+  // O botão do menu muda de nome com o idioma
+  balao("resto", 'button[aria-label^="Abrir menu"], button[aria-label^="Open menu"], button[aria-label^="Abrir menú"], [data-tour="sidenav"] a[href="/ajustes"]'),
 ];
 
 export type Box = { top: number; left: number; width: number; height: number };

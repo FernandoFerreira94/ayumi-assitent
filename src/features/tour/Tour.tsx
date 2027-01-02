@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Mascot } from "@/components/brand/Mascot";
@@ -80,6 +82,7 @@ export function TourPlayer(props: PlayerProps) {
  * toque real avança.
  */
 function Balloons({ steps, onClose }: PlayerProps) {
+  const t = useTranslations("tour");
   const [step, setStep] = useState(0);
   const [box, setBox] = useState<Box | null>(null);
   const router = useRouter();
@@ -214,13 +217,13 @@ function Balloons({ steps, onClose }: PlayerProps) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-bold text-muted">
-              {step + 1} de {steps.length}
+              {t("de", { n: step + 1, total: steps.length })}
             </p>
             <h2 id={titleId} className="text-lg font-bold leading-tight">
-              {current.title}
+              {t(`${current.chave}.titulo`)}
             </h2>
             <p aria-live="polite" className="mt-1 text-sm font-semibold leading-snug text-fg/80">
-              {current.text}
+              {t(`${current.chave}.texto`)}
             </p>
           </div>
         </div>
@@ -233,11 +236,11 @@ function Balloons({ steps, onClose }: PlayerProps) {
               onClick={onClose}
               className="min-h-11 rounded-full px-4 text-sm font-bold text-muted"
             >
-              Pular
+              {t("pular")}
             </button>
           )}
           {tapping ? (
-            <p className="tour-hint text-sm font-bold text-primary-text">Toque no destaque</p>
+            <p className="tour-hint text-sm font-bold text-primary-text">{t("toque")}</p>
           ) : (
             <Botao
               ref={primaryRef}
@@ -245,7 +248,7 @@ function Balloons({ steps, onClose }: PlayerProps) {
               onClick={last ? onClose : next}
               className="btn-tint min-h-11 rounded-full px-5 text-sm font-bold"
             >
-              {last ? "Entendi" : "Próximo"}
+              {last ? t("entendi") : t("proximo")}
             </Botao>
           )}
         </div>

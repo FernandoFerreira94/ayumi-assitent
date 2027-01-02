@@ -1,0 +1,39 @@
+{
+  "inicio": {
+    "titulo": "Todo empieza aquí",
+    "texto": "El + agenda una cita. Las pestañas te llevan a tus clientes, huecos e ingresos."
+  },
+  "resto": {
+    "titulo": "Lo demás está en Ajustes",
+    "texto": "Todo lo que se configura está en Ajustes, incluso conectar WhatsApp, cuando quieras."
+  },
+  "finResumo": {
+    "titulo": "Tu mes en un número",
+    "texto": "Ingresos menos gastos, ya calculado."
+  },
+  "finDespesa": {
+    "titulo": "¿Gastaste? Anótalo aquí",
+    "texto": "El saldo se ajusta solo."
+  },
+  "cliTrazer": {
+    "titulo": "Trae a tus clientes",
+    "texto": "Del teléfono, de Google o uno por uno."
+  },
+  "cliBusca": {
+    "titulo": "Encuentra en segundos",
+    "texto": "Busca por nombre o teléfono."
+  },
+  "pagResumo": {
+    "titulo": "Cuánto pagar al equipo",
+    "texto": "El total pendiente y lo que vence esta semana."
+  },
+  "pagProximos": {
+    "titulo": "Toca un nombre para pagar",
+    "texto": "Revisa el período y registra el pago."
+  },
+  "de": "{n} de {total}",
+  "pular": "Omitir",
+  "toque": "Toca lo resaltado",
+  "entendi": "Entendido",
+  "proximo": "Siguiente"
+}

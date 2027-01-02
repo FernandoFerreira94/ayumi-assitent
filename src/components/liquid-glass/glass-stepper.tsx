@@ -5,6 +5,7 @@
 //   <GlassStepper current={1} steps={[{ label: 'Serviço' }, { label: 'Horário' }, { label: 'Pagamento' }]} />
 //
 // Só mostra onde a pessoa está; quem avança é o botão do fluxo. `current` = nº de etapas: tudo concluído.
+import { useTranslations } from "next-intl";
 
 import { GlassLayer, GlassSwap } from './glass-layer'
 import { GlassIcon, clampTo } from './glass-kit'
@@ -20,6 +21,7 @@ export type GlassStepperProps = {
 }
 
 export function GlassStepper({ steps, current, beadClassName = 'bg-primary text-primary-foreground', className = '', ...aria }: GlassStepperProps) {
+  const t = useTranslations("ui");
   const last = steps.length - 1
   const at = clampTo(current, 0, last)
   const done = current > last
@@ -33,7 +35,7 @@ export function GlassStepper({ steps, current, beadClassName = 'bg-primary text-
         className={`absolute top-4 h-2 -translate-y-1/2 rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none ${beadClassName}`}
         style={{ left: `${center(0)}%`, width: `${center(at) - center(0)}%` }}
       />
-      <ol aria-label={aria['aria-label'] ?? 'Etapas'} className="relative flex">
+      <ol aria-label={aria['aria-label'] ?? t("kit.etapas")} className="relative flex">
         {steps.map((step, i) => {
           const past = i < at || done
           return (
@@ -43,7 +45,7 @@ export function GlassStepper({ steps, current, beadClassName = 'bg-primary text-
               </span>
               <span className={`mt-3 text-sm leading-tight ${i === at ? 'font-semibold' : 'font-medium opacity-80'}`}>{step.label}</span>
               {step.hint && <span className="mt-0.5 text-xs opacity-80">{step.hint}</span>}
-              {past && <span className="sr-only">Concluída</span>}
+              {past && <span className="sr-only">{t("kit.concluida")}</span>}
             </li>
           )
         })}

@@ -1,0 +1,39 @@
+{
+  "inicio": {
+    "titulo": "Tudo começa aqui",
+    "texto": "O + marca um horário. As abas levam aos seus clientes, vagas e ganhos."
+  },
+  "resto": {
+    "titulo": "O resto fica em Ajustes",
+    "texto": "Tudo que se configura fica em Ajustes, inclusive conectar o WhatsApp, quando você quiser."
+  },
+  "finResumo": {
+    "titulo": "Seu mês em um número",
+    "texto": "Ganhos menos despesas, já calculado."
+  },
+  "finDespesa": {
+    "titulo": "Gastou? Lance aqui",
+    "texto": "O saldo se ajusta sozinho."
+  },
+  "cliTrazer": {
+    "titulo": "Traga seus clientes",
+    "texto": "Do celular, do Google ou um por um."
+  },
+  "cliBusca": {
+    "titulo": "Ache em segundos",
+    "texto": "Procure por nome ou telefone."
+  },
+  "pagResumo": {
+    "titulo": "Quanto pagar à equipe",
+    "texto": "O total em aberto e o que vence na semana."
+  },
+  "pagProximos": {
+    "titulo": "Toque no nome para pagar",
+    "texto": "Confira o período e registre o pagamento."
+  },
+  "de": "{n} de {total}",
+  "pular": "Pular",
+  "toque": "Toque no destaque",
+  "entendi": "Entendi",
+  "proximo": "Próximo"
+}
