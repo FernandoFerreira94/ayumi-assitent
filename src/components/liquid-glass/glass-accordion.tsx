@@ -40,6 +40,7 @@
 // UI SDK owns the behaviour (the open items, the keyboard, headings, ARIA, find in page); the
 // kit's engine owns the material. Needs @ui-sdk/core and @ui-sdk/react.
 // Without WebGL2 the pills and the tiles are plain frosted panels. COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
+import { useTranslations } from "next-intl";
 
 import { Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger, createAccordionController } from '@ui-sdk/react/accordion'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
@@ -826,10 +827,11 @@ const icon = (path: string) => (
 
 /** Opens the item above the open one, without closing the card. Dimmed when there is none. */
 export function GlassAccordionPrevious({ children, onClick, ...rest }: GlassAccordionControlProps) {
+  const t = useTranslations("ui");
   const steps = useContext(StepsContext)
   const to = steps?.next(-1)
   return (
-    <Control aria-label="Anterior" shown={!!steps?.open} disabled={!to} onClick={(event, details) => (steps?.step(-1), onClick?.(event, details))} {...rest}>
+    <Control aria-label={t("kit.anterior")} shown={!!steps?.open} disabled={!to} onClick={(event, details) => (steps?.step(-1), onClick?.(event, details))} {...rest}>
       {children ?? icon('m18 15-6-6-6 6')}
     </Control>
   )
@@ -837,10 +839,11 @@ export function GlassAccordionPrevious({ children, onClick, ...rest }: GlassAcco
 
 /** Opens the item below the open one, without closing the card. Dimmed when there is none. */
 export function GlassAccordionNext({ children, onClick, ...rest }: GlassAccordionControlProps) {
+  const t = useTranslations("ui");
   const steps = useContext(StepsContext)
   const to = steps?.next(1)
   return (
-    <Control aria-label="Próximo" shown={!!steps?.open} disabled={!to} onClick={(event, details) => (steps?.step(1), onClick?.(event, details))} {...rest}>
+    <Control aria-label={t("kit.proximo")} shown={!!steps?.open} disabled={!to} onClick={(event, details) => (steps?.step(1), onClick?.(event, details))} {...rest}>
       {children ?? icon('m6 9 6 6 6-6')}
     </Control>
   )
@@ -848,10 +851,11 @@ export function GlassAccordionNext({ children, onClick, ...rest }: GlassAccordio
 
 /** Closes the open card, and focus returns to its pill. */
 export function GlassAccordionClose({ children, onClick, ...rest }: GlassAccordionControlProps) {
+  const t = useTranslations("ui");
   const steps = useContext(StepsContext)
   return (
     <Control
-      aria-label="Fechar"
+      aria-label={t("kit.fechar")}
       shown={!!steps?.open}
       onClick={(event, details) => {
         // (Safari does not focus a button it is pressed with: focus goes back to the pill from here.)

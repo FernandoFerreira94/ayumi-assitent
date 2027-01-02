@@ -125,7 +125,7 @@ export function SelectBusca({
             aria-expanded="true"
             aria-controls={`${uid}-l`}
             aria-activedescendant={lista.length ? `${uid}-${active}` : undefined}
-            aria-label={`Buscar ${label.toLowerCase()}`}
+            aria-label={t("buscarLetra", { nome: label.toLowerCase() })}
             placeholder={t("buscarNome")}
             autoComplete="off"
             // No celular o teclado só abre quando a pessoa toca na busca

@@ -1,5 +1,6 @@
 "use client";
 
+import { agora } from "@/i18n/agora";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { notify } from "@/components/feedback/toast";
 
@@ -30,14 +31,16 @@ export function lockPlugin(): LockPlugin | null {
 }
 
 export function notifyConfirmFailed() {
-  notify.problem("Não deu para confirmar", "Tente de novo.");
+  const t = agora("ui");
+  notify.problem(t("app.confirmarFalhou"), t("app.tenteDeNovo"));
 }
 
 /** Rótulo do botão que liga o bloqueio, pelo que o aparelho tem. */
 export function lockButtonLabel(kind: LockStatus["kind"]): string {
-  if (kind === "face") return "Ativar Face ID";
-  if (kind === "touch") return "Ativar Touch ID";
-  return Capacitor.getPlatform?.() === "android" ? "Ativar digital" : "Ativar bloqueio";
+  const t = agora("ui");
+  if (kind === "face") return t("app.ativarFace");
+  if (kind === "touch") return t("app.ativarTouch");
+  return t(Capacitor.getPlatform?.() === "android" ? "app.ativarDigital" : "app.ativarBloqueio");
 }
 
 /** Quem muda as opções do bloqueio avisa o menu e o Ajustes, para a pendência sumir na hora. */

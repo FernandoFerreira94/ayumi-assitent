@@ -1,0 +1,39 @@
+{
+  "inicio": {
+    "titulo": "It all starts here",
+    "texto": "The + books an appointment. The tabs take you to your clients, openings and earnings."
+  },
+  "resto": {
+    "titulo": "The rest is in Settings",
+    "texto": "Everything you set up is in Settings, including connecting WhatsApp, whenever you like."
+  },
+  "finResumo": {
+    "titulo": "Your month in one number",
+    "texto": "Earnings minus expenses, already calculated."
+  },
+  "finDespesa": {
+    "titulo": "Spent something? Add it here",
+    "texto": "The balance updates itself."
+  },
+  "cliTrazer": {
+    "titulo": "Bring in your clients",
+    "texto": "From your phone, from Google or one by one."
+  },
+  "cliBusca": {
+    "titulo": "Find in seconds",
+    "texto": "Search by name or phone."
+  },
+  "pagResumo": {
+    "titulo": "How much to pay your team",
+    "texto": "The outstanding total and what's due this week."
+  },
+  "pagProximos": {
+    "titulo": "Tap a name to pay",
+    "texto": "Check the period and record the payment."
+  },
+  "de": "{n} of {total}",
+  "pular": "Skip",
+  "toque": "Tap the highlight",
+  "entendi": "Got it",
+  "proximo": "Next"
+}

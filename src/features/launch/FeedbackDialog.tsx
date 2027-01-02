@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 "use client";
 
 import { lazy, useEffect, useRef, useState, useTransition } from "react";
@@ -8,7 +9,7 @@ import { isBusy } from "@/lib/update-check";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { useMediaQuery } from "@/lib/use-media";
 import { sendLaunchFeedback, skipLaunchFeedback } from "./actions";
-import { FEEDBACK_MAX_LEN, FEEDBACK_QUESTIONS } from "./feedback";
+import { FEEDBACK_MAX_LEN } from "./feedback";
 import { Reserva } from "@/components/ui/Reserva";
 
 const DialogGlass = lazy(() => import("./DialogGlass"));
@@ -24,6 +25,7 @@ export const ASK_EVERY_MS = 1500;
  * grava; se falhar, mostra o erro com "tentar de novo".
  */
 export function FeedbackDialog() {
+  const t = useTranslations("ui.opiniao");
   const ref = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const done = useRef(false);
@@ -70,7 +72,7 @@ export function FeedbackDialog() {
       const res = await sendLaunchFeedback({ helps, missing, score }).catch(() => null);
       if (res?.ok) {
         finish();
-        notify.success("Obrigada pelo retorno!", "A gente lê cada resposta para decidir o que melhorar primeiro.");
+        notify.success(t("obrigado"), t("lemos"));
       } else notify.error(res && !res.ok ? res.code : "NETWORK");
     });
   }
@@ -105,14 +107,14 @@ export function FeedbackDialog() {
               tabIndex={-1}
               className="text-xl font-bold leading-tight outline-none!"
             >
-              {answering ? "Como está sendo usar o Bubbly?" : "Quer dar sua opinião sobre o Bubbly?"}
+              {answering ? t("respondendoTitulo") : t("perguntaTitulo")}
             </h2>
-            {answering ? null : <p className="font-semibold text-muted">Leva menos de um minuto.</p>}
+            {answering ? null : <p className="font-semibold text-muted">{t("tempo")}</p>}
           </div>
           {answering ? (
             <form onSubmit={submit} className="grid gap-3">
               <label className="grid gap-1 text-sm font-bold">
-                {FEEDBACK_QUESTIONS.helps}
+                {t("ajuda")}
                 <textarea
                   value={helps}
                   onChange={(e) => setHelps(e.target.value)}
@@ -122,7 +124,7 @@ export function FeedbackDialog() {
                 />
               </label>
               <label className="grid gap-1 text-sm font-bold">
-                {FEEDBACK_QUESTIONS.missing}
+                {t("falta")}
                 <textarea
                   value={missing}
                   onChange={(e) => setMissing(e.target.value)}
@@ -132,7 +134,7 @@ export function FeedbackDialog() {
                 />
               </label>
               <fieldset className="grid gap-2">
-                <legend className="pb-1 text-sm font-bold">{FEEDBACK_QUESTIONS.score}</legend>
+                <legend className="pb-1 text-sm font-bold">{t("nota")}</legend>
                 <div className="grid grid-cols-6 gap-1.5">
                   {SCORES.map((n) => (
                     <label
@@ -152,8 +154,8 @@ export function FeedbackDialog() {
                   ))}
                 </div>
                 <div className="flex justify-between text-xs font-semibold text-muted" aria-hidden="true">
-                  <span>Nada provável</span>
-                  <span>Com certeza</span>
+                  <span>{t("pouco")}</span>
+                  <span>{t("muito")}</span>
                 </div>
               </fieldset>
               <div className="flex gap-2">
@@ -162,7 +164,7 @@ export function FeedbackDialog() {
                   disabled={pending || score === null}
                   className="min-h-12 flex-1 rounded-full bg-primary text-white px-4 font-bold disabled:opacity-60"
                 >
-                  {pending ? "Enviando…" : "Enviar"}
+                  {pending ? t("enviando") : t("enviar")}
                 </button>
                 <button
                   type="button"
@@ -170,7 +172,7 @@ export function FeedbackDialog() {
                   disabled={pending}
                   className="min-h-12 bg-soft text-primary-text rounded-full px-4 font-bold disabled:opacity-60"
                 >
-                  Agora não
+                  {t("agoraNao")}
                 </button>
               </div>
             </form>
@@ -181,14 +183,14 @@ export function FeedbackDialog() {
                 onClick={() => setAnswering(true)}
                 className="min-h-12 rounded-full bg-primary px-4 font-bold text-white"
               >
-                Dar minha opinião
+                {t("dar")}
               </button>
               <button
                 type="button"
                 onClick={skip}
                 className="min-h-12 bg-soft text-primary-text rounded-full px-4 font-bold"
               >
-                Agora não
+                {t("agoraNao")}
               </button>
             </div>
           )}

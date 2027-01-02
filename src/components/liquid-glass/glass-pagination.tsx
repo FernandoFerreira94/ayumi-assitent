@@ -5,6 +5,7 @@
 //   <GlassPagination total={12} page={pagina} onPageChange={setPagina} />
 //
 // O número de casas é sempre o mesmo, então a barra não muda de largura e os botões não fogem do ponteiro.
+import { useTranslations } from "next-intl";
 
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 
@@ -33,14 +34,15 @@ export function pagesAround(page: number, total: number): number[] {
 const CELL = 'w-7 @min-[420px]:w-9'
 
 export function GlassPagination({ total, page, onPageChange, highlightClassName = 'bg-white dark:bg-neutral-700', className = '', ...aria }: GlassPaginationProps) {
+  const t = useTranslations("ui");
   return (
     <div className={`@container w-full ${className}`}>
-      <nav aria-label={aria['aria-label'] ?? 'Páginas'} className="flex items-center justify-center gap-2">
-        <GlassButton aria-label="Página anterior" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="w-10 px-0!">
+      <nav aria-label={aria['aria-label'] ?? t("kit.paginas")} className="flex items-center justify-center gap-2">
+        <GlassButton aria-label={t("kit.paginaAnterior")} disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="w-10 px-0!">
           <GlassIcon name="left" />
         </GlassButton>
         <SegmentedControl<string>
-          aria-label="Página"
+          aria-label={t("kit.pagina")}
           value={String(page)}
           onValueChange={(next) => next !== null && onPageChange(Number(next))}
           data-glass-host=""
@@ -60,7 +62,7 @@ export function GlassPagination({ total, page, onPageChange, highlightClassName 
               <SegmentedControlItem
                 key={n}
                 value={String(n)}
-                aria-label={`Página ${n} de ${total}`}
+                aria-label={t("kit.paginaDe", { n, total })}
                 className={`relative flex h-8 cursor-pointer items-center justify-center rounded-full text-[13px] font-semibold tabular-nums select-none ${CELL} ${FOCUS} ${selected ? 'text-neutral-900 dark:text-white' : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white'}`}
               >
                 {selected && <span aria-hidden data-glass-highlight="" className={`absolute inset-0 rounded-full [[data-glass-moving]_&]:opacity-0 ${highlightClassName}`} />}
@@ -69,7 +71,7 @@ export function GlassPagination({ total, page, onPageChange, highlightClassName 
             )
           })}
         </SegmentedControl>
-        <GlassButton aria-label="Próxima página" disabled={page >= total} onClick={() => onPageChange(page + 1)} className="w-10 px-0!">
+        <GlassButton aria-label={t("kit.proximaPagina")} disabled={page >= total} onClick={() => onPageChange(page + 1)} className="w-10 px-0!">
           <GlassIcon name="right" />
         </GlassButton>
       </nav>

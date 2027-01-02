@@ -65,7 +65,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
         data-vaul-no-drag=""
         tabIndex={0}
         role="group"
-        aria-label={`${label}: arraste para o lado para ver os passos`}
+        aria-label={t("guiaArraste", { nome: label })}
       >
         {steps.map((s, i) => (
           <div
@@ -74,7 +74,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             className="guide-slide grid content-start gap-3 p-3"
             role="group"
             aria-roledescription="passo"
-            aria-label={`Passo ${i + 1} de ${steps.length}`}
+            aria-label={t("guiaPasso", { n: i + 1, total: steps.length })}
             aria-hidden={i !== index ? true : undefined}
           >
             <div className="overflow-hidden rounded-2xl bg-soft" aria-hidden="true">
@@ -109,7 +109,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
                 key={i}
                 type="button"
                 onClick={() => go(i)}
-                aria-label={`Ir para o passo ${i + 1}`}
+                aria-label={t("guiaIr", { n: i + 1 })}
                 aria-current={i === index ? "step" : undefined}
                 aria-controls={`${id}-${i}`}
                 className="grid size-8 place-content-center"

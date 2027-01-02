@@ -1,6 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
+import { getTranslations } from "next-intl/server";
 import { getDb, withTenant } from "@/db/client";
 import { professionals, tenants } from "@/db/schema";
 import { getFeatures } from "@/features/salon/features";
@@ -48,7 +49,7 @@ export async function WhatsAppBody({
       ? await loadUsageView(tenantId, { paysPlan, native: isNativeShell((await headers()).get("user-agent") ?? "") })
       : null;
     return (
-      <section id="whatsapp" aria-label="WhatsApp" className="grid scroll-mt-6 gap-4">
+      <section id="whatsapp" aria-label="WhatsApp" /* i18n-ok: marca */ className="grid scroll-mt-6 gap-4">
         {usage ? <UsageSection view={usage} paysPlan={paysPlan} /> : null}
         <OfficialCard view={view} stopped={!!usage && !usage.paused && usage.level === "stop"} />
       </section>
@@ -62,7 +63,7 @@ export async function WhatsAppBody({
   // Telefone do Meu perfil (E.164) vem como sugestão no campo do número ao conectar
   const profilePhone = t?.phone ? maskPhone(t.phone.replace(/^\+55/, "")) : "";
   return (
-    <section id="whatsapp" aria-label="WhatsApp" className="scroll-mt-6">
+    <section id="whatsapp" aria-label="WhatsApp" /* i18n-ok: marca */ className="scroll-mt-6">
       <WhatsAppCard initial={whatsapp} profilePhone={profilePhone} messages={groupsBrief(messages)} />
     </section>
   );
@@ -86,6 +87,7 @@ export async function CalendarsBody({
   googleResult?: unknown;
   googleError?: unknown;
 }) {
+  const t = await getTranslations("ajustes");
   const [google, session, [sync], salon] = await Promise.all([
     calendarProfessionalId({ tenantId, professionalId }).then(isGoogleConnected),
     getSession(),
@@ -105,7 +107,7 @@ export async function CalendarsBody({
   ]);
   return (
     <>
-      <section id="google" aria-label="Google Agenda" className="scroll-mt-6">
+      <section id="google" aria-label={t("conexao.google")} className="scroll-mt-6">
         <GoogleCard
           connected={google}
           failed={googleResult === "erro" || !!googleError}
@@ -135,12 +137,13 @@ export async function IphoneCalendarBody({
   google: boolean;
   icloud?: boolean;
 }) {
+  const t = await getTranslations("ajustes");
   const [link, icloud] = await Promise.all([
     calendarProfessionalId({ tenantId, professionalId }).then((id) => calendarSettings(tenantId, id)),
     withIcloud ? listIcloudCalendars(tenantId) : [],
   ]);
   return (
-    <section id="iphone" aria-label="Calendário do iPhone" className="scroll-mt-6">
+    <section id="iphone" aria-label={t("conexao.iphone")} className="scroll-mt-6">
       <IphoneCalendarCard
         enabled={link.feedOn}
         hideNames={link.hideNames}
@@ -161,13 +164,14 @@ export async function NotificationsBody({
   tenantId: string;
   salonSettings?: boolean;
 }) {
+  const t = await getTranslations("ajustes");
   const [salon] = await getDb()
     .select({ city: tenants.city, state: tenants.state, locationSource: tenants.locationSource })
     .from(tenants)
     .where(eq(tenants.id, tenantId));
   return (
     <>
-      <section id="avisos-celular" aria-label="Notificação" className="scroll-mt-6">
+      <section id="avisos-celular" aria-label={t("conexao.notificacao")} className="scroll-mt-6">
         <PushToggle
           publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
           nativeReady={{
@@ -177,7 +181,7 @@ export async function NotificationsBody({
         />
       </section>
       {salonSettings ? (
-        <section id="localizacao" aria-label="Localização" className="scroll-mt-6">
+        <section id="localizacao" aria-label={t("conexao.localizacao")} className="scroll-mt-6">
           <LocationToggle
             source={salon?.locationSource ?? null}
             city={salon?.city ?? null}

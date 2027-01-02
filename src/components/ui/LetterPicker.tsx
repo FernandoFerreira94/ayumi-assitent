@@ -111,7 +111,7 @@ export function LetterPicker({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={options.some((o) => o.hint?.startsWith("(")) ? t("nomeOuNumero") : t("buscarNome")}
-                aria-label={`Buscar ${label.toLowerCase()}`}
+                aria-label={t("buscarLetra", { nome: label.toLowerCase() })}
                 className="mb-2 min-h-12 w-full rounded-2xl border px-4 text-base font-semibold"
               />
             </div>

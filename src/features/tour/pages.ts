@@ -1,23 +1,12 @@
-import type { TourStep } from "./steps";
+import { balao, type TourStep } from "./steps";
 
 /** Páginas que têm um tour próprio de 2 balões (abre na primeira visita, depois que o tour do app foi visto). */
 export type PageTourId = "financeiro" | "clientes" | "pagamentos-equipe";
 
-const next = (target: string, title: string, text: string): TourStep => ({ target, title, text, advance: "next" });
-
 export const PAGE_TOURS: Record<PageTourId, TourStep[]> = {
-  financeiro: [
-    next('[data-tour="fin-resumo"]', "Seu mês em um número", "Ganhos menos despesas, já calculado."),
-    next('[data-tour="fin-despesa"]', "Gastou? Lance aqui", "O saldo se ajusta sozinho."),
-  ],
-  clientes: [
-    next('[data-tour="cli-trazer"]', "Traga seus clientes", "Do celular, do Google ou um por um."),
-    next('[data-tour="cli-busca"]', "Ache em segundos", "Procure por nome ou telefone."),
-  ],
-  "pagamentos-equipe": [
-    next('[data-tour="pag-resumo"]', "Quanto pagar à equipe", "O total em aberto e o que vence na semana."),
-    next('[data-tour="pag-proximos"]', "Toque no nome para pagar", "Confira o período e registre o pagamento."),
-  ],
+  financeiro: [balao("finResumo", '[data-tour="fin-resumo"]'), balao("finDespesa", '[data-tour="fin-despesa"]')],
+  clientes: [balao("cliTrazer", '[data-tour="cli-trazer"]'), balao("cliBusca", '[data-tour="cli-busca"]')],
+  "pagamentos-equipe": [balao("pagResumo", '[data-tour="pag-resumo"]'), balao("pagProximos", '[data-tour="pag-proximos"]')],
 };
 
 /** Ids vêm do cliente (server action): só os conhecidos entram no banco. */

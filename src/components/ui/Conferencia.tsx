@@ -58,6 +58,7 @@ const BTN = "flex min-h-13 items-center justify-center gap-2 rounded-full px-5 t
  * resto rola no meio, para nada sair da tela em aparelho baixo ou com fonte ampliada.
  */
 export function Conferencia(props: Props) {
+  const t = useTranslations("ui");
   const { open, nested = false, estado = "ready", ocupado = false, onBack } = props;
   const side = useSheetSide();
   // No celular a folha fica solta das bordas, em vidro. No computador segue no painel ao lado
@@ -88,7 +89,7 @@ export function Conferencia(props: Props) {
         >
           {glass ? <GlassFill kind="clear" parado /> : null}
           {glass ? (
-            <button type="button" aria-label="Fechar" disabled={ocupado} onClick={onBack} className="folha-solta-x">
+            <button type="button" aria-label={t("fechar")} disabled={ocupado} onClick={onBack} className="folha-solta-x">
               <Icon name="close" size={18} />
             </button>
           ) : (

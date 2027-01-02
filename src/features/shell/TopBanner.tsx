@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 "use client";
 
 import Link from "next/link";
@@ -38,12 +39,13 @@ export function TopBanner({
   /** Lugar da faixa de vidro no alto: o saldo pode aparecer junto com a do plano e fica abaixo dela. */
   vaga?: "app" | "uso";
 }) {
+  const t = useTranslations("ui.faixa");
   // No app da loja nada convida a pagar. Para pagar, só o navegador, e só depois de saber que é ele
   const native = useNativeShell(iosStore);
   const pay = useSettled() && !native;
   const glass = useGlass();
   const to = href ?? (pay ? "/assinar" : "/ajustes/plano");
-  const label = href || pay ? cta : "Ver plano";
+  const label = href || pay ? cta : t("verPlano");
   if (glass && icon) {
     return (
       <FaixaVidro

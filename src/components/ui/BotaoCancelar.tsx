@@ -48,10 +48,10 @@ export function BotaoCancelar({
         busy={busy}
         busyLabel={busyLabel ?? t("cancelando")}
         disabled={disabled}
-        againLabel="Toque de novo para cancelar"
+        againLabel={t("toqueCancelar")}
         onConfirm={onConfirm}
       >
-        {`Segure para ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
+        {t("segurarPara", { acao: `${label.charAt(0).toLowerCase()}${label.slice(1)}` })}
       </SegurarVidro>
     </Reserva>
   );

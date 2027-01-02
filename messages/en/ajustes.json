@@ -109,5 +109,11 @@
     "rotulo": "Legal documents",
     "privacidade": "Privacy policy",
     "termos": "Terms"
+  },
+  "conexao": {
+    "google": "Google Calendar",
+    "iphone": "iPhone Calendar",
+    "notificacao": "Notifications",
+    "localizacao": "Location"
   }
 }
