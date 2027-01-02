@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { SHARE_DESCRIPTION, shareMeta } from "@/lib/share-meta";
 import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
@@ -61,6 +62,7 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   const preview = token ? await teamInvitePreview(token) : null;
   const invite = preview?.state === "valid" ? { salon: preview.salon, email: preview.email } : null;
   const badges = loginBadges(userAgent);
+  const t = await getTranslations("login");
   return (
     <LocaleProvider>
       <StoreGate store={store} mascot={mascot}>
@@ -73,20 +75,20 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
           {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
           <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null} invite={invite}>
             <p className="text-center text-xs font-semibold text-muted [text-wrap:balance]">
-              Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
+              {t("concorda")}
             </p>
             <LaunchNotice className="mt-2" iosStore={isIosStoreApp(userAgent)} />
             <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
               <BrowserOnly inApp={inApp}>
                 <a href={SITE_URL} className="min-h-11 content-center">
-                  Voltar ao site
+                  {t("voltarSite")}
                 </a>
               </BrowserOnly>
               <a href={PRIVACY_URL} className="min-h-11 content-center">
-                Privacidade
+                {t("privacidade")}
               </a>
               <a href={TERMS_URL} className="min-h-11 content-center">
-                Termos de uso
+                {t("termos")}
               </a>
             </nav>
             {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do app da loja */}

@@ -56,7 +56,7 @@ test.describe("celular em espanhol", () => {
     await expect(page.getByRole("list", { name: "Assistentes" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("lang", "es");
     // Voltar mostra a escolha salva
-    await page.getByRole("button", { name: "Voltar" }).click();
+    await page.getByRole("button", { name: "Volver" }).click();
     await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
   });
 });
@@ -78,3 +78,20 @@ test("quem não tem a chave não vê a linha Idioma", async ({ page, context }) 
   await expect(page.getByRole("link", { name: /Estabelecimento/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Idioma/ })).toHaveCount(0);
 });
+
+for (const [lang, google, criar] of [
+  ["en", "Continue with Google", "Create account"],
+  ["es", "Continuar con Google", "Crear cuenta"],
+] as const) {
+  test(`login em ${lang}, sem chave crua e sem rolagem lateral em 320 px`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.context().addCookies([{ name: "bubbly_lang", value: lang, url: "http://localhost:3100" }]);
+    await page.goto("/login?semloja=1");
+    const seguir = page.getByRole("button", { name: /browser|navegador/ });
+    await seguir.click({ timeout: 3000 }).catch(() => {});
+    await expect(page.getByRole("button", { name: google })).toBeVisible();
+    await expect(page.getByRole("button", { name: criar })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/login\.|Continuar com o Google|Criar conta/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}

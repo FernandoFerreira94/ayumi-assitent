@@ -1,8 +1,8 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Icon } from "@/components/ui/Icon";
 import { useIosStoreApp } from "@/features/install/useNativeShell";
-import { LAUNCH_NOTICE } from "./launch";
 
 /**
  * Aviso fixo do lançamento grátis. Mesma frase no login, no "Tudo pronto" e em Ajustes, para a dona
@@ -11,6 +11,7 @@ import { LAUNCH_NOTICE } from "./launch";
  * No app do iPhone não aparece: fala de plano pago.
  */
 export function LaunchNotice({ className = "", iosStore }: { className?: string; iosStore?: boolean }) {
+  const t = useTranslations("login.aviso");
   if (useIosStoreApp(iosStore)) return null;
   return (
     <p
@@ -21,7 +22,7 @@ export function LaunchNotice({ className = "", iosStore }: { className?: string;
         <Icon name="sparkles" size={16} />
       </span>
       <span>
-        <strong className="font-bold text-fg">{LAUNCH_NOTICE.title}.</strong> {LAUNCH_NOTICE.text}
+        <strong className="font-bold text-fg">{t("titulo")}.</strong> {t("texto")}
       </span>
     </p>
   );

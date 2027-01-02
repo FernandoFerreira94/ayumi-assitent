@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useSlow } from "@/components/feedback/SubmitButton";
 import { Botao } from "@/components/ui/Botao";
 import type { LoginProvider } from "@/features/native/handoff-core";
@@ -52,6 +53,8 @@ export function SocialButtons({
   pending: LoginProvider | null;
   onSocial: (provider: LoginProvider) => void;
 }) {
+  const t = useTranslations("login");
+  const tc = useTranslations("comum");
   const slow = useSlow(pending !== null);
   const spin = <span className="spin" aria-hidden="true" />;
   return (
@@ -65,7 +68,7 @@ export function SocialButtons({
           className="pal-social is-apple"
         >
           {pending === "apple" ? spin : <AppleLogo />}
-          {pending === "apple" ? "Abrindo a Apple…" : "Continuar com a Apple"}
+          {pending === "apple" ? t("social.abrindoApple") : t("social.apple")}
         </button>
       ) : null}
       <Botao
@@ -76,10 +79,10 @@ export function SocialButtons({
         className="btn-glass pal-social is-google"
       >
         {pending === "google" ? spin : <GoogleG />}
-        {pending === "google" ? "Abrindo o Google…" : "Continuar com o Google"}
+        {pending === "google" ? t("social.abrindoGoogle") : t("social.google")}
       </Botao>
       <p role="status" className="text-center text-xs text-muted">
-        {slow ? "Está demorando mais que o normal…" : ""}
+        {slow ? tc("demorando") : ""}
       </p>
     </>
   );

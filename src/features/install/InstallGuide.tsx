@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Dica } from "@/components/ui/Dica";
@@ -16,37 +17,24 @@ import { useInstall, type InstallState } from "./useInstall";
 
 const NUDGE_KEY = "mimo:install-nudge";
 
-const ShareIcon = (
-  <svg
-    viewBox="0 0 24 24"
-    className="inline size-[18px] align-[-3px]"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-label="ícone de Compartilhar"
-    role="img"
-  >
-    <path d="M12 3v12M8 7l4-4 4 4" />
-    <path d="M7 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1" />
-  </svg>
-);
-
-const STEPS: Record<"ios", { title: string; steps: React.ReactNode[] }> = {
-  ios: {
-    title: "No iPhone (Safari)",
-    steps: [
-      <>Toque em Compartilhar {ShareIcon} na barra do Safari. Se não aparecer, toque antes em •••.</>,
-      <>
-        Role a lista e toque em <b>Adicionar à Tela de Início</b>.
-      </>,
-      <>
-        Toque em <b>Adicionar</b>. O app passa a abrir pelo ícone do Bubbly.
-      </>,
-    ],
-  },
-};
+function ShareIcon({ label }: { label: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="inline size-[18px] align-[-3px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-label={label}
+      role="img"
+    >
+      <path d="M12 3v12M8 7l4-4 4 4" />
+      <path d="M7 11H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1" />
+    </svg>
+  );
+}
 
 /** Passo a passo em sheet; no Android com instalador nativo disponível, oferece "Instalar agora". */
 export function InstallSheet({
@@ -60,14 +48,25 @@ export function InstallSheet({
   onOpenChange?: (open: boolean) => void;
   children?: React.ReactNode;
 }) {
+  const t = useTranslations("login.instalar");
+  const tLoja = useTranslations("login.loja");
   const side = useSheetSide();
+  const bold = (texto: React.ReactNode) => <b>{texto}</b>;
+  const ios = {
+    title: t("iosTitulo"),
+    steps: [
+      t.rich("compartilhar", { icone: () => <ShareIcon label={t("iconeCompartilhar")} /> }),
+      t.rich("adicionarTela", { b: bold }),
+      t.rich("adicionar", { b: bold }),
+    ],
+  };
   const { platform, canPrompt, prompt } = install;
   // Celular com loja baixa por ela (só o selo). Computador: não dá para saber qual celular ela usa, então
   // mostra o do iPhone (passos, ou o selo quando o app está na loja) e o selo para Android.
   const store = storeFor(platform);
   const iphoneStore = storeFor("ios") !== null;
   const showSteps = !store && !iphoneStore;
-  const guides = showSteps ? (["ios"] as const) : [];
+  const guides = showSteps ? [ios] : [];
 
   return (
     <Drawer.Root direction={side} open={open} onOpenChange={onOpenChange}>
@@ -79,16 +78,16 @@ export function InstallSheet({
           <div className={SHEET_SCROLL}>
             <Mascot mood="happy" size={72} className="mx-auto" />
             <Drawer.Title className="pt-2 text-center text-xl font-bold">
-              {showSteps ? "Instalar na tela de início" : "Baixe o Bubbly"}
+              {showSteps ? t("tituloPassos") : tLoja("titulo")}
             </Drawer.Title>
             <Drawer.Description className="pb-4 text-center text-sm font-semibold text-muted">
               {store
-                ? "Abre direto na agenda, com avisos no celular."
+                ? t("abreDireto")
                 : platform !== "other"
-                  ? "Fica como um app: abre direto na agenda, em tela cheia."
+                  ? t("ficaApp")
                   : showSteps
-                    ? "Abra este endereço no celular e siga os passos."
-                    : "No celular, baixe pela loja do aparelho."}
+                    ? t("abraNoCelular")
+                    : t("baixeLoja")}
             </Drawer.Description>
             <div className="grid gap-4">
               {store === "google" ? <PlayBadge width={240} className="mx-auto" /> : null}
@@ -104,16 +103,16 @@ export function InstallSheet({
                   className="flex min-h-12 bg-primary text-on-primary items-center justify-center gap-2 rounded-full px-5 font-bold"
                 >
                   <Icon name="download" size={20} />
-                  Instalar agora
+                  {t("agora")}
                 </Botao>
               ) : null}
               {guides.map((g) => (
-                <section key={g} aria-label={STEPS[g].title} className="grid gap-2">
+                <section key={g.title} aria-label={g.title} className="grid gap-2">
                   {platform === "other" ? (
-                    <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">{STEPS[g].title}</h3>
+                    <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">{g.title}</h3>
                   ) : null}
                   <ol className="grid gap-2">
-                    {STEPS[g].steps.map((step, i) => (
+                    {g.steps.map((step, i) => (
                       <li
                         key={i}
                         className="glass grid grid-cols-[28px_1fr] items-start gap-3 rounded-2xl px-4 py-3 text-sm font-semibold"
@@ -131,20 +130,20 @@ export function InstallSheet({
                 </section>
               ))}
               {platform === "other" && iphoneStore ? (
-                <section aria-label="No iPhone" className="grid gap-2">
-                  <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">No iPhone</h3>
+                <section aria-label={t("noIphone")} className="grid gap-2">
+                  <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">{t("noIphone")}</h3>
                   <AppStoreBadge height={59} className="mx-auto" />
                 </section>
               ) : null}
               {platform === "other" ? (
-                <section aria-label="No Android" className="grid gap-2">
-                  <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">No Android</h3>
+                <section aria-label={t("noAndroid")} className="grid gap-2">
+                  <h3 className="px-1 text-sm font-bold uppercase tracking-wide text-muted">{t("noAndroid")}</h3>
                   <PlayBadge width={200} className="mx-auto" />
                 </section>
               ) : null}
               {showSteps ? (
                 <p className="px-1 text-xs font-semibold text-muted">
-                  Abriu o link pelo Instagram ou WhatsApp? Toque em ••• e escolha abrir no Safari antes.
+                  {t("instagram")}
                 </p>
               ) : null}
             </div>
@@ -157,6 +156,7 @@ export function InstallSheet({
 
 /** Botão que abre o passo a passo para pôr o app na tela de início; some quando o app já está instalado. */
 export function InstallGuide({ compact = false }: { compact?: boolean }) {
+  const t = useTranslations("login.instalar");
   const install = useInstall();
   if (!install) return null;
   // Com loja não há o que ensinar: é só baixar. Na login (compact) o selo mora no fim da página.
@@ -173,11 +173,11 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
     <InstallSheet install={install}>
       {compact ? (
         <Drawer.Trigger className="mx-auto min-h-11 px-3 text-sm font-bold text-primary-text">
-          Como instalar o app no celular
+          {t("como")}
         </Drawer.Trigger>
       ) : (
         <Botao como={Drawer.Trigger} className="btn-glass min-h-12 w-full rounded-full px-5 text-sm font-bold">
-          Como instalar o app no celular
+          {t("como")}
         </Botao>
       )}
     </InstallSheet>
@@ -200,6 +200,7 @@ export function InstallGuide({ compact = false }: { compact?: boolean }) {
  * uma vez por dia convidando a instalar. Tocar em qualquer um abre o passo a passo.
  */
 export function InstallHeaderButton() {
+  const t = useTranslations("login.instalar");
   const install = useInstall();
   const [open, setOpen] = useState(false);
   const show = install !== null;
@@ -214,20 +215,20 @@ export function InstallHeaderButton() {
       return; // sem armazenamento não dá para limitar a uma vez por dia: melhor não insistir
     }
     // Espera a tela assentar antes de falar com ela; com a abertura do app no ar, espera ela terminar
-    const t = setTimeout(
+    const timer = setTimeout(
       () =>
-        notify.invite("Instale o app", "Abre direto da tela de início e fica bem mais rápido.", () => setOpen(true)),
+        notify.invite(t("convite"), t("conviteTexto"), () => setOpen(true)),
       "abertura" in document.documentElement.dataset ? 4200 : 1200,
     );
-    return () => clearTimeout(t);
-  }, [show]);
+    return () => clearTimeout(timer);
+  }, [show, t]);
 
   if (!install) return null;
   return (
     <InstallSheet install={install} open={open} onOpenChange={setOpen}>
-      <Dica text="Instalar o app">
+      <Dica text={t("app")}>
       <BotaoTopo como={Drawer.Trigger}
-        aria-label="Instalar o app"
+        aria-label={t("app")}
         data-tour="install"
       >
         <Icon name="download" size={24} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Botao } from "@/components/ui/Botao";
 import { useFormStatus } from "react-dom";
@@ -29,6 +30,7 @@ export function useSlow(busy: boolean, slowAfterMs = 8000) {
 }
 
 export function SubmitButton({ children, pendingLabel, pending, className = "", slowAfterMs = 8000, ...rest }: Props) {
+  const t = useTranslations("comum");
   const status = useFormStatus();
   const busy = pending ?? status.pending;
   const slow = useSlow(busy, slowAfterMs);
@@ -46,7 +48,7 @@ export function SubmitButton({ children, pendingLabel, pending, className = "", 
         <span>{busy ? pendingLabel : children}</span>
       </Botao>
       <p role="status" className="min-h-4 text-center text-xs text-muted">
-        {busy && slow ? "Está demorando mais que o normal…" : ""}
+        {busy && slow ? t("demorando") : ""}
       </p>
     </div>
   );

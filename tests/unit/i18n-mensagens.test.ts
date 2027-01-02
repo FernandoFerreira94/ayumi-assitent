@@ -30,7 +30,10 @@ describe("mensagens", () => {
         expect(vars(text), `${file} ${key}`).toEqual(vars(base.get(key)!));
         const errors: string[] = [];
         const t = createTranslator({ locale, messages: { m: text }, onError: (e) => errors.push(e.message) });
-        (t as (k: string, v: object) => string)("m", Object.fromEntries(vars(text).map((v) => [v, 1])));
+        // `markup` aceita os trechos marcados (<b>, <email>) que as telas montam com `t.rich`
+        const tags = [...text.matchAll(/<(\w+)>/g)].map((m) => [m[1]!, (c: string) => c] as const);
+        const values = Object.fromEntries([...vars(text).map((v) => [v, 1] as const), ...tags]);
+        (t.markup as (k: string, v: object) => string)("m", values);
         expect(errors, `${file} ${key}`).toEqual([]);
       }
     }

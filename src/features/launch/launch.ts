@@ -1,3 +1,5 @@
+import PT from "../../../messages/pt-BR/login.json";
+
 /**
  * Lançamento grátis: uma verdade só para o texto do aviso e para a regra de fundadora.
  *
@@ -8,10 +10,10 @@
  */
 export const BILLING_STARTS_AT: string | null = null;
 
-export const LAUNCH_NOTICE = {
-  title: "Grátis até 31/12",
-  text: "Até 31 de dezembro o Bubbly é grátis, sem cartão. A partir de 1º de janeiro você tem 7 dias de teste grátis e, depois deles, escolhe um plano para continuar.",
-} as const;
+export const LAUNCH_NOTICE: { readonly title: string; readonly text: string } = {
+  title: PT.aviso.titulo,
+  text: PT.aviso.texto,
+};
 
 /**
  * Fundadora = estúdio criado antes do início da cobrança. Sem data marcada, todo estúdio é fundador.
