@@ -35,6 +35,7 @@ export function LanguageScreen({ saved, onDone }: { saved: Locale | null; onDone
       pose="espia"
       humor="happy"
       title={TEXTOS[value].pergunta}
+      leaveLabel={TEXTOS[value].sair}
       actions={
         <PrimaryButton onClick={confirm} busy={busy}>
           {TEXTOS[value].continuar}

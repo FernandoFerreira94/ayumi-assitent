@@ -54,7 +54,7 @@ function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] })
  * Saída da entrada: ninguém fica preso no primeiro acesso. Sai da conta e volta ao login; o que já foi salvo fica
  * guardado e a entrada recomeça no próximo login.
  */
-export function LeaveEntry() {
+export function LeaveEntry({ label }: { label?: string }) {
   const t = useTranslations("entrada");
   const [busy, setBusy] = useState(false);
   return (
@@ -68,7 +68,7 @@ export function LeaveEntry() {
       }}
       className="min-h-11 justify-self-center rounded-full px-4 text-sm font-bold text-muted disabled:opacity-70"
     >
-      {busy ? t("saindo") : t("sair")}
+      {busy ? t("saindo") : (label ?? t("sair"))}
     </button>
   );
 }
@@ -118,6 +118,7 @@ export function EntryScreen({
   onSkip,
   onBack,
   skipLabel,
+  leaveLabel,
   children,
   actions,
 }: {
@@ -135,6 +136,8 @@ export function EntryScreen({
   /** Volta à tela anterior (aparece no alto, à esquerda). */
   onBack?: () => void;
   skipLabel?: string;
+  /** Rótulo da saída quando a tela está num idioma diferente do que o app usa (escolha de idioma). */
+  leaveLabel?: string;
   children?: ReactNode;
   actions?: ReactNode;
 }) {
@@ -165,7 +168,7 @@ export function EntryScreen({
       acoes={
         <>
           {actions}
-          {step === "done" || canSkip(step) ? null : <LeaveEntry />}
+          {step === "done" || canSkip(step) ? null : <LeaveEntry label={leaveLabel} />}
         </>
       }
     >

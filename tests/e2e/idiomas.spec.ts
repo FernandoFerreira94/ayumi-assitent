@@ -49,6 +49,7 @@ test.describe("celular em espanhol", () => {
     await page.goto("/primeiro-acesso");
     await expect(page.getByRole("heading", { name: "¿En qué idioma hablamos?" })).toBeVisible();
     await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Salir y terminar después" })).toBeVisible();
     await page.getByRole("radio", { name: "English" }).click();
     await expect(page.getByRole("heading", { name: "Which language should we use?" })).toBeVisible();
     await page.getByRole("radio", { name: "Español" }).click();
