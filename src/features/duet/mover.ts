@@ -85,7 +85,8 @@ export function preparar(para: string, por: Por, tocado?: Element | null) {
         ? origemDe(tocado?.closest("[data-origem]") ?? tocado ?? null)
         : undefined;
   pendente = { para, rumo, origem };
-  marcar(rumo, origem);
+  // Pelo menu a tela troca parada, atrás dele; quem anda é o palco (Palco.tsx)
+  if (rumo !== "troca") marcar(rumo, origem);
 }
 
 function aoTocar(e: MouseEvent) {

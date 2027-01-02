@@ -51,6 +51,8 @@ export function Barra({ role }: { role: Role }) {
 
   useEffect(() => {
     const rolou = () => {
+      // Menu aberto: quem rola é o palco, e a janela fica em zero
+      if (document.documentElement.dataset.palco) return;
       // O elástico do iPhone passa do fim da página e volta: não conta como subir
       const fim = document.documentElement.scrollHeight - window.innerHeight;
       const y = Math.min(Math.max(window.scrollY, 0), Math.max(fim, 0));

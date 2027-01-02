@@ -193,12 +193,6 @@ html[data-rumo="sai"]::view-transition-new(.pagina-ent) {
   }
 }
 
-html[data-rumo="troca"]::view-transition-new(.pagina-ent) {
-  animation: duet-aparece 240ms ease-out both;
-}
-html[data-rumo="troca"]::view-transition-old(.pagina-sai) {
-  animation: duet-aparece 160ms ease-in reverse both;
-}
 @keyframes duet-aparece {
   from {
     opacity: 0;
@@ -441,6 +435,164 @@ html[data-rumo="troca"]::view-transition-old(.pagina-sai) {
     content: "";
     position: absolute;
     inset: -6px;
+  }
+
+  /* ───── menu: a página escorrega para a direita e ele aparece atrás ───── */
+  html[data-duet] .duet-menu {
+    display: block;
+  }
+  .duet-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    visibility: hidden;
+    background: color-mix(in srgb, var(--primary) 13%, var(--bg));
+    touch-action: none;
+  }
+  html[data-palco] .duet-menu {
+    visibility: visible;
+  }
+  .duet-lado {
+    width: 280px;
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(max(env(safe-area-inset-top, 0px), 6px) + 16px) 10px calc(env(safe-area-inset-bottom) + 20px) 14px;
+    scrollbar-width: none;
+    opacity: 0;
+    transform: translateX(-50px);
+    touch-action: pan-y;
+    transition:
+      transform 0.5s var(--duet-ios),
+      opacity 0.3s;
+  }
+  .duet-lado::-webkit-scrollbar {
+    display: none;
+  }
+  html[data-palco="longe"] .duet-lado {
+    opacity: 1;
+    transform: none;
+  }
+  .duet-quem {
+    display: flex;
+    min-height: 52px;
+    align-items: center;
+    gap: 11px;
+    margin-bottom: 8px;
+    padding-inline: 8px;
+  }
+  .duet-quem b {
+    font-size: 17px;
+    line-height: 1.2;
+  }
+  .duet-quem .duet-foto {
+    flex: none;
+    width: 46px;
+    height: 46px;
+  }
+  .duet-grupo {
+    padding: 12px 10px 2px;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .duet-item {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    gap: 12px;
+    padding: 0 10px;
+    border-radius: 16px;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: left;
+  }
+  .duet-item:active {
+    background: rgba(255, 255, 255, 0.55);
+  }
+  .duet-item[aria-current] {
+    background: #fff;
+  }
+  .duet-item svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    color: var(--primary-text);
+  }
+  .duet-item small {
+    padding: 0 6px;
+    border-radius: 99px;
+    background: var(--wait-bg);
+    color: var(--wait);
+    font-size: 11px;
+    line-height: 16px;
+  }
+  .duet-item em {
+    min-width: 22px;
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--duet-laranja-texto);
+    color: #fff;
+    font-size: 13px;
+    font-style: normal;
+    text-align: center;
+  }
+  .duet-alerta {
+    width: 10px;
+    height: 10px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--wait);
+  }
+  .duet-conexoes {
+    padding: 6px 10px 10px;
+  }
+  .duet-conexoes .conn-tiles {
+    gap: 12px;
+  }
+  .duet-conexoes .conn-tiles > li + li {
+    margin-left: 0;
+  }
+  .duet-conexoes .conn-tile {
+    width: 44px;
+    height: 44px;
+    opacity: 1;
+  }
+  .duet-conexoes .conn-tile > span[aria-hidden] > svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  html[data-palco] .palco {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    overflow: clip;
+    background:
+      radial-gradient(60% 40% at 10% 0%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 70%),
+      radial-gradient(50% 35% at 100% 30%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+      radial-gradient(60% 40% at 30% 100%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 70%), var(--bg);
+    transform-origin: 0 50%;
+    transform: translateX(0) scale(1);
+    transition:
+      transform 0.52s var(--duet-ios),
+      border-radius 0.52s var(--duet-ios);
+  }
+  html[data-palco] .palco-rolagem {
+    height: 100%;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  html[data-palco="longe"] .palco {
+    transform: translateX(calc(286px * var(--palco-dx, 1))) scale(calc(1 - 0.1 * var(--palco-dx, 1)));
+    border-radius: 46px;
+    box-shadow: -20px 0 50px -20px rgba(40, 24, 110, 0.5);
+  }
+  /* No dedo: segue sem atraso */
+  html[data-palco-dedo] .palco {
+    transition: none;
   }
 
   /* ───── a página por baixo ───── */
@@ -724,6 +876,10 @@ html[data-rumo="troca"]::view-transition-old(.pagina-sai) {
     transition-delay: 0.1s;
   }
 
+  .duet-leque:focus,
+  .duet-lado:focus {
+    outline: 0;
+  }
   .duet-veu {
     position: fixed;
     inset: 0;
@@ -881,11 +1037,6 @@ html .duet-campo textarea::placeholder {
     transform: scale(0.6);
   }
 }
-@keyframes duet-aparece {
-  from {
-    opacity: 0;
-  }
-}
 @keyframes duet-pula {
   30% {
     transform: translateY(-4px);
@@ -913,9 +1064,13 @@ html .duet-campo textarea::placeholder {
     transition: opacity 0.12s;
   }
   .duet-dicas,
-  .duet-leque button {
+  .duet-leque button,
+  .duet-lado {
     transform: none;
     transition: opacity 0.12s;
+  }
+  html[data-palco] .palco {
+    transition: none;
   }
   .duet-balao {
     transform: none;

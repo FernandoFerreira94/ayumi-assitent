@@ -1,6 +1,7 @@
 "use client";
 
 import { ViewTransition } from "react";
+import { useMenu } from "./menu";
 import { useDuetConta } from "./useDuet";
 
 /**
@@ -8,7 +9,9 @@ import { useDuetConta } from "./useDuet";
  * O invólucro é o mesmo com ou sem a chave: trocar de invólucro remontaria a tela inteira.
  */
 export function PaginaMovel({ children }: { children: React.ReactNode }) {
-  const on = useDuetConta();
+  // Menu aberto: a tela troca parada e o palco é que se move. Duas animações sobre a mesma página se atropelam
+  const { aberto } = useMenu();
+  const on = useDuetConta() && !aberto;
   return (
     <ViewTransition enter={on ? "pagina-ent" : "none"} exit={on ? "pagina-sai" : "none"} default="none">
       <div className="pagina-vt">{children}</div>

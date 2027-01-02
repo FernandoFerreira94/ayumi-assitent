@@ -19,7 +19,7 @@ export default function Leque({ role, aberto, fechar }: { role: Role; aberto: bo
 
   useEffect(() => {
     if (!aberto) return;
-    lista.current?.querySelector("button")?.focus({ preventScroll: true });
+    lista.current?.focus({ preventScroll: true });
     const tecla = (e: KeyboardEvent) => {
       if (e.key === "Escape") fechar();
     };
@@ -31,7 +31,7 @@ export default function Leque({ role, aberto, fechar }: { role: Role; aberto: bo
   return (
     <>
       <div className="duet-veu" data-on={aberto || undefined} aria-hidden="true" onClick={fechar} />
-      <div ref={lista} className="duet-leque" role="group" aria-label="Criar" data-on={aberto || undefined} inert={!aberto}>
+      <div ref={lista} className="duet-leque" role="group" aria-label="Criar" tabIndex={-1} data-on={aberto || undefined} inert={!aberto}>
         {todas.map((a, i) => (
           <button
             key={a.id}

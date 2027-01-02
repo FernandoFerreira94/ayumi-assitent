@@ -14,7 +14,9 @@ import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
 import { BarraSlot } from "@/features/duet/BarraSlot";
 import { DuetSync } from "@/features/duet/DuetSync";
+import { MenuSlot } from "@/features/duet/MenuSlot";
 import { MoverHost } from "@/features/duet/mover";
+import { Palco } from "@/features/duet/Palco";
 import { TopoSlot } from "@/features/duet/TopoSlot";
 import { duetEnabled } from "@/features/duet/flag";
 import "@/features/duet/duet.css";
@@ -163,24 +165,33 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <OfflineBanner />
-      <div className="md:flex">
-        <SideNavSlot />
-        <div className="min-w-0 flex-1">
-          <Suspense
-            fallback={
-              <LoadingRegion label="Verificando seu acesso">
-                <Skeleton className="h-8 w-40" />
-                <Skeleton className="h-24 w-full" />
-              </LoadingRegion>
-            }
-          >
-            <AuthGate>{children}</AuthGate>
-          </Suspense>
+      <MenuSlot />
+      {/* Com o menu do Duet aberto, a página, o topo e a barra recuam juntos; fechado, é só um invólucro sem estilo */}
+      <Palco
+        casca={
+          <>
+            <TopoSlot />
+            <BarraSlot />
+          </>
+        }
+      >
+        <div className="md:flex">
+          <SideNavSlot />
+          <div className="min-w-0 flex-1">
+            <Suspense
+              fallback={
+                <LoadingRegion label="Verificando seu acesso">
+                  <Skeleton className="h-8 w-40" />
+                  <Skeleton className="h-24 w-full" />
+                </LoadingRegion>
+              }
+            >
+              <AuthGate>{children}</AuthGate>
+            </Suspense>
+          </div>
         </div>
-      </div>
-      <TopoSlot />
+      </Palco>
       <TabBarSlot />
-      <BarraSlot />
       <NavHistory />
       <MoverHost />
       <Suspense fallback={null}>
