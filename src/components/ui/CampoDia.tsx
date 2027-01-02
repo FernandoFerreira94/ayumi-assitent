@@ -2,11 +2,12 @@
 
 import { useId, useState } from "react";
 import { useGlass } from "@/features/glass/useGlass";
-import { formatShortDate } from "@/lib/dates";
 import { Calendario, localToday } from "./Calendario";
 import { lugar } from "./Botao";
 import { Icon } from "./Icon";
 import { Vidro } from "./Vidro";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/i18n/useFormat";
 
 /**
  * Campo de um dia só. Com a chave do vidro é um botão de vidro que abre o calendário redondo do app; sem ela é o <input type="date"> de sempre,
@@ -36,6 +37,8 @@ export function CampoDia({
   name?: string;
   className?: string;
 }) {
+  const datas = useFormat();
+  const t = useTranslations("ui");
   const id = useId();
   const glass = useGlass();
   const [open, setOpen] = useState(false);
@@ -62,7 +65,7 @@ export function CampoDia({
       {name ? <input type="hidden" name={name} value={value} /> : null}
       <button
         type="button"
-        aria-label={`${ariaLabel}: ${value ? formatShortDate(value) : "escolher"}`}
+        aria-label={`${ariaLabel}: ${value ? datas.shortDate(value) : t("escolherRotulo")}`}
         aria-expanded={open}
         aria-controls={id}
         onClick={() => {
@@ -76,7 +79,7 @@ export function CampoDia({
       >
         <Vidro parado />
         <Icon name="calendar" size={18} className="shrink-0 text-primary-text" />
-        <span className="truncate">{value ? formatShortDate(value) : "Escolher dia"}</span>
+        <span className="truncate">{value ? datas.shortDate(value) : t("escolherDia")}</span>
       </button>
       <Calendario
         id={id}

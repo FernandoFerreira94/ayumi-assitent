@@ -6,6 +6,7 @@ import { GlassFill } from "./GlassFill";
 import { Icon } from "./Icon";
 import { seguirVidro } from "./seguirVidro";
 import { Vidro } from "./Vidro";
+import { useTranslations } from "next-intl";
 
 export type SelectOption = { id: string; label: string; hint?: string };
 
@@ -26,6 +27,7 @@ export function SelectBusca({
   defaultId: string;
   onChange?: (id: string) => void;
 }) {
+  const t = useTranslations("ui");
   const uid = useId();
   const [value, setValue] = useState(defaultId);
   const [open, setOpen] = useState(false);
@@ -124,7 +126,7 @@ export function SelectBusca({
             aria-controls={`${uid}-l`}
             aria-activedescendant={lista.length ? `${uid}-${active}` : undefined}
             aria-label={`Buscar ${label.toLowerCase()}`}
-            placeholder="Buscar pelo nome"
+            placeholder={t("buscarNome")}
             autoComplete="off"
             // No celular o teclado só abre quando a pessoa toca na busca
             autoFocus={window.matchMedia?.("(pointer: fine)").matches}
@@ -138,7 +140,7 @@ export function SelectBusca({
           />
           {lista.length ? null : (
             <p role="status" className="px-3 py-4 text-center text-sm font-semibold text-muted">
-              Nada encontrado para “{query}”.
+              {t("nadaPara", { busca: query })}
             </p>
           )}
           <ul id={`${uid}-l`} role="listbox" aria-label={label} className="select-lista">

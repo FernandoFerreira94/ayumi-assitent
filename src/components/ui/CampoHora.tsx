@@ -7,6 +7,7 @@ import { Folhinha } from "./Folhinha";
 import { Icon } from "./Icon";
 import { RoletaHora, type RoletaRef } from "./RoletaHora";
 import { Vidro } from "./Vidro";
+import { useTranslations } from "next-intl";
 
 /**
  * Horário. Sem a chave do vidro é o `<select>` de sempre (`opcoes`, com a mesma `className`). Com ela, um botão de vidro
@@ -35,6 +36,7 @@ export function CampoHora({
   ComponentProps<"select">,
   "name" | "id" | "className" | "disabled" | "required" | "aria-invalid" | "aria-describedby"
 >) {
+  const t = useTranslations("ui");
   const glass = useGlass();
   const uid = useId();
   const [propria, setPropria] = useState(defaultValue ?? "");
@@ -90,7 +92,7 @@ export function CampoHora({
       >
         <Vidro parado />
         <Icon name="clock" size={18} className="shrink-0 text-primary-text" />
-        <span>{hora || "Escolher"}</span>
+        <span>{hora || t("escolher")}</span>
       </button>
       {open ? (
         <Folhinha id={uid} ancora={campo} onClose={() => void fechar()} className="is-hora">
@@ -101,7 +103,7 @@ export function CampoHora({
               onClick={() => void fechar()}
               className="min-h-11 rounded-full bg-primary px-5 text-base font-bold text-on-primary"
             >
-              Pronto
+              {t("pronto")}
             </button>
           </div>
         </Folhinha>

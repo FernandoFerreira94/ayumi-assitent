@@ -6,6 +6,7 @@ import { SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/Adapti
 import { CampoBusca } from "@/components/ui/CampoBusca";
 import { groupByLetter } from "@/lib/groupByLetter";
 import { matchesPicker } from "@/lib/match-picker";
+import { useTranslations } from "next-intl";
 
 export type PickerOption = { id: string; label: string; hint?: string };
 
@@ -39,6 +40,7 @@ export function LetterPicker({
   /** Linha de lista agrupada (Editar): rótulo à esquerda, valor e seta à direita, sem moldura própria. */
   row?: boolean;
 }) {
+  const t = useTranslations("ui");
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -104,11 +106,11 @@ export function LetterPicker({
 <SidePanelClose />
             <div className="px-5 pt-4">
               <Drawer.Title className="pb-3 text-xl font-bold">{label}</Drawer.Title>
-              <Drawer.Description className="sr-only">Busque pelo nome ou toque numa letra.</Drawer.Description>
+              <Drawer.Description className="sr-only">{t("letraAjuda")}</Drawer.Description>
               <CampoBusca
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={options.some((o) => o.hint?.startsWith("(")) ? "Nome ou número" : "Buscar pelo nome"}
+                placeholder={options.some((o) => o.hint?.startsWith("(")) ? t("nomeOuNumero") : t("buscarNome")}
                 aria-label={`Buscar ${label.toLowerCase()}`}
                 className="mb-2 min-h-12 w-full rounded-2xl border px-4 text-base font-semibold"
               />
@@ -116,7 +118,7 @@ export function LetterPicker({
             <div className="relative min-h-0 flex-1">
               <div className="h-full overflow-y-auto px-5 pb-[max(env(safe-area-inset-bottom),20px)] pr-9">
                 {groups.length === 0 ? (
-                  <p className="py-8 text-center text-sm font-semibold text-muted">Nada encontrado para “{query}”.</p>
+                  <p className="py-8 text-center text-sm font-semibold text-muted">{t("nadaPara", { busca: query })}</p>
                 ) : (
                   groups.map((g) => (
                     <section key={g.letter} id={anchor(g.letter)} aria-label={g.letter}>
@@ -163,7 +165,7 @@ export function LetterPicker({
                 )}
               </div>
               {groups.length > 1 ? (
-                <nav aria-label="Índice de letras" className="absolute inset-y-0 right-1 flex flex-col justify-center">
+                <nav aria-label={t("indiceLetras")} className="absolute inset-y-0 right-1 flex flex-col justify-center">
                   {groups.map((g) => (
                     <a
                       key={g.letter}

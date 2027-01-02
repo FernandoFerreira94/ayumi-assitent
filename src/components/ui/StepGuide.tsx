@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Botao } from "@/components/ui/Botao";
+import { useTranslations } from "next-intl";
 
 export type GuideStep = {
   /** Ilustração (SVG inline). Decorativa: o texto do passo é a descrição, então ela fica fora do leitor de tela. */
@@ -31,6 +32,7 @@ function Chevron({ dir }: { dir: "left" | "right" }) {
  * `data-vaul-no-drag`: arrastar para o lado aqui não puxa a folha.
  */
 export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string }) {
+  const t = useTranslations("ui");
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -97,7 +99,7 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             className={nav}
             onClick={() => go(index - 1)}
             disabled={index === 0}
-            aria-label="Passo anterior"
+            aria-label={t("passoAnterior")}
           >
             <Chevron dir="left" />
           </Botao>
@@ -125,14 +127,14 @@ export function StepGuide({ steps, label }: { steps: GuideStep[]; label: string 
             className={nav}
             onClick={() => go(index + 1)}
             disabled={index === last}
-            aria-label="Próximo passo"
+            aria-label={t("proximoPasso")}
           >
             <Chevron dir="right" />
           </Botao>
         </div>
       ) : null}
       <p className="sr-only" aria-live="polite">
-        Passo {index + 1} de {steps.length}
+        {t("passoDe", { n: index + 1, total: steps.length })}
       </p>
     </section>
   );

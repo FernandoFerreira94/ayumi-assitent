@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 import { GlassFill } from "./GlassFill";
+import { useTranslations } from "next-intl";
 
 type Option<T extends string> = readonly [T, string];
 
@@ -17,7 +18,7 @@ export function MultiSelect<T extends string>({
   options,
   value,
   onChange,
-  placeholder = "Selecione",
+  placeholder,
   invalid,
 }: {
   name: string;
@@ -28,6 +29,7 @@ export function MultiSelect<T extends string>({
   placeholder?: string;
   invalid?: boolean;
 }) {
+  const t = useTranslations("ui");
   const glass = useGlass();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -94,7 +96,7 @@ export function MultiSelect<T extends string>({
         }
       >
         {glass ? <GlassFill kind="clear" parado /> : null}
-        <span className={`truncate ${summary ? "" : "text-muted"}`}>{summary ?? placeholder}</span>
+        <span className={`truncate ${summary ? "" : "text-muted"}`}>{summary ?? placeholder ?? t("selecione")}</span>
         <span className="flex shrink-0 items-center gap-2">
           {picked.length > 1 ? (
             <span className="grid min-w-6 place-items-center rounded-full bg-primary px-1.5 text-xs font-bold text-on-primary">

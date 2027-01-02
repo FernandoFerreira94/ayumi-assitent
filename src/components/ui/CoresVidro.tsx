@@ -4,12 +4,13 @@
 import "./vidro-motor";
 import { GlassSwatches } from "@/components/liquid-glass/glass-swatches";
 import { SERVICE_COLORS, type ServiceColor } from "@/features/services/catalog";
+import { useTranslations } from "next-intl";
 
 const css = (c: ServiceColor) => `var(--svc-${c})`;
 const CORES = Object.entries(SERVICE_COLORS) as [ServiceColor, string][];
 
 export function CoresVidro({
-  label = "Cor",
+  label,
   value,
   onChange,
 }: {
@@ -17,9 +18,10 @@ export function CoresVidro({
   value: ServiceColor | null;
   onChange: (c: ServiceColor) => void;
 }) {
+  const t = useTranslations("ui");
   return (
     <GlassSwatches
-      aria-label={label}
+      aria-label={label ?? t("cor")}
       className="justify-self-start"
       value={value ? css(value) : ""}
       onValueChange={(v) => {

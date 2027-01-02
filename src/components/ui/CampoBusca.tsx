@@ -5,6 +5,7 @@ import { useGlass } from "@/features/glass/useGlass";
 import { lugar } from "./Botao";
 import { CampoVidro } from "./CampoVidro";
 import { Icon } from "./Icon";
+import { useTranslations } from "next-intl";
 
 /**
  * Campo de buscar por nome. Sem a chave do vidro é o `<input type="search">` de sempre, com a mesma `className` (`icone`
@@ -16,6 +17,7 @@ export function CampoBusca({
   className,
   ...props
 }: Omit<ComponentProps<"input">, "type"> & { icone?: ReactNode; pending?: boolean }) {
+  const t = useTranslations("ui");
   const glass = useGlass();
   const campo = useRef<HTMLInputElement>(null);
   if (!glass)
@@ -39,7 +41,7 @@ export function CampoBusca({
       {pending ? (
         <span className="spin campo-busca-roda" aria-hidden="true" />
       ) : props.value ? (
-        <button type="button" onClick={limpar} aria-label="Limpar busca" className="campo-busca-x">
+        <button type="button" onClick={limpar} aria-label={t("limparBusca")} className="campo-busca-x">
           <Icon name="close" size={16} />
         </button>
       ) : null}

@@ -5,7 +5,9 @@ import { Calendario } from "@/components/ui/Calendario";
 import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
 import { Vidro } from "@/components/ui/Vidro";
-import { addDays, formatShortDate } from "@/lib/dates";
+import { addDays } from "@/lib/dates";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/i18n/useFormat";
 
 const chip =
   "flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-base font-bold transition-colors";
@@ -32,6 +34,8 @@ export function DateField({
   /** Para datas futuras (ex.: bloquear horário): troca o atalho Ontem por Amanhã */
   ahead?: boolean;
 }) {
+  const datas = useFormat();
+  const t = useTranslations("ui");
   const id = useId();
   const glass = useSurfaceGlass();
   const [value, setValue] = useState(defaultValue || today);
@@ -64,7 +68,7 @@ export function DateField({
           {...pill(value === today, value === today ? chipOn : chipOff)}
         >
           {glass ? <Vidro roxo={value === today} /> : null}
-          Hoje
+          {t("hoje")}
         </button>
         <button
           type="button"
@@ -73,7 +77,7 @@ export function DateField({
           {...pill(value === near, value === near ? chipOn : chipOff)}
         >
           {glass ? <Vidro roxo={value === near} /> : null}
-          {ahead ? "Amanhã" : "Ontem"}
+          {t(ahead ? "amanha" : "ontem")}
         </button>
         <button
           type="button"
@@ -88,7 +92,7 @@ export function DateField({
         >
           {glass ? <Vidro roxo={other} /> : null}
           <Icon name="calendar" size={18} />
-          <span className="truncate">{other ? formatShortDate(value).replace(/^\w+\.?,\s*/, "") : "Outro dia"}</span>
+          <span className="truncate">{other ? datas.shortDate(value).replace(/^\p{L}+\.?,\s*/u, "") : t("outroDia")}</span>
         </button>
       </div>
 

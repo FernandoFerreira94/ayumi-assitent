@@ -5,7 +5,8 @@ import { Calendario, localToday } from "@/components/ui/Calendario";
 import { useGlass } from "@/features/glass/useGlass";
 import { Vidro } from "@/components/ui/Vidro";
 import { Icon } from "@/components/ui/Icon";
-import { formatShortDate } from "@/lib/dates";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/i18n/useFormat";
 
 type Which = "start" | "end";
 
@@ -35,6 +36,8 @@ export function DateRangeField({
   /** As duas datas são obrigatórias: sem o "Sem data". */
   required?: boolean;
 }) {
+  const datas = useFormat();
+  const t = useTranslations("ui");
   const id = useId();
   const glass = useGlass();
   const [open, setOpen] = useState<Which | null>(null);
@@ -77,7 +80,7 @@ export function DateRangeField({
       >
         {glass ? <Vidro parado /> : null}
         <Icon name="calendar" size={18} />
-        <span className="truncate">{v ? formatShortDate(v).replace(/^\w+\.?,\s*/, "") : "Escolher dia"}</span>
+        <span className="truncate">{v ? datas.shortDate(v).replace(/^\p{L}+\.?,\s*/u, "") : t("escolherDia")}</span>
       </button>
     </div>
   );
@@ -101,7 +104,7 @@ export function DateRangeField({
       >
         {value && !required ? (
           <button type="button" onClick={() => set("")} className="mt-2 min-h-11 w-full rounded-full text-sm font-bold text-muted">
-            Sem data
+            {t("semData")}
           </button>
         ) : null}
       </Calendario>

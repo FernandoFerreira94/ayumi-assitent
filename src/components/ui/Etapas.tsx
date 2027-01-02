@@ -3,6 +3,7 @@
 import { lazy, type ReactNode } from "react";
 import { useGlass } from "@/features/glass/useGlass";
 import { Reserva } from "./Reserva";
+import { useTranslations } from "next-intl";
 
 const Stepper = lazy(() => import("./EtapasVidro"));
 
@@ -13,7 +14,7 @@ const Stepper = lazy(() => import("./EtapasVidro"));
 export function Etapas({
   nomes,
   atual,
-  label = "Etapas",
+  label,
   className = "",
   children,
 }: {
@@ -23,6 +24,7 @@ export function Etapas({
   className?: string;
   children: ReactNode;
 }) {
+  const t = useTranslations("ui");
   if (!useGlass()) return children;
   return (
     <div className={`etapas-lugar ${className}`}>
@@ -30,7 +32,7 @@ export function Etapas({
         <Stepper
           steps={nomes.map((n) => ({ label: n }))}
           current={atual}
-          aria-label={label}
+          aria-label={label ?? t("etapas")}
           beadClassName="bg-primary text-on-primary"
           className="link-etapas etapas"
         />

@@ -2,7 +2,7 @@
 import { createTranslator } from "use-intl/core";
 import entrada from "../../messages/pt-BR/entrada.json";
 
-export type Traduz = (key: string, values?: Record<string, string | number>) => string;
+export type Traduz = ((key: string, values?: Record<string, string | number>) => string) & { has?: (key: string) => boolean };
 
 const t = createTranslator({ locale: "pt-BR", messages: { entrada }, namespace: "entrada" });
 export const ptEntrada = t as unknown as Traduz;

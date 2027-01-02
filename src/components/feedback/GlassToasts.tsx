@@ -13,11 +13,13 @@ import {
   GlassToastTitle,
 } from "@/components/liquid-glass/glass-toast";
 import { setToastSink } from "./toast-sink";
+import { useTranslations } from "next-intl";
 
 type Data = { mood: FeedbackMood };
 
 /** Os mesmos avisos do notify, na pilha de vidro. Só existe para a conta com a chave. */
 export function GlassToasts() {
+  const t = useTranslations("ui");
   // 4 s: o mesmo tempo do Sonner
   const [toaster] = useState(() => createToaster<ReactNode>({ duration: 4000 }));
   useEffect(() => {
@@ -48,8 +50,8 @@ export function GlassToasts() {
       align="center"
       offset={14}
       gather={false}
-      title="Avisos"
-      aria-label="Avisos"
+      title={t("avisos")}
+      aria-label={t("avisos")}
       // Com uma folha aberta, só o que tem aria-live continua ao alcance do leitor de tela. Quem fala é o kit; aqui fica "off"
       aria-live="off"
       tint={0.8}

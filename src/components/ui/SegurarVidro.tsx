@@ -4,14 +4,15 @@
 // Primeiro: desliga a fusão entre vidros vizinhos antes de o kit desenhar
 import "./vidro-motor";
 import { GlassHoldButton } from "@/components/liquid-glass/glass-hold-button";
+import { useTranslations } from "next-intl";
 
 /** Segurar cerca de um segundo confirma; quem não consegue segurar toca duas vezes. */
 export default function SegurarVidro({
-  children = "Segure para excluir",
+  children,
   busy = false,
-  busyLabel = "Excluindo…",
+  busyLabel,
   disabled = false,
-  againLabel = "Toque de novo para excluir",
+  againLabel,
   suave = false,
   onConfirm,
 }: {
@@ -24,15 +25,16 @@ export default function SegurarVidro({
   suave?: boolean;
   onConfirm: () => void;
 }) {
+  const t = useTranslations("ui");
   return (
     <GlassHoldButton
       onConfirm={onConfirm}
       disabled={busy || disabled}
-      againLabel={againLabel}
+      againLabel={againLabel ?? t("toqueExcluir")}
       fillClassName="bg-fail text-white"
       className={suave ? "segurar-excluir segurar-suave" : "segurar-excluir"}
     >
-      {busy ? busyLabel : children}
+      {busy ? (busyLabel ?? t("excluindo")) : (children ?? t("segureExcluir"))}
     </GlassHoldButton>
   );
 }
