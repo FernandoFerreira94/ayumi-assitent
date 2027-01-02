@@ -62,9 +62,9 @@ test.describe("com a chave", () => {
     await conversa(page).getByRole("button", { name: /Ana Souza/ }).click();
     await expect(conversa(page).getByRole("button", { name: "Confirmar" })).toBeVisible();
     await falar(page, "quanto entrou hoje?");
-    await expect(conversa(page).getByText("Recebido hoje")).toBeVisible();
+    await expect(conversa(page).getByText("Recebido hoje", { exact: true })).toBeVisible();
     await falar(page, "e ontem?");
-    await expect(conversa(page).getByText("Recebido ontem")).toBeVisible();
+    await expect(conversa(page).getByText("Recebido ontem", { exact: true })).toBeVisible();
   });
 
   test("novidade do salão abre com os dados, resolve ali mesmo e volta com Desfazer", async ({ page }) => {
