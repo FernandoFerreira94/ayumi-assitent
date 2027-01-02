@@ -4,6 +4,7 @@ import { getDb, withTenant } from "@/db/client";
 import { icloudCalendars, professionals, tenants } from "@/db/schema";
 import { isPlatformAdmin } from "@/features/admin/access";
 import { countPendencias } from "@/features/appointments/pendencias";
+import { duetEnabled } from "@/features/duet/flag";
 import { shellStatus } from "@/features/shell/status";
 import { ownAgendaId } from "@/features/team/permissions";
 import { offerActorOf } from "@/features/wallet/offer-actor";
@@ -51,6 +52,8 @@ export const getMenuData = cache(async () => {
     ownsOffers,
     // Só o booleano vai para o cliente; a lista de ids fica no servidor
     isAdmin: isPlatformAdmin(userId),
+    /** Casca do Duet nesta conta (topo, barra, menu e conversa). */
+    duet: duetEnabled(userId),
   };
 });
 
