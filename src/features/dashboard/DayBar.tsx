@@ -1,11 +1,13 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { hhmm, minuteOf } from "@/features/appointments/timeline";
 import type { DayLine } from "./day-line";
 import { useNow } from "./use-now";
 
 /** O dia inteiro numa faixa: quantos faltam, quando termina e cada atendimento na cor do serviço. */
 export function DayBar({ line, count, isToday }: { line: DayLine; count: number; isToday: boolean }) {
+  const t = useTranslations("painel");
   const now = useNow();
   const { start, end } = line.window;
   const pct = (m: number) => Math.max(0, Math.min(100, ((m - start) / (end - start)) * 100));
@@ -18,7 +20,7 @@ export function DayBar({ line, count, isToday }: { line: DayLine; count: number;
     <div>
       <div className="next-day-title">
         <b>{title}</b>
-        {line.items.length ? <span>termina às {hhmm(Math.max(...line.items.map((i) => i.end)))}</span> : null}
+        {line.items.length ? <span>{t("barra.termina")}{" "}{hhmm(Math.max(...line.items.map((i) => i.end)))}</span> : null}
       </div>
       <div className="next-bar" role="img" aria-label={`Horários ocupados entre ${hhmm(start)} e ${hhmm(end)}`}>
         {line.items.map((i) => (

@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { formatTime } from "@/lib/dates";
 import type { Dashboard } from "./data";
@@ -9,6 +10,7 @@ const SHOWN = 4;
 
 /** Semana do dia escolhido, de relance: cada dia com os primeiros horários e quantos atendimentos tem. Clicar abre o dia. */
 export function WeekGlance({ week, date, today }: { week: Dashboard["viewWeek"]; date: string; today: string }) {
+  const t = useTranslations("painel");
   return (
     <div className={`${BOX} grid grid-cols-7 gap-2 !px-3`}>
       {week.map((d, i) => {
@@ -41,7 +43,7 @@ export function WeekGlance({ week, date, today }: { week: Dashboard["viewWeek"];
               </span>
             ))}
             <span className="mt-auto pt-2 text-[11px] font-semibold text-muted">
-                            {active.length ? `${active.length} ${active.length === 1 ? "atendimento" : "atendimentos"}` : d.closed ? "Fechado" : "Livre"}
+                            {active.length ? `${active.length} ${active.length === 1 ? "atendimento" : "atendimentos"}` : d.closed ? t("semana.fechado") : t("semana.livre")}
             </span>
           </Link>
         );

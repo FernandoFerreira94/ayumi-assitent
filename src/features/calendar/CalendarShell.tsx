@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
@@ -49,6 +50,7 @@ export function CalendarShell({
   closedWeekdays: number[];
   children: React.ReactNode;
 }) {
+  const t = useTranslations("painel");
   const router = useRouter();
   const sp = useSearchParams();
   const get = (k: string) => sp.get(k) ?? undefined;
@@ -287,7 +289,7 @@ export function CalendarShell({
         <WeekdayRow />
         <Pager
           ref={pager}
-          label="Meses"
+          label={t("calendario.meses")}
           prev={{ key: pm, node: grid(pm) }}
           cur={{
             key: `s${streamKey}`,
@@ -325,7 +327,7 @@ export function CalendarShell({
         />
         <Pager
           ref={pager}
-          label="Anos"
+          label={t("calendario.anos")}
           prev={{ key: String(y - 1), node: grid(String(y - 1)) }}
           cur={{ key: view.year, node: grid(view.year) }}
           next={{ key: String(y + 1), node: grid(String(y + 1)) }}

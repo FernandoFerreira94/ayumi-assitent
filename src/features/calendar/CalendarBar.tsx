@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { Vidro } from "@/components/ui/Vidro";
 import { BotaoLink } from "@/components/ui/Botao";
 import { useGlass } from "@/features/glass/useGlass";
@@ -38,6 +39,7 @@ export function CalendarBar({
   /** Em vidro, "Hoje" fica entre as setas e o botão solto (TodayFab) sai. */
   onToday: () => void;
 }) {
+  const t = useTranslations("painel");
   const glass = useGlass();
   return (
     <div className="mb-1 flex min-h-11 items-center justify-between gap-2">
@@ -57,7 +59,7 @@ export function CalendarBar({
         <span />
       )}
       <div className="flex items-center gap-2">
-        {loading ? <span className="spin" role="status" aria-label="Carregando atendimentos" /> : null}
+        {loading ? <span className="spin" role="status" aria-label={t("calendario.carregando")} /> : null}
         <div data-glass-host={glass ? "" : undefined} className={glass ? "vidro vidro-claro topo-setas" : "btn-glass flex items-center rounded-full"}>
           {glass ? <Vidro /> : null}
           <button
@@ -70,7 +72,7 @@ export function CalendarBar({
           </button>
           {glass ? (
             <button type="button" onClick={onToday} className="min-h-11 px-4 text-[15px] font-bold text-primary-text">
-              Hoje
+              {t("hoje")}
             </button>
           ) : null}
           <button
@@ -89,6 +91,7 @@ export function CalendarBar({
 
 /** "Hoje" flutuante no canto, como no Calendário do iPhone. */
 export function TodayFab({ href, onClick }: { href: string; onClick?: () => void }) {
+  const t = useTranslations("painel");
   // Em vidro o "Hoje" já está no topo
   if (useGlass()) return null;
   return (
@@ -105,7 +108,7 @@ export function TodayFab({ href, onClick }: { href: string; onClick?: () => void
       }
       className="btn-glass cal-fab flex min-h-11 items-center rounded-full px-5 text-[15px] font-bold text-primary-text"
     >
-      Hoje
+      {t("hoje")}
     </BotaoLink>
   );
 }

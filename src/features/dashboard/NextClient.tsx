@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Cartao } from "@/components/ui/Cartao";
@@ -17,14 +18,15 @@ import { initials, useNow } from "./use-now";
  * dela (visitas, última visita, observações), com a conversa e o remarcar em folha por cima da tela.
  */
 export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday: boolean }) {
+  const t = useTranslations("painel");
   const now = useNow();
   const masked = useValuesHidden() !== false;
   if (!next) {
     return (
-      <Cartao aria-label={isToday ? "Próximo cliente" : "Primeiro cliente do dia"} className={BOX}>
-        <h2 className={BOX_TITLE}>{isToday ? "Próximo cliente" : "Primeiro cliente do dia"}</h2>
+      <Cartao aria-label={isToday ? t("proximo.cliente") : t("proximo.primeiro")} className={BOX}>
+        <h2 className={BOX_TITLE}>{isToday ? t("proximo.cliente") : t("proximo.primeiro")}</h2>
         <p className="py-3 text-sm font-semibold text-muted">
-          {isToday ? "Ninguém mais para hoje. Aproveite para chamar quem está no retorno." : "Nenhum atendimento nesse dia."}
+          {isToday ? t("proximo.ninguemHoje") : t("proximo.nenhumDia")}
         </p>
       </Cartao>
     );
@@ -41,7 +43,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
       <h2 className={BOX_TITLE}>
         {title}
         <Link href={`/clientes?q=${encodeURIComponent(next.clientName)}`} className={BOX_LINK}>
-          Abrir ficha
+          {t("proximo.abrirFicha")}
           <Icon name="arrowRight" size={14} />
         </Link>
       </h2>
@@ -66,22 +68,22 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
           <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">
             {status ? <span className={`rounded-full px-2.5 py-1 ${status.cls}`}>{status.text}</span> : null}
             <span className="rounded-full bg-soft px-2.5 py-1 text-primary-text">
-              {next.visits === 0 ? "Primeira visita" : `${next.visits + 1}ª visita`}
+              {next.visits === 0 ? t("proximo.primeiraVisita") : `${next.visits + 1}ª visita`}
             </span>
             {next.noShows > 0 ? (
               <span className="rounded-full bg-wait-bg px-2.5 py-1 text-wait">
-                {next.noShows} {next.noShows === 1 ? "falta" : "faltas"}
+                {next.noShows} {next.noShows === 1 ? t("proximo.falta") : t("proximo.faltas")}
               </span>
             ) : null}
           </div>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-2xl font-bold text-primary-text" aria-live="polite">
-            {!isToday ? formatTime(next.startsAt) : next.current ? "agora" : now ? untilLabel(next.startsAt, now) : formatTime(next.startsAt)}
+            {!isToday ? formatTime(next.startsAt) : next.current ? t("proximo.agora") : now ? untilLabel(next.startsAt, now) : formatTime(next.startsAt)}
           </p>
           {next.after ? (
             <p className="text-xs font-semibold text-muted">
-              depois: {next.after.name.split(/\s+/)[0]} {formatTime(next.after.startsAt)}
+              {t("proximo.depois")}{" "}{next.after.name.split(/\s+/)[0]} {formatTime(next.after.startsAt)}
             </p>
           ) : null}
         </div>
@@ -89,18 +91,18 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
 
       <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-dashed border-line pt-3 text-xs font-semibold text-muted">
         <div>
-          <dt>Última visita</dt>
+          <dt>{t("proximo.ultimaVisita")}</dt>
           <dd className="truncate text-sm font-bold text-fg">
             {next.lastVisit ? `${formatShortDate(todayStr(next.lastVisit.startsAt))} · ${next.lastVisit.service}` : "—"}
           </dd>
         </div>
         <div>
-          <dt>Visitas concluídas</dt>
+          <dt>{t("proximo.concluidas")}</dt>
           <dd className="text-sm font-bold text-fg">{next.visits}</dd>
         </div>
         {next.spentCents === null ? null : (
           <div>
-            <dt>Já gastou</dt>
+            <dt>{t("proximo.gastou")}</dt>
             <dd className="text-sm font-bold text-fg" data-money>
               {masked ? "R$ •••••" : formatBRL(next.spentCents)}
             </dd>
@@ -110,7 +112,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
 
       {notes ? (
         <p className="mt-3 rounded-xl bg-wait-bg px-3 py-2 text-sm font-semibold text-wait">
-          <span className="sr-only">Observação: </span>
+          <span className="sr-only">{t("proximo.observacao")}{" "}</span>
           {notes}
         </p>
       ) : null}
@@ -118,7 +120,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
       <div className="mt-3 flex flex-wrap gap-2">
         <ChatSheet clientId={next.clientId} clientName={next.clientName} phone={next.phone} triggerClassName={`${btn} ${CHAT_BUTTON}`}>
           <ChatGlyph />
-          Conversa
+          {t("proximo.conversa")}
         </ChatSheet>
         <EditAppointmentSheet
           id={next.appointmentId}

@@ -1,0 +1,196 @@
+{
+  "erro": {
+    "carregar": "No se pudo cargar"
+  },
+  "carregando": "Cargando…",
+  "tentarDeNovo": "Intentar de nuevo",
+  "equipe": {
+    "profissional": "Profesional",
+    "atendimentosAs": "citas a las"
+  },
+  "abasAgenda": "Ver la agenda por",
+  "periodo": {
+    "ganhosSemana": "Ingresos de la semana",
+    "semana": "Semana",
+    "previsto": "previsto",
+    "vs": "% vs.",
+    "saldo": "saldo",
+    "confirmacoesHoje": "Confirmaciones de hoy",
+    "confirmacoes": "Confirmaciones",
+    "nenhumHoje": "Ninguna cita hoy",
+    "todos": "Todos confirmaron"
+  },
+  "de": "de",
+  "trilha": {
+    "depois": "Después",
+    "livre": "libre",
+    "livres": "libres"
+  },
+  "agendar": "Agendar",
+  "mes": {
+    "titulo": "Mes",
+    "anterior": "Mes anterior",
+    "proximo": "Mes siguiente",
+    "dica": "Haz clic en un día para ver su agenda."
+  },
+  "hoje": "Hoy",
+  "semana": {
+    "fechado": "Cerrado",
+    "livre": "Libre"
+  },
+  "gaveta": {
+    "proximos": "Próximos",
+    "deHoje": "Próximos de hoy",
+    "doDia": "Próximos del día"
+  },
+  "fechar": "Cerrar",
+  "dia": "Día",
+  "lado": {
+    "pendencias": "Pendientes",
+    "resolver": "Resolver (",
+    "emDia": "Todo al día.",
+    "vagas": "Huecos libres",
+    "divulgar": "Difundir",
+    "para": "Para",
+    "semHorario": "Sin horarios libres.",
+    "atalhos": "Atajos"
+  },
+  "barra": {
+    "termina": "termina a las"
+  },
+  "proximo": {
+    "cliente": "Próximo cliente",
+    "primeiro": "Primer cliente del día",
+    "ninguemHoje": "Nadie más por hoy. Aprovecha para llamar a quienes les toca volver.",
+    "nenhumDia": "Ninguna cita ese día.",
+    "abrirFicha": "Abrir ficha",
+    "primeiraVisita": "Primera visita",
+    "falta": "falta",
+    "faltas": "faltas",
+    "agora": "ahora",
+    "depois": "después:",
+    "ultimaVisita": "Última visita",
+    "concluidas": "Visitas completadas",
+    "gastou": "Ya gastó",
+    "observacao": "Observación:",
+    "conversa": "Conversación"
+  },
+  "vazio": {
+    "chameEDivulgue": "Llama a quienes les toca volver o difunde tus horarios libres.",
+    "chame": "Llama a quienes les toca volver.",
+    "verVagos": "Ver horarios libres"
+  },
+  "destaque": {
+    "andamento": "Avance de la cita",
+    "ultimaEm": "Última el",
+    "concluir": "Finalizar",
+    "ficha": "Ficha"
+  },
+  "acoesAtendimento": "Acciones de la cita",
+  "calendario": {
+    "carregando": "Cargando citas",
+    "meses": "Meses",
+    "anos": "Años"
+  },
+  "bloqueio": {
+    "umMarcado": "1 cliente agendado en estos días",
+    "eMais": "y más",
+    "ninguem": "No se cancela ni se avisa a nadie automáticamente. Estas citas siguen en pie hasta que las resuelvas.",
+    "bloqueando": "Bloqueando…",
+    "resolverDepois": "Bloquear y resolver después",
+    "umAinda": "1 cliente todavía agendado",
+    "nessesDias": "en estos días.",
+    "bloqueadoPonto": "· Bloqueado",
+    "abrirAtendimento": "Abrir para atender",
+    "bloquear": "Bloquear",
+    "bloquearAgenda": "Bloquear agenda",
+    "some": "Este período desaparece de los huecos y del enlace de reservas.",
+    "bloquearPara": "Bloquear para",
+    "oQue": "Qué bloquear",
+    "bloqueado": "bloqueado",
+    "bloqueados": "bloqueados",
+    "inicio": "Inicio",
+    "fim": "Fin",
+    "motivo": "Motivo (opcional)",
+    "exemploHora": "Ej.: Almuerzo, consulta, descanso",
+    "exemploDias": "Ej.: Vacaciones, viaje, descanso",
+    "fimDepois": "El fin debe ser después del inicio.",
+    "diaTodo": "Bloquear todo el día",
+    "escolhaDias": "Elige los días",
+    "tituloBloqueado": "Bloqueado",
+    "diaInteiro": "· todo el día",
+    "de": "De",
+    "dias": "días)"
+  },
+  "voltar": "Volver",
+  "abrindo": "Abriendo…",
+  "removendo": "Quitando…",
+  "retorno": {
+    "paraChamar": "Para llamar",
+    "um": "1 retorno",
+    "semHorario": "sin horario",
+    "horarios": "Horarios",
+    "concluido": "Cita finalizada",
+    "desfazer": "Deshacer",
+    "marcarDe": "Agendar el retorno de",
+    "previstoPara": "· retorno previsto para",
+    "dataPrevista": "· fecha prevista",
+    "semPerto": "No hay horario libre cerca de esa fecha. Elige otro día.",
+    "outroDia": "Elegir otro día",
+    "naoPrecisa": "No hace falta"
+  },
+  "mostrarMenos": "Mostrar menos",
+  "agoraNao": "Ahora no",
+  "salvando": "Guardando…",
+  "recentes": {
+    "nada": "Nada hecho en los últimos 7 días.",
+    "aReceber": "por cobrar",
+    "refazendo": "Rehaciendo…",
+    "desfazendo": "Deshaciendo…",
+    "carregando": "Cargando las últimas acciones",
+    "titulo": "Últimas acciones"
+  },
+  "whatsapp": "WhatsApp",
+  "cancelando": "Cancelando…",
+  "cancelar": "Cancelar",
+  "historico": {
+    "titulo": "Historial",
+    "doHorario": "Historial de la cita",
+    "carregando": "Cargando el historial"
+  },
+  "consumo": {
+    "produtosServico": "Productos usados en este servicio",
+    "jaTraz": "Al finalizar, la app ya trae estos productos marcados.",
+    "carregando": "Cargando…",
+    "nenhumReceita": "Ningún producto en la receta.",
+    "todosReceita": "Todos los productos ya están en la receta.",
+    "addReceita": "Agregar producto a la receta",
+    "salvarReceita": "Guardar receta",
+    "soDono": "Solo quien es dueño del estudio cambia la receta.",
+    "concluirAtendimento": "Finalizar cita",
+    "produtosUsados": "Productos usados",
+    "produto": "Producto",
+    "daReceita": "de la receta del servicio",
+    "adicionado": "agregado ahora",
+    "tipo": "Tipo",
+    "cliente": "Cliente",
+    "salao": "Salón",
+    "usoSalao": "Uso del salón",
+    "estoqueDe": "Existencias de",
+    "negativo": "un.: el saldo quedará negativo. Igual puedes finalizar.",
+    "nenhumMarcado": "Ningún producto marcado.",
+    "buscar": "Buscar producto",
+    "categoria": "Categoría",
+    "un": "un.",
+    "naoEncontrado": "Ningún producto encontrado.",
+    "adicionar": "Agregar producto",
+    "cobrar": "Cobrar al cliente:",
+    "usoSalaoDois": "Uso del salón:",
+    "umItem": "1 artículo",
+    "baixa": "· se descuenta ahora",
+    "concluir": "Finalizar",
+    "semProdutos": "Finalizar sin productos"
+  },
+  "menosUm": "Uno menos",
+  "maisUm": "Uno más"
+}

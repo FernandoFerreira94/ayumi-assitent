@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
@@ -36,6 +37,7 @@ export function MiniMonth({
   /** Empresa: profissionais ativas na ordem da equipe; as bolinhas passam a ser uma por profissional, na cor dela. */
   team?: { id: string; color: ServiceColor }[];
 }) {
+  const t = useTranslations("painel");
   const router = useRouter();
   const colorOf = team && new Map(team.map((p) => [p.id, p.color]));
   const [month, setMonth] = useState(date.slice(0, 7));
@@ -61,15 +63,15 @@ export function MiniMonth({
   const arrow = "grid size-9 place-items-center rounded-full bg-surface text-primary-text shadow-sm ring-1 ring-line";
 
   return (
-    <Cartao aria-label="Mês" className={BOX}>
+    <Cartao aria-label={t("mes.titulo")} className={BOX}>
       <div className="flex items-center gap-2 pb-2">
-        <button type="button" onClick={() => void go(shiftMonth(month, -1))} aria-label="Mês anterior" className={arrow}>
+        <button type="button" onClick={() => void go(shiftMonth(month, -1))} aria-label={t("mes.anterior")} className={arrow}>
           <Icon name="arrowRight" size={16} className="rotate-180" />
         </button>
         <h2 className="flex-1 text-center text-base font-bold" aria-live="polite">
           {title}
         </h2>
-        <button type="button" onClick={() => void go(shiftMonth(month, 1))} aria-label="Próximo mês" className={arrow}>
+        <button type="button" onClick={() => void go(shiftMonth(month, 1))} aria-label={t("mes.proximo")} className={arrow}>
           <Icon name="arrowRight" size={16} />
         </button>
         {month !== today.slice(0, 7) || date !== today ? (
@@ -81,7 +83,7 @@ export function MiniMonth({
             }}
             className="min-h-9 rounded-full bg-soft px-3 text-sm font-bold text-primary-text"
           >
-            Hoje
+            {t("hoje")}
           </button>
         ) : null}
       </div>
@@ -135,7 +137,7 @@ export function MiniMonth({
           </div>
         ))}
       </div>
-      <p className="pt-2 text-xs font-semibold text-muted">Clique num dia para ver a agenda dele.</p>
+      <p className="pt-2 text-xs font-semibold text-muted">{t("mes.dica")}</p>
     </Cartao>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState, useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
@@ -16,6 +17,7 @@ const stepper = "grid size-11 place-content-center rounded-full bg-white/60 text
  * Salva por conta própria (botão Salvar receita), separado do formulário do serviço. Só o dono edita.
  */
 export function RecipeSection({ serviceId }: { serviceId: string }) {
+  const t = useTranslations("painel");
   const [catalog, setCatalog] = useState<PickProduct[] | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [canEdit, setCanEdit] = useState(false);
@@ -61,15 +63,15 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
   }
 
   return (
-    <section aria-label="Produtos usados neste serviço" className="grid gap-2 rounded-2xl bg-soft px-4 py-3">
-      <h3 className="text-sm font-bold uppercase tracking-wide text-muted">Produtos usados neste serviço</h3>
-      <p className="text-sm font-semibold text-muted">Ao concluir, o app já traz estes produtos marcados.</p>
+    <section aria-label={t("consumo.produtosServico")} className="grid gap-2 rounded-2xl bg-soft px-4 py-3">
+      <h3 className="text-sm font-bold uppercase tracking-wide text-muted">{t("consumo.produtosServico")}</h3>
+      <p className="text-sm font-semibold text-muted">{t("consumo.jaTraz")}</p>
       {failed ? (
         <p className="text-base font-semibold text-fail">{messageFor("UNKNOWN")}</p>
       ) : catalog === null ? (
         <p className="flex items-center gap-2 text-base font-semibold text-muted">
           <span className="spin" aria-hidden="true" />
-          Carregando…
+          {t("consumo.carregando")}
         </p>
       ) : (
         <>
@@ -113,7 +115,7 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
               </li>
             ))}
             {rows.length === 0 ? (
-              <li className="text-base font-semibold text-muted">Nenhum produto na receita.</li>
+              <li className="text-base font-semibold text-muted">{t("consumo.nenhumReceita")}</li>
             ) : null}
           </ul>
           {canEdit ? (
@@ -135,7 +137,7 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
                     </li>
                   ))}
                   {choices.length === 0 ? (
-                    <li className="py-3 text-base font-semibold text-muted">Todos os produtos já estão na receita.</li>
+                    <li className="py-3 text-base font-semibold text-muted">{t("consumo.todosReceita")}</li>
                   ) : null}
                 </ul>
               ) : (
@@ -145,7 +147,7 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
                   className="btn-glass inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold"
                 >
                   <Icon name="plus" size={18} />
-                  Adicionar produto à receita
+                  {t("consumo.addReceita")}
                 </Botao>
               )}
               <Botao
@@ -154,11 +156,11 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
                 onClick={save}
                 className="btn-tint inline-flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-bold disabled:opacity-60"
               >
-                {pending ? "Salvando…" : "Salvar receita"}
+                {pending ? t("salvando") : t("consumo.salvarReceita")}
               </Botao>
             </>
           ) : (
-            <p className="text-sm font-semibold text-muted">Só quem é dono do estúdio muda a receita.</p>
+            <p className="text-sm font-semibold text-muted">{t("consumo.soDono")}</p>
           )}
         </>
       )}

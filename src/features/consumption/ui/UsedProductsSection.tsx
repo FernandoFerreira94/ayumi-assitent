@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { Gatilho } from "@/components/ui/Gatilho";
@@ -41,6 +42,7 @@ export function ConcludeWithProductsSheet({
   triggerClassName: string;
   children: React.ReactNode;
 }) {
+  const t = useTranslations("painel");
   const side = useSheetSide();
   const glass = useGlass();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
@@ -113,16 +115,16 @@ export function ConcludeWithProductsSheet({
         >
           <SidePanelClose />
           <div className={SHEET_SCROLL}>
-            <Drawer.Title className="pb-1 text-xl font-bold">Concluir atendimento</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">{t("consumo.concluirAtendimento")}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
               {clientName} · {serviceName} · {time}
             </Drawer.Description>
 
-            <h3 className="pb-2 text-sm font-bold uppercase tracking-wide text-muted">Produtos usados</h3>
+            <h3 className="pb-2 text-sm font-bold uppercase tracking-wide text-muted">{t("consumo.produtosUsados")}</h3>
             {catalog === null && !error ? (
               <p className="flex items-center gap-2 py-3 text-base font-semibold text-muted">
                 <span className="spin" aria-hidden="true" />
-                Carregando…
+                {t("consumo.carregando")}
               </p>
             ) : (
               <ul className="grid grid-cols-1 gap-2">
@@ -133,10 +135,10 @@ export function ConcludeWithProductsSheet({
                     <li key={i.productId} className="grid gap-2 rounded-2xl border border-line/60 bg-soft px-4 py-3">
                       <div className="flex items-start justify-between gap-2">
                         <span className="min-w-0">
-                          <b className="block truncate text-base">{p?.name ?? "Produto"}</b>
+                          <b className="block truncate text-base">{p?.name ?? t("consumo.produto")}</b>
                           <span className="block text-sm font-semibold text-muted">
                             {p?.category ? `${p.category} · ` : ""}
-                            {i.origin === "recipe" ? "da receita do serviço" : "adicionado agora"}
+                            {i.origin === "recipe" ? t("consumo.daReceita") : t("consumo.adicionado")}
                             {i.kind === "client" && p?.priceCents != null ? ` · ${formatBRL(p.priceCents)} cada` : ""}
                           </span>
                         </span>
@@ -151,7 +153,7 @@ export function ConcludeWithProductsSheet({
                       </div>
                       <div className="flex items-center justify-between gap-3">
                         {CLIENT_CHARGE_ENABLED ? (
-                          <div role="group" aria-label="Tipo" className="flex gap-1">
+                          <div role="group" aria-label={t("consumo.tipo")} className="flex gap-1">
                             {(["client", "salon"] as const).map((k) => (
                               <button
                                 key={k}
@@ -163,12 +165,12 @@ export function ConcludeWithProductsSheet({
                                   i.kind === k ? "bg-primary text-white" : "bg-white/60"
                                 }`}
                               >
-                                {k === "client" ? "Cliente" : "Salão"}
+                                {k === "client" ? t("consumo.cliente") : t("consumo.salao")}
                               </button>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-sm font-bold text-muted">Uso do salão</span>
+                          <span className="text-sm font-bold text-muted">{t("consumo.usoSalao")}</span>
                         )}
                         {glass ? (
                           // Muitos produtos: só o CSS, para a folha não rolar pesada
@@ -185,7 +187,7 @@ export function ConcludeWithProductsSheet({
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            aria-label="Menos um"
+                            aria-label={t("menosUm")}
                             disabled={i.qty <= 1}
                             onClick={() => patch(i.productId, { qty: i.qty - 1 })}
                             className="grid size-11 place-content-center rounded-full bg-white/60 text-lg font-bold disabled:opacity-40"
@@ -197,7 +199,7 @@ export function ConcludeWithProductsSheet({
                           </span>
                           <button
                             type="button"
-                            aria-label="Mais um"
+                            aria-label={t("maisUm")}
                             disabled={i.qty >= 99}
                             onClick={() => patch(i.productId, { qty: i.qty + 1 })}
                             className="grid size-11 place-content-center rounded-full bg-white/60 text-lg font-bold disabled:opacity-40"
@@ -209,14 +211,14 @@ export function ConcludeWithProductsSheet({
                       </div>
                       {low ? (
                         <p className="text-sm font-semibold text-wait">
-                          Estoque de {p.stock} un.: o saldo vai ficar negativo. Dá para concluir mesmo assim.
+                          {t("consumo.estoqueDe")}{" "}{p.stock}{" "}{t("consumo.negativo")}
                         </p>
                       ) : null}
                     </li>
                   );
                 })}
                 {items.length === 0 ? (
-                  <li className="text-base font-semibold text-muted">Nenhum produto marcado.</li>
+                  <li className="text-base font-semibold text-muted">{t("consumo.nenhumMarcado")}</li>
                 ) : null}
               </ul>
             )}
@@ -226,12 +228,12 @@ export function ConcludeWithProductsSheet({
                 <CampoBusca
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar produto"
-                  aria-label="Buscar produto"
+                  placeholder={t("consumo.buscar")}
+                  aria-label={t("consumo.buscar")}
                   className="min-h-12 rounded-2xl bg-white/70 px-4 text-base font-semibold"
                 />
                 {categories.length > 0 ? (
-                  <div role="group" aria-label="Categoria" className="flex flex-wrap gap-2">
+                  <div role="group" aria-label={t("consumo.categoria")} className="flex flex-wrap gap-2">
                     {categories.map((c) => (
                       <button
                         key={c}
@@ -266,12 +268,12 @@ export function ConcludeWithProductsSheet({
                             <span className="block truncate text-sm font-semibold text-muted">{p.category}</span>
                           ) : null}
                         </span>
-                        <span className="shrink-0 text-sm font-semibold text-muted">{p.stock} un.</span>
+                        <span className="shrink-0 text-sm font-semibold text-muted">{p.stock}{" "}{t("consumo.un")}</span>
                       </button>
                     </li>
                   ))}
                   {choices.length === 0 ? (
-                    <li className="py-3 text-base font-semibold text-muted">Nenhum produto encontrado.</li>
+                    <li className="py-3 text-base font-semibold text-muted">{t("consumo.naoEncontrado")}</li>
                   ) : null}
                 </ul>
               </div>
@@ -283,7 +285,7 @@ export function ConcludeWithProductsSheet({
                 className="btn-tint mt-3 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold disabled:opacity-60"
               >
                 <Icon name="plus" size={18} />
-                Adicionar produto
+                {t("consumo.adicionar")}
               </Botao>
             )}
 
@@ -291,11 +293,11 @@ export function ConcludeWithProductsSheet({
               <p className="mt-4 rounded-2xl bg-soft px-4 py-3 text-base font-semibold">
                 {CLIENT_CHARGE_ENABLED && client.length > 0 ? (
                   <>
-                    Cobrar do cliente: <b className="tabular-nums">{formatBRL(chargedTotal(priced))}</b>
+                    {t("consumo.cobrar")}{" "}<b className="tabular-nums">{formatBRL(chargedTotal(priced))}</b>
                     <br />
                   </>
                 ) : null}
-                Uso do salão: <b>{salon.length === 1 ? "1 item" : `${salon.length} itens`}</b> · baixa agora
+                {t("consumo.usoSalaoDois")}{" "}<b>{salon.length === 1 ? t("consumo.umItem") : `${salon.length} itens`}</b>{" "}{t("consumo.baixa")}
               </p>
             ) : null}
 
@@ -313,7 +315,7 @@ export function ConcludeWithProductsSheet({
                 onClick={() => conclude(items)}
                 className="btn-tint inline-flex min-h-12 items-center justify-center rounded-full px-5 text-base font-bold disabled:opacity-60"
               >
-                {pending ? "Salvando…" : "Concluir"}
+                {pending ? t("salvando") : t("consumo.concluir")}
               </Botao>
               <Botao
                 type="button"
@@ -321,7 +323,7 @@ export function ConcludeWithProductsSheet({
                 onClick={() => conclude([])}
                 className="btn-glass inline-flex min-h-12 items-center justify-center rounded-full px-5 text-base font-bold disabled:opacity-60"
               >
-                Concluir sem produtos
+                {t("consumo.semProdutos")}
               </Botao>
             </div>
           </div>

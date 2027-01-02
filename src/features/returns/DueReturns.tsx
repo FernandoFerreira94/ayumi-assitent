@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { CHAT_BUTTON, ChatGlyph, ChatSheet } from "@/features/messaging/ChatSheet";
 import { openReturnPrompt } from "./ReturnPrompt";
@@ -36,6 +37,7 @@ const invite = (r: DueReturn) => {
 
 /** "Para chamar" em Clientes: retornos vencendo ou atrasados, de quem ainda não marcou. */
 export function DueReturns({ items }: { items: DueReturn[] }) {
+  const t = useTranslations("painel");
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const list = all ? items : items.slice(0, SHOWN);
@@ -44,10 +46,10 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
     <Cartao aria-labelledby="para-chamar" className="glass mb-3 rounded-2xl px-4 py-3">
       <h2 id="para-chamar" className="flex items-center justify-between gap-2 pb-1">
         <TileTitle icon="phone" tint="green" className="text-base">
-          Para chamar
+          {t("retorno.paraChamar")}
         </TileTitle>
         <span className="text-xs font-semibold text-muted">
-          {items.length === 1 ? "1 retorno" : `${items.length} retornos`} sem horário
+          {items.length === 1 ? t("retorno.um") : `${items.length} retornos`}{" "}{t("retorno.semHorario")}
         </span>
       </h2>
       <ul className="divide-y divide-line">
@@ -75,7 +77,7 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
               aria-label={`Horários para o retorno de ${r.name}`}
               className={`${btn} btn-tint`}
             >
-              Horários
+              {t("retorno.horarios")}
             </button>
           </li>
         ))}
@@ -87,7 +89,7 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
           aria-expanded={all}
           className="min-h-11 w-full text-sm font-bold text-primary-text"
         >
-          {all ? "Mostrar menos" : `Ver todas (${items.length})`}
+          {all ? t("mostrarMenos") : `Ver todas (${items.length})`}
         </button>
       ) : null}
     </Cartao>

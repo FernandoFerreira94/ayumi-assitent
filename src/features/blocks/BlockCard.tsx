@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
@@ -26,6 +27,7 @@ type Props = {
 };
 
 export function BlockCard({ id, date, start, end, reason, professionalId, range, clashes = 0, holiday }: Props) {
+  const t = useTranslations("painel");
   const [pending, startT] = useTransition();
   const removeLabel = !range ? "Remover" : range.days === 1 ? "Remover o dia" : `Remover os ${range.days} dias`;
 
@@ -83,7 +85,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
             {reason ? <p className="text-sm font-semibold text-muted">{reason}</p> : null}
             {clashes ? (
               <p className="text-sm font-semibold">
-                {clashes === 1 ? "1 cliente ainda marcado" : `${clashes} clientes ainda marcados`} nesses dias.
+                {clashes === 1 ? t("bloqueio.umAinda") : `${clashes} clientes ainda marcados`}{" "}{t("bloqueio.nessesDias")}
               </p>
             ) : null}
           </>
@@ -93,7 +95,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
               <span className="text-primary-text">
                 {start}–{end}
               </span>{" "}
-              · Bloqueado
+              {t("bloqueio.bloqueadoPonto")}
             </p>
             {reason ? <p className="text-sm font-semibold text-muted">{reason}</p> : null}
           </>
@@ -107,7 +109,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
             disabled={pending}
             className="btn-glass min-h-11 w-full shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60"
           >
-            {pending ? "Abrindo…" : "Abrir para atendimento"}
+            {pending ? t("abrindo") : t("bloqueio.abrirAtendimento")}
           </Botao>
         ) : null
       ) : (
@@ -117,7 +119,7 @@ export function BlockCard({ id, date, start, end, reason, professionalId, range,
           disabled={pending}
           className={`btn-glass min-h-11 shrink-0 rounded-full px-4 text-sm font-bold disabled:opacity-60 ${range ? "w-full" : ""}`}
         >
-          {pending ? "Removendo…" : removeLabel}
+          {pending ? t("removendo") : removeLabel}
         </Botao>
       )}
     </li>

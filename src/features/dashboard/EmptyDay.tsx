@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { use } from "react";
 import { Mascot } from "@/components/brand/Mascot";
@@ -19,6 +20,7 @@ export function EmptyDay({ date, isToday, line, professionalId }: {
   line: DayLine;
   professionalId?: string;
 }) {
+  const t = useTranslations("painel");
   const glass = use(DrawerGlass);
   const weekday = weekdayOf(date);
   const name = WEEKDAYS[weekday];
@@ -38,7 +40,7 @@ export function EmptyDay({ date, isToday, line, professionalId }: {
       <Mascot mood="happy" size={104} />
       <p className="next-name">{title}</p>
       <p className="next-hint">
-        {free ? "Chame quem está na hora de voltar ou divulgue os horários vagos." : "Chame quem está na hora de voltar."}
+        {free ? t("vazio.chameEDivulgue") : t("vazio.chame")}
       </p>
       <button
         type="button"
@@ -48,11 +50,11 @@ export function EmptyDay({ date, isToday, line, professionalId }: {
       >
         {glass ? <GlassFill kind="action" /> : null}
         <Icon name="plus" size={18} />
-        Agendar
+        {t("agendar")}
       </button>
       {free ? (
         <Link href="/vagas" className="next-link">
-          Ver horários vagos
+          {t("vazio.verVagos")}
           <Icon name="arrowRight" size={15} />
         </Link>
       ) : null}

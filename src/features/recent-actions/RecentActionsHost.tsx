@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Botao } from "@/components/ui/Botao";
@@ -20,6 +21,7 @@ export function openRecentActions(openId?: string, ask = false) {
 }
 
 export function RecentActionsHost() {
+  const t = useTranslations("painel");
   const side = useSheetSide();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<{ items: RecentAction[]; readOnly: boolean } | null>(null);
@@ -74,19 +76,19 @@ export function RecentActionsHost() {
           )}
         >
           <SidePanelClose />
-          <Drawer.Title className="px-5 pb-3 pr-14 text-xl font-bold md:px-0">Últimas ações</Drawer.Title>
+          <Drawer.Title className="px-5 pb-3 pr-14 text-xl font-bold md:px-0">{t("recentes.titulo")}</Drawer.Title>
           <div className={`${SHEET_SCROLL} grid content-start gap-2`}>
             {error ? (
               <div role="alert" className="grid gap-3 rounded-2xl bg-fail-bg p-4 text-base font-semibold text-fail">
                 {messageFor(error)}
                 <Botao type="button" onClick={() => void load({})} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
-                  Tentar de novo
+                  {t("tentarDeNovo")}
                 </Botao>
               </div>
             ) : null}
             {!view ? (
               error ? null : (
-                <div className="grid gap-2" aria-busy="true" aria-label="Carregando as últimas ações">
+                <div className="grid gap-2" aria-busy="true" aria-label={t("recentes.carregando")}>
                   <div className="skel h-20 rounded-2xl" />
                   <div className="skel h-20 rounded-2xl" />
                   <div className="skel h-20 rounded-2xl" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { use } from "react";
 import { GlassFill } from "@/components/ui/GlassFill";
@@ -25,6 +26,7 @@ const dayMonth = (d: Date) => {
 
 /** Cartão do próximo na gaveta: quanto falta em destaque, o que lembrar do cliente e as ações. */
 export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }) {
+  const t = useTranslations("painel");
   const now = useNow();
   const masked = useValuesHidden() !== false;
   // A gaveta pode ficar aberta até a hora chegar: o relógio também decide
@@ -57,7 +59,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
         </span>
       </div>
       {progress === null ? null : (
-        <div className="next-progress" role="progressbar" aria-label="Andamento do atendimento" aria-valuenow={progress}>
+        <div className="next-progress" role="progressbar" aria-label={t("destaque.andamento")} aria-valuenow={progress}>
           <i style={{ width: `${progress}%` }} />
         </div>
       )}
@@ -70,11 +72,11 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {status ? <span className={`next-badge ${status.cls}`}>{status.text}</span> : null}
         <span className="next-badge bg-soft text-primary-text">
-          {next.visits === 0 ? "Primeira visita" : `${next.visits + 1}ª visita`}
+          {next.visits === 0 ? t("proximo.primeiraVisita") : `${next.visits + 1}ª visita`}
         </span>
         {next.noShows > 0 ? (
           <span className="next-badge bg-wait-bg text-wait">
-            {next.noShows} {next.noShows === 1 ? "falta" : "faltas"}
+            {next.noShows} {next.noShows === 1 ? t("proximo.falta") : t("proximo.faltas")}
           </span>
         ) : null}
       </div>
@@ -82,7 +84,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
         <p className="next-memory">
           <Icon name="clock" size={15} />
           <span data-money>
-            Última em {dayMonth(next.lastVisit.startsAt)}
+            {t("destaque.ultimaEm")}{" "}{dayMonth(next.lastVisit.startsAt)}
             {next.spentCents === null ? "" : ` · já gastou ${masked ? "R$ •••••" : formatBRL(next.spentCents)}`}
           </span>
         </p>
@@ -91,7 +93,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
         <p className="next-notes">
           <Icon name="pencil" size={15} />
           <span>
-            <span className="sr-only">Observação: </span>
+            <span className="sr-only">{t("proximo.observacao")}{" "}</span>
             {notes}
           </span>
         </p>
@@ -104,19 +106,19 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
         >
           {glass ? <GlassFill kind="action" /> : null}
           <Icon name="checkCircle" size={18} />
-          Concluir
+          {t("destaque.concluir")}
         </Link>
       ) : null}
       <div
         role={glass ? "group" : undefined}
-        aria-label={glass ? "Ações do atendimento" : undefined}
+        aria-label={glass ? t("acoesAtendimento") : undefined}
         data-glass-host={glass || undefined}
         className={glass ? "next-grupo" : "mt-3.5 grid grid-cols-3 gap-2"}
       >
         {glass ? <GlassFill kind="clear" /> : null}
         <ChatSheet clientId={next.clientId} clientName={next.clientName} phone={next.phone} triggerClassName={`${tile} is-chat`}>
           <ChatGlyph />
-          Conversa
+          {t("proximo.conversa")}
         </ChatSheet>
         <EditAppointmentSheet
           id={next.appointmentId}
@@ -135,7 +137,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
         />
         <Link href={`/clientes?q=${encodeURIComponent(next.clientName)}`} className={tile}>
           <Icon name="user" size={18} />
-          Ficha
+          {t("destaque.ficha")}
         </Link>
       </div>
     </section>

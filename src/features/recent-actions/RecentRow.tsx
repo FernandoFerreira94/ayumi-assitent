@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { Botao } from "@/components/ui/Botao";
@@ -106,6 +107,7 @@ export function RecentRow({
   /** A folha abriu para desfazer esta linha: o resumo já vem na tela */
   autoAsk?: boolean;
 }) {
+  const t = useTranslations("painel");
   const titleId = useId();
   const [busy, setBusy] = useState<"undo" | "cancel" | null>(null);
   const [asking, setAsking] = useState<"undo" | "cancel" | null>(
@@ -303,7 +305,7 @@ export function RecentRow({
       </span>
       {appointment.dueCents > 0 && !sino ? (
         <span className="rounded-full bg-soft px-2.5 py-1 text-[13px] font-bold text-primary-text">
-          {formatBRL(appointment.dueCents)} a receber
+          {formatBRL(appointment.dueCents)}{" "}{t("recentes.aReceber")}
         </span>
       ) : null}
     </div>
@@ -446,7 +448,7 @@ export function RecentRow({
             className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-soft px-3 text-sm font-bold text-primary-text disabled:opacity-60"
           >
             <Icon name="undo" size={17} />
-            {busy === "undo" ? (label === "Refazer" ? "Refazendo…" : "Desfazendo…") : label}
+            {busy === "undo" ? (label === "Refazer" ? t("recentes.refazendo") : t("recentes.desfazendo")) : label}
           </button>
         ) : null}
       </div>
@@ -492,6 +494,7 @@ function Actions({
   onChanged: () => void;
   onFolha?: (aberta: boolean) => void;
 }) {
+  const t = useTranslations("painel");
   const glass = useGlass();
   const live = a.status === "pending_confirmation" || a.status === "confirmed" || a.status === "reschedule_requested";
   const editable = live || a.status === "done";
@@ -540,13 +543,13 @@ function Actions({
           className={`${tile} is-chat`}
         >
           <Icon name="chat" size={18} />
-          WhatsApp
+          {t("whatsapp")}
         </button>
       ) : null}
       {live ? (
         <button ref={cancelRef} type="button" onClick={onCancel} className={`${tile} is-danger`}>
           <Icon name="close" size={18} />
-          {busy === "cancel" ? "Cancelando…" : "Cancelar"}
+          {busy === "cancel" ? t("cancelando") : t("cancelar")}
         </button>
       ) : null}
     </>
@@ -556,12 +559,12 @@ function Actions({
   return (
     <fieldset disabled={!!busy} className="min-w-0">
       {glass ? (
-        <div role="group" aria-label="Ações do atendimento" data-glass-host="" className="vidro vidro-claro grupo-vidro">
+        <div role="group" aria-label={t("acoesAtendimento")} data-glass-host="" className="vidro vidro-claro grupo-vidro">
           <Vidro parado />
           <div>{buttons}</div>
         </div>
       ) : (
-        <div role="group" aria-label="Ações do atendimento" className="grid auto-cols-fr grid-flow-col gap-2">
+        <div role="group" aria-label={t("acoesAtendimento")} className="grid auto-cols-fr grid-flow-col gap-2">
           {buttons}
         </div>
       )}

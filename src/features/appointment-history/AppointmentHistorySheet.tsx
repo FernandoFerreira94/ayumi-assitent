@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { Gatilho } from "@/components/ui/Gatilho";
@@ -20,6 +21,7 @@ export function AppointmentHistorySheet({
   nested: boolean;
   triggerClassName: string;
 }) {
+  const t = useTranslations("painel");
   const side = useSheetSide();
   const Root = nested ? Drawer.NestedRoot : Drawer.Root;
   const [open, setOpen] = useState(false);
@@ -43,7 +45,7 @@ export function AppointmentHistorySheet({
     <Root direction={side} open={open} onOpenChange={onOpenChange} repositionInputs={false}>
       <Gatilho className={triggerClassName}>
         <Icon name="clock" size={18} />
-        Histórico
+        {t("historico.titulo")}
       </Gatilho>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
@@ -57,17 +59,17 @@ export function AppointmentHistorySheet({
           )}
         >
           <SidePanelClose />
-          <Drawer.Title className="px-5 pb-3 pr-14 text-xl font-bold md:px-0">Histórico do horário</Drawer.Title>
+          <Drawer.Title className="px-5 pb-3 pr-14 text-xl font-bold md:px-0">{t("historico.doHorario")}</Drawer.Title>
           <div className={`${SHEET_SCROLL} grid content-start gap-2`}>
             {error ? (
               <div role="alert" className="grid gap-3 rounded-2xl bg-fail-bg p-4 text-base font-semibold text-fail">
                 {messageFor(error)}
                 <Botao type="button" onClick={load} className="btn-glass min-h-11 rounded-full px-4 font-bold text-fg">
-                  Tentar de novo
+                  {t("tentarDeNovo")}
                 </Botao>
               </div>
             ) : !view ? (
-              <div className="grid gap-2" aria-busy="true" aria-label="Carregando o histórico">
+              <div className="grid gap-2" aria-busy="true" aria-label={t("historico.carregando")}>
                 <div className="skel h-20 rounded-2xl" />
                 <div className="skel h-20 rounded-2xl" />
               </div>

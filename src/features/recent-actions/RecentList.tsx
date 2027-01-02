@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { slotText } from "@/features/appointment-history/text";
 import { addDays, todayStr } from "@/lib/dates";
@@ -53,6 +54,7 @@ export function RecentList({
   onFolha?: (aberta: boolean) => void;
   askId?: string | null;
 }) {
+  const t = useTranslations("painel");
   const [settled, setSettled] = useState<ReadonlyMap<string, Settled>>(new Map());
   // Lida quando a resposta chega, que pode ser depois de outra recarga
   const latest = useRef(items);
@@ -74,7 +76,7 @@ export function RecentList({
     rows.splice(older === -1 ? rows.length : older, 0, source);
   }
 
-  if (!rows.length) return <p className="py-6 text-center text-base font-semibold text-muted">Nada feito nos últimos 7 dias.</p>;
+  if (!rows.length) return <p className="py-6 text-center text-base font-semibold text-muted">{t("recentes.nada")}</p>;
 
   const days = new Map<string, RecentAction[]>();
   for (const row of rows) {

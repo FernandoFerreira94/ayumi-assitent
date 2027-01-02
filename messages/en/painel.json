@@ -1,0 +1,196 @@
+{
+  "erro": {
+    "carregar": "Couldn't load"
+  },
+  "carregando": "Loading…",
+  "tentarDeNovo": "Try again",
+  "equipe": {
+    "profissional": "Team member",
+    "atendimentosAs": "appointments at"
+  },
+  "abasAgenda": "View the schedule by",
+  "periodo": {
+    "ganhosSemana": "This week's earnings",
+    "semana": "Week",
+    "previsto": "expected",
+    "vs": "% vs.",
+    "saldo": "balance",
+    "confirmacoesHoje": "Today's confirmations",
+    "confirmacoes": "Confirmations",
+    "nenhumHoje": "No appointments today",
+    "todos": "Everyone confirmed"
+  },
+  "de": "of",
+  "trilha": {
+    "depois": "Later",
+    "livre": "free",
+    "livres": "free"
+  },
+  "agendar": "Book",
+  "mes": {
+    "titulo": "Month",
+    "anterior": "Previous month",
+    "proximo": "Next month",
+    "dica": "Click a day to see its schedule."
+  },
+  "hoje": "Today",
+  "semana": {
+    "fechado": "Closed",
+    "livre": "Open"
+  },
+  "gaveta": {
+    "proximos": "Up next",
+    "deHoje": "Up next today",
+    "doDia": "Up next that day"
+  },
+  "fechar": "Close",
+  "dia": "Day",
+  "lado": {
+    "pendencias": "To do",
+    "resolver": "Resolve (",
+    "emDia": "All caught up.",
+    "vagas": "Open slots",
+    "divulgar": "Promote",
+    "para": "For",
+    "semHorario": "No open times.",
+    "atalhos": "Shortcuts"
+  },
+  "barra": {
+    "termina": "ends at"
+  },
+  "proximo": {
+    "cliente": "Next client",
+    "primeiro": "First client of the day",
+    "ninguemHoje": "Nobody else today. A good time to reach out to clients due for a return.",
+    "nenhumDia": "No appointments that day.",
+    "abrirFicha": "Open record",
+    "primeiraVisita": "First visit",
+    "falta": "no-show",
+    "faltas": "no-shows",
+    "agora": "now",
+    "depois": "next:",
+    "ultimaVisita": "Last visit",
+    "concluidas": "Completed visits",
+    "gastou": "Total spent",
+    "observacao": "Note:",
+    "conversa": "Chat"
+  },
+  "vazio": {
+    "chameEDivulgue": "Reach out to clients due for a return or promote your open times.",
+    "chame": "Reach out to clients due for a return.",
+    "verVagos": "See open times"
+  },
+  "destaque": {
+    "andamento": "Appointment progress",
+    "ultimaEm": "Last on",
+    "concluir": "Complete",
+    "ficha": "Record"
+  },
+  "acoesAtendimento": "Appointment actions",
+  "calendario": {
+    "carregando": "Loading appointments",
+    "meses": "Months",
+    "anos": "Years"
+  },
+  "bloqueio": {
+    "umMarcado": "1 client booked on these days",
+    "eMais": "and more",
+    "ninguem": "Nobody is cancelled or notified automatically. These appointments stay until you sort them out.",
+    "bloqueando": "Blocking…",
+    "resolverDepois": "Block and sort out later",
+    "umAinda": "1 client still booked",
+    "nessesDias": "on these days.",
+    "bloqueadoPonto": "· Blocked",
+    "abrirAtendimento": "Open for appointments",
+    "bloquear": "Block",
+    "bloquearAgenda": "Block time off",
+    "some": "This period disappears from open slots and from the booking link.",
+    "bloquearPara": "Block for",
+    "oQue": "What to block",
+    "bloqueado": "blocked",
+    "bloqueados": "blocked",
+    "inicio": "Start",
+    "fim": "End",
+    "motivo": "Reason (optional)",
+    "exemploHora": "E.g. Lunch, appointment, day off",
+    "exemploDias": "E.g. Vacation, trip, day off",
+    "fimDepois": "The end must be after the start.",
+    "diaTodo": "Block the whole day",
+    "escolhaDias": "Pick the days",
+    "tituloBloqueado": "Blocked",
+    "diaInteiro": "· all day",
+    "de": "From",
+    "dias": "days)"
+  },
+  "voltar": "Back",
+  "abrindo": "Opening…",
+  "removendo": "Removing…",
+  "retorno": {
+    "paraChamar": "To reach out",
+    "um": "1 return",
+    "semHorario": "no time",
+    "horarios": "Times",
+    "concluido": "Appointment completed",
+    "desfazer": "Undo",
+    "marcarDe": "Book the return for",
+    "previstoPara": "· return expected on",
+    "dataPrevista": "· expected date",
+    "semPerto": "No open time near that date. Pick another day.",
+    "outroDia": "Pick another day",
+    "naoPrecisa": "No need"
+  },
+  "mostrarMenos": "Show less",
+  "agoraNao": "Not now",
+  "salvando": "Saving…",
+  "recentes": {
+    "nada": "Nothing done in the last 7 days.",
+    "aReceber": "to receive",
+    "refazendo": "Redoing…",
+    "desfazendo": "Undoing…",
+    "carregando": "Loading recent actions",
+    "titulo": "Recent actions"
+  },
+  "whatsapp": "WhatsApp",
+  "cancelando": "Cancelling…",
+  "cancelar": "Cancel",
+  "historico": {
+    "titulo": "History",
+    "doHorario": "Appointment history",
+    "carregando": "Loading the history"
+  },
+  "consumo": {
+    "produtosServico": "Products used in this service",
+    "jaTraz": "When you complete it, the app already brings these products selected.",
+    "carregando": "Loading…",
+    "nenhumReceita": "No products in the recipe.",
+    "todosReceita": "All products are already in the recipe.",
+    "addReceita": "Add product to the recipe",
+    "salvarReceita": "Save recipe",
+    "soDono": "Only the studio owner can change the recipe.",
+    "concluirAtendimento": "Complete appointment",
+    "produtosUsados": "Products used",
+    "produto": "Product",
+    "daReceita": "from the service recipe",
+    "adicionado": "just added",
+    "tipo": "Type",
+    "cliente": "Client",
+    "salao": "Business",
+    "usoSalao": "Business use",
+    "estoqueDe": "Stock of",
+    "negativo": "un.: the balance will go negative. You can still complete it.",
+    "nenhumMarcado": "No products selected.",
+    "buscar": "Search product",
+    "categoria": "Category",
+    "un": "un.",
+    "naoEncontrado": "No products found.",
+    "adicionar": "Add product",
+    "cobrar": "Charge the client:",
+    "usoSalaoDois": "Business use:",
+    "umItem": "1 item",
+    "baixa": "· deducted now",
+    "concluir": "Complete",
+    "semProdutos": "Complete without products"
+  },
+  "menosUm": "One less",
+  "maisUm": "One more"
+}

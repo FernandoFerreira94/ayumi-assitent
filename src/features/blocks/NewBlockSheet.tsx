@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState, useTransition, type FormEvent } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -56,6 +57,7 @@ export function NewBlockSheet({
   /** Expediente, para a data da volta pular os dias fechados. */
   week?: Day[];
 }) {
+  const t = useTranslations("painel");
   const side = useSheetSide();
   const Rotulo = useGlass() ? "div" : "label";
   const [ownOpen, setOwnOpen] = useState(false);
@@ -160,7 +162,7 @@ export function NewBlockSheet({
           <rect x="5" y="10.5" width="14" height="10" rx="3" />
           <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
         </svg>
-        Bloquear
+        {t("bloqueio.bloquear")}
       </Botao>
       ) : null}
       <Drawer.Portal>
@@ -174,14 +176,14 @@ export function NewBlockSheet({
         >
           <SidePanelClose />
           <div className={SHEET_SCROLL}>
-            <Drawer.Title className="pb-1 text-xl font-bold">Bloquear agenda</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">{t("bloqueio.bloquearAgenda")}</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              Esse período some das vagas e do link de agendamento.
+              {t("bloqueio.some")}
             </Drawer.Description>
             <form onSubmit={submit} className="grid gap-3">
               {choices?.length ? (
                 <fieldset className="grid gap-1" disabled={pending} onChange={reset}>
-                  <legend className="pb-1 text-sm font-bold">Bloquear para</legend>
+                  <legend className="pb-1 text-sm font-bold">{t("bloqueio.bloquearPara")}</legend>
                   <div className="flex flex-wrap gap-2">
                     {[{ id: "", label: "Estabelecimento todo", color: null }, ...choices].map((c) => (
                       <label key={c.id} className={radioChip}>
@@ -200,7 +202,7 @@ export function NewBlockSheet({
                 </fieldset>
               ) : null}
               <fieldset disabled={pending}>
-                <div role="radiogroup" aria-label="O que bloquear" className="flex flex-wrap gap-2">
+                <div role="radiogroup" aria-label={t("bloqueio.oQue")} className="flex flex-wrap gap-2">
                   {MODES.map((m) => (
                     <label key={m.id} className={radioChip}>
                       <input
@@ -238,7 +240,7 @@ export function NewBlockSheet({
                         {picked ? (
                           <>
                             <p className="text-base font-bold">
-                              {daysLabel(picked.days)} {picked.days === 1 ? "bloqueado" : "bloqueados"}
+                              {daysLabel(picked.days)} {picked.days === 1 ? t("bloqueio.bloqueado") : t("bloqueio.bloqueados")}
                             </p>
                             <p className="text-sm font-semibold text-muted">{rangeText(picked.from, picked.to, week)}</p>
                           </>
@@ -246,26 +248,26 @@ export function NewBlockSheet({
                       </div>
                     </>
                   ) : (
-                    <DateField name="date" label="Dia" today={today} defaultValue={date} ahead />
+                    <DateField name="date" label={t("dia")} today={today} defaultValue={date} ahead />
                   )}
                   {mode === "hours" ? (
                     <div className="grid grid-cols-2 gap-3">
                       <Rotulo className="grid gap-1 text-sm font-bold">
-                        Início
+                        {t("bloqueio.inicio")}
                         <CampoHora ariaLabel="Início" name="start" defaultValue="12:00" opcoes={TIMES} className={input} />
                       </Rotulo>
                       <Rotulo className="grid gap-1 text-sm font-bold">
-                        Fim
+                        {t("bloqueio.fim")}
                         <CampoHora ariaLabel="Fim" name="end" defaultValue="13:00" opcoes={TIMES} aria-invalid={error?.field === "end"} className={input} />
                       </Rotulo>
                     </div>
                   ) : null}
                   <label className="grid gap-1 text-sm font-bold">
-                    Motivo (opcional)
+                    {t("bloqueio.motivo")}
                     <input
                       name="reason"
                       maxLength={80}
-                      placeholder={mode === "hours" ? "Ex.: Almoço, consulta, folga" : "Ex.: Férias, viagem, folga"}
+                      placeholder={mode === "hours" ? t("bloqueio.exemploHora") : t("bloqueio.exemploDias")}
                       className={input}
                       autoComplete="off"
                     />
@@ -273,24 +275,24 @@ export function NewBlockSheet({
                   {error ? (
                     <p role="alert" className="rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
                       {error.code === "VALIDATION" && error.field === "end"
-                        ? "O fim precisa ser depois do início."
+                        ? t("bloqueio.fimDepois")
                         : messageFor(error.code)}
                     </p>
                   ) : null}
                   <SaveButton
                     pending={pending}
                     disabled={mode === "days" && !picked}
-                    pendingLabel="Bloqueando…"
+                    pendingLabel={t("bloqueio.bloqueando")}
                     savedLabel="Bloqueado"
                     salvar={salvar}
                   >
                     {mode === "hours"
-                      ? "Bloquear"
+                      ? t("bloqueio.bloquear")
                       : mode === "day"
-                        ? "Bloquear o dia todo"
+                        ? t("bloqueio.diaTodo")
                         : picked
                           ? `Bloquear ${daysLabel(picked.days)}`
-                          : "Escolha os dias"}
+                          : t("bloqueio.escolhaDias")}
                   </SaveButton>
                 </fieldset>
               </div>

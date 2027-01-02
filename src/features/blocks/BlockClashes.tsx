@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import { SubmitButton } from "@/components/feedback/SubmitButton";
 import { formatTime, formatShortDate, todayStr } from "@/lib/dates";
 import type { BlockClash } from "./core";
@@ -16,10 +17,11 @@ export function BlockClashes({
   onForce: () => void;
   onBack: () => void;
 }) {
+  const t = useTranslations("painel");
   return (
     <section role="alert" className="grid gap-3">
       <h3 className="text-base font-bold">
-        {total === 1 ? "1 cliente marcado nesses dias" : `${total} clientes marcados nesses dias`}
+        {total === 1 ? t("bloqueio.umMarcado") : `${total} clientes marcados nesses dias`}
       </h3>
       <ul className="grid gap-2 rounded-2xl bg-soft px-4 py-3">
         {items.map((c) => (
@@ -30,13 +32,13 @@ export function BlockClashes({
             </span>
           </li>
         ))}
-        {total > items.length ? <li className="text-sm font-bold">e mais {total - items.length}</li> : null}
+        {total > items.length ? <li className="text-sm font-bold">{t("bloqueio.eMais")}{" "}{total - items.length}</li> : null}
       </ul>
       <p className="text-sm font-semibold text-muted">
-        Ninguém é cancelado nem avisado sozinho. Esses horários continuam valendo até você resolver.
+        {t("bloqueio.ninguem")}
       </p>
-      <SubmitButton type="button" onClick={onForce} pending={pending} pendingLabel="Bloqueando…">
-        Bloquear e resolver depois
+      <SubmitButton type="button" onClick={onForce} pending={pending} pendingLabel={t("bloqueio.bloqueando")}>
+        {t("bloqueio.resolverDepois")}
       </SubmitButton>
       <button
         type="button"
@@ -44,7 +46,7 @@ export function BlockClashes({
         disabled={pending}
         className="min-h-11 rounded-full px-5 text-base font-bold text-primary-text"
       >
-        Voltar
+        {t("voltar")}
       </button>
     </section>
   );

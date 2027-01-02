@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { useSurfaceGlass, GlassFill } from "@/components/ui/GlassFill";
 import { Icon } from "@/components/ui/Icon";
@@ -62,6 +63,7 @@ function DayPanel({ day, isToday, selected, onPick }: {
  * quem vem depois e os horários livres. Fica sempre na tela; sem ninguém para o dia, a gaveta avisa.
  */
 export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boolean }) {
+  const t = useTranslations("painel");
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
   useCloseOnHide(ref);
@@ -136,12 +138,12 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
       >
         {count > 0 ? <span className="next-tab-count">{count}</span> : null}
         <span aria-hidden="true" className="next-tab-label">
-          Próximos
+          {t("gaveta.proximos")}
         </span>
       </button>
       <dialog
         ref={ref}
-        aria-label={isToday ? "Próximos de hoje" : "Próximos do dia"}
+        aria-label={isToday ? t("gaveta.deHoje") : t("gaveta.doDia")}
         // Toque no fundo: o alvo é o próprio <dialog>, porque o conteúdo fica em divs por dentro
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
@@ -163,12 +165,12 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
         <DrawerGlass value={glass}>
           <header className="next-head">
             <div>
-              <h2>Próximos</h2>
+              <h2>{t("gaveta.proximos")}</h2>
               <p>{headDate(day.date)}</p>
             </div>
             <button
               type="button"
-              aria-label="Fechar"
+              aria-label={t("fechar")}
               onClick={close}
               data-glass-host={glass || undefined}
               className={glass ? "next-x is-vidro" : "btn-glass next-x"}
@@ -180,7 +182,7 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
           <div ref={body} className="next-drawer-body">
             <div
               role="tablist"
-              aria-label="Dia"
+              aria-label={t("dia")}
               data-glass-host={glass || undefined}
               className={glass ? "abas-vidro next-tabs-vidro" : "next-tabs"}
               onKeyDown={(e) => {

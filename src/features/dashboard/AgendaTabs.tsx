@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
 import { TabLabel, TabMark, TabsLens } from "@/components/ui/TabsLens";
 import { useGlass } from "@/features/glass/useGlass";
@@ -35,6 +36,7 @@ function subscribe(cb: () => void) {
  * A escolha fica lembrada no aparelho. Os dois lados já vêm prontos do servidor: trocar é instantâneo.
  */
 export function AgendaTabs({ day, week }: { day: React.ReactNode; week: React.ReactNode }) {
+  const t = useTranslations("painel");
   const view = useSyncExternalStore(subscribe, read, () => "day" as View);
   const glass = useGlass();
   const tab = (v: View, label: string) => (
@@ -60,7 +62,7 @@ export function AgendaTabs({ day, week }: { day: React.ReactNode; week: React.Re
       <div className="mb-3 hidden items-center md:flex">
         <div
           role="tablist"
-          aria-label="Ver a agenda por"
+          aria-label={t("abasAgenda")}
           data-glass-host={glass || undefined}
           className={glass ? "abas-vidro abas-curtas relative isolate ml-auto" : "ml-auto inline-flex rounded-xl bg-[var(--page)] p-1"}
         >

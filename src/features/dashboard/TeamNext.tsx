@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { use } from "react";
 import { GlassFill } from "@/components/ui/GlassFill";
@@ -39,6 +40,7 @@ export function TeamChips({
   selected: string;
   onSelect: (id: string) => void;
 }) {
+  const t = useTranslations("painel");
   const glass = use(DrawerGlass);
   const total = groups.reduce((n, g) => n + g.count, 0);
   const tabs = glass && groups.length <= MAX_TABS;
@@ -92,7 +94,7 @@ export function TeamChips({
   return (
     <div
       role="tablist"
-      aria-label="Profissional"
+      aria-label={t("equipe.profissional")}
       data-glass-host={tabs || undefined}
       className={tabs ? "abas-vidro next-tabs-vidro next-pros-vidro" : glass ? "next-chips is-vidro" : "next-chips"}
     >
@@ -120,6 +122,7 @@ function Row({ item }: { item: Omit<LaterItem, "id"> }) {
  * ficha completa do cliente.
  */
 export function TeamAll({ groups, onPick, isToday }: { groups: TeamGroup[]; onPick: (id: string) => void; isToday: boolean }) {
+  const t = useTranslations("painel");
   const now = useNow();
   const same = sameTimeNext(
     groups.map((g) => ({ next: g.next ? { row: { startsAt: g.next.startsAt }, current: g.next.current } : null })),
@@ -128,7 +131,7 @@ export function TeamAll({ groups, onPick, isToday }: { groups: TeamGroup[]; onPi
     <>
       {same ? (
         <p className="w-fit rounded-full bg-soft px-3 py-1.5 text-xs font-bold text-primary-text">
-          {same.count} atendimentos às {formatTime(same.time)}
+          {same.count}{" "}{t("equipe.atendimentosAs")}{" "}{formatTime(same.time)}
         </p>
       ) : null}
       {groups.map((g) => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
@@ -37,11 +38,12 @@ export function DayTrail({
   date: string;
   professionalId?: string;
 }) {
+  const t = useTranslations("painel");
   const entries = trail(later, gaps, after);
   if (!entries.length) return null;
   return (
     <>
-      <h3 className="next-section">Depois</h3>
+      <h3 className="next-section">{t("trilha.depois")}</h3>
       <ol className="next-trail">
         {entries.map((e) =>
           e.kind === "free" ? (
@@ -54,11 +56,11 @@ export function DayTrail({
                 onClick={() => openNewAppointment({ date, time: hhmm(e.gap.start), professionalId })}
               >
                 <span>
-                  {duration(e.gap)} {e.gap.end - e.gap.start === 60 ? "livre" : "livres"}
+                  {duration(e.gap)} {e.gap.end - e.gap.start === 60 ? t("trilha.livre") : t("trilha.livres")}
                 </span>
                 <b>
                   <Icon name="plus" size={15} />
-                  Agendar
+                  {t("agendar")}
                 </b>
               </button>
             </li>

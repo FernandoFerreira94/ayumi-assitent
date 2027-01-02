@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { notify } from "@/components/feedback/toast";
@@ -34,6 +35,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** Folha "Marcar o retorno?" de qualquer tela (fica no layout, como o QuickBook). */
 export function ReturnPrompt() {
+  const t = useTranslations("painel");
   const side = useSheetSide();
   const [shown, setShown] = useState<Shown | null>(null);
   const [open, setOpen] = useState(false);
@@ -117,15 +119,15 @@ export function ReturnPrompt() {
             {shown.undo ? (
               <p className="flex items-center gap-1.5 pb-2 text-sm font-semibold text-ok">
                 <Icon name="checkCircle" size={16} />
-                Atendimento concluído
+                {t("retorno.concluido")}
                 <button data-ajuda="desfazer-retorno" type="button" onClick={undo} className="ml-auto min-h-11 px-2 font-bold text-primary-text">
-                  Desfazer
+                  {t("retorno.desfazer")}
                 </button>
               </p>
             ) : null}
-            <Drawer.Title className="pb-1 text-xl font-bold">Marcar o retorno de {name}?</Drawer.Title>
+            <Drawer.Title className="pb-1 text-xl font-bold">{t("retorno.marcarDe")}{" "}{name}?</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              {data.serviceLabel} · retorno previsto para <b className="text-fg">{formatShortDate(data.due)}</b>
+              {data.serviceLabel}{" "}{t("retorno.previstoPara")}{" "}<b className="text-fg">{formatShortDate(data.due)}</b>
             </Drawer.Description>
 
             {data.days.length ? (
@@ -134,7 +136,7 @@ export function ReturnPrompt() {
                   <section key={d.date} aria-label={formatShortDate(d.date)} className="glass rounded-2xl px-4 py-3">
                     <h3 className="pb-2 text-sm font-bold first-letter:uppercase">
                       {formatShortDate(d.date)}
-                      {d.date === data.due ? <span className="font-semibold text-muted"> · data prevista</span> : null}
+                      {d.date === data.due ? <span className="font-semibold text-muted">{" "}{t("retorno.dataPrevista")}</span> : null}
                     </h3>
                     <ul className="flex flex-wrap gap-2">
                       {d.slots.map((t) => (
@@ -155,18 +157,18 @@ export function ReturnPrompt() {
               </div>
             ) : (
               <p className="mb-4 rounded-2xl bg-soft px-4 py-3 text-sm font-semibold">
-                Sem horário livre perto dessa data. Escolha outro dia.
+                {t("retorno.semPerto")}
               </p>
             )}
 
             <div className="grid gap-2">
               <Botao type="button" onClick={() => book({ date: data.due })} className={`${btn} btn-tint`}>
                 <Icon name="calendar" size={18} />
-                Escolher outro dia
+                {t("retorno.outroDia")}
               </Botao>
               <div className={`grid gap-2 ${data.canSkip ? "grid-cols-2" : ""}`}>
                 <Botao type="button" onClick={() => setOpen(false)} disabled={busy} className={`${btn} btn-glass`}>
-                  Agora não
+                  {t("agoraNao")}
                 </Botao>
                 {/* "Não precisa" só para quem pode pular o retorno (a dona) */}
                 {data.canSkip ? (
@@ -178,7 +180,7 @@ export function ReturnPrompt() {
                     className={`${btn} btn-glass`}
                   >
                     {busy ? <span className="spin" aria-hidden="true" /> : null}
-                    {busy ? "Salvando…" : "Não precisa"}
+                    {busy ? t("salvando") : t("retorno.naoPrecisa")}
                   </Botao>
                 ) : null}
               </div>

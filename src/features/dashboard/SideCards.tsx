@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Cartao } from "@/components/ui/Cartao";
@@ -31,13 +32,14 @@ function Row({ icon, tone, title, sub }: { icon: React.ComponentProps<typeof Ico
 
 /** Resumo das pendências; tudo se resolve na tela de Pendências. */
 export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
+  const t = useTranslations("painel");
   return (
-    <Cartao aria-label="Pendências" className={BOX}>
+    <Cartao aria-label={t("lado.pendencias")} className={BOX}>
       <h2 className={BOX_TITLE}>
-        Pendências
+        {t("lado.pendencias")}
         {pend.total ? (
           <Link href="/pendencias" className={BOX_LINK}>
-            Resolver ({pend.total})
+            {t("lado.resolver")}{pend.total})
             <Icon name="arrowRight" size={14} />
           </Link>
         ) : null}
@@ -45,7 +47,7 @@ export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
       {pend.total === 0 ? (
         <p className="flex items-center gap-2 py-2 text-sm font-semibold text-muted">
           <Icon name="checkCircle" size={18} className="text-ok" />
-          Tudo em dia.
+          {t("lado.emDia")}
         </p>
       ) : (
         <ul className="divide-y divide-line">
@@ -69,18 +71,19 @@ export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
 
 /** Vagas de hoje e amanhã para o primeiro serviço de Vagas; clicar agenda já preenchido. */
 export function SlotsCard({ slots }: { slots: Dashboard["slots"] }) {
+  const t = useTranslations("painel");
   if (!slots) return null;
   const label = (i: number) => (i === 0 ? "Hoje" : "Amanhã");
   return (
-    <Cartao aria-label="Vagas livres" className={BOX}>
+    <Cartao aria-label={t("lado.vagas")} className={BOX}>
       <h2 className={BOX_TITLE}>
-        Vagas livres
+        {t("lado.vagas")}
         <Link href="/vagas" className={BOX_LINK}>
-          Divulgar
+          {t("lado.divulgar")}
           <Icon name="arrowRight" size={14} />
         </Link>
       </h2>
-      <p className="-mt-1 pb-1 text-xs font-semibold text-muted">Para {slots.serviceName}</p>
+      <p className="-mt-1 pb-1 text-xs font-semibold text-muted">{t("lado.para")}{" "}{slots.serviceName}</p>
       {slots.days.map((d, i) => (
         <div key={d.date} className="pt-2">
           <p className="pb-1.5 text-xs font-bold text-muted">{label(i)}</p>
@@ -91,7 +94,7 @@ export function SlotsCard({ slots }: { slots: Dashboard["slots"] }) {
               ))}
             </div>
           ) : (
-            <p className="text-sm font-semibold text-muted">Sem horário livre.</p>
+            <p className="text-sm font-semibold text-muted">{t("lado.semHorario")}</p>
           )}
         </div>
       ))}
@@ -108,9 +111,10 @@ export function ShortcutsCard({
   /** Folha Bloquear: o expediente (data da volta) e, no Empresa, as escolhas. */
   block?: { choices?: ProfessionalOption[]; defaultId?: string; week?: Day[] };
 }) {
+  const t = useTranslations("painel");
   return (
-    <Cartao aria-label="Atalhos" className={BOX}>
-      <h2 className={BOX_TITLE}>Atalhos</h2>
+    <Cartao aria-label={t("lado.atalhos")} className={BOX}>
+      <h2 className={BOX_TITLE}>{t("lado.atalhos")}</h2>
       <div className="grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:whitespace-nowrap [&>*]:!px-3">
         <NewBookingButton />
         <NewBlockSheet date={today} today={today} {...block} />

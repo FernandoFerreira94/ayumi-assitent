@@ -1,0 +1,196 @@
+{
+  "erro": {
+    "carregar": "Não deu para carregar"
+  },
+  "carregando": "Carregando…",
+  "tentarDeNovo": "Tentar de novo",
+  "equipe": {
+    "profissional": "Profissional",
+    "atendimentosAs": "atendimentos às"
+  },
+  "abasAgenda": "Ver a agenda por",
+  "periodo": {
+    "ganhosSemana": "Ganhos da semana",
+    "semana": "Semana",
+    "previsto": "previsto",
+    "vs": "% vs.",
+    "saldo": "saldo",
+    "confirmacoesHoje": "Confirmações de hoje",
+    "confirmacoes": "Confirmações",
+    "nenhumHoje": "Nenhum atendimento hoje",
+    "todos": "Todos confirmaram"
+  },
+  "de": "de",
+  "trilha": {
+    "depois": "Depois",
+    "livre": "livre",
+    "livres": "livres"
+  },
+  "agendar": "Agendar",
+  "mes": {
+    "titulo": "Mês",
+    "anterior": "Mês anterior",
+    "proximo": "Próximo mês",
+    "dica": "Clique num dia para ver a agenda dele."
+  },
+  "hoje": "Hoje",
+  "semana": {
+    "fechado": "Fechado",
+    "livre": "Livre"
+  },
+  "gaveta": {
+    "proximos": "Próximos",
+    "deHoje": "Próximos de hoje",
+    "doDia": "Próximos do dia"
+  },
+  "fechar": "Fechar",
+  "dia": "Dia",
+  "lado": {
+    "pendencias": "Pendências",
+    "resolver": "Resolver (",
+    "emDia": "Tudo em dia.",
+    "vagas": "Vagas livres",
+    "divulgar": "Divulgar",
+    "para": "Para",
+    "semHorario": "Sem horário livre.",
+    "atalhos": "Atalhos"
+  },
+  "barra": {
+    "termina": "termina às"
+  },
+  "proximo": {
+    "cliente": "Próximo cliente",
+    "primeiro": "Primeiro cliente do dia",
+    "ninguemHoje": "Ninguém mais para hoje. Aproveite para chamar quem está no retorno.",
+    "nenhumDia": "Nenhum atendimento nesse dia.",
+    "abrirFicha": "Abrir ficha",
+    "primeiraVisita": "Primeira visita",
+    "falta": "falta",
+    "faltas": "faltas",
+    "agora": "agora",
+    "depois": "depois:",
+    "ultimaVisita": "Última visita",
+    "concluidas": "Visitas concluídas",
+    "gastou": "Já gastou",
+    "observacao": "Observação:",
+    "conversa": "Conversa"
+  },
+  "vazio": {
+    "chameEDivulgue": "Chame quem está na hora de voltar ou divulgue os horários vagos.",
+    "chame": "Chame quem está na hora de voltar.",
+    "verVagos": "Ver horários vagos"
+  },
+  "destaque": {
+    "andamento": "Andamento do atendimento",
+    "ultimaEm": "Última em",
+    "concluir": "Concluir",
+    "ficha": "Ficha"
+  },
+  "acoesAtendimento": "Ações do atendimento",
+  "calendario": {
+    "carregando": "Carregando atendimentos",
+    "meses": "Meses",
+    "anos": "Anos"
+  },
+  "bloqueio": {
+    "umMarcado": "1 cliente marcado nesses dias",
+    "eMais": "e mais",
+    "ninguem": "Ninguém é cancelado nem avisado sozinho. Esses horários continuam valendo até você resolver.",
+    "bloqueando": "Bloqueando…",
+    "resolverDepois": "Bloquear e resolver depois",
+    "umAinda": "1 cliente ainda marcado",
+    "nessesDias": "nesses dias.",
+    "bloqueadoPonto": "· Bloqueado",
+    "abrirAtendimento": "Abrir para atendimento",
+    "bloquear": "Bloquear",
+    "bloquearAgenda": "Bloquear agenda",
+    "some": "Esse período some das vagas e do link de agendamento.",
+    "bloquearPara": "Bloquear para",
+    "oQue": "O que bloquear",
+    "bloqueado": "bloqueado",
+    "bloqueados": "bloqueados",
+    "inicio": "Início",
+    "fim": "Fim",
+    "motivo": "Motivo (opcional)",
+    "exemploHora": "Ex.: Almoço, consulta, folga",
+    "exemploDias": "Ex.: Férias, viagem, folga",
+    "fimDepois": "O fim precisa ser depois do início.",
+    "diaTodo": "Bloquear o dia todo",
+    "escolhaDias": "Escolha os dias",
+    "tituloBloqueado": "Bloqueado",
+    "diaInteiro": "· dia todo",
+    "de": "De",
+    "dias": "dias)"
+  },
+  "voltar": "Voltar",
+  "abrindo": "Abrindo…",
+  "removendo": "Removendo…",
+  "retorno": {
+    "paraChamar": "Para chamar",
+    "um": "1 retorno",
+    "semHorario": "sem horário",
+    "horarios": "Horários",
+    "concluido": "Atendimento concluído",
+    "desfazer": "Desfazer",
+    "marcarDe": "Marcar o retorno de",
+    "previstoPara": "· retorno previsto para",
+    "dataPrevista": "· data prevista",
+    "semPerto": "Sem horário livre perto dessa data. Escolha outro dia.",
+    "outroDia": "Escolher outro dia",
+    "naoPrecisa": "Não precisa"
+  },
+  "mostrarMenos": "Mostrar menos",
+  "agoraNao": "Agora não",
+  "salvando": "Salvando…",
+  "recentes": {
+    "nada": "Nada feito nos últimos 7 dias.",
+    "aReceber": "a receber",
+    "refazendo": "Refazendo…",
+    "desfazendo": "Desfazendo…",
+    "carregando": "Carregando as últimas ações",
+    "titulo": "Últimas ações"
+  },
+  "whatsapp": "WhatsApp",
+  "cancelando": "Cancelando…",
+  "cancelar": "Cancelar",
+  "historico": {
+    "titulo": "Histórico",
+    "doHorario": "Histórico do horário",
+    "carregando": "Carregando o histórico"
+  },
+  "consumo": {
+    "produtosServico": "Produtos usados neste serviço",
+    "jaTraz": "Ao concluir, o app já traz estes produtos marcados.",
+    "carregando": "Carregando…",
+    "nenhumReceita": "Nenhum produto na receita.",
+    "todosReceita": "Todos os produtos já estão na receita.",
+    "addReceita": "Adicionar produto à receita",
+    "salvarReceita": "Salvar receita",
+    "soDono": "Só quem é dono do estúdio muda a receita.",
+    "concluirAtendimento": "Concluir atendimento",
+    "produtosUsados": "Produtos usados",
+    "produto": "Produto",
+    "daReceita": "da receita do serviço",
+    "adicionado": "adicionado agora",
+    "tipo": "Tipo",
+    "cliente": "Cliente",
+    "salao": "Salão",
+    "usoSalao": "Uso do salão",
+    "estoqueDe": "Estoque de",
+    "negativo": "un.: o saldo vai ficar negativo. Dá para concluir mesmo assim.",
+    "nenhumMarcado": "Nenhum produto marcado.",
+    "buscar": "Buscar produto",
+    "categoria": "Categoria",
+    "un": "un.",
+    "naoEncontrado": "Nenhum produto encontrado.",
+    "adicionar": "Adicionar produto",
+    "cobrar": "Cobrar do cliente:",
+    "usoSalaoDois": "Uso do salão:",
+    "umItem": "1 item",
+    "baixa": "· baixa agora",
+    "concluir": "Concluir",
+    "semProdutos": "Concluir sem produtos"
+  },
+  "menosUm": "Menos um",
+  "maisUm": "Mais um"
+}
