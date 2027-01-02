@@ -65,8 +65,13 @@ test.describe("celular em espanhol", () => {
 test("em Ajustes, trocar para inglês vale na hora e continua após recarregar", async ({ page, context }) => {
   await entrarComo(context, "e2e-idioma-ajustes");
   await page.goto("/ajustes?aba=conta");
-  await page.getByRole("button", { name: /Idioma/ }).click();
-  await page.getByRole("radio", { name: "English" }).click();
+  const ingles = page.getByRole("radio", { name: "English" });
+  // A linha vem pronta do servidor: um toque antes de a página responder se perde (máquina lenta do CI)
+  await expect(async () => {
+    await page.getByRole("button", { name: /Idioma/ }).click({ timeout: 1000 });
+    await expect(ingles).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await ingles.click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("button", { name: /Language/ })).toContainText("English");
   await page.reload();
