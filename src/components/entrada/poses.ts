@@ -27,8 +27,10 @@ export function lugarDoMascote(d: {
   acoes: number;
   /** Onde o título e o texto terminam: o mascote nunca passa por cima deles. */
   titulo?: number;
+  /** Só na `cena`: no meio do espaço entre o título e os botões, em vez de logo acima deles. */
+  centro?: boolean;
 }): Lugar {
-  const { pose, largura, altura, folha, acoes, titulo = 0 } = d;
+  const { pose, largura, altura, folha, acoes, titulo = 0, centro = false } = d;
   const cabe = (pe: number, teto: number) => {
     const s = Math.min(teto, (pe - titulo - 8) / DESENHO);
     return s < PISO_ESCALA ? 0 : s;
@@ -39,7 +41,8 @@ export function lugarDoMascote(d: {
   }
   if (pose === "senta") return { x: largura - 82, y: altura - folha + 7, s: 0.52 };
   const y = altura - acoes - 26;
-  return { x: largura / 2, y, s: cabe(y, 1) };
+  const s = cabe(y, 1);
+  return { x: largura / 2, y: centro ? Math.min(y, (titulo + altura - acoes + DESENHO * s) / 2) : y, s };
 }
 
 /**

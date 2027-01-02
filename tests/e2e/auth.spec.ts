@@ -151,7 +151,7 @@ test.describe("sair e entrar de novo", () => {
     await page.getByRole("button", { name: "Sair da conta" }).click();
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole("heading", { name: "Oi, eu sou a Bolha." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Entrar no Bubbly" })).toBeVisible();
     // Nenhum diálogo modal sobrando por trás do login
     await expect.poll(() => page.evaluate(() => document.querySelectorAll("dialog:modal").length)).toBe(0);
     await entrar(page);
