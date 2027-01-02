@@ -1,6 +1,6 @@
 # Dinâmica do Duet no app · Desenho
 
-Pedido do Fernando (01 e 02/01/2027): levar para o app inteiro o jeito do Claude Duet. Ele viu três pranchas, escolheu "Igual ao Duet", recebeu a prancha com o sistema todo e **aprovou em 02/01**. Liberação: **só a conta WebCode**, para ele testar.
+Pedido do dono (01 e 02/01/2027): levar para o app inteiro o jeito do Claude Duet. Ele viu três pranchas, escolheu "Igual ao Duet", recebeu a prancha com o sistema todo e **aprovou em 02/01**. Liberação: **só a conta WebCode**, para ele testar.
 
 Referência de comportamento e medidas: `docs/superpowers/plans/2027-01-02-dinamica-duet/referencia/` (motor de movimento, CSS e tela da prancha).
 
@@ -11,7 +11,7 @@ Referência de comportamento e medidas: `docs/superpowers/plans/2027-01-02-dinam
 - O mascote no meio do topo, mudando de cara conforme a pessoa usa, com balão de fala.
 - Uma conversa com a Bubbly limitada ao que o sistema entrega. O trabalho pesado fica **no código**, e a IA só lê o que foi escrito. Mas a pessoa precisa sentir que **conversa com um agente de verdade**.
 
-Sucesso: o Fernando abre o app no celular, conversa, agenda por texto e navega sem sentir que trocou de sistema; e uma mensagem custa menos de 1 centavo.
+Sucesso: o dono abre o app no celular, conversa, agenda por texto e navega sem sentir que trocou de sistema; e uma mensagem custa menos de 1 centavo.
 
 ## Não entra
 Desktop e tablet não trocam de navegação (o menu lateral deles fica); ganham só a tela da conversa. Não muda: site, link do cliente, WhatsApp, `/admin`, login. Sem gravação de áudio, sem histórico de conversa guardado no servidor, sem migration.

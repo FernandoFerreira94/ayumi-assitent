@@ -27,5 +27,5 @@ Um PR por lote, sempre depois do anterior. Ninguém além da conta WebCode vê a
 - [ ] `CONVERTIDOS` vira "tudo em `src`", menos `admin`, `comandos-dono`, `suporte-ia`, `bolha` e o que é mensagem ao cliente.
 - [ ] Medir o arquivo de textos comprimido por idioma. Acima de 120 KB, separar Ajustes, Equipe e Financeiro em arquivos próprios.
 - [ ] Guia do suporte atualizado. Suíte completa, mais uma passada em `en` e `es` por todas as telas, com prints.
-- [ ] Alguém fluente lê login, primeiro acesso e agenda nos dois idiomas. Quem indica é o Fernando.
-- [ ] Com o ok do Fernando, `IDIOMAS=on` no Railway (web e worker).
+- [ ] Alguém fluente lê login, primeiro acesso e agenda nos dois idiomas. Quem indica é o dono.
+- [ ] Com o ok do dono, `IDIOMAS=on` no Railway (web e worker).
