@@ -5,9 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useIosStoreApp } from "@/features/install/useNativeShell";
 
 /**
- * Aviso fixo do lançamento grátis. Mesma frase no login, no "Tudo pronto" e em Ajustes, para a dona
- * nunca ser pega de surpresa: enquanto não há data de cobrança, dizemos que não há nenhuma marcada.
- * Quando a cobrança tiver data, ela é anunciada por Admin › Avisos e este texto muda em `launch.ts`.
+ * Aviso dos 7 dias grátis. Só no login, e só no aparelho em que nenhuma conta entrou ainda (`conta-no-aparelho.ts`).
  * No app do iPhone não aparece: fala de plano pago.
  */
 export function LaunchNotice({ className = "", iosStore }: { className?: string; iosStore?: boolean }) {

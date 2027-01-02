@@ -8,7 +8,7 @@ import { COHESION } from "@/components/liquid-glass/engine";
 import { GlassBadge } from "@/components/liquid-glass/glass-badge";
 import { followGlass, GlassLayer, GlassStyles } from "@/components/liquid-glass/glass-layer";
 import { lerTopo, Navbar } from "./navbar";
-import { textoDoSelo } from "./selo";
+import { SELO } from "./selo";
 
 // Os blocos das perguntas ficam perto um do outro: sem isto o motor junta todos num corpo só
 COHESION.on = false;
@@ -39,9 +39,8 @@ function ligar() {
   lista?.addEventListener("toggle", () => followGlass(lista), true);
   lista?.addEventListener("click", () => followGlass(lista));
   const plano = document.querySelector<HTMLElement>('.plan[data-plan-id="individual"]');
-  const selo = textoDoSelo(new Date(), !document.querySelector("#planos .free")?.hasAttribute("hidden"));
   const linha = plano?.querySelector(".eq .pm");
-  if (linha) linha.textContent = selo.linha;
+  if (linha) linha.textContent = SELO.linha;
 
   // O topo de hoje sai de vista só quando o de vidro entra (css/vidro.css); no computador nada muda
   const topo = lerTopo(document);
@@ -65,7 +64,7 @@ function ligar() {
         : perguntas.map((p, i) =>
             createPortal(<GlassLayer tint={0.9} blur={6} optics={CARTAO} swell={false} pull={false} slack={{ y: 160, fixedWidth: true }} />, p, `p${i}`),
           )}
-      {plano ? createPortal(<GlassBadge className="selo-oferta" speed={0.2}>{selo.texto}</GlassBadge>, plano, "selo") : null}
+      {plano ? createPortal(<GlassBadge className="selo-oferta" speed={0.2}>{SELO.texto}</GlassBadge>, plano, "selo") : null}
     </>,
   );
 }

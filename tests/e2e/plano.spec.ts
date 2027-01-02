@@ -11,7 +11,7 @@ test.describe("Plano com a cobrança desligada (padrão)", () => {
   test("Meu plano abre pelo menu mesmo desligada e mostra o plano da conta", async ({ page }) => {
     await page.goto("/ajustes/plano");
     await expect(page.getByRole("heading", { level: 1, name: "Meu plano" })).toBeVisible();
-    await expect(page.getByText("Grátis até 31/12").first()).toBeVisible();
+    await expect(page.getByText("Sem cobrança").first()).toBeVisible();
   });
 });
 
