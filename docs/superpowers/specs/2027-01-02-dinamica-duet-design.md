@@ -72,6 +72,8 @@ O que ela resolve: agenda de um dia, próximo cliente, horários livres, agendar
 5. **Reage ao que a pessoa disse.** A IA pode escrever uma abertura curta ("Que correria! Já olho."). O código confere: sem número, sem horário, sem promessa de ação. Reprovou, sai a frase do código.
 6. **Ritmo.** Mascote pensando, três pontinhos, falas que chegam uma após a outra.
 
+**Novidades do salão chegam pela conversa.** O que acontece (pedido pelo link, cliente que confirmou, não respondeu ou quer remarcar, vaga que abriu, atendimento para fechar, WhatsApp que caiu) entra como cartão que abre: dados do atendimento, o que a Bubbly sugere e os botões para resolver ali mesmo. Cada item tem data e horário, os dias são separados, e uma linha "Novo" divide o que já foi visto do que chegou desde a última vez. O app abre na Conversa. Resolver aqui resolve também no sino.
+
 **Gravar é sempre um toque.** Agendar, despesa e cliente novo viram um cartão de conferência com botão; o botão chama as mesmas ações das folhas de hoje, com as mesmas travas. Remarcar e cancelar abrem o horário. Depois de gravar aparece "Desfazer".
 
 ### Aba laranja, folhas e Desfazer
@@ -94,7 +96,7 @@ mensagem ─► 1. código lê (regras, datas, nomes)  ── certeza ─► 3
 
 **Limites:** 10 mensagens por minuto por pessoa, 200 leituras de IA por dia por conta e o teto diário de gasto que já existe. Passou, a conversa segue só com o código.
 
-**Registro:** `ai_runs`, que já existe, sem o texto e com a versão do pedido (`conversa-v1`). Nenhuma coluna nova. A conversa fica só no aparelho, até fechar o app ou sair da conta.
+**Registro:** `ai_runs`, que já existe, sem o texto e com a versão do pedido (`conversa-v1`). Nenhuma coluna nova. A conversa fica só no aparelho, por até 7 dias, e some ao sair da conta.
 
 ## Permissões
 Cada resposta usa as mesmas regras das telas: profissional vê só a própria agenda, os clientes dela e os ganhos dela; recepção e gerente não recebem dinheiro do salão; conta só para consulta não recebe botão de gravar. Pedir o que não pode recebe uma explicação, não um erro.
@@ -120,7 +122,7 @@ Para a conversa:
 
 ## Ordem de entrega
 1. Casca: chave, topo, barra, menu e movimento.
-2. Conversa.
+2. Conversa, com as novidades do salão.
 3. Aba laranja, folhas que nascem do item, "Desfazer" no balão.
 
 Cada parte entra na main desligada para todos menos a conta WebCode. Nenhuma tem migration.

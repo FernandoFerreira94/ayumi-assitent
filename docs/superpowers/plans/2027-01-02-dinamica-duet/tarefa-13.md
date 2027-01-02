@@ -1,11 +1,12 @@
-# Tarefa 13: folhas que nascem do item, Desfazer no balão e PR C
+# Tarefa 13: aba laranja
 
-**Files:** criar `src/features/duet/nascer.ts`; modificar `src/components/ui/Gaveta.tsx` (ou o wrapper do vaul em uso), `RecentPillSlot.tsx`, `features/recent-actions`, `duet.css`; testar em `tests/unit/duet-nascer.test.ts`, `tests/e2e/duet-folhas.spec.ts`.
+**Files:** criar `src/features/duet/Gaveta.tsx`; modificar `NextDrawer.tsx`/`drawer.ts` (reusar a lista), `(app)/agenda/page.tsx` (sem a lingueta antiga no duet), `(app)/layout.tsx`, `duet.css`, `ajuda-acoes`; testar em `tests/unit/duet-gaveta.test.tsx`.
 
-**Produces:** `origemDoToque(): Origem | null` (último toque dos últimos 600 ms, com o elemento ainda na tela e com até 70% da altura da janela); `atributosDeNascer(o: Origem | null): { "data-nasce"?: ""; style?: CSSProperties }`.
+**Consumes:** `loadDrawer`, `loadPendencias`, `PendenciasBoard`, `falar`.
 
-- [ ] **Teste:** toque velho, elemento removido ou grande demais → `null`; sem chave → `{}`; com origem → variáveis `--o-*`.
-- [ ] **Folha:** com `data-nasce`, a entrada usa `clip-path` e `translate` do item até o lugar em 480 ms; ao fechar por botão ou Esc, volta se o item ainda estiver visível; arrastar para fechar continua sendo do vaul. Nenhuma mudança no que a folha contém.
-- [ ] **Desfazer:** no duet a pílula "Últimas ações" não aparece; a mesma ação chama `falar({ texto, ms: 6000, acao: { rotulo: "Desfazer", fazer } })`. "Últimas ações" completo continua no sino e no menu.
-- [ ] **E2E:** tocar num horário abre a folha e fechar volta; criar cliente mostra "Desfazer" no balão e desfaz; com reduzir movimento, só esmaece.
-- [ ] Fichas, guia, `graphify update .`, conferência final do README, **PR C em rascunho**. Avisar o coordenador que as telas reais estão prontas para o tópico do site e das lojas.
+**Produces:** `abrirGaveta(aba?: "pendencias" | "proximos")`, `<GavetaDuet pendencias={number} />`.
+
+- [ ] **Teste:** aba mostra o número, "9+" acima de 9, e fica estreita e lilás sem pendência; aparece só nas telas da barra; some com o campo em foco ou com folha aberta; toque abre em Pendências quando há, senão em Próximos; os dados só são pedidos ao abrir, com esqueleto e com erro que permite tentar de novo; Esc e arrastar para a direita fecham; foco volta para a aba.
+- [ ] **Medidas:** aba 20x168 (17 sem pendência), a 24% do alto, arrastável na vertical e lembrada no aparelho; área de toque de 44 px. Gaveta pela `ui/Gaveta` (vaul, direita).
+- [ ] Resolver a última pendência: mascote comemora e a aba murcha.
+- [ ] Commit: `feat(duet): aba laranja com pendências e próximos`.

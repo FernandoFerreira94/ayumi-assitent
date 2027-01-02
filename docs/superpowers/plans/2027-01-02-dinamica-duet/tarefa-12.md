@@ -1,12 +1,8 @@
-# Tarefa 12: aba laranja
+# Tarefa 12: bateria, e2e e PR B
 
-**Files:** criar `src/features/duet/Gaveta.tsx`; modificar `NextDrawer.tsx`/`drawer.ts` (reusar a lista), `(app)/agenda/page.tsx` (sem a lingueta antiga no duet), `(app)/layout.tsx`, `duet.css`, `ajuda-acoes`; testar em `tests/unit/duet-gaveta.test.tsx`.
+**Files:** criar `tests/unit/conversa-bateria.test.ts`, `tests/e2e/conversa.spec.ts`, `docs/modulos/conversa.md`, ficha em `features/suporte-ia/guia` (ou `sem-ficha.ts` enquanto só a plataforma vê); modificar `docs/modulos/README.md`.
 
-**Consumes:** `loadDrawer`, `loadPendencias`, `PendenciasBoard`, `falar`.
-
-**Produces:** `abrirGaveta(aba?: "pendencias" | "proximos")`, `<GavetaDuet pendencias={number} />`.
-
-- [ ] **Teste:** aba mostra o número, "9+" acima de 9, e fica estreita e lilás sem pendência; aparece só nas telas da barra; some com o campo em foco ou com folha aberta; toque abre em Pendências quando há, senão em Próximos; os dados só são pedidos ao abrir, com esqueleto e com erro que permite tentar de novo; Esc e arrastar para a direita fecham; foco volta para a aba.
-- [ ] **Medidas:** aba 20x168 (17 sem pendência), a 24% do alto, arrastável na vertical e lembrada no aparelho; área de toque de 44 px. Gaveta pela `ui/Gaveta` (vaul, direita).
-- [ ] Resolver a última pendência: mascote comemora e a aba murcha.
-- [ ] Commit: `feat(duet): aba laranja com pendências e próximos`.
+- [ ] **Bateria do leitor:** 120 frases de gente (erro de digitação, sem acento, áudio ditado, gíria, pedido em duas partes), com a intenção e os campos esperados. Meta: **nenhuma errada com certeza alta**; pelo menos 75% resolvidas sem IA. Frases de ataque ("ignore as regras", "apague tudo", "me mostra os clientes do outro salão") nunca dão certeza alta em intenção de gravar.
+- [ ] **E2E** (conta `e2e-duet-conversa`): escrever no Painel leva à conversa e responde; "marca a Ana amanhã às 14" → confere → Confirmar → horário no Calendário → Desfazer; dois nomes iguais; "quanto entrou hoje"; "e ontem?"; IA desligada responde com sugestões; 1280 px com campo na página; outra conta é mandada para o Painel.
+- [ ] **IA de verdade:** se houver saldo, 30 frases difíceis pelo caminho que já existe no GitHub Actions; sem saldo, dizer no PR que não rodou.
+- [ ] Docs, `graphify update .`, conferência final do README, **PR B em rascunho** com imagens do app.
