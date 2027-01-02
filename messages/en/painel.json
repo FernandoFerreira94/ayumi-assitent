@@ -73,12 +73,41 @@
     "concluidas": "Completed visits",
     "gastou": "Total spent",
     "observacao": "Note:",
-    "conversa": "Chat"
+    "conversa": "Chat",
+    "primeiroDia": "First of the day",
+    "atendendo": "In service now",
+    "ate": "until {hora}",
+    "intervalo": "{de} to {ate}",
+    "jaGastou": "· spent {valor}",
+    "visita": "Visit {n}",
+    "abrirAgendamento": "Open {nome}'s appointment"
   },
   "vazio": {
     "chameEDivulgue": "Reach out to clients due for a return or promote your open times.",
     "chame": "Reach out to clients due for a return.",
-    "verVagos": "See open times"
+    "verVagos": "See open times",
+    "fechado": "Closed {noDia}",
+    "ninguemHoje": "Nobody else today",
+    "diaLivre": "{dia} is free",
+    "nenhum": "No appointments {noDia}",
+    "nomes": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    },
+    "noDia": {
+      "0": "on Sunday",
+      "1": "on Monday",
+      "2": "on Tuesday",
+      "3": "on Wednesday",
+      "4": "on Thursday",
+      "5": "on Friday",
+      "6": "on Saturday"
+    }
   },
   "destaque": {
     "andamento": "Appointment progress",
@@ -192,5 +221,45 @@
     "semProdutos": "Complete without products"
   },
   "menosUm": "One less",
-  "maisUm": "One more"
+  "maisUm": "One more",
+  "atendimentos": "{n, plural, one {# appointment} other {# appointments}}",
+  "proximosDa": "Up next for {nome}",
+  "verSo": "See only {nome}: {quando}",
+  "ganhosDe": "Earnings in {mes}",
+  "semResposta": "{n} no reply",
+  "pediramRemarcar": "{n} asked to reschedule",
+  "diaFechado": "closed",
+  "paraFechar": "{n, plural, one {# appointment} other {# appointments}} to close",
+  "concluirOuFalta": "Complete or mark a no-show",
+  "pediuCancelar": "{nome} asked to cancel",
+  "pediuRemarcar": "{nome} asked to reschedule",
+  "dataHora": "{data} at {hora}",
+  "semConfirmar": "{n, plural, one {# client} other {# clients}} not confirmed",
+  "aguardandoLembrete": "Waiting for the reminder reply",
+  "foraGoogle": "{n, plural, one {# appointment} other {# appointments}} not on Google",
+  "enviarDeNovo": "Try sending again",
+  "amanha": "Tomorrow",
+  "ocupados": "Busy times between {de} and {ate}",
+  "abrirProximosHoje": "Open today's upcoming",
+  "abrirProximosDia": "Open that day's upcoming",
+  "nenhumAgendamento": ", no bookings",
+  "status": {
+    "confirmed": "Confirmed",
+    "pending_confirmation": "No reply yet",
+    "reschedule_requested": "Asked to reschedule"
+  },
+  "tempo": {
+    "agora": "now",
+    "faltaUm": "{tempo} left",
+    "faltam": "{tempo} left"
+  },
+  "mesAno": "{mes} {ano}",
+  "hojeParenteses": "(today)",
+  "semAtendimentos": "no appointments",
+  "eventosDeFora": "{n, plural, one {# outside event} other {# outside events}}",
+  "voltarAno": "Back to {ano}",
+  "anoAnterior": "Previous year",
+  "proximoAno": "Next year",
+  "faltaN": "{n} left",
+  "faltamN": "{n} left"
 }

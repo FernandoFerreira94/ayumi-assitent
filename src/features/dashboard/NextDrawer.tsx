@@ -81,7 +81,7 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
   const glass = surface && shown;
   const { count } = data;
 
-  const names = [isToday ? "Hoje" : shortDay(data.days[0].date), isToday ? "Amanhã" : shortDay(data.days[1].date)];
+  const names = [isToday ? t("hoje") : shortDay(data.days[0].date), isToday ? t("amanha") : shortDay(data.days[1].date)];
   const tabLabel = (i: number) => {
     const d = data.days[i];
     const total = d.groups ? d.groups.reduce((n, g) => n + g.count, 0) : d.count;
@@ -116,7 +116,7 @@ export function NextDrawer({ data, isToday }: { data: DrawerData; isToday: boole
     <>
       <button
         type="button"
-        aria-label={`Abrir próximos ${isToday ? "de hoje" : "do dia"}${count > 0 ? ` (${count})` : ", nenhum agendamento"}`}
+        aria-label={`${isToday ? t("abrirProximosHoje") : t("abrirProximosDia")}${count > 0 ? ` (${count})` : t("nenhumAgendamento")}`}
         aria-haspopup="dialog"
         onClick={open}
         onPointerDown={(e) => {

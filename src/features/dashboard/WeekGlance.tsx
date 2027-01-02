@@ -1,16 +1,17 @@
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { formatTime } from "@/lib/dates";
 import type { Dashboard } from "./data";
 import { BOX } from "./ui";
 
-const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 /** Quantos atendimentos cada dia mostra antes do "+N". */
 const SHOWN = 4;
 
 /** Semana do dia escolhido, de relance: cada dia com os primeiros horários e quantos atendimentos tem. Clicar abre o dia. */
 export function WeekGlance({ week, date, today }: { week: Dashboard["viewWeek"]; date: string; today: string }) {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   return (
     <div className={`${BOX} grid grid-cols-7 gap-2 !px-3`}>
       {week.map((d, i) => {
@@ -26,7 +27,7 @@ export function WeekGlance({ week, date, today }: { week: Dashboard["viewWeek"];
             }`}
           >
             <span className="flex items-baseline justify-between text-xs font-bold text-muted">
-              {WD[i]}
+              {new Intl.DateTimeFormat(fmt.locale, { weekday: "short", timeZone: "UTC" }).format(new Date(`${d.date}T12:00:00Z`)).replace(".", "").toLowerCase()}
               <b className={`text-base ${d.date === today ? "text-[var(--rose)]" : "text-fg"}`}>{Number(d.date.slice(8))}</b>
             </span>
             {d.rows.slice(0, SHOWN).map((r) => (
@@ -43,7 +44,7 @@ export function WeekGlance({ week, date, today }: { week: Dashboard["viewWeek"];
               </span>
             ))}
             <span className="mt-auto pt-2 text-[11px] font-semibold text-muted">
-                            {active.length ? `${active.length} ${active.length === 1 ? "atendimento" : "atendimentos"}` : d.closed ? t("semana.fechado") : t("semana.livre")}
+                            {active.length ? t("atendimentos", { n: active.length }) : d.closed ? t("semana.fechado") : t("semana.livre")}
             </span>
           </Link>
         );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -8,7 +9,7 @@ import { Cartao } from "@/components/ui/Cartao";
 import { Icon } from "@/components/ui/Icon";
 import { calendarYear } from "@/features/calendar/actions";
 import type { YearDays } from "@/features/calendar/data";
-import { MONTH_NAMES, WEEKDAYS, monthWeeks, shiftMonth } from "@/features/calendar/grid";
+import { monthName, weekdayLetters, monthWeeks, shiftMonth } from "@/features/calendar/grid";
 import { dayDots } from "@/features/appointments/agenda-grid";
 import type { ServiceColor } from "@/features/services/catalog";
 import { weekdayOf } from "@/features/hours/slots";
@@ -38,6 +39,7 @@ export function MiniMonth({
   team?: { id: string; color: ServiceColor }[];
 }) {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   const router = useRouter();
   const colorOf = team && new Map(team.map((p) => [p.id, p.color]));
   const [month, setMonth] = useState(date.slice(0, 7));
@@ -59,7 +61,7 @@ export function MiniMonth({
   }
 
   const pick = (d: string) => startTransition(() => router.push(d === today ? "/agenda" : `/agenda?d=${d}`, { scroll: false }));
-  const title = `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${year}`;
+  const title = `${monthName(Number(month.slice(5, 7)) - 1, fmt.locale)} ${year}`;
   const arrow = "grid size-9 place-items-center rounded-full bg-surface text-primary-text shadow-sm ring-1 ring-line";
 
   return (
@@ -89,7 +91,7 @@ export function MiniMonth({
       </div>
       <div aria-busy={loading} className={`grid grid-cols-7 gap-0.5 text-center transition-opacity ${loading ? "opacity-50" : ""}`}>
         <div className="contents">
-          {WEEKDAYS.map((w, i) => (
+          {weekdayLetters(fmt.locale).map((w, i) => (
             <span key={i} aria-hidden="true" className="py-1 text-[11px] font-bold text-muted">
               {w}
             </span>
@@ -109,7 +111,7 @@ export function MiniMonth({
                   key={d}
                   type="button"
                   aria-current={selected ? "date" : undefined}
-                  aria-label={`${Number(d.slice(8))}${n ? `, ${n} ${n === 1 ? "atendimento" : "atendimentos"}` : ""}${closed ? ", fechado" : ""}`}
+                  aria-label={`${Number(d.slice(8))}${n ? `, ${t("atendimentos", { n })}` : ""}${closed ? `, ${t("diaFechado")}` : ""}`}
                   onClick={() => pick(d)}
                   className={`relative min-h-10 rounded-xl pb-2 pt-1.5 text-sm font-bold tabular-nums transition-colors hover:bg-soft ${
                     isToday ? "bg-[var(--rose)] text-white hover:bg-[var(--rose)]" : closed ? "text-muted/50" : ""

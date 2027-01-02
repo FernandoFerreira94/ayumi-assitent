@@ -12,8 +12,8 @@ export function DayBar({ line, count, isToday }: { line: DayLine; count: number;
   const { start, end } = line.window;
   const pct = (m: number) => Math.max(0, Math.min(100, ((m - start) / (end - start)) * 100));
   const title = isToday
-    ? `${count === 1 ? "Falta" : "Faltam"} ${count}`
-    : `${count} ${count === 1 ? "atendimento" : "atendimentos"}`;
+    ? t(count === 1 ? "faltaN" : "faltamN", { n: count })
+    : t("atendimentos", { n: count });
   const hour = (m: number) => `${hhmm(m).slice(0, 2)}h`;
 
   return (
@@ -22,7 +22,7 @@ export function DayBar({ line, count, isToday }: { line: DayLine; count: number;
         <b>{title}</b>
         {line.items.length ? <span>{t("barra.termina")}{" "}{hhmm(Math.max(...line.items.map((i) => i.end)))}</span> : null}
       </div>
-      <div className="next-bar" role="img" aria-label={`Horários ocupados entre ${hhmm(start)} e ${hhmm(end)}`}>
+      <div className="next-bar" role="img" aria-label={t("ocupados", { de: hhmm(start), ate: hhmm(end) })}>
         {line.items.map((i) => (
           <i
             key={i.id}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import { GoalBar } from "@/features/finance/GoalBar";
 import { Cartao } from "@/components/ui/Cartao";
@@ -9,9 +10,8 @@ import type { Dashboard } from "./data";
 import { BOX, BOX_TITLE } from "./ui";
 
 const MASKED = "R$ •••••";
-const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-const monthName = (ym: string) => MONTHS[Number(ym.slice(5, 7)) - 1];
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const monthName = (ym: string, locale: string) =>
+  new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date(`${ym.slice(0, 7)}-15T12:00:00Z`));
 
 function Bar({ pct, tone = "var(--primary)" }: { pct: number; tone?: string }) {
   return (
@@ -37,23 +37,24 @@ export function PeriodCards({
   goal: Dashboard["goal"];
 }) {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   const masked = useValuesHidden() !== false;
   const money = (c: number) => (masked ? MASKED : formatBRL(c));
-  const name = monthName(month.label);
-  const prevName = MONTHS[(Number(month.label.slice(5, 7)) + 10) % 12];
+  const name = monthName(month.label, fmt.locale);
+  const prevName = monthName(`2026-${String(((Number(month.label.slice(5, 7)) + 10) % 12) + 1).padStart(2, "0")}`, fmt.locale);
   return (
     <>
       <Cartao aria-label={t("periodo.ganhosSemana")} className={BOX}>
         <h2 className={BOX_TITLE}>{t("periodo.semana")}</h2>
         <p className="truncate text-2xl font-bold tabular-nums" data-money>{money(week.received)}</p>
         {/* Duas linhas: numa só, o previsto saía cortado */}
-        <p className="truncate text-xs font-semibold text-muted">{plural(week.count, "atendimento", "atendimentos")}</p>
+        <p className="truncate text-xs font-semibold text-muted">{t("atendimentos", { n: week.count })}</p>
         <p className="truncate text-xs font-semibold text-muted">
           {t("periodo.previsto")}{" "}<span data-money>{money(week.forecast)}</span>
         </p>
         <Bar pct={week.forecast ? week.received / week.forecast : 0} />
       </Cartao>
-      <Cartao aria-label={`Ganhos de ${name}`} className={BOX}>
+      <Cartao aria-label={t("ganhosDe", { mes: name })} className={BOX}>
         <h2 className={BOX_TITLE}>{name.charAt(0).toUpperCase() + name.slice(1)}</h2>
         <p className="truncate text-2xl font-bold tabular-nums" data-money>{money(month.received)}</p>
         <p className="truncate text-xs font-semibold text-muted">
@@ -81,8 +82,8 @@ export function PeriodCards({
           {confirm.total === 0
             ? t("periodo.nenhumHoje")
             : [
-                confirm.waiting ? `${confirm.waiting} sem resposta` : null,
-                confirm.reschedule ? `${confirm.reschedule} pediu para remarcar` : null,
+                confirm.waiting ? t("semResposta", { n: confirm.waiting }) : null,
+                confirm.reschedule ? t("pediramRemarcar", { n: confirm.reschedule }) : null,
               ]
                 .filter(Boolean)
                 .join(" · ") || t("periodo.todos")}

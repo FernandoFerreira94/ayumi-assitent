@@ -11,8 +11,6 @@ import { weekdayOf } from "@/features/hours/slots";
 import type { DayLine } from "./day-line";
 import { DrawerGlass } from "./drawer-glass";
 
-const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-
 /** Dia sem ninguém: o mascote do salão e o que fazer agora. */
 export function EmptyDay({ date, isToday, line, professionalId }: {
   date: string;
@@ -23,17 +21,17 @@ export function EmptyDay({ date, isToday, line, professionalId }: {
   const t = useTranslations("painel");
   const glass = use(DrawerGlass);
   const weekday = weekdayOf(date);
-  const name = WEEKDAYS[weekday];
-  const onDay = `${weekday === 0 || weekday === 6 ? "no" : "na"} ${name.toLowerCase()}`;
+  const name = t(`vazio.nomes.${weekday}`);
+  const noDia = t(`vazio.noDia.${weekday}`);
   const free = line.gaps.length > 0;
   // Sem vaga fora de hoje (férias, bloqueio, dia que passou) não é "livre"
   const title = line.closed
-    ? `Fechado ${onDay}`
+    ? t("vazio.fechado", { noDia })
     : isToday
-      ? "Ninguém mais para hoje"
+      ? t("vazio.ninguemHoje")
       : free
-        ? `${name} está livre`
-        : `Nenhum atendimento ${onDay}`;
+        ? t("vazio.diaLivre", { dia: name })
+        : t("vazio.nenhum", { noDia });
 
   return (
     <div className="next-empty">

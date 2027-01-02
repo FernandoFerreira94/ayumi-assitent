@@ -1,6 +1,8 @@
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/i18n/useFormat";
 import Link from "next/link";
 import type { YearDays } from "./data";
-import { MONTH_NAMES, monthWeeks } from "./grid";
+import { MONTH_NAMES, monthName, monthWeeks } from "./grid";
 
 /** Ano com os 12 meses; dia com atendimento fica em destaque. Toque no mês abre o mês com zoom. */
 export function YearGrid({
@@ -14,13 +16,16 @@ export function YearGrid({
   today: string;
   onMonth: (month: string, el: HTMLElement) => void;
 }) {
+  const t = useTranslations("painel");
+  const { locale } = useFormat();
   return (
     <div>
       <h2 className={`px-1 pb-2 text-[34px] font-bold leading-tight ${today.startsWith(year) ? "text-rose" : ""}`}>
         {year}
       </h2>
       <div className="cal-year">
-        {MONTH_NAMES.map((name, i) => {
+        {MONTH_NAMES.map((_, i) => {
+          const name = monthName(i, locale);
           const month = `${year}-${String(i + 1).padStart(2, "0")}`;
           return (
             <Link
@@ -37,7 +42,7 @@ export function YearGrid({
               className="cal-mini"
               data-zoom={`m${month}`}
               data-current={today.startsWith(month) || undefined}
-              aria-label={`${name} de ${year}`}
+              aria-label={t("mesAno", { mes: name, ano: year })}
             >
               <h3>{name}</h3>
               <div className="cal-mini-grid" aria-hidden="true">

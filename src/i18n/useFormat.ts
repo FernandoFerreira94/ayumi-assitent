@@ -16,6 +16,7 @@ export function useFormat() {
       calendarTitle: (date: string) => dates.formatCalendarTitle(date, locale),
       relativeDay: (d: Date, now = new Date()) => dates.relativeDayLabel(d, now, locale),
       money: dates.formatBRL,
+      locale,
     }),
     [locale],
   );

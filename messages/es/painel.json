@@ -73,12 +73,41 @@
     "concluidas": "Visitas completadas",
     "gastou": "Ya gastó",
     "observacao": "Observación:",
-    "conversa": "Conversación"
+    "conversa": "Conversación",
+    "primeiroDia": "Primero del día",
+    "atendendo": "Atendiendo ahora",
+    "ate": "hasta las {hora}",
+    "intervalo": "{de} a {ate}",
+    "jaGastou": "· ya gastó {valor}",
+    "visita": "Visita n.º {n}",
+    "abrirAgendamento": "Abrir la cita de {nome}"
   },
   "vazio": {
     "chameEDivulgue": "Llama a quienes les toca volver o difunde tus horarios libres.",
     "chame": "Llama a quienes les toca volver.",
-    "verVagos": "Ver horarios libres"
+    "verVagos": "Ver horarios libres",
+    "fechado": "Cerrado {noDia}",
+    "ninguemHoje": "Nadie más por hoy",
+    "diaLivre": "{dia} está libre",
+    "nenhum": "Ninguna cita {noDia}",
+    "nomes": {
+      "0": "Domingo",
+      "1": "Lunes",
+      "2": "Martes",
+      "3": "Miércoles",
+      "4": "Jueves",
+      "5": "Viernes",
+      "6": "Sábado"
+    },
+    "noDia": {
+      "0": "el domingo",
+      "1": "el lunes",
+      "2": "el martes",
+      "3": "el miércoles",
+      "4": "el jueves",
+      "5": "el viernes",
+      "6": "el sábado"
+    }
   },
   "destaque": {
     "andamento": "Avance de la cita",
@@ -192,5 +221,45 @@
     "semProdutos": "Finalizar sin productos"
   },
   "menosUm": "Uno menos",
-  "maisUm": "Uno más"
+  "maisUm": "Uno más",
+  "atendimentos": "{n, plural, one {# cita} other {# citas}}",
+  "proximosDa": "Próximos de {nome}",
+  "verSo": "Ver solo {nome}: {quando}",
+  "ganhosDe": "Ingresos de {mes}",
+  "semResposta": "{n} sin respuesta",
+  "pediramRemarcar": "{n} pidió reprogramar",
+  "diaFechado": "cerrado",
+  "paraFechar": "{n, plural, one {# cita} other {# citas}} por cerrar",
+  "concluirOuFalta": "Finalizar o marcar falta",
+  "pediuCancelar": "{nome} pidió cancelar",
+  "pediuRemarcar": "{nome} pidió reprogramar",
+  "dataHora": "{data} a las {hora}",
+  "semConfirmar": "{n, plural, one {# cliente} other {# clientes}} sin confirmar",
+  "aguardandoLembrete": "Esperando la respuesta del recordatorio",
+  "foraGoogle": "{n, plural, one {# cita} other {# citas}} fuera de Google",
+  "enviarDeNovo": "Intentar enviar de nuevo",
+  "amanha": "Mañana",
+  "ocupados": "Horarios ocupados entre {de} y {ate}",
+  "abrirProximosHoje": "Abrir los próximos de hoy",
+  "abrirProximosDia": "Abrir los próximos del día",
+  "nenhumAgendamento": ", ninguna reserva",
+  "status": {
+    "confirmed": "Confirmó",
+    "pending_confirmation": "Aún sin respuesta",
+    "reschedule_requested": "Pidió reprogramar"
+  },
+  "tempo": {
+    "agora": "ahora",
+    "faltaUm": "falta {tempo}",
+    "faltam": "faltan {tempo}"
+  },
+  "mesAno": "{mes} de {ano}",
+  "hojeParenteses": "(hoy)",
+  "semAtendimentos": "sin citas",
+  "eventosDeFora": "{n, plural, one {# evento externo} other {# eventos externos}}",
+  "voltarAno": "Volver al año {ano}",
+  "anoAnterior": "Año anterior",
+  "proximoAno": "Año siguiente",
+  "faltaN": "Falta {n}",
+  "faltamN": "Faltan {n}"
 }

@@ -137,9 +137,9 @@ export function TeamAll({ groups, onPick, isToday }: { groups: TeamGroup[]; onPi
       {groups.map((g) => {
         const next = g.next;
         if (!next) return null;
-        const when = !isToday || !now ? formatTime(next.startsAt) : next.current ? "agora" : untilLabel(next.startsAt, now);
+        const when = !isToday || !now ? formatTime(next.startsAt) : next.current ? t("tempo.agora") : untilLabel(next.startsAt, now);
         return (
-          <section key={g.professionalId} aria-label={`Próximos da ${g.label}`} className="next-team">
+          <section key={g.professionalId} aria-label={t("proximosDa", { nome: g.label })} className="next-team">
             <div className="flex items-center gap-2">
               <span
                 aria-hidden="true"
@@ -152,7 +152,7 @@ export function TeamAll({ groups, onPick, isToday }: { groups: TeamGroup[]; onPi
               <button
                 type="button"
                 data-keep-open
-                aria-label={`Ver só ${g.label}: ${when}`}
+                aria-label={t("verSo", { nome: g.label, quando: when })}
                 onClick={() => onPick(g.professionalId)}
                 className="next-link ml-auto shrink-0"
               >

@@ -1,3 +1,4 @@
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
@@ -33,6 +34,7 @@ function Row({ icon, tone, title, sub }: { icon: React.ComponentProps<typeof Ico
 /** Resumo das pendências; tudo se resolve na tela de Pendências. */
 export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   return (
     <Cartao aria-label={t("lado.pendencias")} className={BOX}>
       <h2 className={BOX_TITLE}>
@@ -52,16 +54,16 @@ export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
       ) : (
         <ul className="divide-y divide-line">
           {pend.toClose ? (
-            <Row icon="clock" tone="bg-wait-bg text-wait" title={`${plural(pend.toClose, "atendimento", "atendimentos")} para fechar`} sub="Concluir ou marcar falta" />
+            <Row icon="clock" tone="bg-wait-bg text-wait" title={t("paraFechar", { n: pend.toClose })} sub={t("concluirOuFalta")} />
           ) : null}
           {pend.toReschedule.map((r) => (
-            <Row key={r.id} icon="reschedule" tone="bg-fail-bg text-fail" title={`${r.name.split(/\s+/)[0]} pediu para ${r.cancel ? "cancelar" : "remarcar"}`} sub={`${formatShortDate(todayStr(r.startsAt))} às ${formatTime(r.startsAt)}`} />
+            <Row key={r.id} icon="reschedule" tone="bg-fail-bg text-fail" title={t(r.cancel ? "pediuCancelar" : "pediuRemarcar", { nome: r.name.split(/\s+/)[0] })} sub={t("dataHora", { data: fmt.shortDate(todayStr(r.startsAt)), hora: formatTime(r.startsAt) })} />
           ))}
           {pend.toConfirm ? (
-            <Row icon="chat" tone="bg-soft text-primary-text" title={`${plural(pend.toConfirm, "cliente", "clientes")} sem confirmar`} sub="Aguardando a resposta do lembrete" />
+            <Row icon="chat" tone="bg-soft text-primary-text" title={t("semConfirmar", { n: pend.toConfirm })} sub={t("aguardandoLembrete")} />
           ) : null}
           {pend.unsynced ? (
-            <Row icon="google" tone="bg-soft text-primary-text" title={`${plural(pend.unsynced, "horário", "horários")} fora do Google`} sub="Tentar enviar de novo" />
+            <Row icon="google" tone="bg-soft text-primary-text" title={t("foraGoogle", { n: pend.unsynced })} sub={t("enviarDeNovo")} />
           ) : null}
         </ul>
       )}
@@ -73,7 +75,7 @@ export function PendingCard({ pend }: { pend: Dashboard["pend"] }) {
 export function SlotsCard({ slots }: { slots: Dashboard["slots"] }) {
   const t = useTranslations("painel");
   if (!slots) return null;
-  const label = (i: number) => (i === 0 ? "Hoje" : "Amanhã");
+  const label = (i: number) => (i === 0 ? t("hoje") : t("amanha"));
   return (
     <Cartao aria-label={t("lado.vagas")} className={BOX}>
       <h2 className={BOX_TITLE}>

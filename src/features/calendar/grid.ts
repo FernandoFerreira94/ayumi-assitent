@@ -19,7 +19,20 @@ export const MONTH_NAMES = [
   "Dezembro",
 ];
 
+/** Nome do mês (0 = janeiro) no idioma da pessoa; em português, o de sempre. */
+export const monthName = (i: number, locale: string) => {
+  if (locale === "pt-BR") return MONTH_NAMES[i]!;
+  const name = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2023, i, 15)));
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 export const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
+
+/** Siglas dos dias (começa no domingo) no idioma da pessoa. */
+export const weekdayLetters = (locale: string) =>
+  locale === "pt-BR"
+    ? WEEKDAYS
+    : WEEKDAYS.map((_, i) => new Intl.DateTimeFormat(locale, { weekday: "narrow", timeZone: "UTC" }).format(new Date(Date.UTC(2023, 0, 1 + i, 12))));
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

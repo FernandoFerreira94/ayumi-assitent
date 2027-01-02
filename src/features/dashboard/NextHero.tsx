@@ -31,7 +31,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
   const masked = useValuesHidden() !== false;
   // A gaveta pode ficar aberta até a hora chegar: o relógio também decide
   const current = isToday && (next.current || (now !== null && now >= next.startsAt));
-  const title = !isToday ? "Primeiro do dia" : current ? "Atendendo agora" : "Próximo cliente";
+  const title = !isToday ? t("proximo.primeiroDia") : current ? t("proximo.atendendo") : t("proximo.cliente");
   const start = formatTime(next.startsAt);
   const when = !isToday || !now ? start : current ? leftLabel(next.endsAt, now) : untilLabel(next.startsAt, now);
   const color = next.serviceColor || "lav";
@@ -66,13 +66,13 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
       <p className="next-name mt-3">{next.clientName}</p>
       <p className="next-service">{next.serviceName}</p>
       <p className="next-meta">
-        {when === start ? `até ${formatTime(next.endsAt)}` : `${start} às ${formatTime(next.endsAt)}`} ·{" "}
+        {when === start ? t("proximo.ate", { hora: formatTime(next.endsAt) }) : t("proximo.intervalo", { de: start, ate: formatTime(next.endsAt) })} ·{" "}
         <b data-money>{masked ? "R$ •••" : formatBRL(next.priceCents)}</b>
       </p>
       <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {status ? <span className={`next-badge ${status.cls}`}>{status.text}</span> : null}
+        {status ? <span className={`next-badge ${status.cls}`}>{t(`status.${next.status}`)}</span> : null}
         <span className="next-badge bg-soft text-primary-text">
-          {next.visits === 0 ? t("proximo.primeiraVisita") : `${next.visits + 1}ª visita`}
+          {next.visits === 0 ? t("proximo.primeiraVisita") : t("proximo.visita", { n: next.visits + 1 })}
         </span>
         {next.noShows > 0 ? (
           <span className="next-badge bg-wait-bg text-wait">
@@ -85,7 +85,7 @@ export function NextHero({ next, isToday }: { next: NextInfo; isToday: boolean }
           <Icon name="clock" size={15} />
           <span data-money>
             {t("destaque.ultimaEm")}{" "}{dayMonth(next.lastVisit.startsAt)}
-            {next.spentCents === null ? "" : ` · já gastou ${masked ? "R$ •••••" : formatBRL(next.spentCents)}`}
+            {next.spentCents === null ? "" : ` ${t("proximo.jaGastou", { valor: masked ? "R$ •••••" : formatBRL(next.spentCents) })}`}
           </span>
         </p>
       ) : null}

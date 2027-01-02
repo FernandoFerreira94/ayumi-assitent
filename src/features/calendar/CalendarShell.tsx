@@ -276,13 +276,13 @@ export function CalendarShell({
         <CalendarBar
           back={
             yearView
-              ? { label: m.slice(0, 4), aria: `Voltar para o ano de ${m.slice(0, 4)}`, onClick: () => toYear(m) }
+              ? { label: m.slice(0, 4), aria: t("voltarAno", { ano: m.slice(0, 4) }), onClick: () => toYear(m) }
               : undefined
           }
           onPrev={() => pager.current?.go(-1)}
           onNext={() => pager.current?.go(1)}
-          prevLabel="Mês anterior"
-          nextLabel="Próximo mês"
+          prevLabel={t("mes.anterior")}
+          nextLabel={t("mes.proximo")}
           loading={loadingYear(m.slice(0, 4))}
           onToday={toToday}
         />
@@ -320,8 +320,8 @@ export function CalendarShell({
         <CalendarBar
           onPrev={() => pager.current?.go(-1)}
           onNext={() => pager.current?.go(1)}
-          prevLabel="Ano anterior"
-          nextLabel="Próximo ano"
+          prevLabel={t("anoAnterior")}
+          nextLabel={t("proximoAno")}
           loading={loadingYear(view.year)}
           onToday={toToday}
         />

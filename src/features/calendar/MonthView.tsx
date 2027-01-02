@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
-import { formatDayTitle } from "@/lib/dates";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/i18n/useFormat";
 import type { YearDays } from "./data";
-import { MAX_PILLS, MONTH_NAMES, monthWeeks, WEEKDAYS } from "./grid";
+import { MAX_PILLS, monthName, monthWeeks, weekdayLetters } from "./grid";
 
 /** Siglas dos dias da semana. Uma linha só, acima dos meses: aparece com a tela e não se mexe ao trocar de mês. */
 export function WeekdayRow() {
+  const { locale } = useFormat();
   return (
     <div className="cal-wk" aria-hidden="true">
-      {WEEKDAYS.map((w, i) => (
+      {weekdayLetters(locale).map((w, i) => (
         <span key={i}>{w}</span>
       ))}
     </div>
@@ -33,12 +35,14 @@ export function MonthGrid({
   pendingDay?: string | null;
   onDay: (day: string, el: HTMLElement) => void;
 }) {
+  const t = useTranslations("painel");
+  const fmt = useFormat();
   const thisMonth = today.slice(0, 7) === month;
   const otherYear = month.slice(0, 4) !== today.slice(0, 4);
   return (
     <div>
       <h2 className={`px-1 pb-1 text-[34px] font-bold leading-tight ${thisMonth ? "text-rose" : ""}`}>
-        {MONTH_NAMES[Number(month.slice(5, 7)) - 1]}
+        {monthName(Number(month.slice(5, 7)) - 1, fmt.locale)}
         {otherYear ? <span className="ml-2 text-[20px] font-bold text-muted">{month.slice(0, 4)}</span> : null}
       </h2>
       <div className="cal-month" data-loading={days ? undefined : true}>
@@ -68,7 +72,7 @@ export function MonthGrid({
                 data-today={day === today || undefined}
                 data-pending={pendingDay === day || undefined}
                 data-closed={closedWeekdays.includes(i % 7) || undefined}
-                aria-label={`${formatDayTitle(day)}${day === today ? " (hoje)" : ""}${days ? `, ${n === 0 ? "sem atendimentos" : `${n} atendimento${n === 1 ? "" : "s"}`}${x ? `, ${x} evento${x === 1 ? "" : "s"} de fora` : ""}` : ""}`}
+                aria-label={`${fmt.dayTitle(day)}${day === today ? ` ${t("hojeParenteses")}` : ""}${days ? `, ${n === 0 ? t("semAtendimentos") : t("atendimentos", { n })}${x ? `, ${t("eventosDeFora", { n: x })}` : ""}` : ""}`}
               >
                 <b>{Number(day.slice(8))}</b>
                 {pills.slice(0, total > MAX_PILLS ? MAX_PILLS - 1 : MAX_PILLS).map((a, k) =>

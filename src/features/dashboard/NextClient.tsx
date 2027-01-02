@@ -36,7 +36,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
   const date = todayStr(next.startsAt);
   const notes = [next.clientNotes, next.appointmentNotes].filter(Boolean).join(" · ");
   const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-4 text-sm font-bold";
-  const title = !isToday ? "Primeiro cliente do dia" : next.current ? "Atendendo agora" : "Próximo cliente";
+  const title = !isToday ? t("proximo.primeiro") : next.current ? t("proximo.atendendo") : t("proximo.cliente");
 
   return (
     <Cartao aria-label={title} className={BOX}>
@@ -49,7 +49,7 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
       </h2>
       <Link
         href={appointmentHref(next.startsAt, next.appointmentId, todayStr())}
-        aria-label={`Abrir o agendamento de ${next.clientName}`}
+        aria-label={t("proximo.abrirAgendamento", { nome: next.clientName })}
         className="flex items-center gap-4 rounded-2xl"
       >
         <span
@@ -66,9 +66,9 @@ export function NextClient({ next, isToday }: { next: Dashboard["next"]; isToday
             <span data-money>{masked ? "R$ •••" : formatBRL(next.priceCents)}</span>
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">
-            {status ? <span className={`rounded-full px-2.5 py-1 ${status.cls}`}>{status.text}</span> : null}
+            {status ? <span className={`rounded-full px-2.5 py-1 ${status.cls}`}>{t(`status.${next.status}`)}</span> : null}
             <span className="rounded-full bg-soft px-2.5 py-1 text-primary-text">
-              {next.visits === 0 ? t("proximo.primeiraVisita") : `${next.visits + 1}ª visita`}
+              {next.visits === 0 ? t("proximo.primeiraVisita") : t("proximo.visita", { n: next.visits + 1 })}
             </span>
             {next.noShows > 0 ? (
               <span className="rounded-full bg-wait-bg px-2.5 py-1 text-wait">
