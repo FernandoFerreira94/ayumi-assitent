@@ -157,7 +157,7 @@ export function Menu({ inicial, version }: { inicial: MenuData; version: string 
           <Icon name="search" size={22} />
           Buscar
         </button>
-        {navFor(dados.role, dados.activePros, dados.ownsOffers).map((g) => (
+        {navFor(dados.role, dados.activePros, dados.ownsOffers, true).map((g) => (
           <div key={g.group}>
             <p className="duet-grupo">{g.label}</p>
             <ul>

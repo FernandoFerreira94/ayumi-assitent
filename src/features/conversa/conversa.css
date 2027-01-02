@@ -1,0 +1,330 @@
+/* Tela da conversa. Medidas da prancha aprovada (referencia/fone.css.txt, "mensagens"). */
+.conversa {
+  display: flex;
+  min-height: calc(100dvh - 300px);
+  flex-direction: column;
+}
+.conv-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.conv-dia {
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.conv-dia:first-child {
+  margin-top: 0;
+}
+.conv-m {
+  max-width: 88%;
+  align-self: flex-start;
+}
+.conv-m > p {
+  width: fit-content;
+  padding: 12px 16px;
+  border-radius: 22px;
+  background: #fff;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 20px -16px rgba(40, 24, 110, 0.5);
+}
+.conv-m.conv-eu {
+  align-self: flex-end;
+}
+.conv-eu > p {
+  margin-left: auto;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: none;
+}
+.conv-m[data-cartao] {
+  width: 88%;
+}
+.conv-m > .conv-bt {
+  width: auto;
+  margin-top: 6px;
+}
+.conv-pontos {
+  padding: 16px !important;
+}
+.conv-ent {
+  animation: conv-chega 0.48s var(--duet-mola);
+  transform-origin: 0 100%;
+}
+.conv-ent.conv-eu {
+  animation: conv-voa 0.5s var(--duet-ios);
+  transform-origin: 100% 100%;
+}
+@keyframes conv-chega {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92);
+  }
+}
+@keyframes conv-voa {
+  from {
+    opacity: 0.4;
+    transform: translate(-20px, 110px) scale(1.08);
+  }
+}
+
+.conv-card {
+  display: grid;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 14px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow:
+    0 12px 26px -18px rgba(40, 24, 110, 0.5),
+    0 0 0 1px var(--line);
+}
+.conv-cab {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.conv-card :is(b, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.conv-card b {
+  font-size: 16px;
+  line-height: 1.25;
+}
+.conv-card small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.conv-avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-content: center;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--primary-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+.conv-grande {
+  color: var(--primary-text);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.conv-quando {
+  font-size: 20px;
+}
+.conv-quando::first-letter {
+  text-transform: uppercase;
+}
+.conv-linha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.conv-linha b {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.conv-nota {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.conv-bts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.conv-bt {
+  display: flex;
+  min-height: 46px;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  border-radius: 23px;
+  background: var(--soft);
+  color: var(--primary-text);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: transform 0.2s;
+}
+.conv-bt:active {
+  transform: scale(0.96);
+}
+.conv-bt:disabled {
+  opacity: 0.5;
+}
+.conv-feito {
+  display: flex;
+  min-height: 46px;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  border-radius: 23px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 15px;
+  font-weight: 700;
+  animation: duet-brota 0.45s var(--duet-mola);
+}
+.conv-lista {
+  margin-block: -6px;
+}
+.conv-lista li + li {
+  border-top: 1px solid var(--line);
+}
+.conv-lista :is(a, button) {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding-block: 6px;
+  text-align: left;
+}
+.conv-lista svg {
+  flex: none;
+  color: var(--muted);
+}
+.conv-hora {
+  flex: none;
+  min-width: 46px;
+  color: var(--primary-text);
+  font-variant-numeric: tabular-nums;
+}
+.conv-lista em {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: var(--wait-bg);
+  color: var(--wait);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+}
+.conv-lista .conv-mais {
+  justify-content: center;
+  color: var(--primary-text);
+  font-weight: 700;
+}
+.conv-horas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.conv-horas .conv-bt {
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.conv-campo {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.conv-campo input {
+  min-height: 48px;
+  color: var(--fg);
+  font-size: 16px;
+}
+.conv-abrir {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--primary-text);
+}
+.conv-dicas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  animation: duet-aparece 0.3s both;
+}
+
+main:has(> .conversa) .pilula-recente {
+  display: none;
+}
+
+@media (width < 48rem) {
+  /* O mascote no alto já diz onde a pessoa está; o título fica para o leitor de tela */
+  html[data-duet] main:has(> .conversa) .topo-pagina {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  html[data-duet] main:has(> .conversa) {
+    padding-top: calc(var(--topo-h) + 26px);
+  }
+  /* Com o teclado aberto, as últimas falas param acima do campo */
+  html[data-dock="escrevendo"] .conversa {
+    padding-bottom: max(0px, calc(var(--kb) - 76px));
+  }
+}
+
+@media (min-width: 48rem) {
+  .conversa {
+    min-height: calc(100dvh - 140px);
+  }
+  .conv-alto {
+    display: grid;
+    place-items: center;
+    margin-bottom: 12px;
+  }
+  .conv-m {
+    max-width: 76%;
+  }
+  .conv-m[data-cartao] {
+    width: min(76%, 420px);
+  }
+  .conv-pe {
+    position: sticky;
+    bottom: 0;
+    margin-top: auto;
+    padding-block: 20px;
+    background: linear-gradient(transparent, var(--bg) 30%);
+  }
+  .conv-pe .duet-campo {
+    display: flex;
+    min-height: 56px;
+    align-items: flex-end;
+    padding: 5px 7px 5px 20px;
+    border-radius: 28px;
+  }
+  .conv-pe .duet-dicas {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conv-ent,
+  .conv-ent.conv-eu,
+  .conv-feito {
+    animation: duet-aparece 0.16s both;
+  }
+}

@@ -53,6 +53,8 @@ export function Barra({ role }: { role: Role }) {
     const rolou = () => {
       // Menu aberto: quem rola é o palco, e a janela fica em zero
       if (document.documentElement.dataset.palco) return;
+      // Na conversa quem rola é a fala nova: o campo e as abas ficam onde estão
+      if (pathname === "/conversa") return;
       // O elástico do iPhone passa do fim da página e volta: não conta como subir
       const fim = document.documentElement.scrollHeight - window.innerHeight;
       const y = Math.min(Math.max(window.scrollY, 0), Math.max(fim, 0));
@@ -60,7 +62,7 @@ export function Barra({ role }: { role: Role }) {
     };
     window.addEventListener("scroll", rolou, { passive: true });
     return () => window.removeEventListener("scroll", rolou);
-  }, [raiz]);
+  }, [raiz, pathname]);
 
   // O que flutua acima da barra (Últimas ações, Hoje do Calendário) desce junto quando ela recolhe
   useLayoutEffect(() => {

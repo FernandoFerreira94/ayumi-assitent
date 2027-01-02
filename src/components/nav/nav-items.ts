@@ -151,6 +151,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
 ];
 
+/** A conversa com a Bubbly: só nas contas com a casca do Duet (`duet` em `getMenuData`). */
+const CONVERSA_NAV_ITEM: NavItem = {
+  href: "/conversa",
+  label: "Conversa",
+  icon: "conversa",
+  group: "inicio",
+  hint: "Peça para a Bubbly: agenda, horários livres, clientes e despesas.",
+};
+
 /**
  * Telas que só a dona abre (nem a gerente, o papel com mais acesso depois dela): com equipe, o selo "Admin" avisa
  * que as outras não as veem. Vem do `canOpenPath` para não divergir de quem as páginas barram.
@@ -174,9 +183,10 @@ function visible(role: Role, activePros: number, href: string, ownsOffers: boole
  * Menu por intenção para o papel e o tamanho da equipe agora (`activePros` = profissionais ativas; desativar a 2ª tira
  * Gestão e o selo, não é o plano do salão que decide). `ownsOffers` = a profissional tem a chave de criar pacotes e
  * promoções (só ela muda o menu dela). Grupo vazio não aparece; o da profissional chama "Meu trabalho".
+ * `conversa` = a conta tem a conversa com a Bubbly.
  * Esconder aqui é conforto: quem barra é o `canOpenPath` nas páginas.
  */
-export function navFor(role: Role, activePros: number, ownsOffers = false): NavSection[] {
+export function navFor(role: Role, activePros: number, ownsOffers = false, conversa = false): NavSection[] {
   const team = activePros >= MIN_TEAM;
   return NAV_GROUPS.map((g) => ({
     group: g.id,
@@ -186,7 +196,7 @@ export function navFor(role: Role, activePros: number, ownsOffers = false): NavS
         : g.id === "negocio" && role === "reception"
           ? "Balcão"
           : g.label,
-    items: NAV_ITEMS.filter((i) => i.group === g.id && visible(role, activePros, i.href, ownsOffers)).map((i) =>
+    items: [...(conversa ? [CONVERSA_NAV_ITEM] : []), ...NAV_ITEMS].filter((i) => i.group === g.id && visible(role, activePros, i.href, ownsOffers)).map((i) =>
       role === "owner" && team && ownerOnly(i.href) ? { ...i, admin: true as const } : i,
     ),
   })).filter((g) => g.items.length > 0);
