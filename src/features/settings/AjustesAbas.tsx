@@ -6,10 +6,13 @@ import { useState, type ReactNode } from "react";
 import { Aba, Abas } from "@/components/ui/Abas";
 import { Cartao } from "@/components/ui/Cartao";
 import { IconTile } from "@/components/ui/Icon";
+import type { Locale } from "@/i18n/locales";
+import { LanguageSheet } from "@/i18n/ui/LanguageSheet";
+import { NOMES, TEXTOS } from "@/i18n/ui/textos";
 import { ConnectionsAccordion } from "./ConnectionsAccordion";
 import { pendencias } from "./pendencias";
 import { abaDe, type AbaAjustes, SECTIONS, type SectionKey } from "./sections";
-import { SettingsRow } from "./SettingsList";
+import { RowContent, SettingsRow } from "./SettingsList";
 import type { SettingsGroupData } from "./summary";
 import { useLiveLines } from "./use-live-lines";
 
@@ -25,16 +28,21 @@ export function AjustesAbas({
   groups,
   bodies,
   device,
+  language,
 }: {
   groups: SettingsGroupData[];
   bodies: Partial<Record<SectionKey, ReactNode>>;
   /** O que é deste aparelho (atualizar, bloqueio, instalar, tour), no fim da aba Conta. */
   device: ReactNode;
+  /** Idioma em uso; sem valor, a linha não aparece. */
+  language?: Locale;
 }) {
   const lines = useLiveLines(groups.flatMap((g) => g.lines));
   const [open, setOpen] = useState<SectionKey | null>(null);
+  const params = useSearchParams();
+  const [pickingLanguage, setPickingLanguage] = useState(params.get("idioma") === "1");
   const aba = abaDe(
-    useSearchParams().get("aba"),
+    params.get("aba"),
     groups.map((g) => g.aba),
   );
   const falta = pendencias(lines);
@@ -118,12 +126,25 @@ export function AjustesAbas({
                 {desta.map((l) => (
                   <SettingsRow key={l.section} section={l.section} status={l.status} todo={l.todo} />
                 ))}
+                {language && g.aba === "conta" ? (
+                  <li>
+                    <button
+                      type="button"
+                      data-ajuda="idioma"
+                      className="linha-solta w-full text-left"
+                      onClick={() => setPickingLanguage(true)}
+                    >
+                      <RowContent grande icon="chat" tint="blue" title={TEXTOS[language].linha} status={NOMES[language]} />
+                    </button>
+                  </li>
+                ) : null}
               </ul>
             )}
             {g.aba === "conta" ? <div className="linhas-soltas is-aparelho">{device}</div> : null}
           </div>
         );
       })}
+      {language ? <LanguageSheet open={pickingLanguage} onOpenChange={setPickingLanguage} current={language} /> : null}
     </div>
   );
 }

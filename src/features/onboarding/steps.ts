@@ -7,9 +7,10 @@ import { isInAppBrowser, type InstallPlatform } from "@/features/install/platfor
 import { storeFor } from "@/features/install/store";
 
 export type EntryStep =
-  "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "lock" | "intro" | "install" | "done";
+  "language" | "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "lock" | "intro" | "install" | "done";
 
 export const ENTRY_ORDER: readonly EntryStep[] = [
+  "language",
   "assistant",
   "you",
   "salon",
@@ -84,6 +85,8 @@ export type EntryFacts = {
   lock?: LockFact;
   /** Como instalar neste aparelho; vazio = nada a ensinar (a tela de instalar é pulada). */
   installHow?: InstallHow | null;
+  /** Conta nova com a chave dos idiomas: escolhe antes do mascote. */
+  canPickLanguage?: boolean;
   /** Nome, salão, telefone e segmento já preenchidos (endereço não conta). */
   profileComplete: boolean;
   /** Login de profissional (não a dona nem a gerente). */
@@ -95,6 +98,8 @@ export type EntryFacts = {
 /** Tela que não precisa aparecer porque o que ela pede já está resolvido (ou não existe neste aparelho). */
 export function isSkipped(step: EntryStep, facts: EntryFacts): boolean {
   switch (step) {
+    case "language":
+      return !facts.canPickLanguage;
     case "contacts":
       return !facts.isProfessional || facts.soloSalon;
     case "push":
@@ -161,8 +166,9 @@ export type DotState = "now" | "done" | "next";
 
 /** Estado de cada trecho da barra para a tela atual (telas puladas contam como feitas). */
 export function dotStates(step: EntryStep, dots: readonly DotStep[] = DOT_STEPS): DotState[] {
-  // O bloqueio divide o trecho da localização: a barra continua "N de 9"
-  const at = dots.indexOf((step === "lock" ? "location" : step) as DotStep);
+  // O bloqueio divide o trecho da localização e o idioma o do assistente: a barra continua "N de 9"
+  const slot = step === "lock" ? "location" : step === "language" ? "assistant" : step;
+  const at = dots.indexOf(slot as DotStep);
   return dots.map((_, i) => (at < 0 || i < at ? "done" : i === at ? "now" : "next"));
 }
 

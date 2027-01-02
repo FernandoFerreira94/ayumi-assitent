@@ -13,6 +13,8 @@ import { authClient } from "@/lib/auth-client";
 import { BringClientsCard } from "@/features/contacts/BringClientsCard";
 import { ImportSheet } from "@/features/contacts/ImportSheet";
 import { declineContacts } from "@/features/contacts/share-actions";
+import { LanguageScreen } from "./LanguageScreen";
+import type { Locale } from "@/i18n/locales";
 import { AssistantScreen } from "./AssistantScreen";
 import type { Day } from "@/features/hours/slots";
 import { AppStoreBadge } from "@/features/install/AppStoreBadge";
@@ -149,6 +151,8 @@ export function EntryFlow({
   isProfessional,
   soloSalon,
   resumeKey = "",
+  canPickLanguage = false,
+  savedLocale = null,
 }: {
   firstName: string;
   person: { firstName: string; lastName: string };
@@ -177,6 +181,9 @@ export function EntryFlow({
   soloSalon: boolean;
   /** Conta, para guardar neste aparelho onde a pessoa parou. */
   resumeKey?: string;
+  /** Conta nova com a chave dos idiomas: a entrada começa pela escolha. */
+  canPickLanguage?: boolean;
+  savedLocale?: Locale | null;
 }) {
   const router = useRouter();
   const phone = usePhoneWord();
@@ -207,6 +214,7 @@ export function EntryFlow({
     installHow,
     isProfessional,
     soloSalon,
+    canPickLanguage,
   };
 
   // Só sai da tela `from` se ainda for ela: evita pular duas telas quando o estado do aparelho muda no meio
@@ -225,12 +233,13 @@ export function EntryFlow({
               installHow,
               isProfessional,
               soloSalon,
+              canPickLanguage,
               ...over,
             })
           : s,
       );
     },
-    [push, googleConnected, locationNow, lock.fact, profileComplete, installHow, isProfessional, soloSalon],
+    [push, googleConnected, locationNow, lock.fact, profileComplete, installHow, isProfessional, soloSalon, canPickLanguage],
   );
 
   // Voltar: vai à tela anterior que aparece neste aparelho
@@ -322,6 +331,7 @@ export function EntryFlow({
             }}
           />
         )}
+        {tela === "language" && <LanguageScreen saved={savedLocale} onDone={() => advance("language")} />}
         {tela === "assistant" && (
           <AssistantScreen
             firstName={greetName}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { useLocale } from "next-intl";
+import { useContext, useEffect } from "react";
+import { RequestedLocale } from "./ClientMessages";
 import { writeLangCookie } from "./cookie";
 import { LANG_COOKIE, type Locale } from "./locales";
 
@@ -13,7 +13,7 @@ const FLAG = "bubbly:idioma-recarregado";
  * Uma vez por idioma em cada aba, para um cookie que não grava não virar laço.
  */
 export function LocaleSync({ value }: { value: Locale }) {
-  const current = useLocale();
+  const current = useContext(RequestedLocale);
   useEffect(() => {
     if (!new RegExp(`(?:^|; )${LANG_COOKIE}=${value}(?:;|$)`).test(document.cookie)) writeLangCookie(value);
     try {

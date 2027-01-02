@@ -13,6 +13,7 @@ import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
 import { GlassSync } from "@/features/glass/GlassSync";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { LocaleSync } from "@/i18n/LocaleSync";
 import { effectiveLocale, languagesEnabled } from "@/i18n/flag";
 import { glassEnabled, glassPreview } from "@/features/glass/flag";
@@ -131,7 +132,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       ? planNotice(me.plan_before, me.plan_key, { agenda: me.has_agenda, officialWhatsapp: paidByBubbly(me.whatsapp_provider) })
       : null;
   return (
-    <>
+    <LocaleProvider>
       {readOnly ? (
         <ReadOnlyBanner
           until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null}
@@ -152,7 +153,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
       {notice ? <PlanNoticeDialog notice={notice} /> : null}
-    </>
+    </LocaleProvider>
   );
 }
 

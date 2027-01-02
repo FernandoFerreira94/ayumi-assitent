@@ -33,9 +33,10 @@ export function shouldEnterEntry(onboardingPending: boolean, profileComplete: bo
  * completo, como a profissional convidada, também escolhe o dela; Você, Seu salão e o convite de clientes se
  * pulam sozinhos pela ordem). Conta antiga só preenche o perfil e não passa pelo mascote.
  */
-export function startEntryAt(opts: { backFromGoogle: boolean; newAccount: boolean }): EntryStep {
+export function startEntryAt(opts: { backFromGoogle: boolean; newAccount: boolean; canPickLanguage?: boolean }): EntryStep {
   if (opts.backFromGoogle) return "calendar";
-  return opts.newAccount ? "assistant" : "you";
+  if (!opts.newAccount) return "you";
+  return opts.canPickLanguage ? "language" : "assistant";
 }
 
 /** Conta nova segue para Horários. Conta antiga só preenche o perfil e volta à agenda. */

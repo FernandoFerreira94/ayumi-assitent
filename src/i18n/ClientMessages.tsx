@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState, type ReactNode } from "react";
+import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import ptBR from "../../messages/pt-BR";
 import type { Locale } from "./locales";
@@ -22,6 +22,18 @@ function messagesOf(locale: Locale) {
     cache.set(locale, promise);
   }
   return promise!;
+}
+
+/** O idioma que o servidor usou nesta página (os textos do navegador podem chegar um instante depois). */
+export const RequestedLocale = createContext<Locale>("pt-BR");
+
+/** Base em português para a página pronta: não espera o cookie. O idioma da pessoa entra por `LocaleProvider`. */
+export function BaseMessages({ children }: { children: ReactNode }) {
+  return (
+    <NextIntlClientProvider locale="pt-BR" timeZone="America/Sao_Paulo" messages={ptBR}>
+      {children}
+    </NextIntlClientProvider>
+  );
 }
 
 export function ClientMessages({ locale, children }: { locale: Locale; children: ReactNode }) {
@@ -46,7 +58,7 @@ export function ClientMessages({ locale, children }: { locale: Locale; children:
   }, [shown.locale]);
   return (
     <NextIntlClientProvider locale={shown.locale} timeZone="America/Sao_Paulo" messages={shown.messages}>
-      {children}
+      <RequestedLocale value={locale}>{children}</RequestedLocale>
     </NextIntlClientProvider>
   );
 }

@@ -20,6 +20,7 @@ import { GLASS_COOKIE, glassOnDevice } from "@/features/glass/aparelho";
 import { ClearOfflineCopy } from "@/features/offline/OfflineCopy";
 import { PalcoEspera } from "@/components/entrada/PalcoEspera";
 import { PassagemEntrada } from "@/components/entrada/PassagemEntrada";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = {
@@ -61,43 +62,45 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
   const invite = preview?.state === "valid" ? { salon: preview.salon, email: preview.email } : null;
   const badges = loginBadges(userAgent);
   return (
-    <StoreGate store={store} mascot={mascot}>
-      <main data-mascot={mascot}>
-        <MascotSync value={mascot} persist={false} />
-        <ClearOfflineCopy />
-        <PassagemEntrada />
-        {/* Aparelho em que a conta com a chave já entrou vê o vidro aqui também */}
-        <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
-        {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
-        <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null} invite={invite}>
-          <p className="text-center text-xs font-semibold text-muted [text-wrap:balance]">
-            Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
-          </p>
-          <LaunchNotice className="mt-2" iosStore={isIosStoreApp(userAgent)} />
-          <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
-            <BrowserOnly inApp={inApp}>
-              <a href={SITE_URL} className="min-h-11 content-center">
-                Voltar ao site
+    <LocaleProvider>
+      <StoreGate store={store} mascot={mascot}>
+        <main data-mascot={mascot}>
+          <MascotSync value={mascot} persist={false} />
+          <ClearOfflineCopy />
+          <PassagemEntrada />
+          {/* Aparelho em que a conta com a chave já entrou vê o vidro aqui também */}
+          <GlassSync on={glassOnDevice(jar.get(GLASS_COOKIE)?.value)} />
+          {/* No desktop o LoginForm monta as duas colunas: painel do mascote à esquerda, formulário à direita */}
+          <LoginForm mascot={mascot} inApp={inApp} apple={appleConfig() !== null} invite={invite}>
+            <p className="text-center text-xs font-semibold text-muted [text-wrap:balance]">
+              Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
+            </p>
+            <LaunchNotice className="mt-2" iosStore={isIosStoreApp(userAgent)} />
+            <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
+              <BrowserOnly inApp={inApp}>
+                <a href={SITE_URL} className="min-h-11 content-center">
+                  Voltar ao site
+                </a>
+              </BrowserOnly>
+              <a href={PRIVACY_URL} className="min-h-11 content-center">
+                Privacidade
               </a>
-            </BrowserOnly>
-            <a href={PRIVACY_URL} className="min-h-11 content-center">
-              Privacidade
-            </a>
-            <a href={TERMS_URL} className="min-h-11 content-center">
-              Termos de uso
-            </a>
-          </nav>
-          {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do app da loja */}
-          {badges.length ? (
-            <BrowserOnly inApp={inApp}>
-              <div className="flex flex-wrap items-center justify-center gap-3 pb-2">
-                {badges.includes("apple") ? <AppStoreBadge height={45} /> : null}
-                {badges.includes("google") ? <PlayBadge width={150} /> : null}
-              </div>
-            </BrowserOnly>
-          ) : null}
-        </LoginForm>
-      </main>
-    </StoreGate>
+              <a href={TERMS_URL} className="min-h-11 content-center">
+                Termos de uso
+              </a>
+            </nav>
+            {/* Discreto, no fim da página (um só lugar, em todos os passos do formulário). Fora do app da loja */}
+            {badges.length ? (
+              <BrowserOnly inApp={inApp}>
+                <div className="flex flex-wrap items-center justify-center gap-3 pb-2">
+                  {badges.includes("apple") ? <AppStoreBadge height={45} /> : null}
+                  {badges.includes("google") ? <PlayBadge width={150} /> : null}
+                </div>
+              </BrowserOnly>
+            ) : null}
+          </LoginForm>
+        </main>
+      </StoreGate>
+    </LocaleProvider>
   );
 }

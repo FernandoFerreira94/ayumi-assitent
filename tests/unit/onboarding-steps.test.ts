@@ -168,3 +168,21 @@ describe("Voltar", () => {
     expect(prevStep("you", fresh)).toBe("assistant");
   });
 });
+
+describe("passo do idioma", () => {
+  const comIdioma: EntryFacts = { ...fresh, canPickLanguage: true };
+
+  it("vem antes do Seu assistente, só para quem pode escolher", () => {
+    expect(resolveStep("language", comIdioma)).toBe("language");
+    expect(nextStep("language", comIdioma)).toBe("assistant");
+    expect(resolveStep("language", fresh)).toBe("assistant");
+    expect(prevStep("assistant", comIdioma)).toBe("language");
+    expect(prevStep("assistant", fresh)).toBeNull();
+  });
+
+  it("não tem Pular e divide o primeiro trecho da barra", () => {
+    expect(canSkip("language")).toBe(false);
+    expect(dotStates("language")).toEqual(dotStates("assistant"));
+    expect(dotStates("language")).toHaveLength(9);
+  });
+});

@@ -40,3 +40,41 @@ test("quem entra vê o próprio idioma, não o que outra pessoa deixou no aparel
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   expect((await context.cookies()).find((c) => c.name === "bubbly_lang")?.value).toBe("es");
 });
+
+test.describe("celular em espanhol", () => {
+  test.use({ locale: "es-AR" });
+
+  test("conta nova vê Español marcado, continua e cai no assistente em espanhol", async ({ page, context }) => {
+    await entrarComo(context, "e2e-idioma-nova", { entradaFeita: false });
+    await page.goto("/primeiro-acesso");
+    await expect(page.getByRole("heading", { name: "¿En qué idioma hablamos?" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
+    await page.getByRole("radio", { name: "English" }).click();
+    await expect(page.getByRole("heading", { name: "Which language should we use?" })).toBeVisible();
+    await page.getByRole("radio", { name: "Español" }).click();
+    await page.getByRole("button", { name: "Continuar", exact: true }).click();
+    await expect(page.getByRole("list", { name: "Assistentes" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es");
+    // Voltar mostra a escolha salva
+    await page.getByRole("button", { name: "Voltar" }).click();
+    await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
+  });
+});
+
+test("em Ajustes, trocar para inglês vale na hora e continua após recarregar", async ({ page, context }) => {
+  await entrarComo(context, "e2e-idioma-ajustes");
+  await page.goto("/ajustes?aba=conta");
+  await page.getByRole("button", { name: /Idioma/ }).click();
+  await page.getByRole("radio", { name: "English" }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByRole("button", { name: /Language/ })).toContainText("English");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
+test("quem não tem a chave não vê a linha Idioma", async ({ page, context }) => {
+  await entrarComo(context, "e2e-sem-idioma");
+  await page.goto("/ajustes?aba=conta&idioma=1");
+  await expect(page.getByRole("link", { name: /Estabelecimento/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Idioma/ })).toHaveCount(0);
+});

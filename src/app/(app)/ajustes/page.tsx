@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { getLocale } from "next-intl/server";
+import { languagesEnabled } from "@/i18n/flag";
+import type { Locale } from "@/i18n/locales";
 import { PageShell } from "@/components/ui/PageShell";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { iosStoreRequest } from "@/features/install/server";
@@ -25,6 +28,7 @@ export default async function AjustesPage() {
   const { tenantId, professionalId, role, userId } = await requireTenant();
   const iosStore = await iosStoreRequest();
   const groups = await loadSettingsSummary(tenantId, professionalId, role, userId, iosStore);
+  const language = languagesEnabled(userId) ? ((await getLocale()) as Locale) : undefined;
 
   return (
     <PageShell back title="Ajustes" wide>
@@ -33,6 +37,7 @@ export default async function AjustesPage() {
         <LaunchNotice className="mb-4" iosStore={iosStore} />
         <AjustesAbas
           groups={groups}
+          language={language}
           bodies={{
             whatsapp: <WhatsAppBody tenantId={tenantId} professionalId={professionalId} paysPlan={can(role, "billing.manage")} />,
             calendarios: (
