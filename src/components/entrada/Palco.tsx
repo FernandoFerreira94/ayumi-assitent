@@ -23,6 +23,7 @@ const igual = (a: Pedido, b: Pedido) =>
   a.folha === b.folha &&
   a.acoes === b.acoes &&
   a.titulo === b.titulo &&
+  a.centro === b.centro &&
   a.olhar?.[0] === b.olhar?.[0] &&
   a.olhar?.[1] === b.olhar?.[1];
 
@@ -109,6 +110,7 @@ export function Palco({
     acoes: pedido.acoes,
     // Com o teclado aberto só a cabeça aparece, por trás da folha
     titulo: kb > 0 ? 0 : pedido.titulo,
+    centro: pedido.centro,
   });
   const lugar: Lugar = { x: base.x + margem, y: base.y, s: kb > 0 ? base.s * 0.62 : base.s };
   const x = lugar.x;

@@ -22,7 +22,6 @@ import { ERROR_MESSAGES } from "@/lib/errors";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { PASSWORD_MAX, PASSWORD_MIN, missingPasswordRules } from "@/lib/password";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { Botao } from "@/components/ui/Botao";
 import { CampoVidro } from "@/components/ui/CampoVidro";
 import { useGlass } from "@/features/glass/useGlass";
 import { LoginPanelBubbles } from "./LoginPanelBubbles";
@@ -67,7 +66,8 @@ export function authErrorText(code: string | null | undefined): string | null {
 type View = "start" | "email" | "signup" | "check" | "code" | "forgot" | "sent";
 /** Cada tela é uma cena do palco: onde o mascote fica e o que ela diz (o mascote muda de lugar, a página não). */
 const CENAS: Record<View, { pose: Pose; titulo: string; texto?: string }> = {
-  start: { pose: "cena", titulo: "", texto: "Eu cuido da agenda. Você cuida do cliente." },
+  // Sem título à vista: o mascote e os dois botões falam por si. O leitor de tela ouve o nome da página
+  start: { pose: "cena", titulo: "Entrar no Bubbly" },
   email: { pose: "espia", titulo: "Que bom te ver!" },
   signup: { pose: "senta", titulo: "Vamos criar sua conta." },
   check: { pose: "cena", titulo: "Falta só um toque." },
@@ -441,7 +441,6 @@ export function LoginForm({
     </label>
   );
 
-  const pilula = "btn-glass min-h-12 whitespace-nowrap rounded-full px-3.5 text-[0.9375rem] font-bold";
   const linkClass = "min-h-11 px-3 text-center text-sm font-bold text-primary-text";
   const alerta = error ? (
     <p role="alert" className="rounded-2xl bg-fail-bg px-4 py-3 text-sm font-semibold text-fail">
@@ -454,9 +453,7 @@ export function LoginForm({
   const cena = CENAS[view];
   const titulo = invited
     ? `Entre na equipe de ${invite.salon}`
-    : view === "start"
-      ? `Oi, eu sou ${mascot === "topete" ? "o Topete" : "a Bolha"}.`
-      : cena.titulo;
+    : cena.titulo;
   const texto: React.ReactNode =
     view === "check" ? (
       <>
@@ -493,22 +490,18 @@ export function LoginForm({
         <>
           {alerta}
           <SocialButtons apple={apple} busy={busy} pending={pendingSocial} onSocial={(p) => void social(p)} />
-          <div className="grid grid-cols-[auto_1fr] gap-2.5">
-            <Botao type="button" onClick={() => go("signup")} disabled={busy} className={pilula}>
+          {/* Só texto, para a Apple e o Google serem os únicos botões; a área de toque continua com 44 px */}
+          <div className="flex flex-wrap justify-center gap-x-3">
+            <button type="button" onClick={() => go("signup")} disabled={busy} className={linkClass}>
               Criar conta
-            </Botao>
-            <Botao type="button" onClick={openEmail} disabled={busy} className={pilula}>
+            </button>
+            <button type="button" onClick={openEmail} disabled={busy} className={linkClass}>
               Continuar com e-mail
-            </Botao>
+            </button>
+            <button type="button" onClick={() => go("forgot")} disabled={busy} className={linkClass}>
+              Esqueceu a senha?
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => go("forgot")}
-            disabled={busy}
-            className="min-h-11 justify-self-center px-3 font-bold text-primary-text"
-          >
-            Esqueceu a senha?
-          </button>
           <InstallGuide compact />
           {children}
         </>
@@ -861,6 +854,7 @@ export function LoginForm({
           humor={mood}
           olhar={look}
           titulo={titulo}
+          tituloOculto={view === "start"}
           texto={texto}
           topo={topo}
           acoes={corpo.acoes}

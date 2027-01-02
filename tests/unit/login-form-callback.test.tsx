@@ -98,6 +98,18 @@ describe("entrar, reenviar e link vencido", () => {
 describe("uma tela só, com o mascote trocando de lugar", () => {
   const ir = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
+  it("entrada limpa: sem saudação à vista, e só Apple e Google como botões cheios", () => {
+    query = "";
+    render(<LoginForm apple />);
+    expect(screen.getByRole("heading", { level: 1, name: "Entrar no Bubbly" })).toHaveClass("sr-only");
+    expect(screen.queryByText(/eu sou/)).toBeNull();
+    expect(document.querySelectorAll(".pal-social")).toHaveLength(2);
+    for (const name of ["Criar conta", "Continuar com e-mail", "Esqueceu a senha?"]) {
+      expect(screen.getByRole("button", { name })).not.toHaveClass("btn-glass");
+      expect(screen.getByRole("button", { name })).toHaveClass("min-h-11");
+    }
+  });
+
   it("Esqueceu a senha? abre direto o pedido do link", () => {
     query = "";
     render(<LoginForm />);

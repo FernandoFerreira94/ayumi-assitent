@@ -63,6 +63,8 @@ type Props = {
   olhar?: readonly [number, number];
   clima?: MascotWeather;
   titulo: string;
+  /** Título só para o leitor de tela: o mascote fica no meio do espaço livre. */
+  tituloOculto?: boolean;
   texto?: ReactNode;
   /** Barra do alto: voltar, progresso, pular. */
   topo?: ReactNode;
@@ -89,7 +91,7 @@ export function Cena(props: Props) {
   return <CenaNoPalco {...props} />;
 }
 
-function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, topo, acoes, children }: Props) {
+function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, tituloOculto = false, texto, topo, acoes, children }: Props) {
   const palco = useContext(PalcoCtx)!;
   const id = useId();
   const camada = useRef<HTMLDivElement>(null);
@@ -114,6 +116,7 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
         folha: pose === "cena" ? 0 : h,
         acoes: pose === "cena" ? h : 0,
         titulo: cabeca.current ? cabeca.current.offsetTop + cabeca.current.offsetHeight : 0,
+        centro: tituloOculto,
       });
     };
     dizer();
@@ -122,7 +125,7 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
     o.observe(el);
     if (cabeca.current) o.observe(cabeca.current);
     return () => o.disconnect();
-  }, [palco, id, pose, humor, olharX, olharY, clima]);
+  }, [palco, id, pose, humor, olharX, olharY, clima, tituloOculto]);
 
   useLayoutEffect(() => {
     palco.porTopo(topo);
@@ -152,7 +155,7 @@ function CenaNoPalco({ pose, humor = "neutral", olhar, clima, titulo, texto, top
   return (
     <div ref={camada} data-cena data-pose={pose} className="pal-camada">
       <div ref={cabeca} className="pal-titulo" data-longo={titulo.length > 28 || undefined}>
-        <h1 ref={h1} tabIndex={-1}>
+        <h1 ref={h1} tabIndex={-1} className={tituloOculto ? "sr-only" : undefined}>
           {titulo}
         </h1>
         {texto ? <div className="pal-texto">{texto}</div> : null}

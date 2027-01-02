@@ -64,6 +64,10 @@ html[data-abertura] .pal .pal-folha {
   --pal-chao: 332px;
   transform: scale(0.86);
 }
+/* Login: sem título, o mascote nasce no meio do espaço livre (a mesma conta do `centro` em poses.ts) */
+.pal[data-pose="cena"] .pal-boneco:not([data-pronto]) {
+  top: min(100dvh - var(--pal-chao), (var(--pal-topo) + 64px + 100dvh - min(340px, 42dvh) + 236px) / 2);
+}
 .pal-folha-espera {
   height: 366px;
 }

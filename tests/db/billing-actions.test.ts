@@ -1082,11 +1082,12 @@ d("ações de assinatura do estabelecimento (Postgres real)", () => {
       await canceled();
       await closed();
       await act.restartAccountAction();
+      const [{ trial_ends_at: fimDoTeste }] = await admin`select trial_ends_at from tenants where id = ${T}`;
       const run = await import("@/features/billing/closure-run");
       const r = await run.runAccountClosure({ sendEmail: async () => true, purge: async () => undefined, pushTenant: async () => 0 }, new Date("2027-06-01T12:00:00Z"));
-      expect(r).toMatchObject({ enteredReadOnly: 0, trialEnded: 1 }); // sem teste novo: o antigo (15/01/2027) já venceu
+      expect(r).toMatchObject({ enteredReadOnly: 0, trialEnded: 1 }); // sem teste novo: o antigo já venceu
       const t = await tenantRow();
-      expect(t.read_only_since).toEqual(new Date("2027-01-08T02:59:59.999Z"));
+      expect(t.read_only_since).toEqual(fimDoTeste);
       expect(t.purge_at).toEqual(new Date("2027-08-30T12:00:00Z")); // 90 dias a partir de agora, não do fim do teste (já passou)
     });
 
