@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
@@ -35,6 +36,7 @@ export function RecentPill({
   action: { id: string; at: string; title: string; clientName: string | null } | null;
   readOnly: boolean;
 }) {
+  const t = useTranslations("painel");
   /** O id que está na tela: só o navegador sabe a hora e o que já foi tocado */
   const [shown, setShown] = useState<string | null>(null);
   const id = readOnly ? null : (action?.id ?? null);
@@ -65,7 +67,7 @@ export function RecentPill({
     <div className="pilula-recente">
       <Botao
         type="button"
-        aria-label={`Últimas ações: ${title}`}
+        aria-label={t("recentes.botao", { titulo: title })}
         onClick={() => {
           writeTapped(id);
           setShown(null);

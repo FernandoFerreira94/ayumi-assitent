@@ -1,5 +1,7 @@
 "use client";
 
+import { useFormat } from "@/i18n/useFormat";
+import type { Locale } from "@/i18n/locales";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { slotText } from "@/features/appointment-history/text";
@@ -8,10 +10,10 @@ import { RecentRow, type Outcome } from "./RecentRow";
 import type { RecentAction } from "./rules";
 
 /** "Hoje", "Ontem", "qui 24/12". */
-function dayTitle(at: Date): string {
+function dayTitle(at: Date, t: ReturnType<typeof useTranslations>, locale: Locale): string {
   const day = todayStr(at);
-  if (day === todayStr()) return "Hoje";
-  if (day === addDays(todayStr(), -1)) return "Ontem";
+  if (day === todayStr()) return t("hoje");
+  if (day === addDays(todayStr(), -1)) return t("ontem");
   return slotText(at).split(" · ")[0]!;
 }
 
@@ -55,6 +57,7 @@ export function RecentList({
   askId?: string | null;
 }) {
   const t = useTranslations("painel");
+  const { locale } = useFormat();
   const [settled, setSettled] = useState<ReadonlyMap<string, Settled>>(new Map());
   // Lida quando a resposta chega, que pode ser depois de outra recarga
   const latest = useRef(items);
@@ -80,7 +83,7 @@ export function RecentList({
 
   const days = new Map<string, RecentAction[]>();
   for (const row of rows) {
-    const title = dayTitle(new Date(row.at));
+    const title = dayTitle(new Date(row.at), t, locale);
     days.set(title, [...(days.get(title) ?? []), row]);
   }
   return [...days].map(([title, list]) => (

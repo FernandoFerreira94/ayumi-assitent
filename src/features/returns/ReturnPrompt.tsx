@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/i18n/useFormat";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
@@ -8,7 +9,6 @@ import { Botao } from "@/components/ui/Botao";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Icon } from "@/components/ui/Icon";
 import { openNewAppointment } from "@/features/appointments/QuickBook";
-import { formatShortDate } from "@/lib/dates";
 import { loadReturnSuggestions, skipReturn, type ReturnSuggestion } from "./actions";
 
 const OPEN = "ayumi:retorno";
@@ -36,6 +36,7 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 /** Folha "Marcar o retorno?" de qualquer tela (fica no layout, como o QuickBook). */
 export function ReturnPrompt() {
   const t = useTranslations("painel");
+  const fmt = useFormat();
   const side = useSheetSide();
   const [shown, setShown] = useState<Shown | null>(null);
   const [open, setOpen] = useState(false);
@@ -84,7 +85,7 @@ export function ReturnPrompt() {
     setBusy(false);
     if (res?.ok) {
       setOpen(false);
-      notify.success("Tudo certo", `${name} fica sem retorno desta vez.`);
+      notify.success(t("retorno.tudoCerto"), t("retorno.semRetorno", { nome: name }));
     } else notify.error(res && !res.ok ? res.code : "NETWORK", () => void notNeeded());
   }
 
@@ -127,27 +128,27 @@ export function ReturnPrompt() {
             ) : null}
             <Drawer.Title className="pb-1 text-xl font-bold">{t("retorno.marcarDe")}{" "}{name}?</Drawer.Title>
             <Drawer.Description className="pb-4 text-sm font-semibold text-muted">
-              {data.serviceLabel}{" "}{t("retorno.previstoPara")}{" "}<b className="text-fg">{formatShortDate(data.due)}</b>
+              {data.serviceLabel}{" "}{t("retorno.previstoPara")}{" "}<b className="text-fg">{fmt.shortDate(data.due)}</b>
             </Drawer.Description>
 
             {data.days.length ? (
               <div className="grid gap-3 pb-4">
                 {data.days.map((d) => (
-                  <section key={d.date} aria-label={formatShortDate(d.date)} className="glass rounded-2xl px-4 py-3">
+                  <section key={d.date} aria-label={fmt.shortDate(d.date)} className="glass rounded-2xl px-4 py-3">
                     <h3 className="pb-2 text-sm font-bold first-letter:uppercase">
-                      {formatShortDate(d.date)}
+                      {fmt.shortDate(d.date)}
                       {d.date === data.due ? <span className="font-semibold text-muted">{" "}{t("retorno.dataPrevista")}</span> : null}
                     </h3>
                     <ul className="flex flex-wrap gap-2">
-                      {d.slots.map((t) => (
-                        <li key={t}>
+                      {d.slots.map((hora) => (
+                        <li key={hora}>
                           <button
                             type="button"
-                            onClick={() => book({ date: d.date, time: t })}
-                            aria-label={`Agendar retorno ${formatShortDate(d.date)} às ${t}`}
+                            onClick={() => book({ date: d.date, time: hora })}
+                            aria-label={t("retorno.agendar", { data: fmt.shortDate(d.date), hora })}
                             className="min-h-11 rounded-full bg-soft px-4 text-sm font-bold text-primary-text active:scale-95"
                           >
-                            {t}
+                            {hora}
                           </button>
                         </li>
                       ))}

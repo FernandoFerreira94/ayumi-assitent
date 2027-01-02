@@ -22,12 +22,12 @@ export type DueReturn = {
 
 const SHOWN = 4;
 
-const when = (r: DueReturn) =>
+const when = (r: DueReturn, t: ReturnType<typeof useTranslations>) =>
   r.lateDays > 0
-    ? `passou ${r.lateDays} ${r.lateDays === 1 ? "dia" : "dias"}`
+    ? t("retorno.passou", { n: r.lateDays })
     : r.lateDays === 0
-      ? "vence hoje"
-      : `retorno ${r.dayLabel}`;
+      ? t("retorno.venceHoje")
+      : t("retorno.dia", { dia: r.dayLabel });
 
 /** Convite pronto no campo da conversa; a dona revisa e envia (nada sai sozinho). */
 const invite = (r: DueReturn) => {
@@ -49,7 +49,7 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
           {t("retorno.paraChamar")}
         </TileTitle>
         <span className="text-xs font-semibold text-muted">
-          {items.length === 1 ? t("retorno.um") : `${items.length} retornos`}{" "}{t("retorno.semHorario")}
+          {items.length === 1 ? t("retorno.um") : t("retorno.varios", { n: items.length })}{" "}{t("retorno.semHorario")}
         </span>
       </h2>
       <ul className="divide-y divide-line">
@@ -58,7 +58,7 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
             <p className="min-w-0 flex-1">
               <span className="block truncate font-bold">{r.name}</span>
               <span className={`block truncate text-xs font-semibold ${r.lateDays > 0 ? "text-wait" : "text-muted"}`}>
-                {r.service} · {when(r)}
+                {r.service} · {when(r, t)}
               </span>
             </p>
             <ChatSheet
@@ -66,7 +66,7 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
               clientName={r.name}
               phone={r.phone}
               initialText={invite(r)}
-              triggerLabel={`Chamar ${r.name} no WhatsApp`}
+              triggerLabel={t("retorno.chamar", { nome: r.name })}
               triggerClassName={`${btn} ${CHAT_BUTTON} w-11 px-0`}
             >
               <ChatGlyph />
@@ -74,7 +74,7 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
             <button
               type="button"
               onClick={() => openReturnPrompt({ appointmentId: r.appointmentId })}
-              aria-label={`Horários para o retorno de ${r.name}`}
+              aria-label={t("retorno.horariosDe", { nome: r.name })}
               className={`${btn} btn-tint`}
             >
               {t("retorno.horarios")}
@@ -89,7 +89,7 @@ export function DueReturns({ items }: { items: DueReturn[] }) {
           aria-expanded={all}
           className="min-h-11 w-full text-sm font-bold text-primary-text"
         >
-          {all ? t("mostrarMenos") : `Ver todas (${items.length})`}
+          {all ? t("mostrarMenos") : t("retorno.verTodas", { n: items.length })}
         </button>
       ) : null}
     </Cartao>

@@ -58,7 +58,7 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
         return;
       }
       setDirty(false);
-      notify.success("Receita salva", "Ao concluir este serviço, estes produtos já vêm marcados");
+      notify.success(t("consumo.receitaSalva"), t("consumo.receitaSalvaTexto"));
     });
   }
 
@@ -83,7 +83,7 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
                   <span className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      aria-label={`Menos um ${name(r.productId)}`}
+                      aria-label={t("consumo.menosUm", { nome: name(r.productId) })}
                       disabled={r.qty <= 1}
                       onClick={() => bump(r, -1)}
                       className={stepper}
@@ -93,7 +93,7 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
                     <span className="w-7 text-center text-lg font-bold tabular-nums">{r.qty}</span>
                     <button
                       type="button"
-                      aria-label={`Mais um ${name(r.productId)}`}
+                      aria-label={t("consumo.maisUm", { nome: name(r.productId) })}
                       disabled={r.qty >= 99}
                       onClick={() => bump(r, 1)}
                       className={stepper}
@@ -102,7 +102,7 @@ export function RecipeSection({ serviceId }: { serviceId: string }) {
                     </button>
                     <button
                       type="button"
-                      aria-label={`Tirar ${name(r.productId)}`}
+                      aria-label={t("consumo.tirar", { nome: name(r.productId) })}
                       onClick={() => change(rows.filter((x) => x !== r))}
                       className="grid size-11 place-content-center rounded-full text-muted"
                     >

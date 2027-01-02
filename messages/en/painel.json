@@ -183,7 +183,17 @@
     "dataPrevista": "· expected date",
     "semPerto": "No open time near that date. Pick another day.",
     "outroDia": "Pick another day",
-    "naoPrecisa": "No need"
+    "naoPrecisa": "No need",
+    "passou": "{n, plural, one {# day} other {# days}} late",
+    "venceHoje": "due today",
+    "dia": "return {dia}",
+    "varios": "{n} returns",
+    "chamar": "Message {nome} on WhatsApp",
+    "horariosDe": "Return times for {nome}",
+    "verTodas": "See all ({n})",
+    "tudoCerto": "All set",
+    "semRetorno": "No return for {nome} this time.",
+    "agendar": "Book return {data} at {hora}"
   },
   "mostrarMenos": "Show less",
   "agoraNao": "Not now",
@@ -194,7 +204,8 @@
     "refazendo": "Redoing…",
     "desfazendo": "Undoing…",
     "carregando": "Loading recent actions",
-    "titulo": "Recent actions"
+    "titulo": "Recent actions",
+    "botao": "Recent actions: {titulo}"
   },
   "whatsapp": "WhatsApp",
   "cancelando": "Cancelling…",
@@ -235,7 +246,15 @@
     "umItem": "1 item",
     "baixa": "· deducted now",
     "concluir": "Complete",
-    "semProdutos": "Complete without products"
+    "semProdutos": "Complete without products",
+    "receitaSalva": "Recipe saved",
+    "receitaSalvaTexto": "When you complete this service, these products come already selected",
+    "menosUm": "One less {nome}",
+    "maisUm": "One more {nome}",
+    "tirar": "Remove {nome}",
+    "oProduto": "product",
+    "cada": "· {preco} each",
+    "itens": "{n} items"
   },
   "menosUm": "One less",
   "maisUm": "One more",
@@ -286,5 +305,6 @@
   },
   "periodoDe": "{de} to {ate}",
   "voltaNo": "Back on {dia}.",
-  "voltaNa": "Back on {dia}."
+  "voltaNa": "Back on {dia}.",
+  "ontem": "Yesterday"
 }

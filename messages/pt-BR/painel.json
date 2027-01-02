@@ -183,7 +183,17 @@
     "dataPrevista": "· data prevista",
     "semPerto": "Sem horário livre perto dessa data. Escolha outro dia.",
     "outroDia": "Escolher outro dia",
-    "naoPrecisa": "Não precisa"
+    "naoPrecisa": "Não precisa",
+    "passou": "passou {n, plural, one {# dia} other {# dias}}",
+    "venceHoje": "vence hoje",
+    "dia": "retorno {dia}",
+    "varios": "{n} retornos",
+    "chamar": "Chamar {nome} no WhatsApp",
+    "horariosDe": "Horários para o retorno de {nome}",
+    "verTodas": "Ver todas ({n})",
+    "tudoCerto": "Tudo certo",
+    "semRetorno": "{nome} fica sem retorno desta vez.",
+    "agendar": "Agendar retorno {data} às {hora}"
   },
   "mostrarMenos": "Mostrar menos",
   "agoraNao": "Agora não",
@@ -194,7 +204,8 @@
     "refazendo": "Refazendo…",
     "desfazendo": "Desfazendo…",
     "carregando": "Carregando as últimas ações",
-    "titulo": "Últimas ações"
+    "titulo": "Últimas ações",
+    "botao": "Últimas ações: {titulo}"
   },
   "whatsapp": "WhatsApp",
   "cancelando": "Cancelando…",
@@ -235,7 +246,15 @@
     "umItem": "1 item",
     "baixa": "· baixa agora",
     "concluir": "Concluir",
-    "semProdutos": "Concluir sem produtos"
+    "semProdutos": "Concluir sem produtos",
+    "receitaSalva": "Receita salva",
+    "receitaSalvaTexto": "Ao concluir este serviço, estes produtos já vêm marcados",
+    "menosUm": "Menos um {nome}",
+    "maisUm": "Mais um {nome}",
+    "tirar": "Tirar {nome}",
+    "oProduto": "produto",
+    "cada": "· {preco} cada",
+    "itens": "{n} itens"
   },
   "menosUm": "Menos um",
   "maisUm": "Mais um",
@@ -286,5 +305,6 @@
   },
   "periodoDe": "De {de} a {ate}",
   "voltaNo": "Volta no {dia}.",
-  "voltaNa": "Volta na {dia}."
+  "voltaNa": "Volta na {dia}.",
+  "ontem": "Ontem"
 }

@@ -139,12 +139,12 @@ export function ConcludeWithProductsSheet({
                           <span className="block text-sm font-semibold text-muted">
                             {p?.category ? `${p.category} · ` : ""}
                             {i.origin === "recipe" ? t("consumo.daReceita") : t("consumo.adicionado")}
-                            {i.kind === "client" && p?.priceCents != null ? ` · ${formatBRL(p.priceCents)} cada` : ""}
+                            {i.kind === "client" && p?.priceCents != null ? ` ${t("consumo.cada", { preco: formatBRL(p.priceCents) })}` : ""}
                           </span>
                         </span>
                         <button
                           type="button"
-                          aria-label={`Tirar ${p?.name ?? "produto"}`}
+                          aria-label={t("consumo.tirar", { nome: p?.name ?? t("consumo.oProduto") })}
                           onClick={() => setItems((cur) => cur.filter((x) => x.productId !== i.productId))}
                           className="grid size-11 shrink-0 place-content-center rounded-full text-muted"
                         >
@@ -178,8 +178,8 @@ export function ConcludeWithProductsSheet({
                             className="is-curta"
                             motor={items.length <= 4}
                             texto={String(i.qty)}
-                            menos={{ label: "Menos um", disabled: i.qty <= 1, onClick: () => patch(i.productId, { qty: i.qty - 1 }) }}
-                            mais={{ label: "Mais um", disabled: i.qty >= 99, onClick: () => patch(i.productId, { qty: i.qty + 1 }) }}
+                            menos={{ label: t("menosUm"), disabled: i.qty <= 1, onClick: () => patch(i.productId, { qty: i.qty - 1 }) }}
+                            mais={{ label: t("maisUm"), disabled: i.qty >= 99, onClick: () => patch(i.productId, { qty: i.qty + 1 }) }}
                           >
                             <Contador value={i.qty}>{i.qty}</Contador>
                           </Quantidade>
@@ -297,7 +297,7 @@ export function ConcludeWithProductsSheet({
                     <br />
                   </>
                 ) : null}
-                {t("consumo.usoSalaoDois")}{" "}<b>{salon.length === 1 ? t("consumo.umItem") : `${salon.length} itens`}</b>{" "}{t("consumo.baixa")}
+                {t("consumo.usoSalaoDois")}{" "}<b>{salon.length === 1 ? t("consumo.umItem") : t("consumo.itens", { n: salon.length })}</b>{" "}{t("consumo.baixa")}
               </p>
             ) : null}
 
