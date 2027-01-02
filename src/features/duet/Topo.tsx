@@ -12,7 +12,7 @@ import type { Role } from "@/features/team/permissions";
 import { useCasca } from "./casca";
 import { calar, falar, repouso, tocarMascote, useMascote } from "./mascote";
 import { abrirMenu, useMenu } from "./menu";
-import { marcar } from "./mover";
+import { preparar } from "./mover";
 import { ehRaiz } from "./rumo";
 import { telaDe } from "./telas";
 
@@ -66,7 +66,7 @@ export function Topo({ role, userName }: { role: Role; userName: string | null }
         aria-label={pathname === "/conversa" ? "Mexer com a Bubbly" : "Falar com a Bubbly"}
         onClick={() => {
           if (tocarMascote()) return;
-          marcar(ehRaiz(pathname) ? "volta" : "sai");
+          preparar("/conversa", "barra");
           router.push("/conversa");
         }}
       >

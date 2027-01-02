@@ -12,6 +12,7 @@ import { PushResync } from "@/features/push/PushResync";
 import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
+import { BarraSlot } from "@/features/duet/BarraSlot";
 import { DuetSync } from "@/features/duet/DuetSync";
 import { MoverHost } from "@/features/duet/mover";
 import { TopoSlot } from "@/features/duet/TopoSlot";
@@ -179,6 +180,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       </div>
       <TopoSlot />
       <TabBarSlot />
+      <BarraSlot />
       <NavHistory />
       <MoverHost />
       <Suspense fallback={null}>

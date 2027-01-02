@@ -72,22 +72,29 @@ function origemDoCirculo(): Origem {
   return { l: window.innerWidth - 76, t: window.innerHeight - 82, w: 62, h: 62, r: 31 };
 }
 
+type Por = "barra" | "menu" | "conteudo";
+
+/** Vai para `para` já: diz o rumo e de onde a página nasce. Quem navega por código chama antes do `push`. */
+export function preparar(para: string, por: Por, tocado?: Element | null) {
+  if (!duetAgora()) return;
+  const rumo = rumoDe({ de: location.pathname, para, por });
+  const origem =
+    rumo === "encolhe" || (rumo === "cresce" && por === "barra")
+      ? origemDoCirculo()
+      : rumo === "cresce"
+        ? origemDe(tocado?.closest("[data-origem]") ?? tocado ?? null)
+        : undefined;
+  pendente = { para, rumo, origem };
+  marcar(rumo, origem);
+}
+
 function aoTocar(e: MouseEvent) {
   if (!duetAgora() || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
   if (!link || (link.target && link.target !== "_self") || link.hasAttribute("download")) return;
   const url = new URL(link.href, location.href);
   if (url.origin !== location.origin || url.pathname === location.pathname) return;
-  const por = (link.closest<HTMLElement>("[data-mover]")?.dataset.mover ?? "conteudo") as "barra" | "menu" | "conteudo";
-  const rumo = rumoDe({ de: location.pathname, para: url.pathname, por });
-  const origem =
-    rumo === "encolhe" || (rumo === "cresce" && por === "barra")
-      ? origemDoCirculo()
-      : rumo === "cresce"
-        ? origemDe(link.closest("[data-origem]") ?? link)
-        : undefined;
-  pendente = { para: url.pathname, rumo, origem };
-  marcar(rumo, origem);
+  preparar(url.pathname, (link.closest<HTMLElement>("[data-mover]")?.dataset.mover ?? "conteudo") as Por, link);
 }
 
 /** Um por app: liga o toque nos links ao movimento e limpa a marca quando ele acaba. */
