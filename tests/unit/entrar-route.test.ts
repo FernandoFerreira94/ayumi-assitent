@@ -77,6 +77,29 @@ describe("/entrar com plano escolhido no site", () => {
   });
 });
 
+describe("/entrar e o idioma da pessoa", () => {
+  const setCookie = async () => (await GET()).headers.get("set-cookie") ?? "";
+
+  it("põe o cookie com o idioma salvo", async () => {
+    vi.stubEnv("IDIOMAS", "on");
+    execute.mockResolvedValue([{ closed: false, locale: "es" }]);
+    expect(await setCookie()).toContain("bubbly_lang=es; Path=/; Max-Age=31536000; SameSite=Lax");
+  });
+
+  it("conta antiga sem escolha volta para português", async () => {
+    vi.stubEnv("IDIOMAS", "on");
+    execute.mockResolvedValue([{ closed: false, locale: null }]);
+    expect(await setCookie()).toContain("bubbly_lang=pt-BR");
+  });
+
+  it("conta nova sem escolha fica com o idioma do aparelho", async () => {
+    vi.stubEnv("IDIOMAS", "on");
+    execute.mockResolvedValue([{ closed: false, locale: null }]);
+    vi.mocked(entryPending).mockResolvedValueOnce(true);
+    expect(await setCookie()).not.toContain("bubbly_lang");
+  });
+});
+
 describe("proxy", () => {
   it("/assinar abre sem login", () => {
     const res = proxy(new NextRequest(`http://localhost${PAY}`));

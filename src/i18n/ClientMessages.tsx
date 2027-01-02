@@ -1,6 +1,6 @@
 "use client";
 
-import { use, type ReactNode } from "react";
+import { use, useEffect, useState, type ReactNode } from "react";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import ptBR from "../../messages/pt-BR";
 import type { Locale } from "./locales";
@@ -11,22 +11,41 @@ const load = {
   en: () => import("../../messages/en"),
   es: () => import("../../messages/es"),
 } satisfies Record<string, () => Promise<{ default: AbstractIntlMessages }>>;
-const cache = new Map<keyof typeof load, Promise<{ default: AbstractIntlMessages }>>();
+const cache = new Map<Locale, Promise<AbstractIntlMessages>>([["pt-BR", Promise.resolve(ptBR)]]);
 
-function messagesOf(locale: keyof typeof load) {
+function messagesOf(locale: Locale) {
   let promise = cache.get(locale);
-  if (!promise) {
-    promise = load[locale]();
-    // Falhou (sem internet): a próxima renderização tenta de novo
+  if (!promise && locale !== "pt-BR") {
+    promise = load[locale]().then((m) => m.default);
+    // Falhou (sem internet): a próxima tentativa baixa de novo
     promise.catch(() => cache.delete(locale));
     cache.set(locale, promise);
   }
-  return promise;
+  return promise!;
 }
 
 export function ClientMessages({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const [first] = useState(locale);
+  // Só a primeira pintura espera o arquivo (servidor e hidratação precisam dos mesmos textos)
+  const initial = first === "pt-BR" ? ptBR : use(messagesOf(first));
+  const [shown, setShown] = useState({ locale: first, messages: initial as AbstractIntlMessages });
+  // Troca de idioma com o app aberto: os textos atuais ficam até os novos chegarem, sem suspender a tela
+  useEffect(() => {
+    let live = true;
+    messagesOf(locale).then(
+      (messages) => live && setShown((s) => (s.locale === locale ? s : { locale, messages })),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [locale]);
+  // A página pronta sai em pt-BR: o `lang` acompanha o idioma mostrado
+  useEffect(() => {
+    document.documentElement.lang = shown.locale;
+  }, [shown.locale]);
   return (
-    <NextIntlClientProvider locale={locale} timeZone="America/Sao_Paulo" messages={locale === "pt-BR" ? ptBR : use(messagesOf(locale)).default}>
+    <NextIntlClientProvider locale={shown.locale} timeZone="America/Sao_Paulo" messages={shown.messages}>
       {children}
     </NextIntlClientProvider>
   );

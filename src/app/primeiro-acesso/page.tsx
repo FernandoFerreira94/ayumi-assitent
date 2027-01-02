@@ -12,6 +12,8 @@ import { calendarProfessionalId } from "@/features/team/professional-server";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { glassEnabled, glassPreview } from "@/features/glass/flag";
 import { PassagemEntrada } from "@/components/entrada/PassagemEntrada";
+import { LocaleSync } from "@/i18n/LocaleSync";
+import { languagesEnabled, syncTarget } from "@/i18n/flag";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
@@ -76,11 +78,13 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
     lastName: fromOwner.first ? fromOwner.last : fromGoogle.last,
   };
   const backFromGoogle = etapa === "agenda";
+  const locale = syncTarget(status.locale, languagesEnabled(userId), continuesToHours(status.onboardingPending));
   return (
     <>
       <GlassSync on={glassEnabled(userId)} preview={glassPreview(userId)} />
       {/* O aparelho pode guardar o mascote de outra conta, ou nenhum: vale o que está salvo nesta */}
       <MascotSync value={status.mascot} />
+      {locale ? <LocaleSync value={locale} /> : null}
       <PassagemEntrada />
       <EntryFlow
         resumeKey={userId}
