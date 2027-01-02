@@ -5,6 +5,7 @@ import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
 import { falar } from "@/features/duet/mascote";
 import { useDuet } from "@/features/duet/useDuet";
+import { agora } from "@/i18n/agora";
 import { firstName } from "@/lib/names";
 import { openRecentActions } from "./RecentActionsHost";
 import { PILL_MS } from "./rules";
@@ -28,7 +29,7 @@ function writeTapped(id: string) {
 
 /** Acabou de ser feito: só então o balão do Duet fala (a pílula, mais discreta, fica os `PILL_MS`). */
 const AGORA_MS = 20_000;
-const jaTemDesfazer = () => [...document.querySelectorAll("[data-sonner-toast] button")].some((b) => b.textContent?.includes("Desfazer"));
+const jaTemDesfazer = () => [...document.querySelectorAll("[data-sonner-toast] button")].some((b) => b.textContent?.includes(agora("ui")("desfazer")));
 const FALADA_KEY = "bubbly:ultimas-acoes:falada";
 
 /**
@@ -44,7 +45,7 @@ function useBalao(on: boolean, id: string | null, at: string | undefined, texto:
         sessionStorage.setItem(FALADA_KEY, id);
       } catch {}
       if (location.pathname === "/conversa" || jaTemDesfazer()) return;
-      falar({ mood: "happy", texto, ms: 6000, acao: { rotulo: "Desfazer", fazer: () => openRecentActions(id, true) } });
+      falar({ mood: "happy", texto, ms: 6000, acao: { rotulo: agora("ui")("desfazer"), fazer: () => openRecentActions(id, true) } });
     }, 500);
     return () => clearTimeout(timer);
   }, [on, id, at, texto]);
