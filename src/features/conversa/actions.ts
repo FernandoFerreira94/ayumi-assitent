@@ -39,7 +39,7 @@ const memoriaInput = z.object({
 });
 const falasInput = z.array(z.object({ eu: z.boolean(), texto: z.string().max(400) })).max(12);
 
-const quem = async () => {
+async function quem() {
   const me = await requireTenant();
   if (!duetEnabled(me.userId)) return null;
   const [scope, soConsulta, [m]] = await Promise.all([
@@ -48,7 +48,7 @@ const quem = async () => {
     getDb().execute<{ mascot_formal: boolean }>(sql`select mascot_formal from memberships where user_id = ${me.userId}`),
   ]);
   return { me, scope, soConsulta, formal: m?.mascot_formal ?? false };
-};
+}
 
 /** Lê, responde e devolve o cartão. Nada é gravado aqui além do gasto da leitura por IA. */
 export async function conversar(texto: string, memoria: unknown, falas: unknown): Promise<ActionResult<Resposta>> {

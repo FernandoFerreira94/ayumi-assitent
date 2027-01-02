@@ -26,10 +26,12 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 | comandos-dono | admin, ai, billing, bolha, messaging, suporte-ia, support | admin, api | — |
 | clients | appointments, fichas, fixed-slots, messaging, native, returns, salon, services, team, waitlist, wallet, whatsapp | api, appointments, contacts, dashboard, fixed-slots, management, messaging, native, owner-notices, wallet, worker | appointments, birthday_gifts, birthday_sends, client_ledger, client_packages, client_profile_links, clients, deposit_proofs, messages, professionals, profile_link_attempts, promotions, services, tenants, unclear_replies |
 | conferencia | appointments, blocks, hours, team, wallet | appointments | appointments, clients, professionals, services, tenants |
+| conversa | agenda-ia, ai, appointments, clients, duet, finance, google, hours, messaging, notifications, public-booking, recent-actions, sales, search, services, team, waitlist | duet | ai_runs |
 | consumption | appointments, blocks, google, products, team | appointments, services | appointment_products, appointments, clients, products, service_products, services, stock_moves |
 | contacts | clients, google, install, native, onboarding, push, team | google, native, notifications, onboarding, team | clients, contact_shares, professionals |
 | dashboard | appointments, blocks, calendar, clients, finance, google, hours, messaging, returns, services, team | — | clients |
 | deposit-proofs | appointments, google, messaging, payments, push, reminders, wallet | api, messaging | appointments, clients, deposit_proofs, messages, services, tenants |
+| duet | admin, appointments, conversa, dashboard, finance, google, install, notifications, search, team | appointments, conversa, recent-actions, search | — |
 | fichas | — | appointments, clients | client_fichas, clients, tenants |
 | finance | appointments, management, salon, services, team, wallet | appointments, dashboard, management, products, salon, team, worker | appointments, client_ledger, clients, expense_categories, expenses, professionals, recurring_expenses, services, tenants |
 | fixed-slots | appointments, blocks, clients, google, hours, messaging, owner-notices, push, team, wallet | appointments, clients, wallet, worker | appointment_services, appointments, client_ledger, client_packages, clients, fixed_slot_misses, fixed_slots, professionals, services, tenants |
@@ -76,20 +78,20 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 
 ## Fluxos que cruzam módulos
 
-- **Agendar**: `NewAppointmentSheet` → `appointments/actions.createAppointment` → `core.insertAppointment` (trava `blocks/core.lockTenant`, checa bloqueio/sobreposição) → `google/server.syncAppointmentSafe` → `messaging/booking-send.sendBookingMessage` → `BookingOverlay` (Órbita, cada etapa só fica verde quando o servidor responde).
+- **Agendar**: `NewAppointmentSheet` → `appointments/actions.createAppointment` → `core.insertAppointment` (trava `blocks/core.lockTenant`, checa bloqueio/sobreposição) → `google/server.syncAppointmentSafe` → `messaging/booking-send.sendBookingMessage` → `BookingOverlay` (Órbita).
 - **Mudança na agenda**: gravação em `appointments` com autor no `withTenant` → trigger → `appointment_events` → cartão (Histórico), sino e worker `agenda-changes` → push ([avisos-push.md](avisos-push.md)).
 - **Desfazer**: `recent-actions/undo.undoAction` → `setStatus`/`moveAppointment` ou `wallet/core.reversePayment` → Google e, só com a caixa marcada, WhatsApp ([ultimas-acoes.md](ultimas-acoes.md)).
 - **Lembrete**: worker (5 min) → `reminders/run.runReminders` → `core.sendReminders` (1º/2º aviso via `messaging/port`) → `nudge.sendNudges` → `no-reply.notifyNoReplies` (push à dona).
 - **Resposta da cliente**: Evolution → `api/whatsapp/webhook` (segredo na URL, `messaging/webhook-url`) → `messaging/inbound.handleInbound` → `replies.parseIntent` / IA `classify` + `ai-policy.planAiReply` → muda status do agendamento → push + sino (`notifications/core`).
-- **Avisos do dia**: worker (5 min) → `owner-notices/run` → `plan.dueNotices` (regra pura) → `core.runTenantNotices` (textos, frases do mês aprovadas e clima) → `push/webpush`; `owner_notices` garante uma vez por dia.
+- **Avisos do dia**: worker (5 min) → `owner-notices/run` → `plan.dueNotices` (regra pura) → `core.runTenantNotices` → `push/webpush`; `owner_notices` garante uma vez por dia.
 - **Frases do mês**: worker `notice-month` → `owner-notices/month-run` → `generate` (IA) → `platform_notice_months` → aviso ao dono → aprovação em `/admin/frases` → sorteio em `owner-notices/run`.
 - **Vagas**: `hours/slots` (expediente − agendamentos − bloqueios − eventos Google) → `ShareSheet`/`CustomSheet` → texto `share-text`.
-- **Retorno da cliente**: Concluir → `appointments/core.setStatus` grava `return_due_on` → `returns/ReturnPrompt` sugere dias/horários (`freeSlots`) → agendar normal; "Para chamar" em Clientes lista quem está no prazo.
-- **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push (`chamados/push.pushTicketNews`: resposta esperada só a quem abriu ou, sem autor, à dona; o resto à dona e a quem abriu).
-- **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp. Com `in_app`, a volta é só aviso com link e a resposta é no sistema (Painel → `TicketSheet`); o que chega pelo WhatsApp não é gravado.
+- **Retorno da cliente**: Concluir → `appointments/core.setStatus` grava `return_due_on` → `returns/ReturnPrompt` sugere dias/horários (`freeSlots`); "Para chamar" em Clientes lista quem está no prazo.
+- **Suporte**: salão abre chamado em Ajustes > Ajuda → `chamados/core.openTicket` → aviso ao dono (`notifyOwner`) → resposta em `/admin/suporte` (`chamados/admin-actions.answerTicket`) → push (`chamados/push.pushTicketNews`).
+- **Suporte pelo WhatsApp**: `bolha/handle` → `chamados/whatsapp` → aviso ao dono (`notifyTicket`) → `/admin/suporte` (`chamados/admin-write.teamWrite`) → fila `wa_status` → worker `support-ticket-outbox` → WhatsApp. Com `in_app`, a volta é só aviso com link e a resposta é no sistema (Painel → `TicketSheet`).
 - **Agente dos chamados**: falha de envio (`messaging/send-failures`) → worker `support-ticket-agent` → `chamados/agente` (`findings` → `diagnose` → `support_ticket_runs`) → aviso ao dono → aprovação em `/admin/suporte` (`decide`) → fila do chamado e, no reenvio, `appointments.booking_retry_at` → `send-reminders`.
-- **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` (código de uso único, 2 min) → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
-- **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar; recarrega só sem sheet/diálogo/campo em foco; depois, um toast.
+- **Login no app da loja**: `api/native-auth/start` (challenge) → Google no navegador do sistema → `finish` → `br.app.bubbly://auth` → `exchange` confere o segredo e abre a sessão na WebView.
+- **Atualização do app**: `AutoUpdate` compara `api/version` ao abrir/voltar; recarrega só sem folha ou campo em foco.
 
 ## Jobs do worker (pg-boss)
 
@@ -106,7 +108,7 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 | `payments-sync` | a cada 5 min | confere pagamentos do Mercado Pago e libera reserva vencida do link público |
 | `billing-sync` | a cada 15 min | confere assinaturas do Bubbly (`BILLING_ENABLED` ou `BILLING_CHECKOUT_ENABLED`) |
 | `account-closure` | de hora em hora | pós-cancelamento: só consulta, aviso e limpeza (só `BILLING_ENABLED`) |
-| `wa-alerts` | a cada 5 min | saldo de mensagens do WhatsApp pago pela Bubbly (só `gupshup`, com ou sem `BILLING_ENABLED`): push à dona aos 80% e quando para (`billing/wa-alerts`); precisa de push configurado no worker |
+| `wa-alerts` | a cada 5 min | saldo de mensagens do WhatsApp pago pela Bubbly (só `gupshup`, com ou sem `BILLING_ENABLED`): push à dona aos 80% e quando para (`billing/wa-alerts`) |
 | `package-nudges` | 10:00 BRT | aviso de saldo do pacote (só com a chave ligada) |
 | `whatsapp-meta-sync` | de hora em hora | confere modelos e quedas do WhatsApp oficial (só `WHATSAPP_META_ENABLED`) |
 | `whatsapp-gupshup-sync` | minuto 45 de cada hora | só com `WHATSAPP_GUPSHUP_ENABLED` (desligada, nem agenda): qualidade, modelos e conta banida de cada salão conectado (`messaging/gupshup-sync`); saldo da carteira abaixo de US$ 20 avisa o dono (`gupshup-watch`, no máximo 1 aviso a cada 24h) |
@@ -114,7 +116,7 @@ Varredura dos imports `@/features/*` (`api` = `app/api`). "Usa" = depende de; "U
 | `recurring-expenses` | 00:10 BRT | lança no mês atual as despesas fixas ativas que ainda não entraram (idempotente) |
 | `retention` | 04:15 BRT | apaga `access_log` > 200 dias, `messages` > 365, conversa da IA sem cadastro > 30 dias, `ai_runs` > 365, `admin_audit_log` > 365, `admin_step_up` > 7 dias, chamado resolvido > 365 dias (sem salão, 90), falha de envio > 30 dias, `whatsapp_gupshup_ids` > 90 dias |
 | `support-wa-watch` | a cada 5 min | número de suporte da Bubbly sem conexão: avisa o dono por ntfy e push (precisa `NTFY_TOPIC_URL` no worker) |
-| `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`); com o número fora do ar esperam na fila |
+| `support-ticket-outbox` | 1 min | avisos dos chamados pelo número de suporte (`chamados/outbox`) |
 | `support-ticket-agent` | 1 min | investiga chamados novos e guarda a sugestão para o dono (`chamados/agente/runs`); só com o agente ligado; precisa `ANTHROPIC_API_KEY` no worker |
 | `support-ticket-nudge` | de hora em hora, 9h às 20h BRT | lembrete ao chamado `in_app` em "Esperando você" há 24 h (`chamados/nudge`): mensagem, push e aviso na fila |
 | `support-ticket-close` | 10:00 BRT | encerra o chamado em "Esperando você" há 7 dias sem resposta, com aviso (sem `in_app`, mensagem dela no WhatsApp segura) |
