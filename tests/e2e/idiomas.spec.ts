@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { cookieIdioma, entrarComo } from "./idiomas-conta";
 
+/** Estas contas veem o Liquid Glass (a mesma lista da chave): na máquina do CI, sem placa de vídeo, ele trava os toques. */
+const semVidro = (page: import("@playwright/test").Page) => page.emulateMedia({ reducedMotion: "reduce", contrast: "more" });
+
 const login = async (page: import("@playwright/test").Page, lang: string) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -64,12 +67,15 @@ test.describe("celular em espanhol", () => {
 
 test("em Ajustes, trocar para inglês vale na hora e continua após recarregar", async ({ page, context }) => {
   await entrarComo(context, "e2e-idioma-ajustes");
+  test.slow();
+  await semVidro(page);
   await page.goto("/ajustes?aba=conta");
   const ingles = page.getByRole("radio", { name: "English" });
   // A linha vem pronta do servidor: um toque antes de a página responder se perde (máquina lenta do CI)
   await expect(async () => {
-    await page.getByRole("button", { name: /Idioma/ }).click({ timeout: 1000 });
-    await expect(ingles).toBeVisible({ timeout: 1000 });
+    // Com a folha já aberta o resto da tela some: tocar de novo só se ela não apareceu
+    if (!(await ingles.isVisible())) await page.getByRole("button", { name: /Idioma/ }).click({ timeout: 10_000 });
+    await expect(ingles).toBeVisible({ timeout: 3000 });
   }).toPass();
   await ingles.click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -130,6 +136,8 @@ for (const [lang, t] of [
   test(`menu e Ajustes em ${lang}, sem chave crua e sem rolagem lateral em 320 px`, async ({ page, context }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await entrarComo(context, `e2e-idioma-menu-${lang}`, { locale: lang });
+    test.slow();
+    await semVidro(page);
     const semRolagem = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await page.goto("/ajustes");
     await expect(page.getByRole("heading", { level: 1, name: t.titulo })).toBeVisible();
@@ -143,8 +151,8 @@ for (const [lang, t] of [
     const menu = page.getByRole("dialog", { name: /^Men[uú]$/ });
     // O avatar vem pronto do servidor: um toque antes de a página responder se perde
     await expect(async () => {
-      await page.getByRole("button", { name: t.abrir }).click({ timeout: 1000 });
-      await expect(menu).toBeVisible({ timeout: 1000 });
+      if (!(await menu.isVisible())) await page.getByRole("button", { name: t.abrir }).click({ timeout: 10_000 });
+      await expect(menu).toBeVisible({ timeout: 3000 });
     }).toPass();
     await expect(menu.getByRole("link", { name: t.equipe })).toBeVisible();
     await expect(menu).not.toContainText(/menu\.|Pendências|Serviços|Sair da conta/);
