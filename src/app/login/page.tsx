@@ -15,6 +15,7 @@ import { appleConfig } from "@/features/auth/apple";
 import { INVITE_COOKIE } from "@/features/team/invite";
 import { teamInvitePreview } from "@/features/team/invite-server";
 import { LaunchNotice } from "@/features/launch/LaunchNotice";
+import { CONTA_COOKIE } from "@/features/launch/conta-no-aparelho";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { GLASS_COOKIE, glassOnDevice } from "@/features/glass/aparelho";
 import { ClearOfflineCopy } from "@/features/offline/OfflineCopy";
@@ -73,7 +74,8 @@ async function Login({ searchParams }: Pick<PageProps<"/login">, "searchParams">
           <p className="text-center text-xs font-semibold text-muted [text-wrap:balance]">
             Ao entrar, você concorda com os Termos de uso e a Política de Privacidade.
           </p>
-          <LaunchNotice className="mt-2" iosStore={isIosStoreApp(userAgent)} />
+          {/* Só para quem ainda não tem conta: some no aparelho em que alguém já entrou e no convite da equipe */}
+          {jar.has(CONTA_COOKIE) || invite ? null : <LaunchNotice className="mt-2" iosStore={isIosStoreApp(userAgent)} />}
           <nav className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
             <BrowserOnly inApp={inApp}>
               <a href={SITE_URL} className="min-h-11 content-center">

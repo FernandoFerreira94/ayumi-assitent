@@ -74,7 +74,7 @@ ${planLines}
 Preços: ${plans.pending ? `${PRICE_PENDING_TEXT} Link: ${plans.signupUrl}` : "use só os valores acima."}
 
 # Teste grátis e como começar
-Grátis até 31/12, sem cartão. A partir de 1º de janeiro cada conta tem 7 dias de teste grátis e, depois, escolhe um plano para continuar. Começa pelo site ${plans.signupUrl}: cria a conta, cadastra os serviços e conecta o WhatsApp do salão.
+Cada conta nova tem 7 dias de teste grátis, sem cartão, e, depois, escolhe um plano para continuar. Começa pelo site ${plans.signupUrl}: cria a conta, cadastra os serviços e conecta o WhatsApp do salão.
 
 # Vídeos de demonstração
 Existem 3 vídeos curtos: Plano Simples, Agenda automática e Plano Empresa. Só são enviados quando a pessoa pede.

@@ -164,7 +164,7 @@ Com a chave ligada, o passo 8 de "Como opera" troca o Haiku de vendas pelo agent
 ## O que o bot faz
 
 - A conversa é de quem escreve primeiro. A Bubbly também inicia: o aviso de fim do teste (ver "Avisos ativos", desligado por padrão) e os avisos dos chamados (com `in_app`, só número e link). Tom leve e próximo, frases curtas, no máximo um emoji.
-- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, grátis até 31/12 e 7 dias de teste a partir de 01/01, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
+- Fala só da Bubbly, com base fixa (`knowledge.ts`): o que é, funções, planos, 7 dias de teste grátis, como começar, perguntas frequentes e o que o produto **não** faz (nota fiscal, maquininha, mensagem em massa, ligação).
 - Manda um dos 3 vídeos (Simples, Agenda automática, Empresa) **só quando a pessoa pede**. Sem URL de vídeo configurada, manda o link do site.
 - Quem fala é sempre a **Bubbly** ("eu sou a Bubbly 🫧"), nunca "Bolha" nem "assistente virtual", e sem ensinar `PARAR`. Regras do tom em `voice.ts`, usadas pelas duas IAs; `brandName` troca o nome no envio, por garantia. Perguntou "tudo bem?": responde e pergunta de volta. Só diz que é atendimento automático se perguntarem.
 - Não ouve áudio nem vê imagem: pede para escrever.

@@ -5,7 +5,7 @@ import { IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { useIosStoreApp, useNativeShell, useSettled } from "@/features/install/useNativeShell";
 import { formatBRL } from "@/lib/dates";
 import { chargeDay } from "../pay-state";
-import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, getPlan, LAUNCH_FREE, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
+import { AUTO_AGENDA_AVAILABLE, autoAgendaPriceCents, getPlan, PLANS, priceCents, type BillingInterval, type PlanId } from "../plans";
 import type { PlanView } from "../view";
 import { PlanCard } from "./PlanCard";
 import { PlanDetailSheet, type PlanAction, type PlanKey } from "./PlanDetailSheet";
@@ -125,7 +125,7 @@ function PlanList({ view, checkoutOpen, chargeOn }: { view: PlanView; checkoutOp
           <span className="text-sm font-semibold text-muted">Você está no</span>
           <span className="flex items-center justify-between gap-3">
             <b className="text-2xl">{emp ? "Empresa" : "Individual"}</b>
-            <span className={`${chip} bg-ok-bg text-ok`}>{LAUNCH_FREE ? "Grátis até 31/12" : "Sem cobrança"}</span>
+            <span className={`${chip} bg-ok-bg text-ok`}>Sem cobrança</span>
           </span>
           <p className="text-sm font-semibold text-muted">
             {emp ? "Até 10 profissionais na equipe." : "Para uma profissional."} Tudo liberado, sem cartão.

@@ -33,7 +33,7 @@ function priceTable(data) {
 
 /**
  * @param {string} html
- * @param {{ launchFree: boolean, extraProfessionalCents: number,
+ * @param {{ extraProfessionalCents: number,
  *   plans: { id: string, name: string, available: boolean, monthCents: number, yearCents: number,
  *     autoAgenda: { monthCents: number, yearCents: number } }[],
  *   packs: { messages: number, cents: number }[] }} data
@@ -61,12 +61,6 @@ export function applyPlans(html, data) {
     return plan.available
       ? `<a${clean} href="${base}&amp;plano=${id}&amp;ia=0&amp;periodo=m">Contratar</a>`
       : `<a${clean} aria-disabled="true" tabindex="-1">Em breve</a>`;
-  });
-
-  // Texto que só vale no lançamento grátis.
-  out = out.replace(/<[a-z0-9]+\b[^>]*\bdata-launch-free\b[^>]*>/g, (tag) => {
-    const clean = tag.replace(/\shidden(?=[\s>])/, "");
-    return data.launchFree ? clean : clean.replace(/>$/, " hidden>");
   });
 
   const individual = data.plans.find((p) => p.id === "individual");

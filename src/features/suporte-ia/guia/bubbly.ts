@@ -1,5 +1,4 @@
 import { APP_STORE_LIVE } from "@/features/install/store";
-import { LAUNCH_NOTICE } from "@/features/launch/launch";
 import type { Ficha } from "./tipos";
 
 /**
@@ -70,18 +69,18 @@ export const bubbly: readonly Ficha[] = [
   },
   {
     id: "teste-gratis",
-    titulo: "Período grátis e teste de 7 dias",
-    resumo: "Até quando o uso é grátis e como funciona o teste.",
+    titulo: "Teste grátis de 7 dias",
+    resumo: "Como funciona o teste grátis.",
     quem: "todos",
     plano: "todos",
     telas: [],
     busca: [],
     passos: [
-      LAUNCH_NOTICE.text,
+      "Cada conta nova tem 7 dias de teste grátis a partir do cadastro, sem cartão. Depois, escolhe um plano para continuar.",
       "Para começar, crie a conta pelo site ou pela tela de entrada, cadastre os serviços e conecte o WhatsApp do estabelecimento.",
     ],
     duvidas: [
-      { p: "Preciso de cartão para testar?", r: "No período grátis não: o uso é liberado, sem cartão." },
+      { p: "Preciso de cartão para testar?", r: "Não. Os 7 dias de teste são sem cartão." },
     ],
     fonte: "assinatura.md",
   },
@@ -102,7 +101,7 @@ export const bubbly: readonly Ficha[] = [
     ],
     duvidas: [
       { p: "Quero cancelar ou pedir reembolso.", r: "Isso é tratado com a equipe do Bubbly. Encaminhe para o atendimento por pessoa; não prometa prazo nem valor." },
-      { p: "Estou no período grátis.", r: `Em “Meu plano” aparece a etiqueta “${LAUNCH_NOTICE.title}” e o uso está liberado, sem cartão.` },
+      { p: "Estou no teste grátis.", r: "O uso fica liberado até o fim do teste, sem cartão. Em “Meu plano” dá para ver até quando ele vai." },
     ],
     fonte: "assinatura.md",
   },

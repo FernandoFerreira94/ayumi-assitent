@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_AGENDA_AVAILABLE,
   EXTRA_PROFESSIONAL_CENTS,
-  LAUNCH_FREE,
   PACKS,
   PIX_DISCOUNT_PERCENT,
   PLANS,
@@ -33,12 +32,11 @@ describe("plans.json", () => {
     expect(autoAgendaFor("empresa_7_10")).toEqual({ monthCents: 30490, yearCents: 304900 });
   });
 
-  it("só o Individual à venda no lançamento (Empresa fora), lançamento grátis", () => {
+  it("só o Individual à venda no lançamento (Empresa fora)", () => {
     expect(PLANS.filter((p) => p.sellable).map((p) => p.id)).toEqual(["individual"]);
     expect(PLANS.filter((p) => p.available).map((p) => p.id)).toEqual(["individual"]);
     // Agenda automática ainda não existe no app: fica "Em breve" (prancha meu plano e pacotes)
     expect(AUTO_AGENDA_AVAILABLE).toBe(false);
-    expect(LAUNCH_FREE).toBe(true);
   });
 
   it("anual = 10x mensal em todos os planos", () => {

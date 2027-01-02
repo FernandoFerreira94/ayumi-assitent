@@ -1,16 +1,14 @@
 /**
- * Lançamento grátis: uma verdade só para o texto do aviso e para a regra de fundadora.
+ * Teste grátis: uma verdade só para o texto do aviso do login, e a regra de fundadora.
  *
- * Grátis até 31/12/2026 e, a partir de 01/01/2027, 7 dias de teste antes do plano (decisão do Fernando, 09/12/2026, e 7 dias desde 17/12/2026;
- * a promessa de preço de fundadora saiu do aviso). A data de cobrança, quando houver, entra em
- * `BILLING_STARTS_AT` (ISO, horário de Brasília), o aviso passa a mostrar a data e quem já tinha
- * estúdio antes dela fica como fundadora.
+ * Desde 01/01/2027 cada conta nova tem 7 dias de teste antes do plano. A data de cobrança, quando houver, entra em
+ * `BILLING_STARTS_AT` (ISO, horário de Brasília), e quem já tinha estúdio antes dela fica como fundadora.
  */
 export const BILLING_STARTS_AT: string | null = null;
 
 export const LAUNCH_NOTICE = {
-  title: "Grátis até 31/12",
-  text: "Até 31 de dezembro o Bubbly é grátis, sem cartão. A partir de 1º de janeiro você tem 7 dias de teste grátis e, depois deles, escolhe um plano para continuar.",
+  title: "7 dias grátis",
+  text: "Crie sua conta e teste por 7 dias, sem cartão. Depois, escolha um plano para continuar.",
 } as const;
 
 /**

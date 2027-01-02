@@ -61,11 +61,11 @@ const active: PlanView = {
 const payLinks = () => screen.queryAllByRole("link").filter((l) => l.getAttribute("href")?.startsWith("/assinar"));
 
 describe("Meu plano (variação A)", () => {
-  it("cobrança desligada no Individual: plano, grátis até 31/12 e a lista com o seu plano marcado", () => {
+  it("cobrança desligada no Individual: plano, sem cobrança e a lista com o seu plano marcado", () => {
     render(<MyPlan serverNow={NOW} view={off} />);
     const now = screen.getByRole("region", { name: "Seu plano agora" });
     expect(within(now).getByText("Individual")).toBeInTheDocument();
-    expect(within(now).getByText("Grátis até 31/12")).toBeInTheDocument();
+    expect(within(now).getByText("Sem cobrança")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Individual, seu plano. Ver detalhes" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Empresa. Ver detalhes" })).toHaveTextContent("a partir de");
     expect(screen.getByRole("button", { name: "Agenda automática. Ver detalhes" })).toHaveTextContent("Em breve");

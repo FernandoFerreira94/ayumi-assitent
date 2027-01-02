@@ -128,7 +128,7 @@ describe("Safari no iPhone e PWA: igual a antes", () => {
     );
     expect(screen.getByText("Bubbly Individual")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Assinar" })).toHaveAttribute("href", "/assinar");
-    expect(screen.getByRole("note")).toHaveTextContent("Grátis até 31/12");
+    expect(screen.getByRole("note")).toHaveTextContent("7 dias grátis");
   });
 
   it("escolha de vaga com cobrança ainda leva ao pagamento", () => {

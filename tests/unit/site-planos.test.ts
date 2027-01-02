@@ -148,12 +148,4 @@ describe("applyPlans", () => {
     expect(out).toContain('"price":"49.90"');
   });
 
-  it("esconde o que é só do lançamento quando launchFree é false", () => {
-    const off = applyPlans(read("index.html"), { ...plans, launchFree: false });
-    const tags = off.match(/<[^>]*data-launch-free[^>]*>/g) ?? [];
-    expect(tags.length).toBeGreaterThan(0);
-    for (const t of tags) expect(t).toMatch(/\shidden[\s>]/);
-    const on = read("index.html").match(/<[^>]*data-launch-free[^>]*>/g) ?? [];
-    for (const t of on) expect(t).not.toMatch(/\shidden[\s>]/);
-  });
 });

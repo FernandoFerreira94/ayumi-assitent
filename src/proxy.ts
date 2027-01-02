@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { canonicalRedirect } from "@/lib/canonical-host";
 import { SITE_PLAN_COOKIE, SITE_PLAN_MAX_AGE, encodeSiteChoice, parseSiteChoice } from "@/features/billing/site-choice";
+import { CONTA_COOKIE, CONTA_MAX_AGE } from "@/features/launch/conta-no-aparelho";
 import { SEG_COOKIE, SEG_MAX_AGE, isDeviceSegment, segCookieDomain } from "@/lib/segment-device";
 
 // Checagem otimista (só olha o cookie). A validação real é feita no servidor por requireSession().
@@ -26,6 +27,10 @@ export function proxy(request: NextRequest) {
     return res;
   }
   const res = route(request);
+  // Aparelho em que uma conta já entrou: o login não oferece mais o teste grátis. Sessão vencida também conta
+  if (getSessionCookie(request) && !request.cookies.has(CONTA_COOKIE)) {
+    res.cookies.set(CONTA_COOKIE, "1", { path: "/", maxAge: CONTA_MAX_AGE, sameSite: "lax", httpOnly: true });
+  }
   // ?seg=barbearia|salao (links do site): o aparelho lembra, e o login e o ícone seguem o segmento
   const seg = request.nextUrl.searchParams.get("seg");
   if (isDeviceSegment(seg)) {

@@ -18,8 +18,9 @@ describe("isFounder", () => {
 });
 
 describe("LAUNCH_NOTICE", () => {
-  it("diz até quando é grátis e o teste depois, sem valor", () => {
-    expect(LAUNCH_NOTICE.text).toContain("7 dias de teste grátis");
+  it("diz os 7 dias grátis, sem data de lançamento nem valor", () => {
+    expect(LAUNCH_NOTICE.title).toBe("7 dias grátis");
+    expect(LAUNCH_NOTICE.text).not.toMatch(/dezembro|31\/12/);
     expect(LAUNCH_NOTICE.text).not.toMatch(/R\$\s?\d/);
   });
 });
