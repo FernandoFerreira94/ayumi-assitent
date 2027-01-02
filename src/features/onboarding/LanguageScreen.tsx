@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { notify } from "@/components/feedback/toast";
 import { saveLocale } from "@/i18n/actions";
+import { ensureShown } from "@/i18n/ensureShown";
 import { DEFAULT_LOCALE, suggestLocale, type Locale } from "@/i18n/locales";
 import { LanguageList } from "@/i18n/ui/LanguageList";
 import { TEXTOS } from "@/i18n/ui/textos";
@@ -25,6 +26,7 @@ export function LanguageScreen({ saved, onDone }: { saved: Locale | null; onDone
     setBusy(false);
     if (!res?.ok) return notify.error(res ? res.code : "NETWORK", () => void confirm());
     onDone();
+    ensureShown(value);
   }
 
   return (

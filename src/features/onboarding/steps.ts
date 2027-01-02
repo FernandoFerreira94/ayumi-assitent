@@ -4,6 +4,7 @@
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
 import { isInAppBrowser, type InstallPlatform } from "@/features/install/platform";
+import { ptEntrada, type Traduz } from "@/i18n/entrada-pt";
 import { storeFor } from "@/features/install/store";
 
 export type EntryStep =
@@ -183,35 +184,37 @@ export type EntryResults = {
 
 export type SummaryRow = { key: "push" | "calendar" | "location" | "lock"; label: string; status: string; ok: boolean };
 
-export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRow[] {
-  const push =
-    facts.push === "on" || results.push === "on" ? "Ligados" : results.push === "denied" ? "Bloqueados" : "Pulados";
+export function summaryRows(results: EntryResults, facts: EntryFacts, t: Traduz = ptEntrada): SummaryRow[] {
+  const pushOn = facts.push === "on" || results.push === "on";
+  const push = t(pushOn ? "resumo.ligados" : results.push === "denied" ? "resumo.bloqueados" : "resumo.pulados");
   const googleOn = facts.googleConnected || results.calendar === "google";
-  const calendar = googleOn
-    ? "Conectado"
-    : results.calendar === "iphone"
-      ? "Calendário do iPhone"
-      : results.calendar === "bubbly"
-        ? "Só a do Bubbly"
-        : "Pulada";
+  const calendar = t(
+    googleOn
+      ? "resumo.conectado"
+      : results.calendar === "iphone"
+        ? "resumo.calendarioIphone"
+        : results.calendar === "bubbly"
+          ? "resumo.soBubbly"
+          : "resumo.pulada",
+  );
   const locationOn = facts.locationOn || results.location === "on";
   // A linha do bloqueio só para quem viu a opção
   const lock: SummaryRow[] =
     results.lock === "on" || facts.lock === "ask"
-      ? [{ key: "lock", label: "Bloqueio", status: results.lock === "on" ? "Ligado" : "Pulado", ok: results.lock === "on" }]
+      ? [{ key: "lock", label: t("resumo.bloqueio"), status: t(results.lock === "on" ? "resumo.ligado" : "resumo.pulado"), ok: results.lock === "on" }]
       : [];
   return [
-    { key: "push", label: "Avisos", status: push, ok: push === "Ligados" },
+    { key: "push", label: t("resumo.avisos"), status: push, ok: pushOn },
     {
       key: "calendar",
-      label: googleOn ? "Google Agenda" : "Agenda",
+      label: t(googleOn ? "resumo.google" : "resumo.agenda"),
       status: calendar,
       ok: googleOn || results.calendar === "iphone" || results.calendar === "bubbly",
     },
     {
       key: "location",
-      label: "Localização",
-      status: locationOn ? "Ligada" : results.location === "denied" ? "Bloqueada" : "Pulada",
+      label: t("resumo.localizacao"),
+      status: t(locationOn ? "resumo.ligada" : results.location === "denied" ? "resumo.bloqueada" : "resumo.pulada"),
       ok: locationOn,
     },
     ...lock,

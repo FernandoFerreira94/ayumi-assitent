@@ -5,6 +5,7 @@ import { notify } from "@/components/feedback/toast";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
 import { Drawer } from "@/components/ui/Gaveta";
 import { saveLocale } from "../actions";
+import { ensureShown } from "../ensureShown";
 import type { Locale } from "../locales";
 import { LanguageList } from "./LanguageList";
 import { TEXTOS } from "./textos";
@@ -30,6 +31,7 @@ export function LanguageSheet({
     if (!res?.ok) return notify.error(res ? res.code : "NETWORK", () => void pick(locale));
     onOpenChange(false);
     notify.success(TEXTOS[locale].salvo);
+    ensureShown(locale);
   }
 
   return (

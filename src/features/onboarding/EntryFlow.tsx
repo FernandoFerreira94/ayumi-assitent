@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { segmentOf, writeSegCookie } from "@/lib/segment-device";
@@ -26,7 +27,6 @@ import { isNativeShell } from "@/features/install/platform";
 import { nativePushPlatform } from "@/features/native/push";
 import { lockPlugin, type LockStatus } from "@/features/native/lock";
 import { useHasWidget } from "@/features/native/use-has-widget";
-import { WIDGET_PITCH, WIDGET_STEPS, WIDGET_TITLE } from "@/features/native/widget-hint";
 import { LockScreen } from "./LockScreen";
 import { locationGranted } from "@/features/owner-notices/device-location";
 import { enableDeviceLocation } from "@/features/owner-notices/enable-location";
@@ -84,8 +84,8 @@ function useInstallHow(): InstallHow | null {
 function usePhoneWord() {
   return useSyncExternalStore(
     noop,
-    () => (detectPlatform(navigator.userAgent, navigator.maxTouchPoints) === "ios" ? "iPhone" : "celular"),
-    () => "celular",
+    () => (detectPlatform(navigator.userAgent, navigator.maxTouchPoints) === "ios" ? "iPhone" : ""),
+    () => "",
   );
 }
 
@@ -186,7 +186,8 @@ export function EntryFlow({
   savedLocale?: Locale | null;
 }) {
   const router = useRouter();
-  const phone = usePhoneWord();
+  const t = useTranslations("entrada");
+  const phone = usePhoneWord() || t("celular");
   const push = usePushFact(publicKey);
   const lock = useLockFact();
   const [step, setStep] = useState<EntryStep>(startAt);
@@ -399,8 +400,8 @@ export function EntryFlow({
           <DoneScreen
             firstName={greetName}
             salonName={salonName}
-            hours={describeHours(week)}
-            rows={summaryRows(results, facts)}
+            hours={describeHours(week, t)}
+            rows={summaryRows(results, facts, t)}
             messagesOn={activeSummary(messages).on}
             whatsappOn={whatsappOn}
             onGo={async () => {
@@ -432,26 +433,25 @@ function MessagesScreen({
   onBack?: () => void;
   onDone: () => void;
 }) {
+  const t = useTranslations("entrada");
   // A central começa fechada: ela já abre folhas, então abre na própria tela (não em outra folha)
   const [open, setOpen] = useState(false);
   return (
     <EntryScreen
       step="messages"
       humor="happy"
-      title="Já escrevi as mensagens."
+      title={t("mensagens.titulo")}
       how={
-        <p>
-          Elas só saem depois que você conectar o WhatsApp, em Ajustes. Você pode mudar o texto ou desligar qualquer uma.
-        </p>
+        <p>{t("mensagens.como")}</p>
       }
       onSkip={onDone}
       onBack={onBack}
-      actions={<PrimaryButton onClick={onDone}>Continuar</PrimaryButton>}
+      actions={<PrimaryButton onClick={onDone}>{t("continuar")}</PrimaryButton>}
     >
       {open ? (
         <MessagesCenter compact settings={settings} salonName={salonName} address={address} />
       ) : (
-        <ul aria-label="Mensagens" className="grid gap-1">
+        <ul aria-label={t("mensagens.lista")} className="grid gap-1">
           {MESSAGE_GROUPS.flatMap((g) =>
             g.keys.map((key) => (
               <SummaryItem
@@ -459,7 +459,7 @@ function MessagesScreen({
                 icon={g.icon}
                 tint={g.tint}
                 label={MESSAGE_NAME[key]}
-                status={isOn(key, settings) ? "Ativa" : "Desligada"}
+                status={t(isOn(key, settings) ? "mensagens.ativa" : "mensagens.desligada")}
                 ok={isOn(key, settings)}
               />
             )),
@@ -467,7 +467,7 @@ function MessagesScreen({
         </ul>
       )}
       <LinkButton aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        {open ? "Esconder mensagens" : "Ver e editar mensagens"}
+        {t(open ? "mensagens.esconder" : "mensagens.ver")}
       </LinkButton>
     </EntryScreen>
   );
@@ -475,6 +475,7 @@ function MessagesScreen({
 
 /** Trazer os clientes dela: nada vem marcado, e "Agora não" não trava (fica registrado como recusado). */
 function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBack?: () => void; onDone: () => void }) {
+  const t = useTranslations("entrada");
   const [picking, setPicking] = useState(false);
 
   function skip() {
@@ -489,8 +490,8 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
       dots={CONTACTS_DOTS}
       onBack={onBack}
       humor="curioso"
-      title="Quer trazer seus clientes?"
-      how={<p>Você escolhe quais contatos do seu celular ou do Google entram no {salonName}. Assim fica fácil agendar.</p>}
+      title={t("contatos.titulo")}
+      how={<p>{t("contatos.como", { salao: salonName })}</p>}
     >
       <BringClientsCard mode="entry" onPick={() => setPicking(true)} onSkip={skip} />
       <ImportSheet preselect={false} trigger={false} open={picking} onOpenChange={setPicking} onImported={onDone} />
@@ -499,31 +500,32 @@ function ContactsScreen({ salonName, onBack, onDone }: { salonName: string; onBa
 }
 
 /** O que o Bubbly faz: uma frase para cada parte do app. */
-const INTRO: { title: string; text: string; icon: IconName; tint: Tint }[] = [
-  { title: "Agenda", text: "Marque em 3 toques. Eu aviso, lembro e peço a confirmação do cliente.", icon: "calendar", tint: "lavender" },
-  { title: "Clientes", text: "Cada um com telefone, histórico e o que costuma fazer.", icon: "users", tint: "orange" },
-  { title: "Vagas", text: "Os horários livres da semana, prontos para oferecer.", icon: "sparkles", tint: "blue" },
-  { title: "Financeiro", text: "O que entrou, o que saiu e o que ainda vai entrar.", icon: "wallet", tint: "green" },
-];
+const INTRO = [
+  { key: "agenda", icon: "calendar", tint: "lavender" },
+  { key: "clientes", icon: "users", tint: "orange" },
+  { key: "vagas", icon: "sparkles", tint: "blue" },
+  { key: "financeiro", icon: "wallet", tint: "green" },
+] as const;
 
 /** "O que eu faço por você": as quatro partes do app numa lista só. */
 function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => void }) {
+  const t = useTranslations("entrada");
   return (
     <EntryScreen
       step="intro"
       humor="orgulho"
-      title="O que eu faço por você."
+      title={t("intro.titulo")}
       onSkip={onDone}
       onBack={onBack}
-      actions={<PrimaryButton onClick={onDone}>Continuar</PrimaryButton>}
+      actions={<PrimaryButton onClick={onDone}>{t("continuar")}</PrimaryButton>}
     >
       <ul className="grid gap-4">
         {INTRO.map((p) => (
-          <li key={p.title} className="flex items-center gap-3">
+          <li key={p.key} className="flex items-center gap-3">
             <IconTile name={p.icon} tint={p.tint} size="lg" />
             <span className="grid gap-0.5">
-              <b className="text-base">{p.title}</b>
-              <span className="text-sm font-semibold leading-snug text-muted">{p.text}</span>
+              <b className="text-base">{t(`intro.${p.key}`)}</b>
+              <span className="text-sm font-semibold leading-snug text-muted">{t(`intro.${p.key}Texto`)}</span>
             </span>
           </li>
         ))}
@@ -538,6 +540,7 @@ function IntroScreen({ onBack, onDone }: { onBack?: () => void; onDone: () => vo
  * Instagram (PR seguinte), com os passos na tela.
  */
 function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () => void; onDone: () => void }) {
+  const t = useTranslations("entrada");
   const install = useInstall();
   const [copied, setCopied] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -546,11 +549,13 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
   const appStore = how === "app-store";
   const widget = how === "widget";
   const widgetIcons = ["phone", "plus", "calendar"] as const;
-  const steps: [string, IconName][] = widget ? WIDGET_STEPS.map((label, i) => [label, widgetIcons[i]!]) : [
-    ["Toque nos três pontinhos (⋯) no canto da tela", "external"],
-    ["Escolha “Abrir no navegador”", "external"],
-    ["Entre de novo e instale pelo navegador", "phone"],
-  ];
+  const steps: [string, IconName][] = widget
+    ? widgetIcons.map((icon, i) => [t(`widget.passo${i + 1}`), icon])
+    : [
+        [t("instalar.menu"), "external"],
+        [t("instalar.abrirNavegador"), "external"],
+        [t("instalar.entreDeNovo"), "phone"],
+      ];
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(window.location.origin);
@@ -564,43 +569,43 @@ function InstallScreen({ how, onBack, onDone }: { how: InstallHow; onBack?: () =
       step="install"
       pose={inApp || widget ? "senta" : "cena"}
       humor="happy"
-      texto={android ? WIDGET_PITCH : undefined}
-      title={
+      texto={android ? t("widget.chamada") : undefined}
+      title={t(
         widget
-          ? WIDGET_TITLE
+          ? "widget.titulo"
           : inApp
-          ? "Abra no navegador para instalar"
-          : android
-            ? "Baixe o Bubbly na Play Store"
-            : appStore
-              ? "Baixe o Bubbly na App Store"
-              : WIDGET_TITLE
-      }
+            ? "instalar.abraTitulo"
+            : android
+              ? "instalar.play"
+              : appStore
+                ? "instalar.appStore"
+                : "widget.titulo",
+      )}
       how={
         inApp ? (
-          <p>Você abriu por dentro de outro app, e ele não instala. Abra no navegador do celular e siga os passos.</p>
+          <p>{t("instalar.como")}</p>
         ) : undefined
       }
       onSkip={onDone}
       onBack={onBack}
-      skipLabel="Fazer depois"
+      skipLabel={t("instalar.depois")}
       actions={
         widget ? (
-          <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
+          <PrimaryButton onClick={onDone}>{t("continuar")}</PrimaryButton>
         ) : inApp ? (
           <>
-            <PrimaryButton onClick={() => void copyLink()}>{copied ? "Link copiado" : "Copiar o link do Bubbly"}</PrimaryButton>
-            <LinkButton onClick={onDone}>Continuar</LinkButton>
+            <PrimaryButton onClick={() => void copyLink()}>{t(copied ? "instalar.copiado" : "instalar.copiar")}</PrimaryButton>
+            <LinkButton onClick={onDone}>{t("continuar")}</LinkButton>
           </>
         ) : android || appStore ? (
           <>
             {appStore ? <AppStoreBadge height={62} className="mx-auto" /> : <PlayBadge width={240} className="mx-auto" />}
-            <LinkButton onClick={onDone}>Continuar</LinkButton>
+            <LinkButton onClick={onDone}>{t("continuar")}</LinkButton>
           </>
         ) : (
           <>
-            <PrimaryButton onClick={() => setSheet(true)}>Ver como instalar</PrimaryButton>
-            <LinkButton onClick={onDone}>Continuar</LinkButton>
+            <PrimaryButton onClick={() => setSheet(true)}>{t("instalar.ver")}</PrimaryButton>
+            <LinkButton onClick={onDone}>{t("continuar")}</LinkButton>
           </>
         )
       }
@@ -634,6 +639,7 @@ function PushScreen({
   onBack?: () => void;
   onDone: (from: EntryStep, patch?: Partial<EntryResults>, over?: Partial<EntryFacts>) => void;
 }) {
+  const t = useTranslations("entrada");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
   const denied = push === "denied" || refused;
@@ -653,15 +659,12 @@ function PushScreen({
       step="push"
       pose="cena"
       humor={denied ? "worried" : "alert"}
-      title="Aviso quando o cliente responder?"
-      texto="Confirmou, pediu para remarcar ou marcou um horário."
+      title={t("avisos.titulo")}
+      texto={t("avisos.texto")}
       how={
         <>
-          <p>
-            Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes do
-            primeiro cliente.
-          </p>
-          <p>Você muda isso quando quiser em Ajustes.</p>
+          <p>{t("avisos.como1")}</p>
+          <p>{t("avisos.como2")}</p>
         </>
       }
       onSkip={skip}
@@ -670,18 +673,17 @@ function PushScreen({
         denied ? (
           <>
             <Note tone="wait">
-              Avisos desligados. Você ainda vê tudo no sino do app. Para ligar depois: Ajustes do {phone} › Notificações
-              › Bubbly
+              {t("avisos.desligados", { aparelho: phone })}
             </Note>
-            <PrimaryButton onClick={skip}>Continuar</PrimaryButton>
+            <PrimaryButton onClick={skip}>{t("continuar")}</PrimaryButton>
           </>
         ) : (
           <>
             <PrimaryButton onClick={() => void enable()} busy={busy}>
               <Icon name="bell" size={22} />
-              Ativar avisos
+              {t("avisos.ativar")}
             </PrimaryButton>
-            <LinkButton onClick={skip}>Agora não</LinkButton>
+            <LinkButton onClick={skip}>{t("agoraNao")}</LinkButton>
           </>
         )
       }
@@ -702,6 +704,7 @@ function CalendarScreen({
   onSkip: () => void;
   onOnlyBubbly: () => void;
 }) {
+  const t = useTranslations("entrada");
   const [busy, setBusy] = useState(false);
 
   async function connect() {
@@ -733,13 +736,10 @@ function CalendarScreen({
       step="calendar"
       pose="cena"
       humor="curioso"
-      title="Juntar com a agenda do celular?"
-      texto="É opcional. O Bubbly já tem agenda própria."
+      title={t("agendaCel.titulo")}
+      texto={t("agendaCel.texto")}
       how={
-        <p>
-          É opcional: o Bubbly já tem agenda própria. Juntando, seus horários vão para o Google Agenda e o que já está
-          marcado lá fica bloqueado aqui.
-        </p>
+        <p>{t("agendaCel.como")}</p>
       }
       onBack={onBack}
       onSkip={onSkip}
@@ -747,20 +747,19 @@ function CalendarScreen({
         failed ? (
           <>
             <Note>
-              Google não conectado. Tudo bem: a agenda do Bubbly funciona sozinha, e dá para conectar em Ajustes ›
-              Calendários.
+              {t("agendaCel.falhou")}
             </Note>
-            <PrimaryButton onClick={onOnlyBubbly}>Usar só a agenda do Bubbly</PrimaryButton>
-            <LinkButton onClick={onIphone}>Uso o Calendário do iPhone</LinkButton>
+            <PrimaryButton onClick={onOnlyBubbly}>{t("agendaCel.soBubbly")}</PrimaryButton>
+            <LinkButton onClick={onIphone}>{t("agendaCel.iphone")}</LinkButton>
           </>
         ) : (
           <>
             <PrimaryButton onClick={() => void connect()} busy={busy}>
               <Icon name="google" size={20} />
-              Conectar Google Agenda
+              {t("agendaCel.google")}
             </PrimaryButton>
-            <SecondaryButton onClick={onOnlyBubbly}>Usar só a agenda do Bubbly</SecondaryButton>
-            <LinkButton onClick={onIphone}>Uso o Calendário do iPhone</LinkButton>
+            <SecondaryButton onClick={onOnlyBubbly}>{t("agendaCel.soBubbly")}</SecondaryButton>
+            <LinkButton onClick={onIphone}>{t("agendaCel.iphone")}</LinkButton>
           </>
         )
       }
@@ -770,20 +769,18 @@ function CalendarScreen({
 
 /** Passo a passo do Calendário do iPhone: o mesmo cartão de Ajustes › Calendários, sem sair da entrada. */
 function IphoneScreen({ card, onBack, onDone }: { card: ReactNode; onBack: () => void; onDone: () => void }) {
+  const t = useTranslations("entrada");
   return (
     <EntryScreen
       step="calendar"
       humor="curioso"
-      title="Calendário do iPhone"
+      title={t("iphone.titulo")}
       onBack={onBack}
       how={
-        <p>
-          Siga o passo a passo para ver seus agendamentos no app Calendário. Dá para fazer agora ou depois, em Ajustes
-          › Calendários.
-        </p>
+        <p>{t("iphone.como")}</p>
       }
       actions={
-        <PrimaryButton onClick={onDone}>Continuar</PrimaryButton>
+        <PrimaryButton onClick={onDone}>{t("continuar")}</PrimaryButton>
       }
     >
       <div className="grid w-full gap-3">{card}</div>
@@ -800,6 +797,7 @@ function LocationScreen({
   onBack?: () => void;
   onDone: (r: "on" | "denied" | "skipped") => void;
 }) {
+  const t = useTranslations("entrada");
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
 
@@ -810,7 +808,7 @@ function LocationScreen({
     if (res.ok) return onDone("on");
     if (res.reason === "denied") return setRefused(true);
     if (res.reason === "unavailable")
-      return notify.problem("Não deu para achar a localização", "Tente de novo perto de uma janela.");
+      return notify.problem(t("local.falhou"), t("local.falhouTexto"));
     notify.error(res.code, () => void enable());
   }
 
@@ -821,15 +819,12 @@ function LocationScreen({
       pose="cena"
       humor={refused ? "worried" : "neutral"}
       clima="rain"
-      title="Quer saber se vai chover?"
-      texto="Uso só a sua cidade."
+      title={t("local.titulo")}
+      texto={t("local.texto")}
       how={
         <>
-          <p>
-            Com sua cidade, a Bolha muda de roupa conforme o clima e coloca a previsão nos avisos de folga. Usamos só a
-            cidade, não seguimos você.
-          </p>
-          <p>Você muda isso quando quiser em Ajustes › Notificações.</p>
+          <p>{t("local.como1")}</p>
+          <p>{t("local.como2")}</p>
         </>
       }
       onSkip={skip}
@@ -838,18 +833,17 @@ function LocationScreen({
         refused ? (
           <>
             <Note tone="wait">
-              Localização desligada. Para ligar depois: Ajustes do {phone} › Privacidade › Serviços de Localização, e
-              Ajustes › Notificações no Bubbly.
+              {t("local.desligada", { aparelho: phone })}
             </Note>
-            <PrimaryButton onClick={skip}>Continuar</PrimaryButton>
+            <PrimaryButton onClick={skip}>{t("continuar")}</PrimaryButton>
           </>
         ) : (
           <>
             <PrimaryButton onClick={() => void enable()} busy={busy}>
               <Icon name="map" size={22} />
-              Usar minha localização
+              {t("local.usar")}
             </PrimaryButton>
-            <LinkButton onClick={skip}>Agora não</LinkButton>
+            <LinkButton onClick={skip}>{t("agoraNao")}</LinkButton>
           </>
         )
       }
@@ -874,6 +868,7 @@ function DoneScreen({
   whatsappOn: boolean;
   onGo: () => Promise<unknown>;
 }) {
+  const t = useTranslations("entrada");
   const [busy, setBusy] = useState(false);
   // Marca a entrada como feita ao chegar aqui: sair do app antes de tocar no botão não repete as telas
   useEffect(() => {
@@ -885,12 +880,12 @@ function DoneScreen({
     location: ["map", "teal"],
     lock: ["lock", "lavender"],
   } as const satisfies Record<string, [IconName, Tint]>;
-  const salonLabel = salonName.trim() || "Salvo";
+  const salonLabel = salonName.trim() || t("pronto.salvo");
   return (
     <EntryScreen
       step="done"
       humor="estrela"
-      title={firstName ? `Tudo pronto, ${firstName}!` : "Tudo pronto!"}
+      title={firstName ? t("pronto.titulo", { nome: firstName }) : t("pronto.tituloSem")}
       actions={
         <PrimaryButton
           busy={busy}
@@ -900,27 +895,27 @@ function DoneScreen({
             setBusy(false);
           }}
         >
-          Começar a usar
+          {t("pronto.comecar")}
         </PrimaryButton>
       }
     >
       <ul className="grid w-full gap-1">
-        <SummaryItem icon="scissors" tint="pink" label="Estabelecimento" status={salonLabel} ok />
-        <SummaryItem icon="clock" tint="lavender" label="Horários" status={hours} ok />
+        <SummaryItem icon="scissors" tint="pink" label={t("pronto.estabelecimento")} status={salonLabel} ok />
+        <SummaryItem icon="clock" tint="lavender" label={t("pronto.horarios")} status={hours} ok />
         <SummaryItem
           icon="message"
           tint="green"
-          label="Mensagens"
-          status={messagesOn === 1 ? "1 ativa" : `${messagesOn} ativas`}
+          label={t("pronto.mensagens")}
+          status={t("pronto.ativas", { n: messagesOn })}
           ok={messagesOn > 0}
         />
         {whatsappOn ? null : (
           <SummaryItem
             icon="chat"
             tint="gray"
-            label="WhatsApp"
-            hint="Conecte quando quiser, em Ajustes"
-            status="Depois"
+            label="WhatsApp" // i18n-ok: marca
+            hint={t("pronto.whatsappDica")}
+            status={t("pronto.depois")}
             ok={false}
           />
         )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Mascot, type MascotMood } from "@/components/brand/Mascot";
 import type { MascotKind } from "@/components/brand/mascots";
@@ -65,6 +66,7 @@ export function Palco({
   /** Desenhado junto do mascote (corações, bolhas). */
   brilhos?: ReactNode;
 }) {
+  const t = useTranslations("login");
   const escolhido = useMascotKind();
   const tipo = kind ?? escolhido;
   const raiz = useRef<HTMLDivElement>(null);
@@ -183,7 +185,7 @@ export function Palco({
         <div className="pal-fundo" aria-hidden="true" data-glass-skip="" />
         <div ref={boneco} data-mascote className="pal-boneco">
           {onToque ? (
-            <button type="button" aria-label="Bubbly, toque para brincar" onClick={onToque} data-abertura-alvo="" className="pal-mascote">
+            <button type="button" aria-label={t("brincar")} onClick={onToque} data-abertura-alvo="" className="pal-mascote">
               {figura}
             </button>
           ) : (

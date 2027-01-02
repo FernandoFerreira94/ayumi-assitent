@@ -7,5 +7,6 @@ export const CONVERTIDOS: readonly string[] = [
   "src/features/install/StoreGate.tsx",
   "src/features/launch/LaunchNotice.tsx",
   "src/components/feedback/SubmitButton.tsx",
-  "src/components/entrada/BotaoPalco.tsx",
+  "src/components/entrada",
+  "src/features/onboarding",
 ];

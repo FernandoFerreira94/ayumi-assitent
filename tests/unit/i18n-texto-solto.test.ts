@@ -26,7 +26,12 @@ function soltos(nome: string, codigo: string): string[] {
     if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) anota(e, e.text);
     else if (ts.isTemplateExpression(e)) anota(e, [e.head.text, ...e.templateSpans.map((s) => s.literal.text)].join(" "));
     else if (ts.isConditionalExpression(e)) [e.whenTrue, e.whenFalse].forEach(literais);
-    else if (ts.isBinaryExpression(e)) [e.left, e.right].forEach(literais);
+    // Comparações (`tela === "you"`) não mostram texto: só `&&`, `||` e `??`
+    else if (ts.isBinaryExpression(e)) {
+      const op = e.operatorToken.kind;
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) literais(e.right);
+      else if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) [e.left, e.right].forEach(literais);
+    }
     else if (ts.isParenthesizedExpression(e)) literais(e.expression);
   };
   const visita = (node: ts.Node) => {

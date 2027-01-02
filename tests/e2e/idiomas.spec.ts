@@ -95,3 +95,24 @@ for (const [lang, google, criar] of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 }
+
+test.describe("primeiro acesso traduzido", () => {
+  test.use({ locale: "en-US", viewport: { width: 320, height: 640 } });
+
+  test("os passos saem em inglês, sem chave crua e sem rolagem lateral", async ({ page, context }) => {
+    await entrarComo(context, "e2e-idioma-passos", { entradaFeita: false });
+    await page.goto("/primeiro-acesso");
+    const semRolagem = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByRole("heading", { name: /^Nice to meet you/ })).toBeVisible();
+    await semRolagem();
+    await page.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "When do you work?" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Monday" })).toBeVisible();
+    await semRolagem();
+    await page.getByRole("button", { name: "Save hours" }).click();
+    await expect(page.getByRole("heading", { name: "I've already written the messages." })).toBeVisible();
+    await expect(page.locator("main")).not.toContainText(/entrada\.|Continuar|Salvar/);
+    await semRolagem();
+  });
+});

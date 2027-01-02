@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { applyMascot } from "@/components/brand/applyMascot";
 import { DEFAULT_MASCOT, MASCOTS, type MascotKind } from "@/components/brand/mascots";
@@ -26,6 +27,7 @@ export function AssistantScreen({
   onBack?: () => void;
   onDone: () => void;
 }) {
+  const t = useTranslations("entrada");
   const saved = useMascotKind();
   // O que valia antes de qualquer prévia, para o "Pular". `saved` muda junto com a prévia (vem do <html>)
   const before = useRef<MascotKind>(DEFAULT_MASCOT);
@@ -72,12 +74,12 @@ export function AssistantScreen({
       step="assistant"
       pose="espia"
       humor="happy"
-      title={firstName ? `Prazer, ${firstName}!` : "Prazer!"}
-      texto="Quem vai cuidar da agenda com você?"
+      title={firstName ? t("assistente.prazer", { nome: firstName }) : t("assistente.prazerSem")}
+      texto={t("assistente.texto")}
       how={
         <>
-          <p>Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha.</p>
-          <p>Dá para trocar depois, em Meu perfil.</p>
+          <p>{t("assistente.como1")}</p>
+          <p>{t("assistente.como2")}</p>
         </>
       }
       onSkip={skip}
@@ -85,16 +87,16 @@ export function AssistantScreen({
       actions={
         <>
           <PrimaryButton onClick={confirm} busy={busy}>
-            Continuar com {name}
+            {t("assistente.continuarCom", { nome: name })}
           </PrimaryButton>
-          <LinkButton onClick={() => setTodos((v) => !v)}>{todos ? "Ver menos" : "Ver todos"}</LinkButton>
+          <LinkButton onClick={() => setTodos((v) => !v)}>{todos ? t("assistente.menos") : t("assistente.todos")}</LinkButton>
         </>
       }
     >
       {todos ? (
         <MascotChooser current={kind} onPick={pick} segments={segments} />
       ) : (
-        <ul aria-label="Assistentes" className="grid grid-cols-3 gap-2">
+        <ul aria-label={t("assistente.lista")} className="grid grid-cols-3 gap-2">
           {poucos.map((id) => (
             <li key={id}>
               <MascotOption m={MASCOTS.find((m) => m.id === id)!} current={kind} onPick={pick} />

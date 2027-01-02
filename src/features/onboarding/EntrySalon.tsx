@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { notify } from "@/components/feedback/toast";
@@ -16,12 +17,6 @@ import { EntryScreen, PrimaryButton } from "./EntryScreen";
 import { DOT_STEPS, PROFILE_DOTS } from "./steps";
 
 const input = "min-h-13 w-full min-w-0 rounded-full border px-5 text-base font-semibold";
-
-const FIELD_MSG: Record<string, string> = {
-  name: "Dê um nome ao estabelecimento",
-  businessPhone: "Confira o telefone com DDD",
-  segments: "Marque pelo menos um segmento",
-};
 
 type SalonDraft = {
   name: string;
@@ -47,6 +42,7 @@ export function EntrySalon({
   onBack: () => void;
   onSaved: (salonName: string, segments: Segment[]) => void;
 }) {
+  const t = useTranslations("entrada");
   const [name, setName] = useState(initial.name);
   const [phone, setPhone] = useState(initial.businessPhone);
   const [picked, setPicked] = useState<Set<Segment>>(new Set(initial.segments));
@@ -125,21 +121,21 @@ export function EntrySalon({
     <EntryScreen
       step="salon"
       dots={dots}
-      title="Onde você atende?"
+      title={t("salao.titulo")}
       onBack={onBack}
-      how={<p>O nome e o endereço vão nas mensagens do WhatsApp e no convite que o cliente salva na agenda.</p>}
+      how={<p>{t("salao.como")}</p>}
       actions={
         <PrimaryButton onClick={() => void submit()} busy={busy}>
           {busy ? null : <Icon name="check" size={22} />}
-          {busy ? "Salvando…" : "Salvar e continuar"}
+          {busy ? t("salvando") : t("salao.salvar")}
         </PrimaryButton>
       }
     >
       <fieldset disabled={busy} className="grid w-full min-w-0 gap-4 disabled:opacity-70">
-        <legend className="sr-only">Seu estabelecimento</legend>
+        <legend className="sr-only">{t("salao.legenda")}</legend>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-name" className="grid gap-1 text-sm font-bold">
-            Nome do estabelecimento
+            {t("salao.nome")}
             <CampoVidro>
               <input
                 ref={nameRef}
@@ -150,7 +146,7 @@ export function EntrySalon({
                   setName(e.target.value);
                   if (field === "name") setField(null);
                 }}
-                placeholder="Ex.: Studio Carla"
+                placeholder={t("salao.exNome")}
                 className={input}
                 aria-invalid={field === "name"}
                 aria-describedby={field === "name" ? "entry-salon-name-err" : undefined}
@@ -159,14 +155,14 @@ export function EntrySalon({
           </label>
           {field === "name" ? (
             <span id="entry-salon-name-err" role="alert" className="text-xs font-semibold text-primary-text">
-              {FIELD_MSG.name}
+              {t("salao.erro.name")}
             </span>
           ) : null}
         </div>
         <div className="grid gap-1">
           <label htmlFor="entry-salon-phone" className="grid gap-1 text-sm font-bold">
             <span>
-              Telefone do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
+              {t("salao.telefone")} <span className="font-semibold text-muted">{t("salao.opcional")}</span>
             </span>
             <CampoVidro>
               <input
@@ -181,7 +177,7 @@ export function EntrySalon({
                   setPhone(maskPhone(e.target.value));
                   if (field === "businessPhone") setField(null);
                 }}
-                placeholder="(11) 98765-4321"
+                placeholder="(11) 98765-4321" // i18n-ok: exemplo de número brasileiro
                 className={input}
                 aria-invalid={field === "businessPhone"}
                 aria-describedby={field === "businessPhone" ? "entry-salon-phone-err" : "entry-phone-hint"}
@@ -190,44 +186,44 @@ export function EntrySalon({
           </label>
           {field === "businessPhone" ? (
             <span id="entry-salon-phone-err" role="alert" className="text-xs font-semibold text-primary-text">
-              {FIELD_MSG.businessPhone}
+              {t("salao.erro.businessPhone")}
             </span>
           ) : (
             <span id="entry-phone-hint" className="text-xs font-semibold text-muted">
               {phoneFromWhatsapp && phone === initial.businessPhone
-                ? "Puxamos do seu WhatsApp conectado. Pode trocar se o comercial for outro."
-                : "O número que seus clientes usam para falar com o estabelecimento."}
+                ? t("salao.doWhatsapp")
+                : t("salao.numeroClientes")}
             </span>
           )}
           <span className="text-xs font-semibold text-muted">
-            Ao informar o número, você aceita receber uma mensagem de boas-vindas da Bubbly no WhatsApp.
+            {t("salao.aceite")}
           </span>
         </div>
         <div ref={segRef} className="grid gap-1 text-sm font-bold">
           <span id="entry-seg-label">
-            Segmentos (marque quantos fizerem sentido)
+            {t("salao.segmentosRotulo")}
           </span>
           <MultiSelect
             name="segments"
-            label="Segmentos"
-            options={SEGMENTS}
+            label={t("salao.segmentos")}
+            options={SEGMENTS.map(([value]) => [value, t(`segmento.${value}`)] as const)}
             value={picked}
             onChange={(next) => {
               setPicked(next);
               if (field === "segments") setField(null);
             }}
-            placeholder="Escolha seus segmentos"
+            placeholder={t("salao.escolhaSegmentos")}
             invalid={field === "segments"}
           />
           {field === "segments" ? (
             <span role="alert" className="text-xs font-semibold text-primary-text">
-              {FIELD_MSG.segments}
+              {t("salao.erro.segments")}
             </span>
           ) : null}
         </div>
         <div ref={addressRef} className="grid gap-3">
           <p className="text-sm font-bold">
-            Endereço do estabelecimento <span className="font-semibold text-muted">(opcional)</span>
+            {t("salao.endereco")} <span className="font-semibold text-muted">{t("salao.opcional")}</span>
           </p>
           <AddressFields
             value={address}

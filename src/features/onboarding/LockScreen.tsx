@@ -1,8 +1,11 @@
 "use client";
 
+import { Capacitor } from "@capacitor/core";
+import { useTranslations } from "next-intl";
+import { notify } from "@/components/feedback/toast";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
-import { lockButtonLabel, lockPlugin, notifyConfirmFailed, type LockStatus } from "@/features/native/lock";
+import { lockPlugin, type LockStatus } from "@/features/native/lock";
 import { EntryScreen, LinkButton, PrimaryButton } from "./EntryScreen";
 
 /** "Proteger o app": um toque liga as duas opções e o próprio celular confirma a pessoa. */
@@ -15,7 +18,10 @@ export function LockScreen({
   onBack?: () => void;
   onDone: (r: "on" | "skipped") => void;
 }) {
+  const t = useTranslations("entrada");
   const [busy, setBusy] = useState(false);
+  const button =
+    kind === "face" || kind === "touch" ? kind : Capacitor.getPlatform?.() === "android" ? "digital" : "outro";
 
   async function enable() {
     const plugin = lockPlugin();
@@ -24,7 +30,7 @@ export function LockScreen({
     try {
       if ((await plugin.setOptions({ open: true, actions: true })).ok) onDone("on");
     } catch {
-      notifyConfirmFailed();
+      notify.problem(t("bloqueio.falhou"), t("bloqueio.falhouTexto"));
     } finally {
       setBusy(false);
     }
@@ -33,13 +39,13 @@ export function LockScreen({
   return (
     <EntryScreen
       step="lock"
-      title="Proteger o app"
+      title={t("bloqueio.titulo")}
       pose="cena"
       humor="happy"
       how={
         <>
-          <p>O celular confirma que é você ao abrir o app e antes de cancelar ou excluir.</p>
-          <p>Você muda isso quando quiser em Ajustes.</p>
+          <p>{t("bloqueio.como1")}</p>
+          <p>{t("bloqueio.como2")}</p>
         </>
       }
       onSkip={() => onDone("skipped")}
@@ -48,9 +54,9 @@ export function LockScreen({
         <>
           <PrimaryButton onClick={() => void enable()} busy={busy}>
             <Icon name="lock" size={22} />
-            {lockButtonLabel(kind)}
+            {t(`bloqueio.${button}`)}
           </PrimaryButton>
-          <LinkButton onClick={() => onDone("skipped")}>Agora não</LinkButton>
+          <LinkButton onClick={() => onDone("skipped")}>{t("agoraNao")}</LinkButton>
         </>
       }
     />

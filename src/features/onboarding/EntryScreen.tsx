@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { createContext, useContext, useState, type AriaAttributes, type ReactNode } from "react";
 import { Mascot, type MascotMood, type MascotWeather } from "@/components/brand/Mascot";
 import { BotaoPalco, VoltarPalco } from "@/components/entrada/BotaoPalco";
@@ -20,6 +21,7 @@ export const HiddenDots = createContext<readonly DotStep[]>([]);
  * "N de M" ao lado, para a pessoa saber quanto falta.
  */
 function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] }) {
+  const t = useTranslations("entrada");
   const hidden = useContext(HiddenDots);
   const shownDots = dots.filter((d) => !hidden.includes(d));
   const states = dotStates(step, shownDots);
@@ -29,7 +31,7 @@ function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] })
     <div className="pal-passos flex min-w-0 flex-1 items-center gap-2.5 px-1.5">
       <ol
         className="flex min-w-0 flex-1 items-center gap-1"
-        aria-label={at >= 0 ? `Passo ${at + 1} de ${total}` : "Passos concluídos"}
+        aria-label={at >= 0 ? t("barra.passo", { n: at + 1, total }) : t("barra.concluidos")}
       >
         {states.map((s, i) => (
           <li
@@ -41,7 +43,7 @@ function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] })
       </ol>
       {at >= 0 ? (
         <span aria-hidden="true" className="shrink-0 text-xs font-bold tabular-nums">
-          {at + 1} de {total}
+          {t("barra.contagem", { n: at + 1, total })}
         </span>
       ) : null}
     </div>
@@ -53,6 +55,7 @@ function Progress({ step, dots }: { step: EntryStep; dots: readonly DotStep[] })
  * guardado e a entrada recomeça no próximo login.
  */
 export function LeaveEntry() {
+  const t = useTranslations("entrada");
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -65,7 +68,7 @@ export function LeaveEntry() {
       }}
       className="min-h-11 justify-self-center rounded-full px-4 text-sm font-bold text-muted disabled:opacity-70"
     >
-      {busy ? "Saindo…" : "Sair e terminar depois"}
+      {busy ? t("saindo") : t("sair")}
     </button>
   );
 }
@@ -114,7 +117,7 @@ export function EntryScreen({
   how,
   onSkip,
   onBack,
-  skipLabel = "Pular",
+  skipLabel,
   children,
   actions,
 }: {
@@ -135,6 +138,7 @@ export function EntryScreen({
   children?: ReactNode;
   actions?: ReactNode;
 }) {
+  const t = useTranslations("entrada");
   return (
     <Cena
       pose={pose}
@@ -154,7 +158,7 @@ export function EntryScreen({
           <>
             {onBack ? <VoltarPalco onClick={onBack} /> : null}
             <Progress step={step} dots={dots} />
-            {onSkip && canSkip(step) ? <BotaoPalco onClick={onSkip}>{skipLabel}</BotaoPalco> : null}
+            {onSkip && canSkip(step) ? <BotaoPalco onClick={onSkip}>{skipLabel ?? t("pular")}</BotaoPalco> : null}
           </>
         )
       }
