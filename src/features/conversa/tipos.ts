@@ -60,8 +60,9 @@ export type Leitura = {
 export type Memoria = { intencao?: Intencao; campos: Campos; clienteId?: string; falta?: Falta; ultimaFala?: string };
 
 export type Cartao =
-  | { k: "agenda"; dia: string; itens: { id: string; hora: string; cliente: string; servico: string; aviso?: string }[]; mais: number }
-  | { k: "livres"; dia: string; itens: string[] }
+  | { k: "agenda"; dia: string; itens: ItemAgenda[]; mais: number }
+  /** `manda` é o que vai para a conversa quando a pessoa toca no horário. */
+  | { k: "livres"; dia: string; itens: { hora: string; manda: string }[] }
   | { k: "valor"; rotulo: string; centavos: number; linhas: { rotulo: string; centavos: number }[]; href?: string }
   | { k: "clientes"; itens: { id: string; nome: string; detalhe: string }[]; ao: "abrir" | "escolher" }
   | {
@@ -71,15 +72,20 @@ export type Cartao =
       servicos: { id: string; nome: string }[];
       dia: string;
       hora: string;
-      centavos: number | null;
+      centavos: number;
       minutos: number;
+      /** Tem WhatsApp e aceita mensagem: ao confirmar, recebe a mensagem do agendamento. */
+      avisa: boolean;
       profissionalId?: string;
+      profissional?: string;
     }
-  | { k: "despesa"; centavos: number; descricao: string; dia: string }
-  | { k: "novo_cliente"; nome: string; telefone?: string }
-  | { k: "horario"; id: string; cliente: string; quando: string; servico: string; dia: string; acao: "remarcar" | "cancelar" }
+  | { k: "despesa"; centavos: number; descricao: string; dia: string; categoria: { id: string; nome: string } }
+  | { k: "novo_cliente"; nome: string; telefone: string }
+  | { k: "horario"; id: string; cliente: string; quando: string; servico: string; href: string; acao: "remarcar" | "cancelar" }
   | { k: "pendencias"; itens: { titulo: string; n: number; href: string }[] }
+  | { k: "desfazer"; titulo: string; quando: string }
   | { k: "abrir"; titulo: string; href: string };
+export type ItemAgenda = { id: string; hora: string; cliente: string; servico: string; href: string; aviso?: string };
 
 export type Cara = { mood: MascotMood; objeto?: Objeto; fala?: string };
 export type Resposta = { falas: string[]; cartao?: Cartao; cara: Cara; sugestoes: string[]; memoria: Memoria };

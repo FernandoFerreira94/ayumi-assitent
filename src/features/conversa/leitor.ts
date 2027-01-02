@@ -21,7 +21,7 @@ const ABREVIA: Record<string, string> = {
 const CHAVES = ["horario", "horarios", "proximo", "proxima", "despesa", "cliente", "clientes", "agendar", "agenda", "pendencias", "pendente", "cancelar", "cancela", "remarcar", "remarca", "desmarcar", "desmarca", "cadastrar", "cadastra", "aniversario", "aniversariantes", "quanto", "amanha", "gastei", "recebi", "entrou", "financeiro"];
 const NOMES_PARECIDOS = new Set(["amanda", "marcia", "quanta", "quantos", "quantas", "pendentes", "proximos", "proximas", "clemente", "recebe", "recebo", "entro", "entra", "agendas", "agendei", "agendo", "cancelei", "cancelo"]);
 
-function umaLetra(a: string, b: string): boolean {
+export function umaLetra(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
