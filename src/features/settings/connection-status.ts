@@ -1,3 +1,6 @@
+import { ptAjustes } from "@/i18n/menu-pt";
+import type { Traduz } from "@/i18n/entrada-pt";
+
 /**
  * Selo de estado das conexões em Ajustes, para a dona ver de longe o que está ligado sem abrir nada.
  * ok = verde (ligado), warn = âmbar (precisa de ação), off = cinza (opcional e desligado).
@@ -12,37 +15,35 @@ export type PushState = "checking" | "unsupported" | "denied" | "off" | "on";
 
 export type ResolvedLine = { status: string; badge?: Badge };
 
-export function whatsappLine(state: "open" | "other" | "unavailable"): ResolvedLine {
-  if (state === "open") return { status: "Confirmações e avisos saindo", badge: { tone: "ok", label: "Conectado" } };
+export function whatsappLine(state: "open" | "other" | "unavailable", t: Traduz = ptAjustes): ResolvedLine {
+  if (state === "open") return { status: t("linha.whatsappOk"), badge: { tone: "ok", label: t("estado.conectado") } };
   if (state === "unavailable")
-    return { status: "O WhatsApp não respondeu agora", badge: { tone: "off", label: "Sem resposta" } };
-  return { status: "Toque para conectar o número do estabelecimento", badge: { tone: "warn", label: "Desconectado" } };
+    return { status: t("linha.whatsappSem"), badge: { tone: "off", label: t("estado.semResposta") } };
+  return { status: t("linha.whatsappOff"), badge: { tone: "warn", label: t("estado.desconectado") } };
 }
 
-export function calendarsLine(google: boolean, iphone: boolean): ResolvedLine {
-  const on = [google ? "Google conectado" : null, iphone ? "iPhone ligado" : null].filter(Boolean);
-  if (on.length) return { status: on.join(" · "), badge: { tone: "ok", label: "Conectado" } };
-  return { status: "Google Agenda e Calendário do iPhone", badge: { tone: "off", label: "Não conectado" } };
+export function calendarsLine(google: boolean, iphone: boolean, t: Traduz = ptAjustes): ResolvedLine {
+  const on = [google ? t("linha.google") : null, iphone ? t("linha.iphone") : null].filter(Boolean);
+  if (on.length) return { status: on.join(" · "), badge: { tone: "ok", label: t("estado.conectado") } };
+  return { status: t("linha.calendariosOff"), badge: { tone: "off", label: t("estado.naoConectado") } };
 }
 
 /** Notificação junta os avisos deste aparelho e a localização (previsão do tempo do bom dia). */
-export function notificationsLine(push: PushState, locationOn: boolean): ResolvedLine {
-  const loc = locationOn ? "localização ligada" : "localização desligada";
+export function notificationsLine(push: PushState, locationOn: boolean, t: Traduz = ptAjustes): ResolvedLine {
+  const local = t(locationOn ? "linha.locLigada" : "linha.locDesligada");
+  const ligada: Badge = { tone: "ok", label: t("estado.ligada") };
+  const semLocal: Badge = { tone: "warn", label: t("estado.semLocalizacao") };
   switch (push) {
     case "checking":
-      return { status: "Verificando este aparelho…" };
+      return { status: t("linha.verificando") };
     case "denied":
-      return { status: "Libere os avisos nos ajustes do celular", badge: { tone: "warn", label: "Bloqueada" } };
+      return { status: t("linha.bloqueado"), badge: { tone: "warn", label: t("estado.bloqueada") } };
     case "off":
-      return { status: `Avisos desligados · ${loc}`, badge: { tone: "warn", label: "Desligada" } };
+      return { status: t("linha.avisosOff", { local }), badge: { tone: "warn", label: t("estado.desligada") } };
     case "unsupported":
-      return locationOn
-        ? { status: "Este aparelho não recebe avisos · localização ligada", badge: { tone: "ok", label: "Ligada" } }
-        : { status: "Este aparelho não recebe avisos", badge: { tone: "warn", label: "Sem localização" } };
+      return locationOn ? { status: t("linha.semSuporteLoc"), badge: ligada } : { status: t("linha.semSuporte"), badge: semLocal };
     case "on":
-      return locationOn
-        ? { status: "Avisos e localização ligados", badge: { tone: "ok", label: "Ligada" } }
-        : { status: "Avisos ligados · falta a localização", badge: { tone: "warn", label: "Sem localização" } };
+      return locationOn ? { status: t("linha.tudoLigado"), badge: ligada } : { status: t("linha.faltaLoc"), badge: semLocal };
   }
 }
 

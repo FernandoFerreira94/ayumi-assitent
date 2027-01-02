@@ -1,0 +1,113 @@
+{
+  "titulo": "Settings",
+  "abas": {
+    "conexoes": "Connections",
+    "atendimento": "Service",
+    "conta": "Account"
+  },
+  "assunto": "Topic",
+  "secoes": {
+    "whatsapp": "WhatsApp",
+    "calendarios": "Calendars",
+    "notificacoes": "Notifications",
+    "mensagens": "Client messages",
+    "expediente": "Working hours",
+    "agendamento": "Online booking",
+    "agendaIa": "Automatic booking",
+    "pagamentos": "Payments",
+    "estabelecimento": "Business",
+    "plano": "Plan",
+    "suporte": "Help and support"
+  },
+  "falta": {
+    "uma": "1 thing left",
+    "varias": "{n} things left"
+  },
+  "acoes": {
+    "conectar": "Connect",
+    "ligar": "Turn on",
+    "resolver": "Fix",
+    "ver": "View"
+  },
+  "estado": {
+    "conectado": "Connected",
+    "semResposta": "No response",
+    "desconectado": "Disconnected",
+    "naoConectado": "Not connected",
+    "bloqueada": "Blocked",
+    "desligada": "Off",
+    "ligada": "On",
+    "semLocalizacao": "No location"
+  },
+  "linha": {
+    "whatsappOk": "Confirmations and reminders going out",
+    "whatsappSem": "WhatsApp did not respond just now",
+    "whatsappOff": "Tap to connect your business number",
+    "google": "Google connected",
+    "iphone": "iPhone on",
+    "calendariosOff": "Google Calendar and iPhone Calendar",
+    "locLigada": "location on",
+    "locDesligada": "location off",
+    "verificando": "Checking this device…",
+    "bloqueado": "Allow notifications in your phone settings",
+    "avisosOff": "Notifications off · {local}",
+    "semSuporteLoc": "This device gets no notifications · location on",
+    "semSuporte": "This device gets no notifications",
+    "tudoLigado": "Notifications and location on",
+    "faltaLoc": "Notifications on · location missing",
+    "aviso1": "1st reminder {horas}h before",
+    "aviso2": "2nd reminder {horas}h before",
+    "avisosDesligados": "Reminders off",
+    "onlineLigado": "On · /s/{slug}",
+    "onlineDesligado": "Off",
+    "pagamentos": "Deposit {sinal}% · credit with {horas}h notice",
+    "semEndereco": "no address",
+    "suporteNovidade": "News on your ticket",
+    "suporte": "Talk to us and common questions",
+    "umaNova": "1 new",
+    "novas": "{n} new",
+    "recusada": "Charge declined"
+  },
+  "semana": {
+    "fechada": "Closed all week",
+    "todos": "Every day",
+    "intervalo": "{de} to {ate}",
+    "e": "{inicio} and {fim}",
+    "d0": "Sun",
+    "d1": "Mon",
+    "d2": "Tue",
+    "d3": "Wed",
+    "d4": "Thu",
+    "d5": "Fri",
+    "d6": "Sat"
+  },
+  "aparelho": {
+    "atualizacao": "App update",
+    "verificar": "Check for a new version",
+    "verificarRotulo": "Check for update",
+    "verificando": "Checking…",
+    "naUltima": "You are on the latest version",
+    "nova": "New version found",
+    "atualizando": "Updating…",
+    "tour": "Replay the app tour",
+    "tourDica": "Get to know the screens again"
+  },
+  "bloqueio": {
+    "titulo": "App lock",
+    "ligado": "On",
+    "desligado": "Off",
+    "ativar": "Turn on",
+    "semSenha": "Set a passcode on your phone to use this",
+    "generico": "Fingerprint, face or phone passcode",
+    "abrir": "When opening the app",
+    "abrirDica": "Asks again after 5 minutes away",
+    "acoes": "When cancelling and deleting",
+    "acoesDica": "Bookings, clients, services and more",
+    "privacidade": "Bubbly never receives your face or fingerprint. Your phone does the check."
+  },
+  "legal": {
+    "rotulo": "Legal documents",
+    "privacidade": "Privacy policy",
+    "termos": "Terms"
+  }
+}

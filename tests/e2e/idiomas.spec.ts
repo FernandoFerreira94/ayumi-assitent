@@ -116,3 +116,32 @@ test.describe("primeiro acesso traduzido", () => {
     await semRolagem();
   });
 });
+
+for (const [lang, t] of [
+  ["en", { abrir: /^Open menu/, equipe: "Team", conta: "Account", aba: "Connections", titulo: "Settings" }],
+  ["es", { abrir: /^Abrir menú/, equipe: "Equipo", conta: "Cuenta", aba: "Conexiones", titulo: "Ajustes" }],
+] as const) {
+  test(`menu e Ajustes em ${lang}, sem chave crua e sem rolagem lateral em 320 px`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await entrarComo(context, `e2e-idioma-menu-${lang}`, { locale: lang });
+    const semRolagem = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.goto("/ajustes");
+    await expect(page.getByRole("heading", { level: 1, name: t.titulo })).toBeVisible();
+    await expect(page.getByRole("tab", { name: t.aba })).toBeVisible();
+    await expect(page.locator("main")).not.toContainText(/ajustes\.|Atendimento|Não conectado|Falta 1 coisa|Faltam/);
+    await semRolagem();
+    await page.getByRole("tab", { name: t.conta }).click();
+    await semRolagem();
+    // O avatar com o menu mora no Painel (Ajustes abre com o Voltar)
+    await page.goto("/agenda");
+    const menu = page.getByRole("dialog", { name: /^Men[uú]$/ });
+    // O avatar vem pronto do servidor: um toque antes de a página responder se perde
+    await expect(async () => {
+      await page.getByRole("button", { name: t.abrir }).click({ timeout: 1000 });
+      await expect(menu).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await expect(menu.getByRole("link", { name: t.equipe })).toBeVisible();
+    await expect(menu).not.toContainText(/menu\.|Pendências|Serviços|Sair da conta/);
+    await semRolagem();
+  });
+}

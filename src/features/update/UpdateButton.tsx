@@ -4,11 +4,13 @@ import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { RowContent } from "@/features/settings/SettingsList";
 import { applyUpdate, fetchServerBuild } from "@/lib/update-check";
+import { useTranslations } from "next-intl";
 
 const CURRENT = process.env.NEXT_PUBLIC_BUILD_ID ?? "";
 /** Atualização manual (o app já se atualiza sozinho ao abrir; isto força a conferência na hora). */
 export function UpdateButton() {
   const [busy, setBusy] = useState(false);
+  const t = useTranslations("ajustes");
 
   async function check() {
     setBusy(true);
@@ -19,20 +21,20 @@ export function UpdateButton() {
     }
     if (server === CURRENT) {
       setBusy(false);
-      return notify.success("Você já está na versão mais recente");
+      return notify.success(t("aparelho.naUltima"));
     }
-    notify.loading("Nova versão encontrada", "Atualizando…");
+    notify.loading(t("aparelho.nova"), t("aparelho.atualizando"));
     await applyUpdate();
   }
 
   return (
-    <button type="button" onClick={check} disabled={busy} aria-busy={busy} aria-label="Verificar atualização" className="linha-solta">
+    <button type="button" onClick={check} disabled={busy} aria-busy={busy} aria-label={t("aparelho.verificarRotulo")} className="linha-solta">
       <RowContent
         grande
         icon="refresh"
         tint="lavender"
-        title="Atualização do app"
-        status={busy ? "Verificando…" : "Verificar se há versão nova"}
+        title={t("aparelho.atualizacao")}
+        status={t(busy ? "aparelho.verificando" : "aparelho.verificar")}
       />
     </button>
   );

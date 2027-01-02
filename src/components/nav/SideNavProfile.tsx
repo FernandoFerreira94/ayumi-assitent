@@ -10,6 +10,7 @@ import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { initials } from "./AppMenu";
 import { ShortcutsDialog, openShortcutsHelp } from "./ShortcutsDialog";
 import { SignOutDialog } from "./SignOutDialog";
+import { useTranslations } from "next-intl";
 
 /** Daqui para cima o menu lateral mostra nomes e o cartão abre acima do avatar; abaixo (trilho), ao lado. */
 const WIDE_PX = 1280;
@@ -38,13 +39,14 @@ export function SideNavProfile({
   /** Menu lateral recolhido: o cartão abre ao lado, como no trilho. */
   collapsed?: boolean;
 }) {
+  const t = useTranslations("menu");
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDialogElement>(null);
   const signOutRef = useRef<HTMLDialogElement>(null);
   useCloseOnHide(menuRef);
   const name = userName?.trim() || null;
   const abbr = initials(name ?? studioName);
-  const title = studioName ?? name ?? "Meu estabelecimento";
+  const title = studioName ?? name ?? t("perfil.meuEstabelecimento");
 
   const open = () => {
     const btn = btnRef.current;
@@ -80,7 +82,7 @@ export function SideNavProfile({
       <button
         ref={btnRef}
         type="button"
-        title="Perfil e conta"
+        title={t("perfil.titulo")}
         aria-haspopup="dialog"
         onClick={open}
         className="sidenav-link sidenav-profile"
@@ -90,14 +92,14 @@ export function SideNavProfile({
         </span>
         <span data-sn-text className="sr-only xl:not-sr-only xl:grid xl:min-w-0 xl:flex-1 xl:text-left xl:leading-tight">
           <span className="truncate font-bold">{title}</span>{" "}
-          <span className="truncate text-xs text-muted">Perfil e conta</span>
+          <span className="truncate text-xs text-muted">{t("perfil.titulo")}</span>
         </span>
         <Icon name="chevronUp" size={16} className="hidden text-muted xl:block" />
       </button>
 
       <dialog
         ref={menuRef}
-        aria-label="Perfil e conta"
+        aria-label={t("perfil.titulo")}
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
@@ -110,7 +112,7 @@ export function SideNavProfile({
               <Iniciais>{abbr}</Iniciais>
             </span>
             <div className="min-w-0">
-              <b className="block truncate text-[17px] leading-tight">{name ?? "Você"}</b>
+              <b className="block truncate text-[17px] leading-tight">{name ?? t("menu.voce")}</b>
               {studioName ? (
                 <span className="block truncate text-[13px] font-semibold text-muted">{studioName}</span>
               ) : null}
@@ -122,7 +124,7 @@ export function SideNavProfile({
           {whatsapp === "open" ? (
             <span className="mx-2.5 mb-1.5 inline-flex items-center gap-1.5 justify-self-start rounded-full bg-ok-bg px-2.5 py-1 text-xs font-bold text-ok">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-ok" />
-              WhatsApp conectado
+              {t("perfil.whatsappOk")}
             </span>
           ) : whatsapp === "other" ? (
             <Link
@@ -132,28 +134,28 @@ export function SideNavProfile({
               className="mx-2.5 mb-1.5 inline-flex items-center gap-1.5 justify-self-start rounded-full bg-fail-bg px-2.5 py-1 text-xs font-bold text-fail"
             >
               <span aria-hidden="true" className="size-1.5 rounded-full bg-fail" />
-              WhatsApp caiu · reconectar
+              {t("perfil.whatsappCaiu")}
             </Link>
           ) : null}
 
           <MenuItem
             href="/perfil"
             icon="user"
-            label="Meu perfil"
-            hint="Nome, senha e mascote"
+            label={t("menu.meuPerfil")}
+            hint={t("perfil.nomeSenha")}
             onClick={close}
           />
           <MenuItem
             href="/ajustes/suporte"
             icon="help"
-            label="Ajuda e suporte"
-            hint="Fale com a gente"
+            label={t("itens.ajustes_suporte")}
+            hint={t("perfil.faleConosco")}
             onClick={close}
             badge={supportUnread}
           />
           <MenuItem
             icon="keyboard"
-            label="Atalhos do teclado"
+            label={t("perfil.atalhos")}
             kbd="?"
             onClick={() => {
               close();
@@ -164,17 +166,17 @@ export function SideNavProfile({
             href={PRIVACY_URL}
             external
             icon="shield"
-            label="Privacidade e termos"
-            hint="Seus dados, termos de uso"
+            label={t("perfil.privacidade")}
+            hint={t("perfil.privacidadeDica")}
             onClick={close}
           />
 
           <hr className="mx-2 my-1.5 border-line" />
-          <button type="button" data-menu-item onClick={askSignOut} className="profile-menu-item text-fail">
+          <button type="button" data-menu-item data-ajuda="sair" onClick={askSignOut} className="profile-menu-item text-fail">
             <span aria-hidden="true" className="profile-menu-icon bg-fail-bg text-fail">
               <Icon name="logout" size={18} />
             </span>
-            <span className="flex-1 text-left font-bold">Sair da conta</span>
+            <span className="flex-1 text-left font-bold">{t("sair.conta")}</span>
             {version ? <span className="font-mono text-xs font-medium text-muted">Bubbly {version}</span> : null}
           </button>
         </div>
@@ -205,6 +207,7 @@ function MenuItem({
   badge?: number;
   onClick: () => void;
 }) {
+  const t = useTranslations("menu");
   const body = (
     <>
       <span aria-hidden="true" className="profile-menu-icon">
@@ -223,7 +226,7 @@ function MenuItem({
         <span className="rounded-full bg-primary px-2 text-xs font-bold leading-5 text-on-primary">
           <span className="sr-only">, </span>
           {badge > 9 ? "9+" : badge}
-          <span className="sr-only"> {badge === 1 ? "resposta nova" : "respostas novas"}</span>
+          <span className="sr-only"> {t(badge === 1 ? "perfil.respostaNova" : "perfil.respostasNovas")}</span>
         </span>
       ) : null}
     </>

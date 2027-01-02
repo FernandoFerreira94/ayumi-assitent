@@ -1,0 +1,125 @@
+{
+  "grupos": {
+    "inicio": "Início",
+    "agenda": "Agenda",
+    "negocio": "Gestão",
+    "conta": "Conta",
+    "meuTrabalho": "Meu trabalho",
+    "balcao": "Balcão"
+  },
+  "itens": {
+    "agenda": "Painel",
+    "pendencias": "Pendências",
+    "calendario": "Calendário",
+    "agendamentos": "Agendamentos",
+    "vagas": "Vagas",
+    "gestao": "Gestão",
+    "meus-numeros": "Meus números",
+    "meus-servicos": "Meus serviços",
+    "equipe": "Equipe",
+    "clientes": "Clientes",
+    "meu-caixa": "Meu caixa",
+    "servicos": "Serviços",
+    "planos": "Pacotes",
+    "produtos": "Produtos",
+    "financeiro": "Financeiro",
+    "pagamentos": "Pagamentos",
+    "ajustes": "Ajustes",
+    "ajustes_plano": "Meu plano",
+    "ajustes_suporte": "Ajuda e suporte",
+    "admin": "Admin"
+  },
+  "dicas": {
+    "agenda": "O dia de hoje num olhar: próximos clientes e resumo.",
+    "pendencias": "O que espera uma resposta sua: confirmações e avisos.",
+    "calendario": "Sua agenda em visão de semana e de mês.",
+    "agendamentos": "Todos os horários marcados, com busca e filtros.",
+    "vagas": "Horários livres para encaixar clientes.",
+    "gestao": "Como a equipe vai: atendimentos e faturamento de cada profissional.",
+    "meus-numeros": "Seus atendimentos e ganhos no período.",
+    "meus-servicos": "O que você faz, com o seu preço e tempo.",
+    "equipe": "Profissionais, acessos e horários de cada uma.",
+    "clientes": "Cadastro, histórico e contato de cada cliente.",
+    "meu-caixa": "O que você recebeu hoje no balcão.",
+    "servicos": "O que você oferece, com duração e preço.",
+    "planos": "Pacotes e promoções que você vende para as suas clientes.",
+    "produtos": "Produtos à venda e o estoque de cada um.",
+    "financeiro": "Entradas, saídas e o resultado do mês.",
+    "pagamentos": "Cobranças recebidas e a receber.",
+    "ajustes": "Seu perfil, horários, conexões e preferências.",
+    "ajustes_plano": "O plano que você assina na Bubbly.",
+    "admin": "Assinaturas, receita e operação do Bubbly."
+  },
+  "curto": {
+    "caixa": "Caixa"
+  },
+  "barra": {
+    "novo": "Novo agendamento",
+    "navegacao": "Navegação"
+  },
+  "lateral": {
+    "principal": "Navegação principal",
+    "inicio": "Bubbly, início",
+    "buscarTitulo": "Buscar (Ctrl K)",
+    "buscar": "Buscar no Bubbly",
+    "buscarDica": "Telas, seções e folhas do app.",
+    "novoTitulo": "Novo agendamento (N)",
+    "vender": "Vender ou cobrar",
+    "expandir": "Expandir menu lateral",
+    "recolher": "Recolher menu lateral",
+    "painelDono": "Painel do dono"
+  },
+  "selo": {
+    "soAdmin": ", só Admin",
+    "atencao": ", uma conexão pede atenção"
+  },
+  "menu": {
+    "abrir": "Abrir menu",
+    "abrirAtencao": "Abrir menu, uma conexão pede atenção",
+    "nome": "Menu",
+    "meuPerfil": "Meu perfil",
+    "fechar": "Fechar menu",
+    "voce": "Você"
+  },
+  "perfil": {
+    "titulo": "Perfil e conta",
+    "meuEstabelecimento": "Meu estabelecimento",
+    "whatsappOk": "WhatsApp conectado",
+    "whatsappCaiu": "WhatsApp caiu · reconectar",
+    "nomeSenha": "Nome, senha e mascote",
+    "faleConosco": "Fale com a gente",
+    "atalhos": "Atalhos do teclado",
+    "privacidade": "Privacidade e termos",
+    "privacidadeDica": "Seus dados, termos de uso",
+    "respostaNova": "resposta nova",
+    "respostasNovas": "respostas novas"
+  },
+  "sair": {
+    "conta": "Sair da conta",
+    "pergunta": "Sair da conta?",
+    "aviso": "Para voltar, você entra de novo com o Google ou o e-mail.",
+    "completo": "Sair da conta? Para voltar, você entra de novo com o Google ou o e-mail.",
+    "confirmar": "Confirmar saída",
+    "acao": "Sair",
+    "saindo": "Saindo…",
+    "cancelar": "Cancelar"
+  },
+  "conexoes": {
+    "titulo": "Conexões",
+    "dica": "WhatsApp, calendário e localização: o que está ligado.",
+    "ajustes": "Ajustes",
+    "whatsapp": "WhatsApp",
+    "calendario": "Calendário",
+    "notificacao": "Notificação",
+    "localizacao": "Localização",
+    "bloqueio": "Bloqueio",
+    "ligado": "ligado",
+    "desligado": "desligado",
+    "verificando": "verificando",
+    "uma": "desligada",
+    "varias": "desligadas",
+    "fraseUm": "{lista} desligado",
+    "fraseVarios": "{lista} desligados",
+    "e": "{inicio} e {fim}"
+  }
+}

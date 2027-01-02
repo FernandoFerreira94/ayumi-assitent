@@ -23,6 +23,7 @@ import { SideNavConnections } from "./SideNavConnections";
 import { SideNavHoverCard } from "./SideNavHoverCard";
 import { SideNavProfile } from "./SideNavProfile";
 import { useNavIndicator } from "./useNavIndicator";
+import { useNavText } from "./useNavText";
 
 /** Cookie do estado do menu lateral (recolhido ou aberto). */
 export const SIDENAV_COOKIE = "bubbly-sidenav";
@@ -95,6 +96,7 @@ export function SideNav({
   supportUnread?: number;
   version?: string;
 }) {
+  const nav = useNavText();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const glass = useSurfaceGlass();
@@ -131,26 +133,26 @@ export function SideNav({
       <li key={item.href}>
         <Link
           href={item.href}
-          data-tip-title={item.label}
-          data-tip-hint={item.hint}
+          data-tip-title={nav.label(item.href)}
+          data-tip-hint={nav.hint(item.href)}
           aria-current={on ? "page" : undefined}
           className="sidenav-link"
         >
           {glass ? <TabMark on={on} /> : null}
           <NavIcon name={item.icon} />
           <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
-            {item.label}
+            {nav.label(item.href)}
           </span>
           {item.admin ? (
             // Só com nomes (xl): no trilho o selo não cabe; o leitor de tela ouve "Financeiro, só Admin" em qualquer largura
             <span className="sr-only xl:not-sr-only xl:rounded-full xl:bg-wait-bg xl:px-1.5 xl:text-[11px] xl:font-bold xl:leading-5 xl:text-wait">
-              <span aria-hidden="true">Admin</span>
-              <span className="sr-only">, só Admin</span>
+              <span aria-hidden="true">Admin</span>{/* i18n-ok: igual nos três idiomas */}
+              <span className="sr-only">{nav.t("selo.soAdmin")}</span>
             </span>
           ) : null}
           {item.href === "/ajustes" && attention ? (
             <span className="absolute right-2 top-2 size-2.5 rounded-full bg-wait ring-2 ring-surface">
-              <span className="sr-only">, uma conexão pede atenção</span>
+              <span className="sr-only">{nav.t("selo.atencao")}</span>
             </span>
           ) : null}
           {count ? (
@@ -171,13 +173,13 @@ export function SideNav({
       <Link
         href={ADMIN_NAV_ITEM.href}
         prefetch={false}
-        data-tip-title="Painel do dono"
-        data-tip-hint={ADMIN_NAV_ITEM.hint}
+        data-tip-title={nav.t("lateral.painelDono")}
+        data-tip-hint={nav.hint(ADMIN_NAV_ITEM.href)}
         className="sidenav-link"
       >
         <NavIcon name={ADMIN_NAV_ITEM.icon} />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1">
-          {ADMIN_NAV_ITEM.label}
+          {nav.label(ADMIN_NAV_ITEM.href)}
         </span>
       </Link>
     </li>
@@ -188,7 +190,7 @@ export function SideNav({
     // Sem role="group"/aria-label: "Início" viraria um 2º rótulo na página e brigaria com o campo Início
     // dos formulários (getByLabel). O título fica como texto lido antes da lista.
     <div key={g.group} className="sidenav-group">
-      <p className="sidenav-label">{g.label}</p>
+      <p className="sidenav-label">{nav.group(g.group, role)}</p>
       <ul className="sidenav-list">
         {g.items.map(link)}
         {g.group === "conta" && isAdmin ? adminLink : null}
@@ -199,7 +201,7 @@ export function SideNav({
   return (
     <nav
       ref={navRef}
-      aria-label="Navegação principal"
+      aria-label={nav.t("lateral.principal")}
       data-tour="sidenav"
       data-collapsed={collapsed ? "true" : undefined}
       data-fino={glass && fino ? "" : undefined}
@@ -207,29 +209,27 @@ export function SideNav({
       className={glass ? "sidenav sidenav-vidro" : "sidenav"}
     >
       {glass ? <PainelVidro /> : null}
-      <SideNavBrand href="/agenda" label="Bubbly, início" subtitle={userName} />
+      <SideNavBrand href="/agenda" label={nav.t("lateral.inicio")} subtitle={userName} />
       <button
         type="button"
         className="sidenav-link sidenav-search"
-        title="Buscar (Ctrl K)"
-        data-tip-title="Buscar no Bubbly"
-        data-tip-hint="Telas, seções e folhas do app."
+        title={nav.t("lateral.buscarTitulo")}
+        data-tip-title={nav.t("lateral.buscar")}
+        data-tip-hint={nav.t("lateral.buscarDica")}
         data-glass-host={glass ? "" : undefined}
         onClick={() => openSearch()}
       >
         {glass ? <Vidro /> : null}
         <Icon name="search" size={22} className="sidenav-icon" />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
-          Buscar no Bubbly
+          {nav.t("lateral.buscar")}
         </span>
-        <kbd aria-hidden="true" className="sidenav-kbd">
-          Ctrl K
-        </kbd>
+        <kbd aria-hidden="true" className="sidenav-kbd">Ctrl K</kbd> {/* i18n-ok: tecla */}
       </button>
       <button
         type="button"
         className="sidenav-new"
-        title="Novo agendamento (N)"
+        title={nav.t("lateral.novoTitulo")}
         data-glass-host={glass ? "" : undefined}
         data-glass-tempo={glass ? "quick" : undefined}
         onClick={() => openNewAppointment()}
@@ -243,16 +243,16 @@ export function SideNav({
           <NavIcon name="novo" />
         )}
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
-          Novo agendamento
+          {nav.t("barra.novo")}
         </span>
         <kbd aria-hidden="true" className="sidenav-kbd">
           N
         </kbd>
       </button>
-      <button type="button" className="sidenav-link sidenav-search" title="Vender ou cobrar" onClick={() => openSell({ pickNow: true })}>
+      <button type="button" className="sidenav-link sidenav-search" title={nav.t("lateral.vender")} onClick={() => openSell({ pickNow: true })}>
         <Icon name="coins" size={22} className="sidenav-icon" />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:whitespace-nowrap xl:text-left">
-          Vender ou cobrar
+          {nav.t("lateral.vender")}
         </span>
       </button>
       <div ref={listRef} className="sidenav-scroll">
@@ -273,8 +273,8 @@ export function SideNav({
         <SideNavConnections whatsapp={whatsapp} calendar={calendar} locationOn={locationOn} />
         <button
           type="button"
-          title={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
-          aria-label={collapsed ? "Expandir menu lateral" : "Recolher menu lateral"}
+          title={nav.t(collapsed ? "lateral.expandir" : "lateral.recolher")}
+          aria-label={nav.t(collapsed ? "lateral.expandir" : "lateral.recolher")}
           aria-expanded={!collapsed}
           onClick={toggle}
           className="sidenav-link sidenav-toggle"

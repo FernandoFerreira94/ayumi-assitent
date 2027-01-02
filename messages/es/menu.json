@@ -1,0 +1,125 @@
+{
+  "grupos": {
+    "inicio": "Inicio",
+    "agenda": "Agenda",
+    "negocio": "Gestión",
+    "conta": "Cuenta",
+    "meuTrabalho": "Mi trabajo",
+    "balcao": "Mostrador"
+  },
+  "itens": {
+    "agenda": "Panel",
+    "pendencias": "Pendientes",
+    "calendario": "Calendario",
+    "agendamentos": "Citas",
+    "vagas": "Huecos",
+    "gestao": "Gestión",
+    "meus-numeros": "Mis números",
+    "meus-servicos": "Mis servicios",
+    "equipe": "Equipo",
+    "clientes": "Clientes",
+    "meu-caixa": "Mi caja",
+    "servicos": "Servicios",
+    "planos": "Paquetes",
+    "produtos": "Productos",
+    "financeiro": "Finanzas",
+    "pagamentos": "Pagos",
+    "ajustes": "Ajustes",
+    "ajustes_plano": "Mi plan",
+    "ajustes_suporte": "Ayuda y soporte",
+    "admin": "Admin"
+  },
+  "dicas": {
+    "agenda": "El día de hoy de un vistazo: próximos clientes y resumen.",
+    "pendencias": "Lo que espera tu respuesta: confirmaciones y avisos.",
+    "calendario": "Tu agenda por semana y por mes.",
+    "agendamentos": "Todas las citas, con búsqueda y filtros.",
+    "vagas": "Horarios libres para encajar clientes.",
+    "gestao": "Cómo va el equipo: citas y facturación de cada profesional.",
+    "meus-numeros": "Tus citas y ganancias del período.",
+    "meus-servicos": "Lo que haces, con tu precio y tiempo.",
+    "equipe": "Profesionales, accesos y horarios.",
+    "clientes": "Registro, historial y contacto de cada cliente.",
+    "meu-caixa": "Lo que cobraste hoy en el mostrador.",
+    "servicos": "Lo que ofreces, con duración y precio.",
+    "planos": "Paquetes y promociones que vendes a tus clientes.",
+    "produtos": "Productos a la venta y el stock de cada uno.",
+    "financeiro": "Ingresos, gastos y el resultado del mes.",
+    "pagamentos": "Cobros recibidos y por recibir.",
+    "ajustes": "Tu perfil, horarios, conexiones y preferencias.",
+    "ajustes_plano": "El plan que tienes contratado en Bubbly.",
+    "admin": "Suscripciones, ingresos y operación de Bubbly."
+  },
+  "curto": {
+    "caixa": "Caja"
+  },
+  "barra": {
+    "novo": "Nueva cita",
+    "navegacao": "Navegación"
+  },
+  "lateral": {
+    "principal": "Navegación principal",
+    "inicio": "Bubbly, inicio",
+    "buscarTitulo": "Buscar (Ctrl K)",
+    "buscar": "Buscar en Bubbly",
+    "buscarDica": "Pantallas, secciones y paneles de la app.",
+    "novoTitulo": "Nueva cita (N)",
+    "vender": "Vender o cobrar",
+    "expandir": "Expandir menú lateral",
+    "recolher": "Contraer menú lateral",
+    "painelDono": "Panel del dueño"
+  },
+  "selo": {
+    "soAdmin": ", solo Admin",
+    "atencao": ", una conexión pide atención"
+  },
+  "menu": {
+    "abrir": "Abrir menú",
+    "abrirAtencao": "Abrir menú, una conexión pide atención",
+    "nome": "Menú",
+    "meuPerfil": "Mi perfil",
+    "fechar": "Cerrar menú",
+    "voce": "Tú"
+  },
+  "perfil": {
+    "titulo": "Perfil y cuenta",
+    "meuEstabelecimento": "Mi negocio",
+    "whatsappOk": "WhatsApp conectado",
+    "whatsappCaiu": "WhatsApp se cayó · reconectar",
+    "nomeSenha": "Nombre, contraseña y mascota",
+    "faleConosco": "Habla con nosotros",
+    "atalhos": "Atajos de teclado",
+    "privacidade": "Privacidad y términos",
+    "privacidadeDica": "Tus datos, términos de uso",
+    "respostaNova": "respuesta nueva",
+    "respostasNovas": "respuestas nuevas"
+  },
+  "sair": {
+    "conta": "Cerrar sesión",
+    "pergunta": "¿Cerrar sesión?",
+    "aviso": "Para volver, entra de nuevo con Google o el correo.",
+    "completo": "¿Cerrar sesión? Para volver, entra de nuevo con Google o el correo.",
+    "confirmar": "Confirmar cierre de sesión",
+    "acao": "Salir",
+    "saindo": "Saliendo…",
+    "cancelar": "Cancelar"
+  },
+  "conexoes": {
+    "titulo": "Conexiones",
+    "dica": "WhatsApp, calendario y ubicación: lo que está activo.",
+    "ajustes": "Ajustes",
+    "whatsapp": "WhatsApp",
+    "calendario": "Calendario",
+    "notificacao": "Notificación",
+    "localizacao": "Ubicación",
+    "bloqueio": "Bloqueo",
+    "ligado": "activo",
+    "desligado": "inactivo",
+    "verificando": "verificando",
+    "uma": "inactiva",
+    "varias": "inactivas",
+    "fraseUm": "{lista} inactivo",
+    "fraseVarios": "{lista} inactivos",
+    "e": "{inicio} y {fim}"
+  }
+}
