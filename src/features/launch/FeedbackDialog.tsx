@@ -1,5 +1,6 @@
-import { useTranslations } from "next-intl";
 "use client";
+
+import { useTranslations } from "next-intl";
 
 import { lazy, useEffect, useRef, useState, useTransition } from "react";
 import { Mascot } from "@/components/brand/Mascot";

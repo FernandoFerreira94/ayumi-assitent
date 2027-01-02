@@ -1,5 +1,6 @@
-import { useTranslations } from "next-intl";
 "use client";
+
+import { useTranslations } from "next-intl";
 
 import { useState, useSyncExternalStore } from "react";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";

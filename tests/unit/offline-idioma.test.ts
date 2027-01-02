@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
+// @ts-expect-error o jsdom não traz tipos
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +12,7 @@ function abrir(cookie: string) {
   const dom = new JSDOM(HTML, {
     url: "https://app.bubbly.app.br/",
     runScripts: "dangerously",
-    beforeParse(w) {
+    beforeParse(w: Window) {
       if (cookie) w.document.cookie = cookie;
       w.localStorage.setItem(
         "bubbly:agenda-offline",

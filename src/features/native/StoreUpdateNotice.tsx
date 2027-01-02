@@ -1,5 +1,6 @@
-import { useTranslations } from "next-intl";
 "use client";
+
+import { useTranslations } from "next-intl";
 
 import { useEffect, useRef, useState } from "react";
 import { Botao } from "@/components/ui/Botao";

@@ -1,5 +1,6 @@
-import { useTranslations } from "next-intl";
 "use client";
+
+import { useTranslations } from "next-intl";
 
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";

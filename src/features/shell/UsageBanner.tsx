@@ -1,5 +1,6 @@
-import { useTranslations } from "next-intl";
 "use client";
+
+import { useTranslations } from "next-intl";
 
 import { useNativeShell } from "@/features/install/useNativeShell";
 import type { UsageView } from "@/features/whatsapp/usage-view";
