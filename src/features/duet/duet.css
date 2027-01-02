@@ -952,6 +952,8 @@ html[data-rumo="sai"]::view-transition-new(.pagina-ent) {
 
 /* ───── campo: o mesmo na barra e na tela da conversa do tablet e do desktop ───── */
 html .duet-campo textarea {
+  /* Medido enquanto a barra ainda está escondida, o campo daria zero */
+  min-height: 24px;
   height: 24px;
   min-width: 0;
   flex: 1;

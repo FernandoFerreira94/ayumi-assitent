@@ -6,6 +6,10 @@ import { tecladoFalso } from "./teclado-falso";
 test.describe("com a chave", () => {
   test.use({ conta: "e2e-duet" });
   test.describe.configure({ mode: "default" });
+  // O convite de instalar (uma vez por dia, no navegador) cobre o topo por alguns segundos
+  test.beforeEach(({ context }) =>
+    context.addInitScript(() => localStorage.setItem("mimo:install-nudge", new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date()))),
+  );
 
   const nav = (page: Page) => page.getByRole("navigation", { name: "Navegação" });
 

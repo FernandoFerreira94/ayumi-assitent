@@ -28,6 +28,7 @@ const semear = () =>
     for (const n of ["Ana Lima", "Ana Souza", "Bruna Reis"]) c[n] = (await sql`insert into clients (tenant_id,name) values (${T},${n}) returning id`)[0]!.id as string;
     return { T, s: s!.id as string, c };
   });
+const ha = (horas: number) => new Date(Date.now() - horas * 3_600_000);
 const campo = (p: Page) => p.getByRole("textbox", { name: "Mensagem para a Bubbly" }).filter({ visible: true });
 const falar = async (p: Page, t: string) => {
   await campo(p).fill(t);
@@ -72,7 +73,7 @@ test.describe("com a chave", () => {
       const [s] = await sql`insert into services (tenant_id,name,duration_min,price_cents) values (${T},'Corte',60,8000) returning id`;
       const [c] = await sql`insert into clients (tenant_id,name) values (${T},'Bruna Reis') returning id`;
       await sql`insert into appointments (tenant_id,client_id,service_id,starts_at,ends_at,blocked_until,price_cents,status)
-        values (${T},${c!.id},${s!.id},now() - interval '5 hours',now() - interval '4 hours',now() - interval '4 hours',8000,'reschedule_requested')`;
+        values (${T},${c!.id},${s!.id},${ha(5)},${ha(4)},${ha(4)},8000,'reschedule_requested')`;
     });
     await page.goto("/conversa");
     await expect(conversa(page).getByText("Chegou 1 novidade.")).toBeVisible();
