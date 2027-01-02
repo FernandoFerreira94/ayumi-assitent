@@ -38,14 +38,15 @@ export function PageShell({
 }) {
   return (
     <main className={pageMainClass(wide)}>
-      <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-1 pb-3 pt-2 md:flex md:gap-3 md:px-0 md:pb-5 md:pt-0">
-        <div className={`flex justify-start ${back && backDesktop ? "" : "md:hidden"}`}>
+      <header className="topo-pagina grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-1 pb-3 pt-2 md:flex md:gap-3 md:px-0 md:pb-5 md:pt-0">
+        <div className={`topo-lado flex justify-start ${back && backDesktop ? "" : "md:hidden"}`}>
           {back ? <BackButton fallback={backHref} /> : <HeaderMenu />}
         </div>
         <div className="flex min-w-0 flex-col text-center leading-tight md:flex-1 md:text-left">
           <h1 className={`text-[17px] font-bold md:text-2xl ${subtitle ? "truncate" : "line-clamp-2 md:line-clamp-1"}`}>{title}</h1>
           {subtitle ? <p className="truncate text-xs font-semibold text-muted md:text-sm">{subtitle}</p> : null}
         </div>
+        <div className="topo-lado contents">
         <GrupoTopo>
           <SearchButton />
           <div data-tour="bell">
@@ -53,6 +54,7 @@ export function PageShell({
           </div>
           <InstallHeaderButton />
         </GrupoTopo>
+        </div>
       </header>
       {children}
       <Suspense fallback={null}>

@@ -13,6 +13,8 @@ import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
 import { DuetSync } from "@/features/duet/DuetSync";
+import { MoverHost } from "@/features/duet/mover";
+import { TopoSlot } from "@/features/duet/TopoSlot";
 import { duetEnabled } from "@/features/duet/flag";
 import "@/features/duet/duet.css";
 import { GlassSync } from "@/features/glass/GlassSync";
@@ -175,8 +177,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         </div>
       </div>
+      <TopoSlot />
       <TabBarSlot />
       <NavHistory />
+      <MoverHost />
       <Suspense fallback={null}>
         <Shortcuts />
       </Suspense>

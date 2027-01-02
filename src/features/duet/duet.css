@@ -1,0 +1,548 @@
+/*
+ * Casca do Duet: só nas contas com a chave (`html[data-duet]`) e no celular (abaixo de 48rem).
+ * Medidas e curvas da prancha aprovada: docs/superpowers/plans/2027-01-02-dinamica-duet/referencia.
+ */
+:root {
+  --duet-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --duet-cresce: cubic-bezier(0.34, 0.14, 0.08, 1);
+  --duet-mola: cubic-bezier(0.3, 1.28, 0.5, 1);
+  --duet-laranja: #e2602a;
+  --duet-laranja-texto: #b8430f;
+}
+
+/* ───── troca de tela ─────
+ * O React fotografa a página que sai (.pagina-sai) e a que entra (.pagina-ent) e o rumo diz como elas andam.
+ * Sem `data-rumo` nada anima: a troca é seca, como sempre foi. Só transform, opacidade, recorte e brilho.
+ */
+::view-transition {
+  pointer-events: none;
+}
+html[data-duet]::view-transition-group(*),
+html[data-duet]::view-transition-old(*),
+html[data-duet]::view-transition-new(*) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-duet]::view-transition-old(root) {
+  display: none;
+}
+html[data-duet]:not([data-rumo])::view-transition-old(.pagina-sai) {
+  display: none;
+}
+
+/* Topo, barra e faixa de status ficam parados por cima enquanto a página anda por baixo */
+html[data-rumo] .status-fill {
+  view-transition-name: duet-status;
+}
+html[data-rumo] .duet-topo {
+  view-transition-name: duet-topo;
+}
+html[data-rumo] .duet-barra {
+  view-transition-name: duet-barra;
+}
+html[data-rumo] .duet-aba {
+  view-transition-name: duet-aba;
+}
+html[data-duet]::view-transition-group(duet-topo),
+html[data-duet]::view-transition-group(duet-barra),
+html[data-duet]::view-transition-group(duet-aba) {
+  z-index: 10;
+}
+html[data-duet]::view-transition-group(duet-status) {
+  z-index: 11;
+}
+html[data-duet]::view-transition-old(duet-topo),
+html[data-duet]::view-transition-old(duet-barra),
+html[data-duet]::view-transition-old(duet-aba),
+html[data-duet]::view-transition-old(duet-status) {
+  display: none;
+}
+
+/* A seta (mover.voltarDuet) abre a transição à mão: a mesma foto, com nomes dados aqui */
+html[data-rumo-mao="antes"] .pagina-vt:not(.pagina-vt .pagina-vt) {
+  view-transition-name: duet-velha;
+  view-transition-class: pagina-sai;
+}
+html[data-rumo-mao="depois"] .pagina-vt:not(.pagina-vt .pagina-vt) {
+  view-transition-name: duet-nova;
+  view-transition-class: pagina-ent;
+}
+
+/* Página que passa por cima da outra precisa de fundo próprio */
+html:is([data-rumo="cresce"], [data-rumo="encolhe"], [data-rumo="entra"], [data-rumo="sai"]) .pagina-vt {
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+html[data-rumo="frente"]::view-transition-old(.pagina-sai) {
+  animation: duet-sai-esq 480ms var(--duet-ios) both;
+}
+html[data-rumo="frente"]::view-transition-new(.pagina-ent) {
+  animation: duet-vem-dir 480ms var(--duet-ios) both;
+}
+html[data-rumo="volta"]::view-transition-old(.pagina-sai) {
+  animation: duet-sai-dir 480ms var(--duet-ios) both;
+}
+html[data-rumo="volta"]::view-transition-new(.pagina-ent) {
+  animation: duet-vem-esq 480ms var(--duet-ios) both;
+}
+@keyframes duet-sai-esq {
+  to {
+    transform: translateX(calc(-100% - 18px));
+  }
+}
+@keyframes duet-sai-dir {
+  to {
+    transform: translateX(calc(100% + 18px));
+  }
+}
+@keyframes duet-vem-dir {
+  from {
+    transform: translateX(calc(100% + 18px));
+  }
+}
+@keyframes duet-vem-esq {
+  from {
+    transform: translateX(calc(-100% - 18px));
+  }
+}
+
+/* Cresce do que foi tocado até encher a tela; a de trás recua um pouco */
+html[data-rumo="cresce"]::view-transition-old(.pagina-sai) {
+  transform-origin: 50% calc(var(--y-sai, 0px) + 40vh);
+  animation: duet-recua 640ms var(--duet-cresce) both;
+}
+html[data-rumo="cresce"]::view-transition-new(.pagina-ent) {
+  transform-origin: 0 0;
+  animation: duet-cresce 640ms var(--duet-cresce) both;
+}
+@keyframes duet-recua {
+  to {
+    transform: scale(0.93);
+    filter: brightness(0.9);
+  }
+}
+@keyframes duet-cresce {
+  from {
+    opacity: 0;
+    transform: translate(var(--o-l), var(--o-t)) scale(var(--o-k));
+    clip-path: inset(0 0 calc(100% - var(--o-ch)) 0 round var(--o-cr));
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 max(0px, calc(100% - 100vh)) 0 round 0px);
+  }
+}
+
+/* Encolhe de volta para o lugar de onde nasceu. A foto é da página inteira: --y-sai é quanto ela estava rolada */
+html[data-rumo="encolhe"]::view-transition-group(.pagina-sai),
+html[data-rumo="sai"]::view-transition-group(.pagina-sai) {
+  z-index: 2;
+}
+html[data-rumo="encolhe"]::view-transition-new(.pagina-ent) {
+  transform-origin: 50% 40vh;
+  animation: duet-avanca 480ms var(--duet-ios) both;
+}
+html[data-rumo="encolhe"]::view-transition-old(.pagina-sai) {
+  transform-origin: 0 0;
+  animation: duet-encolhe 480ms var(--duet-ios) both;
+}
+@keyframes duet-avanca {
+  from {
+    transform: scale(0.93);
+    filter: brightness(0.9);
+  }
+}
+@keyframes duet-encolhe {
+  from {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(var(--y-sai) 0 max(0px, calc(100% - var(--y-sai) - 100vh)) 0 round 0px);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--o-l), calc(var(--o-t) + var(--y-sai) - var(--y-sai) * var(--o-k))) scale(var(--o-k));
+    clip-path: inset(var(--y-sai) 0 calc(100% - var(--y-sai) - var(--o-ch)) 0 round var(--o-cr));
+  }
+}
+
+/* Sem lugar de origem: entra e sai pela direita, como no iPhone */
+html[data-rumo="entra"]::view-transition-old(.pagina-sai) {
+  animation: duet-cede 460ms var(--duet-ios) both;
+}
+html[data-rumo="entra"]::view-transition-new(.pagina-ent) {
+  animation: duet-vem-dir 460ms var(--duet-ios) both;
+}
+html[data-rumo="sai"]::view-transition-old(.pagina-sai) {
+  animation: duet-sai-dir 460ms var(--duet-ios) both;
+}
+html[data-rumo="sai"]::view-transition-new(.pagina-ent) {
+  animation: duet-cede 460ms var(--duet-ios) reverse both;
+}
+@keyframes duet-cede {
+  to {
+    transform: translateX(-28%);
+    filter: brightness(0.94);
+  }
+}
+
+html[data-rumo="troca"]::view-transition-new(.pagina-ent) {
+  animation: duet-aparece 240ms ease-out both;
+}
+html[data-rumo="troca"]::view-transition-old(.pagina-sai) {
+  animation: duet-aparece 160ms ease-in reverse both;
+}
+@keyframes duet-aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-rumo]::view-transition-new(.pagina-ent) {
+    animation: duet-aparece 160ms ease-out both !important;
+  }
+  html[data-rumo]::view-transition-old(.pagina-sai) {
+    display: none;
+  }
+}
+
+/* ───── medidas ───── */
+:root {
+  /* Onde o topo começa: depois da área segura e das faixas de aviso (sem internet, só consulta, uso) */
+  --topo-y: calc(max(env(safe-area-inset-top, 0px), calc(var(--faixa-net, 0px) + var(--faixa-app, 0px) + var(--faixa-uso, 0px))) + 12px);
+  /* Onde a página começa a mostrar conteúdo: abaixo do mascote */
+  --topo-h: calc(var(--topo-y) + 84px);
+}
+
+.duet-topo,
+.duet-barra,
+.duet-menu,
+.duet-aba {
+  display: none;
+}
+
+/* Vidro leve: claro o bastante para ler sem desfoque (durante a troca de tela o navegador não desfoca) */
+.duet-vidro {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.66));
+  -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  backdrop-filter: blur(18px) saturate(1.8);
+  box-shadow:
+    0 10px 28px -10px rgba(40, 24, 110, 0.34),
+    0 1px 3px rgba(40, 24, 110, 0.08),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.95),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -6px 12px -8px color-mix(in srgb, var(--primary) 34%, transparent);
+}
+
+@media (width < 48rem) {
+  html[data-duet] .duet-topo {
+    display: block;
+  }
+
+  /* ───── topo ───── */
+  .duet-topo {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 32;
+    height: var(--topo-h);
+    pointer-events: none;
+  }
+  .duet-topo > :is(button, .duet-dir) {
+    pointer-events: auto;
+  }
+  .duet-topo > * {
+    position: absolute;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* O conteúdo some por baixo do topo em vez de passar por trás dos botões */
+  .duet-nevoa {
+    inset: 0;
+    background: linear-gradient(var(--bg) 58%, color-mix(in srgb, var(--bg) 72%, transparent) 80%, transparent);
+  }
+  .duet-redondo {
+    display: grid;
+    width: 50px;
+    height: 50px;
+    place-content: center;
+    border-radius: 50%;
+    color: var(--fg);
+    transition: transform 0.2s var(--duet-mola);
+  }
+  .duet-redondo:active,
+  .duet-ilha:active {
+    transform: scale(0.94);
+  }
+  .duet-esq {
+    top: var(--topo-y);
+    left: 14px;
+  }
+  .duet-vira {
+    position: relative;
+    display: grid;
+    animation: duet-vira 0.42s var(--duet-mola);
+  }
+  .duet-ponto {
+    position: absolute;
+    top: -6px;
+    right: -7px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--wait);
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .duet-dir {
+    top: var(--topo-y);
+    right: 14px;
+    display: flex;
+    align-items: center;
+    height: 50px;
+    padding: 0 4px;
+    border-radius: 25px;
+  }
+  .duet-dir .btn-glass,
+  .duet-dir .topo-item {
+    border: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .duet-foto {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    place-content: center;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 62%, #fff));
+    color: var(--on-primary);
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .duet-ilha {
+    top: calc(var(--topo-y) - 7px);
+    left: 50%;
+    width: 68px;
+    height: 68px;
+    margin-left: -34px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 22%, #fff, color-mix(in srgb, var(--primary) 20%, #fff) 92%);
+    box-shadow:
+      0 12px 26px -8px color-mix(in srgb, var(--primary) 55%, transparent),
+      0 0 0 1.5px #fff,
+      inset 0 -8px 16px -8px color-mix(in srgb, var(--primary) 50%, transparent);
+    transition: transform 0.3s var(--duet-mola);
+  }
+  .duet-rosto {
+    display: grid;
+    place-items: center;
+    animation: duet-pop 0.5s var(--duet-mola);
+  }
+  .duet-aro {
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    opacity: 0;
+    background: conic-gradient(var(--primary), var(--accent), transparent 62%, var(--primary));
+    -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+    mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+    animation: duet-roda 1.1s linear infinite paused;
+    transition: opacity 0.3s;
+  }
+  .duet-ilha[data-ocupado] .duet-aro {
+    opacity: 1;
+    animation-play-state: running;
+  }
+
+  .duet-balao {
+    top: calc(var(--topo-y) + 64px);
+    left: 50%;
+    z-index: 1;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 48px));
+    translate: -50% 0;
+    transform: translateY(-16px) scale(0.5);
+    transform-origin: 50% -20px;
+    opacity: 0;
+    transition:
+      transform 0.42s var(--duet-mola),
+      opacity 0.2s;
+  }
+  .duet-balao[data-on] {
+    transform: none;
+    opacity: 1;
+  }
+  .duet-balao::before {
+    content: "";
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    margin-left: -6px;
+    rotate: 45deg;
+    border-radius: 3px;
+    background: #fff;
+  }
+  .duet-fala {
+    position: relative;
+    display: flex;
+    min-height: 34px;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 15px;
+    border-radius: 20px;
+    background: #fff;
+    color: var(--fg);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    box-shadow:
+      0 8px 20px -8px rgba(40, 24, 110, 0.4),
+      0 0 0 0.5px rgba(40, 24, 110, 0.08);
+    animation: duet-brota 0.36s var(--duet-mola);
+  }
+  .duet-fala[data-longa] {
+    white-space: normal;
+    text-wrap: balance;
+  }
+  .duet-fala small {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .duet-fala button {
+    position: relative;
+    flex: none;
+    min-height: 34px;
+    margin: -3px -10px -3px 2px;
+    padding: 0 13px;
+    border-radius: 99px;
+    background: var(--soft);
+    color: var(--primary-text);
+    font-weight: 700;
+    pointer-events: auto;
+  }
+  /* Alvo de toque de 44 px sem engordar o balão */
+  .duet-fala button::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+
+  /* ───── a página por baixo ───── */
+  html[data-duet] .page-main {
+    padding-top: var(--topo-h);
+    padding-bottom: calc(var(--tab-bottom) + 160px);
+  }
+  html[data-duet] .topo-lado {
+    display: none;
+  }
+  html[data-duet] .topo-pagina {
+    display: block;
+    padding: 6px 2px 14px;
+  }
+  html[data-duet] .topo-pagina > div {
+    text-align: left;
+  }
+  html[data-duet] .topo-pagina h1 {
+    font-size: 30px;
+    line-height: 1.08;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+    white-space: normal;
+  }
+  html[data-duet] .topo-pagina p {
+    margin-top: 2px;
+    font-size: 15px;
+  }
+}
+
+.duet-pontos {
+  display: flex;
+  gap: 4px;
+  padding: 7px 2px;
+}
+.duet-pontos i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: duet-pula 0.9s infinite;
+}
+.duet-pontos i:nth-child(2) {
+  animation-delay: 0.14s;
+}
+.duet-pontos i:nth-child(3) {
+  animation-delay: 0.28s;
+}
+
+@keyframes duet-vira {
+  from {
+    opacity: 0;
+    transform: rotate(-70deg) scale(0.5);
+  }
+}
+@keyframes duet-pop {
+  from {
+    transform: scale(0.72) rotate(-7deg);
+  }
+}
+@keyframes duet-roda {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes duet-brota {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes duet-pula {
+  30% {
+    transform: translateY(-4px);
+  }
+  60% {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duet-vira,
+  .duet-rosto,
+  .duet-fala,
+  .duet-pontos i {
+    animation: none;
+  }
+  .duet-balao {
+    transform: none;
+    transition: opacity 0.12s;
+  }
+  .duet-aro {
+    animation-duration: 3s;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .duet-vidro {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+      0 10px 28px -10px rgba(40, 24, 110, 0.34),
+      inset 0 0 0 1px var(--line);
+  }
+}

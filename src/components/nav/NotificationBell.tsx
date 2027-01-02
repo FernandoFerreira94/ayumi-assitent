@@ -5,6 +5,8 @@ import { shareOf } from "@/features/contacts/share";
 import { listUnread } from "@/features/messaging/store";
 import { pendingAsks } from "@/features/holidays/core";
 import { birthdayFailAvisos, buildAvisos, holidayAvisos, joinedAvisos, messageAvisos, noReplyAvisos, publicBookingAvisos, shareAvisos, waitlistAvisos } from "@/features/notifications/core";
+import { SinoDaPagina } from "@/features/duet/DaPagina";
+import { duetEnabled } from "@/features/duet/flag";
 import { NotificationsSheet } from "@/features/notifications/NotificationsSheet";
 import { listRecentPublicBookings } from "@/features/public-booking/bell";
 import { listFailedBirthdays } from "@/features/clients/birthday-run";
@@ -53,7 +55,7 @@ async function BellWithAvisos() {
     canAs(me, "salon.settings") ? withTenant(tenantId, (tx) => pendingAsks(tx, now)) : [],
   ]);
   const avisos = [...shareAvisos(share), ...joinedAvisos(joins, now), ...messageAvisos(unread), ...noReplyAvisos(noReply), ...birthdayFailAvisos(birthdayFails), ...agendaChanges, ...waitlistAvisos(openings.found, openings.offers, now), ...publicBookingAvisos(linkBookings), ...holidayAvisos(holidayAsks), ...buildAvisos({ whatsapp, google: true })];
-  return <NotificationsSheet avisos={avisos} />;
+  return duetEnabled(me.userId) ? <SinoDaPagina avisos={avisos} em={now.getTime()} /> : <NotificationsSheet avisos={avisos} />;
 }
 
 export function NotificationBell() {
