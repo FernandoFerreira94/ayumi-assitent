@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { notify } from "@/components/feedback/toast";
 import { CampoHora } from "@/components/ui/CampoHora";
@@ -11,8 +12,6 @@ import { HOUR_OPTIONS } from "@/features/hours/times";
 import { describeHours, draftFromWeek, draftToFormData, draftToWeek, type HoursDraft } from "./hours";
 import { EntryScreen, LinkButton, PrimaryButton } from "./EntryScreen";
 
-const NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
-const LETTERS = ["D", "S", "T", "Q", "Q", "S", "S"];
 /** Segunda primeiro, como se lê a semana. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 // 16px: abaixo disso o iPhone dá zoom na tela ao tocar no campo
@@ -58,6 +57,8 @@ export function EntryHours({
   onSaved: (week: Day[]) => void;
   onBack?: () => void;
 }) {
+  const t = useTranslations("entrada");
+  const dia = (i: number) => t(`dia.${i}`);
   const [draft, setDraft] = useState<HoursDraft>(() => draftFromWeek(initial));
   const [perDay, setPerDay] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -107,8 +108,8 @@ export function EntryHours({
     if (res.code === "VALIDATION")
       return setBad(
         res.field === "break"
-          ? "A pausa precisa terminar depois de começar."
-          : `${NAMES[Number(res.field)] ?? "O dia"}: o fechamento precisa ser depois da abertura.`,
+          ? t("horas.erroPausa")
+          : t("horas.erroDia", { dia: res.field && Number(res.field) < 7 ? dia(Number(res.field)) : t("horas.oDia") }),
       );
     notify.error(res.code);
   }
@@ -119,37 +120,37 @@ export function EntryHours({
     <EntryScreen
       step="hours"
       onBack={onBack}
-      title="Quando você atende?"
+      title={t("horas.titulo")}
       humor="curioso"
       how={
         <>
-          <p>A agenda só oferece vagas nesses horários. Já deixamos o mais comum marcado: é só ajustar.</p>
-          <p>Você muda quando quiser em Ajustes › Expediente.</p>
+          <p>{t("horas.como1")}</p>
+          <p>{t("horas.como2")}</p>
         </>
       }
       actions={
         <PrimaryButton onClick={() => void save()} busy={saving} disabled={!open}>
           <Icon name="clock" size={22} />
-          {saving ? "Salvando…" : "Salvar horários"}
+          {saving ? t("salvando") : t("horas.salvar")}
         </PrimaryButton>
       }
     >
       <div className="grid w-full gap-4">
         <fieldset className="grid gap-2">
-          <legend className="text-xs font-bold text-muted">Dias de atendimento</legend>
+          <legend className="text-xs font-bold text-muted">{t("horas.dias")}</legend>
           <div className="flex justify-between gap-1">
             {WEEK_ORDER.map((i) => (
               <button
                 key={i}
                 type="button"
                 aria-pressed={draft.days[i].open}
-                aria-label={NAMES[i]}
+                aria-label={dia(i)}
                 onClick={() => toggleDay(i)}
                 className={`grid size-11 place-content-center rounded-full text-sm font-bold ${
                   draft.days[i].open ? "btn-tint" : "btn-glass"
                 }`}
               >
-                {LETTERS[i]}
+                {t(`letra.${i}`)}
               </button>
             ))}
           </div>
@@ -161,22 +162,22 @@ export function EntryHours({
               const d = draft.days[i];
               return (
                 <li key={i} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
-                  <span className={`text-sm font-bold ${d.open ? "" : "text-muted"}`}>{NAMES[i]}</span>
+                  <span className={`text-sm font-bold ${d.open ? "" : "text-muted"}`}>{dia(i)}</span>
                   {d.open ? (
                     <>
                       <TimeSelect
-                        label={`${NAMES[i]}: abre`}
+                        label={t("horas.abreDia", { dia: dia(i) })}
                         value={d.opens}
                         onChange={(v) => setTime("opens", v, i)}
                       />
                       <TimeSelect
-                        label={`${NAMES[i]}: fecha`}
+                        label={t("horas.fechaDia", { dia: dia(i) })}
                         value={d.closes}
                         onChange={(v) => setTime("closes", v, i)}
                       />
                     </>
                   ) : (
-                    <span className="col-span-2 text-right text-sm font-semibold text-muted">Fechado</span>
+                    <span className="col-span-2 text-right text-sm font-semibold text-muted">{t("horas.fechado")}</span>
                   )}
                 </li>
               );
@@ -185,12 +186,12 @@ export function EntryHours({
         ) : (
           <div className="grid gap-2">
             <div className="flex items-center justify-between gap-2 text-sm font-bold">
-              Abre
-              <TimeSelect label="Abre" value={firstOpen.opens} onChange={(v) => setTime("opens", v)} />
+              {t("horas.abre")}
+              <TimeSelect label={t("horas.abre")} value={firstOpen.opens} onChange={(v) => setTime("opens", v)} />
             </div>
             <div className="flex items-center justify-between gap-2 text-sm font-bold">
-              Fecha
-              <TimeSelect label="Fecha" value={firstOpen.closes} onChange={(v) => setTime("closes", v)} />
+              {t("horas.fecha")}
+              <TimeSelect label={t("horas.fecha")} value={firstOpen.closes} onChange={(v) => setTime("closes", v)} />
             </div>
           </div>
         )}
@@ -203,18 +204,18 @@ export function EntryHours({
               onChange={(e) => setDraft((d) => ({ ...d, breakOn: e.target.checked }))}
               className="check-round"
             />
-            Pausa do almoço
+            {t("horas.pausa")}
           </label>
           <span className="flex items-center gap-1.5">
             <TimeSelect
-              label="Pausa: começa"
+              label={t("horas.pausaComeca")}
               value={draft.breakStart}
               disabled={!draft.breakOn}
               onChange={(v) => setDraft((d) => ({ ...d, breakStart: v }))}
             />
-            às
+            {t("horas.ate")}
             <TimeSelect
-              label="Pausa: termina"
+              label={t("horas.pausaTermina")}
               value={draft.breakEnd}
               disabled={!draft.breakOn}
               onChange={(v) => setDraft((d) => ({ ...d, breakEnd: v }))}
@@ -231,14 +232,14 @@ export function EntryHours({
               className="check-round"
             />
             <span>
-              Folga nos feriados
-              <span className="block text-xs font-semibold text-muted">Nacionais, do estado e da cidade</span>
+              {t("horas.feriados")}
+              <span className="block text-xs font-semibold text-muted">{t("horas.feriadosTexto")}</span>
             </span>
           </label>
         ) : null}
 
         <p className="rounded-[1.25rem] bg-soft px-4 py-2.5 text-center text-sm font-bold text-primary-text">
-          {describeHours(draftToWeek(draft))}
+          {describeHours(draftToWeek(draft), t)}
         </p>
         {bad ? (
           <p role="alert" className="text-center text-sm font-semibold text-fail">
@@ -247,11 +248,11 @@ export function EntryHours({
         ) : null}
         <div className="flex justify-center">
           {perDay ? (
-            <LinkButton onClick={backToSame}>Voltar para o mesmo horário</LinkButton>
+            <LinkButton onClick={backToSame}>{t("horas.mesmo")}</LinkButton>
           ) : (
             <LinkButton onClick={() => setPerDay(true)}>
               <span className="inline-flex items-center gap-1.5">
-                <Icon name="plus" size={16} /> Um dia com outro horário
+                <Icon name="plus" size={16} /> {t("horas.outroDia")}
               </span>
             </LinkButton>
           )}

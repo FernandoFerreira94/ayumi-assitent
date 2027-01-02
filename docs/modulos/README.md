@@ -71,3 +71,4 @@ Por fora ── Bubbly cobra o assinante (planos) · dono usa /admin · IA de su
 
 - [Ligações, fluxos que cruzam módulos e jobs do worker](_ligacoes.md)
 - [O que está fora da main, dívidas e furos](_dividas.md)
+- [Idiomas](idiomas.md)

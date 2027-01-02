@@ -17,7 +17,10 @@ import { canOpenPath } from "@/features/team/access";
 import type { Role } from "@/features/team/permissions";
 import { calendarProfessionalId } from "@/features/team/professional-server";
 import { type Badge, calendarsLine, whatsappLine } from "./connection-status";
-import { ABA_TITULO, type AbaAjustes, hoursSummary, SECTIONS, type SectionKey } from "./sections";
+import { type AbaAjustes, hoursSummary, SECTIONS, type SectionKey } from "./sections";
+import { ptAjustes } from "@/i18n/menu-pt";
+import type { Traduz } from "@/i18n/entrada-pt";
+import { getTranslations } from "next-intl/server";
 
 /**
  * Linha de Ajustes. `badge` é o selo de estado das conexões (verde/âmbar/cinza); `todo`, o selo amarelo das outras
@@ -59,10 +62,10 @@ export type SettingsFacts = {
  * Grupos da lista de Ajustes (só configurar; a Equipe mora em `/equipe`). Função pura.
  * A profissional não vê as linhas das telas que não abre (`canOpenPath`); grupo vazio some.
  */
-export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[] {
+export function settingsGroups(f: SettingsFacts, role: Role, t: Traduz = ptAjustes): SettingsGroupData[] {
   const avisos = [
-    f.reminders.first ? `1º aviso ${f.reminders.hours}h antes` : null,
-    f.reminders.secondHours ? `2º aviso ${f.reminders.secondHours}h antes` : null,
+    f.reminders.first ? t("linha.aviso1", { horas: f.reminders.hours }) : null,
+    f.reminders.secondHours ? t("linha.aviso2", { horas: f.reminders.secondHours }) : null,
   ].filter(Boolean);
   const plano: SettingsLine[] =
     f.plan && f.plan.state !== "off"
@@ -70,7 +73,7 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
           {
             section: "plano",
             status: f.iosStore ? storePlanBadge(f.plan).text : planStatusLine(f.plan),
-            todo: f.plan.state === "past_due" ? "Cobrança recusada" : undefined,
+            todo: f.plan.state === "past_due" ? t("linha.recusada") : undefined,
           },
         ]
       : [];
@@ -78,21 +81,21 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
     {
       aba: "conexoes",
       lines: [
-        { section: "whatsapp", ...whatsappLine(f.whatsapp) },
-        { section: "calendarios", ...calendarsLine(f.google, f.iphone) },
+        { section: "whatsapp", ...whatsappLine(f.whatsapp, t) },
+        { section: "calendarios", ...calendarsLine(f.google, f.iphone, t) },
         { section: "notificacoes", status: "", push: { locationOn: f.locationOn } },
       ],
     },
     {
       aba: "atendimento",
       lines: [
-        { section: "mensagens", status: avisos.length ? avisos.join(" · ") : "Avisos desligados" },
-        { section: "expediente", status: hoursSummary(f.week) },
-        { section: "agendamento", status: f.online.on ? `Ligado · /s/${f.online.slug}` : "Desligado" },
+        { section: "mensagens", status: avisos.length ? avisos.join(" · ") : t("linha.avisosDesligados") },
+        { section: "expediente", status: hoursSummary(f.week, t) },
+        { section: "agendamento", status: f.online.on ? t("linha.onlineLigado", { slug: f.online.slug ?? "" }) : t("linha.onlineDesligado") },
         ...(f.agentStatus ? [{ section: "agendaIa" as const, status: f.agentStatus }] : []),
         {
           section: "pagamentos",
-          status: `Sinal ${f.wallet.depositPct}% · crédito com ${f.wallet.cancelNoticeHours}h de antecedência`,
+          status: t("linha.pagamentos", { sinal: f.wallet.depositPct, horas: f.wallet.cancelNoticeHours }),
         },
       ],
     },
@@ -101,19 +104,19 @@ export function settingsGroups(f: SettingsFacts, role: Role): SettingsGroupData[
       lines: [
         {
           section: "estabelecimento",
-          status: `${f.salon.name} · ${f.salon.street ? [f.salon.street, f.salon.number].filter(Boolean).join(", ") : "sem endereço"}`,
+          status: `${f.salon.name} · ${f.salon.street ? [f.salon.street, f.salon.number].filter(Boolean).join(", ") : t("linha.semEndereco")}`,
         },
         ...plano,
         {
           section: "suporte",
-          status: f.replies ? "Novidade no seu chamado" : "Fale com a gente e dúvidas comuns",
-          todo: f.replies ? (f.replies === 1 ? "1 nova" : `${f.replies} novas`) : undefined,
+          status: t(f.replies ? "linha.suporteNovidade" : "linha.suporte"),
+          todo: f.replies ? (f.replies === 1 ? t("linha.umaNova") : t("linha.novas", { n: f.replies })) : undefined,
         },
       ],
     },
   ];
   return groups
-    .map((g) => ({ ...g, title: ABA_TITULO[g.aba], lines: g.lines.filter((l) => canOpenPath(role, SECTIONS[l.section].href)) }))
+    .map((g) => ({ ...g, title: t(`abas.${g.aba}`), lines: g.lines.filter((l) => canOpenPath(role, SECTIONS[l.section].href)) }))
     .filter((g) => g.lines.length > 0);
 }
 
@@ -169,5 +172,6 @@ export const loadSettingsSummary = cache(async (
       iosStore,
     },
     role,
+    (await getTranslations("ajustes")) as unknown as Traduz,
   );
 });

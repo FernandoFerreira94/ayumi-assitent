@@ -5,10 +5,17 @@ import { getDb, withTenant } from "@/db/client";
 import { workingHours } from "@/db/schema";
 import { getHours } from "@/features/hours/core";
 import type { Day } from "@/features/hours/slots";
+import { isLocale, type Locale } from "@/i18n/locales";
 import { isProfileComplete, shouldEnterEntry } from "./profile";
 import { ENTRY_DEFAULT_WEEK } from "./hours";
 
-export type EntryStatus = { onboardingPending: boolean; profileComplete: boolean; mascot: MascotKind };
+export type EntryStatus = {
+  onboardingPending: boolean;
+  profileComplete: boolean;
+  mascot: MascotKind;
+  /** Idioma escolhido pela pessoa; null = nunca escolheu. */
+  locale: Locale | null;
+};
 
 /**
  * Estado da entrada: a sequência de Horários/permissões ainda não terminou (`onboardingPending`) e/ou
@@ -21,23 +28,26 @@ export async function entryStatus(userId: string): Promise<EntryStatus> {
     name: string | null;
     segments: string[] | null;
     mascot: string;
+    locale: string | null;
   }>(
     sql`select
       (m.onboarding_done_at is null and m.tour_done_at is null) as onboarding_pending,
       t.owner_name,
       t.name,
       t.segments,
-      m.mascot
+      m.mascot,
+      m.locale
     from memberships m
     join tenants t on t.id = m.tenant_id
     where m.user_id = ${userId}
     limit 1`,
   );
   const r = rows[0];
-  if (!r) return { onboardingPending: false, profileComplete: true, mascot: DEFAULT_MASCOT };
+  if (!r) return { onboardingPending: false, profileComplete: true, mascot: DEFAULT_MASCOT, locale: null };
   return {
     onboardingPending: r.onboarding_pending === true,
     mascot: isMascotKind(r.mascot) ? r.mascot : DEFAULT_MASCOT,
+    locale: isLocale(r.locale) ? r.locale : null,
     profileComplete: isProfileComplete({
       ownerName: r.owner_name,
       name: r.name,

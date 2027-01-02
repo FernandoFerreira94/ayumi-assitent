@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useEffect, useSyncExternalStore } from "react";
 import { Mascot } from "@/components/brand/Mascot";
 import { AppStoreBadge } from "./AppStoreBadge";
@@ -69,6 +70,7 @@ export function StoreGate({
   mascot: "bolha" | "topete";
   children: React.ReactNode;
 }) {
+  const t = useTranslations("login.loja");
   const released = useSyncExternalStore(subscribe, snapshot, () => false);
 
   useEffect(() => {
@@ -84,13 +86,13 @@ export function StoreGate({
       className="mx-auto grid min-h-dvh max-w-md content-center justify-items-center gap-4 px-6 py-10 text-center [@media(display-mode:standalone)]:hidden"
     >
       <Mascot kind={mascot} mood="happy" size={148} />
-      <h1 className="text-2xl font-extrabold">Baixe o Bubbly</h1>
+      <h1 className="text-2xl font-extrabold">{t("titulo")}</h1>
       <p className="text-sm font-semibold text-muted">
-        No app, a agenda abre mais rápido e os avisos chegam no celular.
+        {t("texto")}
       </p>
       {store === "apple" ? <AppStoreBadge height={62} /> : <PlayBadge width={240} />}
       <button type="button" onClick={markBrowser} className="min-h-11 px-4 text-sm font-bold text-muted underline">
-        Continuar pelo navegador
+        {t("seguir")}
       </button>
     </main>
   );

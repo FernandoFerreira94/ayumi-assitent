@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Drawer } from "@/components/ui/Gaveta";
 import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/components/ui/AdaptiveSheet";
@@ -9,11 +10,12 @@ import { SHEET_SCROLL, SidePanelClose, sheetClass, useSheetSide } from "@/compon
  * `InstallSheet`). O título da folha é o da tela, para o leitor de tela saber de que passo se fala.
  */
 export function HowSheet({ title, children }: { title: string; children: ReactNode }) {
+  const t = useTranslations("entrada");
   const side = useSheetSide();
   return (
     <Drawer.Root direction={side}>
       <Drawer.Trigger className="pal-como">
-        Como funciona?
+        {t("como.botao")}
       </Drawer.Trigger>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/25" />
@@ -27,7 +29,7 @@ export function HowSheet({ title, children }: { title: string; children: ReactNo
           <SidePanelClose />
           <div className={SHEET_SCROLL}>
             <Drawer.Title className="pb-3 pt-2 text-center text-xl font-bold">{title}</Drawer.Title>
-            <Drawer.Description className="sr-only">Explicação desta etapa</Drawer.Description>
+            <Drawer.Description className="sr-only">{t("como.descricao")}</Drawer.Description>
             <div className="grid gap-3 text-[15px] font-semibold leading-snug text-muted">{children}</div>
           </div>
         </Drawer.Content>

@@ -18,10 +18,13 @@ import { isNativeShell } from "@/features/install/platform";
 import { useNativeShell } from "@/features/install/useNativeShell";
 import type { LoginProvider } from "@/features/native/handoff-core";
 import { authClient } from "@/lib/auth-client";
-import { ERROR_MESSAGES } from "@/lib/errors";
+import { messageFor, type ErrorCode } from "@/lib/errors";
+import { useErrorText } from "@/i18n/useErrorText";
+import PT from "../../../messages/pt-BR/login.json";
+import { useTranslations } from "next-intl";
 import { PRIVACY_URL, SITE_URL, TERMS_URL } from "@/lib/legal";
 import { PASSWORD_MAX, PASSWORD_MIN, missingPasswordRules } from "@/lib/password";
-import { Icon, type IconName } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { CampoVidro } from "@/components/ui/CampoVidro";
 import { useGlass } from "@/features/glass/useGlass";
 import { LoginPanelBubbles } from "./LoginPanelBubbles";
@@ -32,31 +35,34 @@ import { Reserva } from "@/components/ui/Reserva";
 const LembrarVidro = lazy(() => import("./LembrarVidro").then((m) => ({ default: m.LembrarVidro })));
 
 /** E-mail fora da lista de acesso (piloto): explica o que fazer, em vez de só "sem acesso". */
-export const LOGIN_NOT_ALLOWED =
-  "Este e-mail ainda não está liberado no app. Fale com o suporte para liberar o acesso.";
+export const LOGIN_NOT_ALLOWED = PT.erro.naoLiberado;
 
-export function authErrorText(code: string | null | undefined): string | null {
+type ErroLogin = keyof typeof PT.erro;
+
+/** Texto para o código de erro do login. Sem tradutores, em português. */
+export function authErrorText(
+  code: string | null | undefined,
+  t: (key: ErroLogin) => string = (key) => PT.erro[key],
+  erro: (code: ErrorCode) => string = messageFor,
+): string | null {
   if (!code) return null;
   const c = code.toUpperCase();
-  if (c === "USER_CANCELLED_AUTHORIZE") return "Você cancelou a entrada com a Apple. Tente de novo quando quiser.";
-  if (c.includes("INVITE_EXPIRED")) return ERROR_MESSAGES.INVITE_EXPIRED;
-  if (c.includes("INVITE_USED")) return ERROR_MESSAGES.INVITE_USED;
-  if (c.includes("INVITE_INVALID")) return ERROR_MESSAGES.INVITE_INVALID;
-  if (c.includes("NOT_ALLOWED") || c === "UNABLE_TO_CREATE_USER") return LOGIN_NOT_ALLOWED;
-  if (c.includes("INVALID_EMAIL_OR_PASSWORD") || c.includes("INVALID_PASSWORD")) return "E-mail ou senha incorretos.";
-  if (c.includes("USER_ALREADY_EXISTS")) return "Este e-mail já tem conta. Entre com a senha.";
-  if (c.includes("PASSWORD_TOO_SHORT")) return "A senha precisa ter pelo menos 8 caracteres.";
-  if (c.includes("WEAK_PASSWORD")) return "A senha precisa ter maiúscula, minúscula, número e símbolo.";
-  if (c.includes("INVALID_EMAIL")) return "E-mail inválido.";
-  if (c.includes("INVALID_CODE") || c.includes("INVALID_BACKUP_CODE"))
-    return "Código inválido. Confira o app autenticador.";
-  if (c.includes("TOO_MANY") || c.includes("LOCKED"))
-    return "Muitas tentativas. Entre de novo com a senha daqui a 15 minutos.";
-  if (c.includes("TWO_FACTOR_COOKIE")) return "O tempo para digitar o código acabou. Entre de novo com a senha.";
-  if (c.includes("EMAIL_NOT_VERIFIED")) return "Confirme seu e-mail para entrar. Mandamos um link novo agora.";
-  if (c.includes("TOKEN_EXPIRED") || c === "INVALID_TOKEN" || c === "USER_NOT_FOUND")
-    return "Este link de confirmação venceu ou já foi usado. Entre com e-mail e senha para receber outro.";
-  return "Não foi possível entrar. Tente de novo.";
+  if (c === "USER_CANCELLED_AUTHORIZE") return t("appleCancelado");
+  if (c.includes("INVITE_EXPIRED")) return erro("INVITE_EXPIRED");
+  if (c.includes("INVITE_USED")) return erro("INVITE_USED");
+  if (c.includes("INVITE_INVALID")) return erro("INVITE_INVALID");
+  if (c.includes("NOT_ALLOWED") || c === "UNABLE_TO_CREATE_USER") return t("naoLiberado");
+  if (c.includes("INVALID_EMAIL_OR_PASSWORD") || c.includes("INVALID_PASSWORD")) return t("senhaErrada");
+  if (c.includes("USER_ALREADY_EXISTS")) return t("jaExiste");
+  if (c.includes("PASSWORD_TOO_SHORT")) return t("senhaCurta");
+  if (c.includes("WEAK_PASSWORD")) return t("senhaFraca");
+  if (c.includes("INVALID_EMAIL")) return t("emailInvalido");
+  if (c.includes("INVALID_CODE") || c.includes("INVALID_BACKUP_CODE")) return t("codigoInvalido");
+  if (c.includes("TOO_MANY") || c.includes("LOCKED")) return t("muitasTentativas");
+  if (c.includes("TWO_FACTOR_COOKIE")) return t("codigoExpirou");
+  if (c.includes("EMAIL_NOT_VERIFIED")) return t("confirmeEmail");
+  if (c.includes("TOKEN_EXPIRED") || c === "INVALID_TOKEN" || c === "USER_NOT_FOUND") return t("linkVencido");
+  return t("generico");
 }
 
 // Conta nova pelo Google ou pela Apple (e-mail já verificado por eles) ou por e-mail e senha ("signup"), que só abre depois de
@@ -65,16 +71,16 @@ export function authErrorText(code: string | null | undefined): string | null {
 // "forgot"/"sent": esqueci a senha (link por e-mail, que leva para /redefinir-senha).
 type View = "start" | "email" | "signup" | "check" | "code" | "forgot" | "sent";
 /** Cada tela é uma cena do palco: onde o mascote fica e o que ela diz (o mascote muda de lugar, a página não). */
-const CENAS: Record<View, { pose: Pose; titulo: string; texto?: string }> = {
+const CENAS = {
   // Sem título à vista: o mascote e os dois botões falam por si. O leitor de tela ouve o nome da página
-  start: { pose: "cena", titulo: "Entrar no Bubbly" },
-  email: { pose: "espia", titulo: "Que bom te ver!" },
-  signup: { pose: "senta", titulo: "Vamos criar sua conta." },
-  check: { pose: "cena", titulo: "Falta só um toque." },
-  code: { pose: "espia", titulo: "Código de acesso", texto: "Digite os 6 números do app autenticador." },
-  forgot: { pose: "espia", titulo: "Acontece. Eu te ajudo.", texto: "Mando um link para você criar uma senha nova." },
-  sent: { pose: "cena", titulo: "Olhe seu e-mail.", texto: "Se existir conta com esse e-mail, o link chega em instantes." },
-};
+  start: { pose: "cena", titulo: "inicio", texto: null },
+  email: { pose: "espia", titulo: "email", texto: null },
+  signup: { pose: "senta", titulo: "cadastro", texto: null },
+  check: { pose: "cena", titulo: "confira", texto: null },
+  code: { pose: "espia", titulo: "codigo", texto: "codigoTexto" },
+  forgot: { pose: "espia", titulo: "esqueci", texto: "esqueciTexto" },
+  sent: { pose: "cena", titulo: "enviado", texto: "enviadoTexto" },
+} as const satisfies Record<View, { pose: Pose; titulo: string; texto: string | null }>;
 
 /** Cada toque no Bubbly é a próxima reação desta lista, em ordem; só movimento, sem legenda. */
 const REACTIONS = ["pulo", "gelatina", "piscadinha", "coracoes", "bolhinhas", "rodopio"] as const;
@@ -99,11 +105,11 @@ const STARS = [
 ];
 
 /** Desktop: o que o sistema faz, em três cartões discretos abaixo da Bolha. */
-const FEATURES: { icon: IconName; title: string; text: string }[] = [
-  { icon: "calendar", title: "Agenda", text: "Horários, pausas e encaixes do dia num só lugar." },
-  { icon: "chat", title: "Lembretes no WhatsApp", text: "O cliente recebe o lembrete e confirma por lá." },
-  { icon: "wallet", title: "Financeiro e clientes", text: "Caixa, despesas e o histórico de cada cliente." },
-];
+const FEATURES = [
+  { icon: "calendar", key: "agenda" },
+  { icon: "chat", key: "lembretes" },
+  { icon: "wallet", key: "financeiro" },
+] as const;
 
 /** `children`: aviso de lançamento e links legais, só na tela de entrada (nas outras a folha fica curta). */
 export function LoginForm({
@@ -123,6 +129,9 @@ export function LoginForm({
   /** Veio do convite da equipe pelo "Entrar com e-mail": abre em Criar conta, com o e-mail do convite. */
   invite?: { salon: string; email: string | null } | null;
 }) {
+  const t = useTranslations("login");
+  const errorText = useErrorText();
+  const authText = (code: string | null | undefined) => authErrorText(code, (key) => t(`erro.${key}`), errorText);
   const native = useNativeShell(inApp);
   const glass = useGlass();
   const router = useRouter();
@@ -139,7 +148,7 @@ export function LoginForm({
   const [rememberedEmail, setRememberedEmail] = useState("");
   const [pendingSocial, setPendingSocial] = useState<LoginProvider | null>(null);
   const [pendingEmail, setPendingEmail] = useState(false);
-  const [error, setError] = useState<string | null>(authErrorText(params.get("error")));
+  const [error, setError] = useState<string | null>(authText(params.get("error")));
   // Chegou com erro do login social: a Bolha já abre preocupada.
   const [worriedAt, setWorriedAt] = useState(() => (params.get("error") ? 1 : 0));
   const [success, setSuccess] = useState(false);
@@ -155,7 +164,7 @@ export function LoginForm({
 
   // Voltou do Google ou da Apple com erro (?error=...): toast com a Bolha preocupada e limpa o endereço.
   useEffect(() => {
-    const text = authErrorText(params.get("error"));
+    const text = authText(params.get("error"));
     if (!text) return;
     notify.problem(text);
     // Sai o erro, fica o plano escolhido: quem entrar ou reenviar a partir daqui ainda o leva
@@ -217,7 +226,7 @@ export function LoginForm({
         const { startNativeGoogleLogin } = await import("@/features/native/google-login");
         await startNativeGoogleLogin(() => setPendingSocial(null), provider);
       } catch {
-        fail(ERROR_MESSAGES.NETWORK);
+        fail(errorText("NETWORK"));
         setPendingSocial(null);
       }
       return;
@@ -228,7 +237,7 @@ export function LoginForm({
       errorCallbackURL: "/login",
     });
     if (res?.error) {
-      fail(authErrorText(res.error.message) ?? ERROR_MESSAGES.NETWORK);
+      fail(authText(res.error.message) ?? errorText("NETWORK"));
       setPendingSocial(null);
     }
     // Sem erro: o navegador segue para o provedor; o botão continua em carregamento.
@@ -241,8 +250,8 @@ export function LoginForm({
     setEmail(email);
     const remember = fd.get("remember") === "on";
     const password = String(fd.get("password") ?? "");
-    if (!/^\S+@\S+\.\S+$/.test(email)) return fail("Digite um e-mail válido, como voce@email.com.br.");
-    if (!password) return fail("Digite sua senha.");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return fail(t("erro.emailExemplo"));
+    if (!password) return fail(t("erro.digiteSenha"));
     (document.activeElement as HTMLElement | null)?.blur();
     // Senha à mostra vira campo de texto: o gerenciador de senhas não a reconhece para salvar
     setShowPass(false);
@@ -255,10 +264,10 @@ export function LoginForm({
         if ((res.error.code ?? "").toUpperCase().includes("EMAIL_NOT_VERIFIED")) {
           go("check");
           setWait(RESEND_WAIT_S);
-          notify.info("Mandamos um link novo", "Abra o seu e-mail e confirme para entrar.");
+          notify.info(t("linkNovo"), t("linkNovoTexto"));
           return;
         }
-        return fail(authErrorText(res.error.code ?? res.error.message));
+        return fail(authText(res.error.code ?? res.error.message));
       }
       if (res.data && "twoFactorRedirect" in res.data && res.data.twoFactorRedirect) {
         pendingCredential.current = { email, password };
@@ -267,13 +276,13 @@ export function LoginForm({
       }
       saveRememberedEmail(email, remember);
       setSuccess(true);
-      notify.success("Pronto! Entrando");
+      notify.success(t("entrando"));
       // Login validado: PC e Android oferecem "Salvar senha?" (Safari/iPhone salvam pela navegação abaixo)
       await offerToSavePassword(email, password);
       // Navegação completa: o /entrar lê a sessão nova e leva ao Painel (ou ao /admin, se for o dono)
       window.location.replace("/entrar");
     } catch {
-      fail(ERROR_MESSAGES.NETWORK);
+      fail(errorText("NETWORK"));
     } finally {
       setPendingEmail(false);
     }
@@ -286,12 +295,12 @@ export function LoginForm({
     const typed = String(fd.get("email") ?? "").trim();
     const password = String(fd.get("new-password") ?? "");
     setEmail(typed);
-    if (name.length < 2) return fail("Digite seu nome.");
-    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@email.com.br.");
+    if (name.length < 2) return fail(t("erro.digiteNome"));
+    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail(t("erro.emailExemplo"));
     const missing = missingPasswordRules(password);
     if (missing.length)
-      return fail(`A senha ainda precisa de: ${missing.map((r) => r.label.toLowerCase()).join(", ")}.`);
-    if (password.length > PASSWORD_MAX) return fail(`A senha pode ter no máximo ${PASSWORD_MAX} caracteres.`);
+      return fail(t("erro.senhaPrecisa", { itens: missing.map((r) => t(`regras.${r.key}`).toLowerCase()).join(", ") }));
+    if (password.length > PASSWORD_MAX) return fail(t("erro.senhaLonga", { max: PASSWORD_MAX }));
     (document.activeElement as HTMLElement | null)?.blur();
     // Senha à mostra vira campo de texto: o gerenciador de senhas não a reconhece para salvar
     setShowPass(false);
@@ -301,15 +310,15 @@ export function LoginForm({
       // Resposta igual para e-mail novo e e-mail que já tem conta (a dona recebe aviso por e-mail)
       const res = await authClient.signUp.email({ name, email: typed, password, callbackURL: verifyCallback });
       if (res.error) {
-        if (res.error.status === 429) return fail("Muitos pedidos seguidos. Espere alguns minutos e tente de novo.");
-        return fail(authErrorText(res.error.code ?? res.error.message));
+        if (res.error.status === 429) return fail(t("erro.muitosPedidos"));
+        return fail(authText(res.error.code ?? res.error.message));
       }
       // Conta criada: oferece salvar a senha (essencial quando ela foi sugerida pelo botão)
       await offerToSavePassword(typed, password);
       go("check");
       setWait(RESEND_WAIT_S);
     } catch {
-      fail(ERROR_MESSAGES.NETWORK);
+      fail(errorText("NETWORK"));
     } finally {
       setPendingEmail(false);
     }
@@ -324,14 +333,14 @@ export function LoginForm({
       if (res.error) {
         return fail(
           res.error.status === 429
-            ? "Muitos pedidos seguidos. Espere alguns minutos e tente de novo."
-            : ERROR_MESSAGES.UNKNOWN,
+            ? t("erro.muitosPedidos")
+            : errorText("UNKNOWN"),
         );
       }
       setWait(RESEND_WAIT_S);
-      notify.success("E-mail reenviado");
+      notify.success(t("reenviado"));
     } catch {
-      fail(ERROR_MESSAGES.NETWORK);
+      fail(errorText("NETWORK"));
     } finally {
       setPendingEmail(false);
     }
@@ -340,7 +349,7 @@ export function LoginForm({
   async function submitForgot(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const typed = String(new FormData(e.currentTarget).get("email") ?? "").trim();
-    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail("Digite um e-mail válido, como voce@email.com.br.");
+    if (!/^\S+@\S+\.\S+$/.test(typed)) return fail(t("erro.emailExemplo"));
     (document.activeElement as HTMLElement | null)?.blur();
     setEmail(typed);
     setPendingEmail(true);
@@ -352,13 +361,13 @@ export function LoginForm({
         const c = (res.error.code ?? "").toUpperCase();
         return fail(
           res.error.status === 429 || c.includes("TOO_MANY")
-            ? "Muitos pedidos seguidos. Espere alguns minutos e tente de novo."
-            : ERROR_MESSAGES.UNKNOWN,
+            ? t("erro.muitosPedidos")
+            : errorText("UNKNOWN"),
         );
       }
       go("sent");
     } catch {
-      fail(ERROR_MESSAGES.NETWORK);
+      fail(errorText("NETWORK"));
     } finally {
       setPendingEmail(false);
     }
@@ -367,7 +376,7 @@ export function LoginForm({
   async function submitCode(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const code = String(new FormData(e.currentTarget).get("code") ?? "").replace(/\s+/g, "");
-    if (!code) return fail("Digite o código.");
+    if (!code) return fail(t("erro.digiteCodigo"));
     (document.activeElement as HTMLElement | null)?.blur();
     setPendingEmail(true);
     setError(null);
@@ -376,16 +385,16 @@ export function LoginForm({
       const res = /^\d{6}$/.test(code)
         ? await authClient.twoFactor.verifyTotp({ code })
         : await authClient.twoFactor.verifyBackupCode({ code });
-      if (res.error) return fail(authErrorText(res.error.code ?? res.error.message));
+      if (res.error) return fail(authText(res.error.code ?? res.error.message));
       setSuccess(true);
-      notify.success("Pronto! Entrando");
+      notify.success(t("entrando"));
       const cred = pendingCredential.current;
       pendingCredential.current = null;
       if (cred) await offerToSavePassword(cred.email, cred.password);
       // Navegação completa: o /entrar lê a sessão nova e leva ao Painel (ou ao /admin, se for o dono)
       window.location.replace("/entrar");
     } catch {
-      fail(ERROR_MESSAGES.NETWORK);
+      fail(errorText("NETWORK"));
     } finally {
       setPendingEmail(false);
     }
@@ -437,7 +446,7 @@ export function LoginForm({
         onChange={(e) => setRemember(e.target.checked)}
         className="size-5 accent-[var(--primary)]"
       />
-      Lembrar meu e-mail
+      {t("lembrar")}
     </label>
   );
 
@@ -451,18 +460,13 @@ export function LoginForm({
 
   const invited = invite && (view === "signup" || view === "email");
   const cena = CENAS[view];
-  const titulo = invited
-    ? `Entre na equipe de ${invite.salon}`
-    : cena.titulo;
+  const titulo = invited ? t("cena.equipe", { salao: invite.salon }) : t(`cena.${cena.titulo}`);
   const texto: React.ReactNode =
-    view === "check" ? (
-      <>
-        Mandamos um link para <strong className="break-all">{email}</strong>. Toque nele para abrir sua conta: o link vale
-        por 24 horas.
-      </>
-    ) : (
-      cena.texto
-    );
+    view === "check"
+      ? t.rich("cena.mandamosLink", { email: () => <strong className="break-all">{email}</strong> })
+      : cena.texto
+        ? t(`cena.${cena.texto}`)
+        : undefined;
 
   const topo =
     view === "start" ? (
@@ -470,7 +474,7 @@ export function LoginForm({
         {native ? null : (
           <BotaoPalco como="a" href={SITE_URL}>
             <SetaVoltar />
-            Voltar ao site
+            {t("voltarSite")}
           </BotaoPalco>
         )}
         <span role="img" aria-label="bubbly" className="ml-auto pr-1 text-[1.6rem] lg:hidden">
@@ -493,13 +497,13 @@ export function LoginForm({
           {/* Só texto, para a Apple e o Google serem os únicos botões; a área de toque continua com 44 px */}
           <div className="flex flex-wrap justify-center gap-x-3">
             <button type="button" onClick={() => go("signup")} disabled={busy} className={linkClass}>
-              Criar conta
+              {t("criarConta")}
             </button>
             <button type="button" onClick={openEmail} disabled={busy} className={linkClass}>
-              Continuar com e-mail
+              {t("continuarEmail")}
             </button>
             <button type="button" onClick={() => go("forgot")} disabled={busy} className={linkClass}>
-              Esqueceu a senha?
+              {t("esqueceuSenha")}
             </button>
           </div>
           <InstallGuide compact />
@@ -515,7 +519,7 @@ export function LoginForm({
           <form id="form-code" onSubmit={submitCode} noValidate className={`grid gap-3 ${shake}`}>
             <div className="grid gap-1">
               <label htmlFor="code" className="pl-1.5 text-xs font-bold text-muted">
-                Código
+                {t("codigo")}
               </label>
               <CampoVidro>
                 <input
@@ -533,12 +537,12 @@ export function LoginForm({
               </CampoVidro>
             </div>
           </form>
-          <p className="text-center text-sm font-semibold text-muted">Sem o celular? Use um dos códigos de recuperação.</p>
+          <p className="text-center text-sm font-semibold text-muted">{t("semCelular")}</p>
         </>
       ),
       acoes: (
-        <SubmitButton form="form-code" pending={pendingEmail} disabled={busy} pendingLabel="Conferindo…">
-          Confirmar
+        <SubmitButton form="form-code" pending={pendingEmail} disabled={busy} pendingLabel={t("conferindo")}>
+          {t("confirmar")}
         </SubmitButton>
       ),
     };
@@ -550,7 +554,7 @@ export function LoginForm({
           <form id="form-forgot" onSubmit={submitForgot} noValidate className={`grid gap-3 ${shake}`}>
             <div className="grid gap-1">
               <label htmlFor="forgot-email" className="pl-1.5 text-xs font-bold text-muted">
-                E-mail da conta
+                {t("emailDaConta")}
               </label>
               <CampoVidro>
                 <input
@@ -560,7 +564,7 @@ export function LoginForm({
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@email.com.br"
+                  placeholder={t("emailPlaceholder")}
                   defaultValue={email}
                   autoFocus
                   className={input}
@@ -570,13 +574,13 @@ export function LoginForm({
             </div>
           </form>
           <p className="text-center text-sm font-semibold text-muted">
-            Entra pelo Google? Use o botão do Google, não precisa de senha.
+            {t("entraGoogle")}
           </p>
         </>
       ),
       acoes: (
-        <SubmitButton form="form-forgot" pending={pendingEmail} disabled={busy} pendingLabel="Enviando…">
-          Enviar link
+        <SubmitButton form="form-forgot" pending={pendingEmail} disabled={busy} pendingLabel={t("enviando")}>
+          {t("enviarLink")}
         </SubmitButton>
       ),
     };
@@ -588,7 +592,7 @@ export function LoginForm({
           <form id="form-signup" onSubmit={submitSignup} noValidate className={`grid gap-3 ${shake}`}>
             <div className="grid gap-1">
               <label htmlFor="name" className="pl-1.5 text-xs font-bold text-muted">
-                Seu nome
+                {t("seuNome")}
               </label>
               <CampoVidro>
                 <input
@@ -598,7 +602,7 @@ export function LoginForm({
                   autoComplete="name"
                   autoCapitalize="words"
                   maxLength={80}
-                  placeholder="Seu nome"
+                  placeholder={t("seuNome")}
                   autoFocus
                   className={input}
                   {...textField}
@@ -607,7 +611,7 @@ export function LoginForm({
             </div>
             <div className="grid gap-1">
               <label htmlFor="signup-email" className="pl-1.5 text-xs font-bold text-muted">
-                E-mail
+                {t("email")}
               </label>
               <CampoVidro>
                 <input
@@ -617,7 +621,7 @@ export function LoginForm({
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@email.com.br"
+                  placeholder={t("emailPlaceholder")}
                   defaultValue={email}
                   className={input}
                   {...textField}
@@ -626,16 +630,13 @@ export function LoginForm({
             </div>
             <PasswordInput
               id="new-password"
-              label="Crie uma senha"
+              label={t("crieSenha")}
               autoComplete="new-password"
-              placeholder={`Pelo menos ${PASSWORD_MIN} caracteres`}
+              placeholder={t("senhaPlaceholder", { min: PASSWORD_MIN })}
               rules
               onGenerated={() => {
                 setShowPass(true);
-                notify.success(
-                  "Senha forte criada",
-                  "Ao criar a conta, aceite salvar a senha no navegador ou no celular.",
-                );
+                notify.success(t("senhaCriada"), t("senhaCriadaTexto"));
               }}
               show={showPass}
               onToggle={() => setShowPass((v) => !v)}
@@ -643,27 +644,30 @@ export function LoginForm({
             />
           </form>
           <p className="text-center text-xs font-semibold text-muted">
-            Ao criar a conta, você aceita os{" "}
-            <a href={TERMS_URL} className="font-bold text-primary-text">
-              Termos de uso
-            </a>{" "}
-            e a{" "}
-            <a href={PRIVACY_URL} className="font-bold text-primary-text">
-              Privacidade
-            </a>
-            .
+            {t.rich("aceiteCadastro", {
+              termos: (texto) => (
+                <a href={TERMS_URL} className="font-bold text-primary-text">
+                  {texto}
+                </a>
+              ),
+              privacidade: (texto) => (
+                <a href={PRIVACY_URL} className="font-bold text-primary-text">
+                  {texto}
+                </a>
+              ),
+            })}
           </p>
         </>
       ),
       acoes: (
         <>
-          <SubmitButton form="form-signup" pending={pendingEmail} disabled={busy} pendingLabel="Criando…">
-            Criar conta
+          <SubmitButton form="form-signup" pending={pendingEmail} disabled={busy} pendingLabel={t("criando")}>
+            {t("criarConta")}
           </SubmitButton>
           <p className="text-center text-sm font-semibold text-muted">
-            Já tem conta?{" "}
+            {t("jaTemConta")}{" "}
             <button type="button" onClick={() => go("email")} className="min-h-11 font-bold text-primary-text">
-              Entrar
+              {t("entrar")}
             </button>
           </p>
         </>
@@ -675,7 +679,7 @@ export function LoginForm({
         <>
           {alerta}
           <p className="rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
-            Não chegou? Olhe a caixa de spam ou Promoções.
+            {t("naoChegou")}
           </p>
         </>
       ),
@@ -686,15 +690,15 @@ export function LoginForm({
             onClick={resend}
             pending={pendingEmail}
             disabled={busy || wait > 0}
-            pendingLabel="Reenviando…"
+            pendingLabel={t("reenviando")}
           >
-            {wait > 0 ? `Reenviar em ${wait}s` : "Reenviar e-mail"}
+            {wait > 0 ? t("reenviarEm", { s: wait }) : t("reenviar")}
           </SubmitButton>
           <button type="button" onClick={() => go("email")} className={linkClass}>
-            Já confirmei, quero entrar
+            {t("jaConfirmei")}
           </button>
           <button type="button" onClick={() => go("signup")} className={linkClass}>
-            Usar outro e-mail
+            {t("outroEmail")}
           </button>
         </>
       ),
@@ -705,20 +709,19 @@ export function LoginForm({
         <>
           <div className="grid gap-1.5 rounded-2xl bg-soft px-4 py-3.5 text-sm font-semibold text-primary-text">
             <p>
-              Enviamos para <strong className="break-all">{email}</strong>. O link vale por 30 minutos e só funciona uma
-              vez.
+              {t.rich("enviadoPara", { email: () => <strong className="break-all">{email}</strong> })}
             </p>
-            <p className="font-medium">Não chegou? Olhe a caixa de spam ou Promoções.</p>
+            <p className="font-medium">{t("naoChegou")}</p>
           </div>
         </>
       ),
       acoes: (
         <>
-          <SubmitButton type="button" onClick={() => go("email")} pendingLabel="Voltando…">
-            Voltar para entrar
+          <SubmitButton type="button" onClick={() => go("email")} pendingLabel={t("voltando")}>
+            {t("voltarEntrar")}
           </SubmitButton>
           <button type="button" onClick={() => go("forgot")} className={linkClass}>
-            Usar outro e-mail
+            {t("outroEmail")}
           </button>
         </>
       ),
@@ -731,7 +734,7 @@ export function LoginForm({
           <form id="form-email" onSubmit={submitEmail} noValidate className={`grid gap-3 ${shake}`}>
             <div className="grid gap-1">
               <label htmlFor="email" className="pl-1.5 text-xs font-bold text-muted">
-                E-mail
+                {t("email")}
               </label>
               <CampoVidro>
                 <input
@@ -741,7 +744,7 @@ export function LoginForm({
                   required
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="voce@email.com.br"
+                  placeholder={t("emailPlaceholder")}
                   defaultValue={email}
                   autoFocus={!rememberedEmail}
                   className={input}
@@ -751,9 +754,9 @@ export function LoginForm({
             </div>
             <PasswordInput
               id="password"
-              label="Senha"
+              label={t("senha")}
               autoComplete="current-password"
-              placeholder="Sua senha"
+              placeholder={t("suaSenha")}
               show={showPass}
               onToggle={() => setShowPass((v) => !v)}
               onFocusChange={(f) => setFocus(f ? "password" : null)}
@@ -773,7 +776,7 @@ export function LoginForm({
                 disabled={busy}
                 className="flex min-h-11 items-center whitespace-nowrap pl-1.5 text-sm font-bold text-primary-text"
               >
-                Esqueci minha senha
+                {t("esqueciMinha")}
               </button>
             </div>
           </form>
@@ -781,18 +784,18 @@ export function LoginForm({
       ),
       acoes: (
         <>
-          <SubmitButton form="form-email" pending={pendingEmail} disabled={busy} pendingLabel="Entrando…">
-            Entrar
+          <SubmitButton form="form-email" pending={pendingEmail} disabled={busy} pendingLabel={t("entrandoBotao")}>
+            {t("entrar")}
           </SubmitButton>
           <p className="text-center text-sm font-semibold text-muted">
-            Ainda não tem conta?{" "}
+            {t("aindaNao")}{" "}
             <button
               type="button"
               onClick={() => go("signup")}
               disabled={busy}
               className="min-h-11 font-bold text-primary-text"
             >
-              Criar conta
+              {t("criarConta")}
             </button>
           </p>
         </>
@@ -817,7 +820,7 @@ export function LoginForm({
           <button
             type="button"
             onClick={tapMascot}
-            aria-label="Bubbly, toque para brincar"
+            aria-label={t("brincar")}
             data-abertura-alvo=""
             className="login-mascot relative grid justify-items-center rounded-3xl"
           >
@@ -831,11 +834,11 @@ export function LoginForm({
         {/* Tablet/notebook: uma linha por cartão; tela larga: três lado a lado */}
         <ul className="relative grid gap-2.5 xl:grid-cols-3 xl:gap-3">
           {FEATURES.map((f) => (
-            <li key={f.title} className="login-feature flex items-start gap-3 xl:block">
+            <li key={f.key} className="login-feature flex items-start gap-3 xl:block">
               <Icon name={f.icon} size={20} className="mt-0.5 xl:mt-0" />
               <div>
-                <p className="text-sm font-bold leading-tight xl:mt-2">{f.title}</p>
-                <p className="mt-1 text-xs font-semibold leading-snug text-white/85">{f.text}</p>
+                <p className="text-sm font-bold leading-tight xl:mt-2">{t(`painel.${f.key}`)}</p>
+                <p className="mt-1 text-xs font-semibold leading-snug text-white/85">{t(`painel.${f.key}Texto`)}</p>
               </div>
             </li>
           ))}

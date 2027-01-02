@@ -5,6 +5,7 @@ import { RowContent } from "@/features/settings/SettingsList";
 import { resetPageTours } from "./actions";
 import { forgetClosedPageTours } from "./PageTour";
 import { startTour } from "./Tour";
+import { useTranslations } from "next-intl";
 
 const noop = () => () => {};
 
@@ -20,14 +21,15 @@ function replay() {
  * antes disso cairia num botão sem React e se perderia em silêncio (celular lento; e2e do CI).
  */
 export function ReplayTourButton() {
+  const t = useTranslations("ajustes");
   const hydrated = useSyncExternalStore(
     noop,
     () => true,
     () => false,
   );
   return (
-    <button type="button" onClick={replay} disabled={!hydrated} aria-label="Rever o tour do app" className="linha-solta disabled:opacity-60">
-      <RowContent grande icon="map" tint="orange" title="Rever o tour do app" status="Conheça as telas de novo" />
+    <button type="button" onClick={replay} disabled={!hydrated} aria-label={t("aparelho.tour")} className="linha-solta disabled:opacity-60">
+      <RowContent grande icon="map" tint="orange" title={t("aparelho.tour")} status={t("aparelho.tourDica")} />
     </button>
   );
 }

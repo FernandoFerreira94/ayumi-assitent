@@ -12,6 +12,9 @@ import { calendarProfessionalId } from "@/features/team/professional-server";
 import { GlassSync } from "@/features/glass/GlassSync";
 import { glassEnabled, glassPreview } from "@/features/glass/flag";
 import { PassagemEntrada } from "@/components/entrada/PassagemEntrada";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { LocaleSync } from "@/i18n/LocaleSync";
+import { languagesEnabled, syncTarget } from "@/i18n/flag";
 import { EntryFlow } from "@/features/onboarding/EntryFlow";
 import { getMessageSettings } from "@/features/reminders/core";
 import { entryHours, entryStatus } from "@/features/onboarding/server";
@@ -76,11 +79,15 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
     lastName: fromOwner.first ? fromOwner.last : fromGoogle.last,
   };
   const backFromGoogle = etapa === "agenda";
+  const newAccount = continuesToHours(status.onboardingPending);
+  const canPickLanguage = newAccount && languagesEnabled(userId);
+  const locale = syncTarget(status.locale, languagesEnabled(userId), newAccount);
   return (
-    <>
+    <LocaleProvider>
       <GlassSync on={glassEnabled(userId)} preview={glassPreview(userId)} />
       {/* O aparelho pode guardar o mascote de outra conta, ou nenhum: vale o que está salvo nesta */}
       <MascotSync value={status.mascot} />
+      {locale ? <LocaleSync value={locale} /> : null}
       <PassagemEntrada />
       <EntryFlow
         resumeKey={userId}
@@ -111,7 +118,9 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
         googleConnected={googleConnected}
         locationOn={salon?.locationSource === "device"}
         publicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? null}
-        startAt={startEntryAt({ backFromGoogle, newAccount: continuesToHours(status.onboardingPending) })}
+        startAt={startEntryAt({ backFromGoogle, newAccount, canPickLanguage })}
+        canPickLanguage={canPickLanguage}
+        savedLocale={status.locale}
         isProfessional={isProfessional}
         soloSalon={soloSalon}
         googleFailed={backFromGoogle && !googleConnected}
@@ -124,6 +133,6 @@ export default async function PrimeiroAcessoPage({ searchParams }: PageProps<"/p
           />
         }
       />
-    </>
+    </LocaleProvider>
   );
 }

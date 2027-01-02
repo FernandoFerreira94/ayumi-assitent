@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { Suspense } from "react";
 import { MascotSync } from "@/components/brand/MascotSync";
 import { ResetPasswordForm } from "./ResetPasswordForm";
@@ -12,7 +13,11 @@ export const metadata: Metadata = { title: "Nova senha", robots: { index: false,
 async function Form({ searchParams }: { searchParams: Promise<{ token?: string; error?: string }> }) {
   const { token, error } = await searchParams;
   const valid = !error && typeof token === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(token);
-  return <ResetPasswordForm token={valid ? token : null} />;
+  return (
+    <LocaleProvider>
+      <ResetPasswordForm token={valid ? token : null} />
+    </LocaleProvider>
+  );
 }
 
 export default function RedefinirSenhaPage({

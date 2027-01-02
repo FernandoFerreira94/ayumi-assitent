@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { CampoVidro } from "@/components/ui/CampoVidro";
 import { PASSWORD_RULES, generatePassword } from "@/lib/password";
@@ -8,16 +9,16 @@ import { PASSWORD_RULES, generatePassword } from "@/lib/password";
 export const LOGIN_INPUT =
   "min-h-13 w-full rounded-2xl border-[1.5px] border-line bg-surface px-4 text-base font-semibold transition-[border-color,box-shadow] focus:border-primary focus:shadow-[0_0_0_4px_var(--soft)] focus:outline-none aria-invalid:border-fail";
 
-export function passwordStrength(v: string) {
+export function passwordStrength(v: string): { pct: number; key: "vazia" | "forte" | "razoavel" | "fraca"; color: string } {
   let s = 0;
   if (v.length >= 8) s++;
   if (/[A-Z]/.test(v) && /[a-z]/.test(v)) s++;
   if (/\d/.test(v)) s++;
   if (/[^A-Za-z0-9]/.test(v)) s++;
-  if (!v) return { pct: 0, label: "Força da senha", color: "var(--line)" };
-  if (s >= 3) return { pct: s * 25, label: "Senha forte", color: "var(--ok)" };
-  if (s === 2) return { pct: 50, label: "Senha razoável", color: "var(--wait)" };
-  return { pct: 25, label: "Senha fraca", color: "var(--fail)" };
+  if (!v) return { pct: 0, key: "vazia", color: "var(--line)" };
+  if (s >= 3) return { pct: s * 25, key: "forte", color: "var(--ok)" };
+  if (s === 2) return { pct: 50, key: "razoavel", color: "var(--wait)" };
+  return { pct: 25, key: "fraca", color: "var(--fail)" };
 }
 
 type Props = {
@@ -54,6 +55,7 @@ export function PasswordInput({
   invalid,
   autoFocus,
 }: Props) {
+  const t = useTranslations("login");
   const [strength, setStrength] = useState(() => passwordStrength(""));
   const [value, setValue] = useState("");
   const ref = useRef<HTMLInputElement>(null);
@@ -98,7 +100,7 @@ export function PasswordInput({
         />
         <button
           type="button"
-          aria-label={show ? "Esconder senha" : "Mostrar senha"}
+          aria-label={show ? t("olho.esconder") : t("olho.mostrar")}
           aria-pressed={show}
           onMouseDown={(e) => e.preventDefault()}
           onClick={onToggle}
@@ -127,7 +129,7 @@ export function PasswordInput({
               style={{ width: `${strength.pct}%`, background: strength.color }}
             />
           </span>
-          <span aria-live="polite">{strength.label}</span>
+          <span aria-live="polite">{t(`forca.${strength.key}`)}</span>
         </div>
       ) : null}
       {rules ? (
@@ -142,8 +144,9 @@ export function PasswordInput({
 
 /** Lista ao vivo do que a senha nova precisa ter (marca em verde o que já cumpre). */
 export function PasswordRulesList({ id, value }: { id: string; value: string }) {
+  const t = useTranslations("login.regras");
   return (
-    <ul id={id} className="grid gap-1 text-xs font-semibold sm:grid-cols-2" aria-label="A senha precisa ter">
+    <ul id={id} className="grid gap-1 text-xs font-semibold sm:grid-cols-2" aria-label={t("titulo")}>
       {PASSWORD_RULES.map((r) => {
         const ok = r.test(value);
         return (
@@ -160,8 +163,8 @@ export function PasswordRulesList({ id, value }: { id: string; value: string }) 
                 </svg>
               ) : null}
             </span>
-            {r.label}
-            <span className="sr-only">{ok ? " (ok)" : " (falta)"}</span>
+            {t(r.key)}
+            <span className="sr-only">{ok ? t("ok") : t("falta")}</span>
           </li>
         );
       })}
@@ -171,6 +174,7 @@ export function PasswordRulesList({ id, value }: { id: string; value: string }) 
 
 /** Botão "Sugerir senha forte" (quem usa gera a senha com `generatePassword`). */
 export function SuggestPasswordButton({ onSuggest }: { onSuggest: () => void }) {
+  const t = useTranslations("login");
   return (
     <button
       type="button"
@@ -181,7 +185,7 @@ export function SuggestPasswordButton({ onSuggest }: { onSuggest: () => void }) 
         <path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8z" strokeLinejoin="round" />
         <path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z" strokeLinejoin="round" />
       </svg>
-      Sugerir senha forte
+      {t("sugerir")}
     </button>
   );
 }

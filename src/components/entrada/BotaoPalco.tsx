@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { ComponentProps, ElementType } from "react";
 import { Vidro } from "@/components/ui/Vidro";
 import { useGlass } from "@/features/glass/useGlass";
@@ -39,8 +40,9 @@ export function SetaVoltar() {
 }
 
 export function VoltarPalco({ onClick }: { onClick: () => void }) {
+  const t = useTranslations("comum");
   return (
-    <BotaoPalco aria-label="Voltar" onClick={onClick} className="so-icone">
+    <BotaoPalco aria-label={t("voltar")} onClick={onClick} className="so-icone">
       <SetaVoltar />
     </BotaoPalco>
   );

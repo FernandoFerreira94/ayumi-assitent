@@ -5,6 +5,7 @@ import { VidroDialogo } from "@/components/ui/Pergunta";
 import { useGlass } from "@/features/glass/useGlass";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { signOutAndReload } from "./SignOutButton";
+import { useTranslations } from "next-intl";
 
 /**
  * "Sair da conta?" no meio da tela (tablet e desktop), com o foco no Cancelar. Quem abre chama
@@ -12,6 +13,7 @@ import { signOutAndReload } from "./SignOutButton";
  */
 export function SignOutDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogElement | null> }) {
   const [busy, setBusy] = useState(false);
+  const t = useTranslations("menu");
   const glass = useGlass();
   useCloseOnHide(dialogRef);
   const close = () => dialogRef.current?.close();
@@ -33,10 +35,10 @@ export function SignOutDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogEl
         {glass ? <VidroDialogo /> : null}
         <div className="grid gap-1">
           <h2 id="signout-title" className="text-xl font-bold">
-            Sair da conta?
+            {t("sair.pergunta")}
           </h2>
           <p className="text-[15px] font-semibold text-muted">
-            Para voltar, você entra de novo com o Google ou o e-mail.
+            {t("sair.aviso")}
           </p>
         </div>
         <div className="flex gap-2">
@@ -47,7 +49,7 @@ export function SignOutDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogEl
             onClick={close}
             className="min-h-11 flex-1 rounded-full border border-line bg-surface font-bold"
           >
-            Cancelar
+            {t("sair.cancelar")}
           </button>
           <button
             type="button"
@@ -58,7 +60,7 @@ export function SignOutDialog({ dialogRef }: { dialogRef: RefObject<HTMLDialogEl
             }}
             className="min-h-11 flex-1 rounded-full bg-fail font-bold text-white disabled:opacity-60"
           >
-            {busy ? "Saindo…" : "Sair"}
+            {t(busy ? "sair.saindo" : "sair.acao")}
           </button>
         </div>
       </div>

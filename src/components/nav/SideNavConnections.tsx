@@ -7,6 +7,7 @@ import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { ConnectionTiles } from "./ConnectionTiles";
 import { downSentence, useConnections } from "./connections";
 import type { WhatsAppState } from "@/features/shell/status";
+import { useTranslations } from "next-intl";
 
 const GAP_PX = 12;
 
@@ -25,10 +26,11 @@ export function SideNavConnections({
   locationOn: boolean;
 }) {
   const btnRef = useRef<HTMLButtonElement>(null);
+  const t = useTranslations("menu");
   const menuRef = useRef<HTMLDialogElement>(null);
   useCloseOnHide(menuRef);
   const { items, down } = useConnections({ whatsapp, calendar, locationOn });
-  const sentence = downSentence(items);
+  const sentence = downSentence(items, t);
 
   const open = () => {
     const btn = btnRef.current;
@@ -47,26 +49,26 @@ export function SideNavConnections({
       <button
         ref={btnRef}
         type="button"
-        data-tip-title="Conexões"
-        data-tip-hint="WhatsApp, calendário e localização: o que está ligado."
+        data-tip-title={t("conexoes.titulo")}
+        data-tip-hint={t("conexoes.dica")}
         aria-haspopup="dialog"
         onClick={open}
         className="sidenav-link sidenav-conn"
       >
         <Icon name="link" size={22} className="sidenav-icon" />
         <span data-sn-text className="sr-only xl:not-sr-only xl:flex-1 xl:text-left">
-          Conexões
+          {t("conexoes.titulo")}
         </span>
         {down > 0 ? (
           <span key={down} className="sidenav-count sidenav-count-alert">
             {down}
-            <span className="sr-only"> {down === 1 ? "desligada" : "desligadas"}</span>
+            <span className="sr-only"> {t(down === 1 ? "conexoes.uma" : "conexoes.varias")}</span>
           </span>
         ) : null}
       </button>
       <dialog
         ref={menuRef}
-        aria-label="Conexões"
+        aria-label={t("conexoes.titulo")}
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
@@ -75,9 +77,9 @@ export function SideNavConnections({
       >
         <div className="grid gap-2 p-3">
           <Link href="/ajustes" onClick={close} className="conn-menu-head">
-            <b>Conexões</b>
+            <b>{t("conexoes.titulo")}</b>
             <span className="inline-flex items-center gap-1 text-sm font-bold text-primary-text">
-              Ajustes
+              {t("conexoes.ajustes")}
               <Icon name="arrowRight" size={14} />
             </span>
           </Link>

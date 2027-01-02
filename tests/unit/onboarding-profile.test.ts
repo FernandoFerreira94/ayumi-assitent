@@ -65,3 +65,12 @@ describe("quem entra no fluxo", () => {
     expect(startEntryAt({ backFromGoogle: true, newAccount: true })).toBe("calendar");
   });
 });
+
+describe("entrada com escolha de idioma", () => {
+  it("começa no idioma só para conta nova com a chave", () => {
+    expect(startEntryAt({ backFromGoogle: false, newAccount: true, canPickLanguage: true })).toBe("language");
+    expect(startEntryAt({ backFromGoogle: false, newAccount: false, canPickLanguage: true })).toBe("you");
+    expect(startEntryAt({ backFromGoogle: true, newAccount: true, canPickLanguage: true })).toBe("calendar");
+    expect(startEntryAt({ backFromGoogle: false, newAccount: true })).toBe("assistant");
+  });
+});

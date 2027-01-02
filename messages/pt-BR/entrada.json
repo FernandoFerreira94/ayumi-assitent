@@ -1,0 +1,253 @@
+{
+  "barra": {
+    "passo": "Passo {n} de {total}",
+    "concluidos": "Passos concluídos",
+    "contagem": "{n} de {total}"
+  },
+  "sair": "Sair e terminar depois",
+  "saindo": "Saindo…",
+  "pular": "Pular",
+  "agoraNao": "Agora não",
+  "continuar": "Continuar",
+  "salvando": "Salvando…",
+  "carregando": "Carregando o primeiro acesso",
+  "como": {
+    "botao": "Como funciona?",
+    "descricao": "Explicação desta etapa"
+  },
+  "assistente": {
+    "prazer": "Prazer, {nome}!",
+    "prazerSem": "Prazer!",
+    "texto": "Quem vai cuidar da agenda com você?",
+    "como1": "Ele aparece no app e nos avisos, e as cores do app mudam junto. Só você vê a sua escolha.",
+    "como2": "Dá para trocar depois, em Meu perfil.",
+    "continuarCom": "Continuar com {nome}",
+    "menos": "Ver menos",
+    "todos": "Ver todos",
+    "lista": "Assistentes"
+  },
+  "voce": {
+    "chamar": "Posso te chamar de {nome}?",
+    "nomePergunta": "Como você se chama?",
+    "como1": "É assim que o Bubbly fala com você no app.",
+    "como2": "Você muda quando quiser em Meu perfil.",
+    "nome": "Nome",
+    "sobrenome": "Sobrenome",
+    "exNome": "Ex.: Carla",
+    "exSobrenome": "Ex.: Mendes",
+    "informe": "Informe seu nome",
+    "longo": "Sobrenome muito longo"
+  },
+  "salao": {
+    "titulo": "Onde você atende?",
+    "como": "O nome e o endereço vão nas mensagens do WhatsApp e no convite que o cliente salva na agenda.",
+    "salvar": "Salvar e continuar",
+    "legenda": "Seu estabelecimento",
+    "nome": "Nome do estabelecimento",
+    "exNome": "Ex.: Studio Carla",
+    "telefone": "Telefone do estabelecimento",
+    "opcional": "(opcional)",
+    "doWhatsapp": "Puxamos do seu WhatsApp conectado. Pode trocar se o comercial for outro.",
+    "numeroClientes": "O número que seus clientes usam para falar com o estabelecimento.",
+    "aceite": "Ao informar o número, você aceita receber uma mensagem de boas-vindas da Bubbly no WhatsApp.",
+    "segmentosRotulo": "Segmentos (marque quantos fizerem sentido)",
+    "segmentos": "Segmentos",
+    "escolhaSegmentos": "Escolha seus segmentos",
+    "endereco": "Endereço do estabelecimento",
+    "erro": {
+      "name": "Dê um nome ao estabelecimento",
+      "businessPhone": "Confira o telefone com DDD",
+      "segments": "Marque pelo menos um segmento"
+    }
+  },
+  "segmento": {
+    "nail_designer": "Nail designer (manicure e pedicure)",
+    "cabeleireiro": "Cabeleireiro(a) / hair stylist",
+    "colorista": "Colorista",
+    "trancista": "Trancista",
+    "designer_sobrancelhas": "Designer de sobrancelhas",
+    "lash_designer": "Lash designer (extensão de cílios)",
+    "micropigmentador": "Micropigmentação",
+    "esteticista": "Esteticista (facial e corporal)",
+    "maquiador": "Maquiador(a)",
+    "barbeiro": "Barbearia / barbeiro",
+    "depilacao": "Depilação",
+    "massoterapeuta": "Massoterapeuta",
+    "podologo": "Podólogo(a)",
+    "outro": "Outro"
+  },
+  "horas": {
+    "titulo": "Quando você atende?",
+    "como1": "A agenda só oferece vagas nesses horários. Já deixamos o mais comum marcado: é só ajustar.",
+    "como2": "Você muda quando quiser em Ajustes › Expediente.",
+    "salvar": "Salvar horários",
+    "dias": "Dias de atendimento",
+    "abreDia": "{dia}: abre",
+    "fechaDia": "{dia}: fecha",
+    "fechado": "Fechado",
+    "abre": "Abre",
+    "fecha": "Fecha",
+    "pausa": "Pausa do almoço",
+    "pausaComeca": "Pausa: começa",
+    "pausaTermina": "Pausa: termina",
+    "ate": "às",
+    "feriados": "Folga nos feriados",
+    "feriadosTexto": "Nacionais, do estado e da cidade",
+    "mesmo": "Voltar para o mesmo horário",
+    "outroDia": "Um dia com outro horário",
+    "erroPausa": "A pausa precisa terminar depois de começar.",
+    "erroDia": "{dia}: o fechamento precisa ser depois da abertura.",
+    "oDia": "O dia"
+  },
+  "dia": {
+    "0": "Domingo",
+    "1": "Segunda",
+    "2": "Terça",
+    "3": "Quarta",
+    "4": "Quinta",
+    "5": "Sexta",
+    "6": "Sábado"
+  },
+  "letra": {
+    "0": "D",
+    "1": "S",
+    "2": "T",
+    "3": "Q",
+    "4": "Q",
+    "5": "S",
+    "6": "S"
+  },
+  "curto": {
+    "0": "Dom",
+    "1": "Seg",
+    "2": "Ter",
+    "3": "Qua",
+    "4": "Qui",
+    "5": "Sex",
+    "6": "Sáb"
+  },
+  "resumoHoras": {
+    "semDias": "Sem dias de atendimento",
+    "dois": "{a} e {b}",
+    "faixa": "{a} a {b}",
+    "horario": "{abre} às {fecha}",
+    "almoco": " · almoço {ini}–{fim}"
+  },
+  "mensagens": {
+    "titulo": "Já escrevi as mensagens.",
+    "como": "Elas só saem depois que você conectar o WhatsApp, em Ajustes. Você pode mudar o texto ou desligar qualquer uma.",
+    "lista": "Mensagens",
+    "ativa": "Ativa",
+    "desligada": "Desligada",
+    "esconder": "Esconder mensagens",
+    "ver": "Ver e editar mensagens"
+  },
+  "contatos": {
+    "titulo": "Quer trazer seus clientes?",
+    "como": "Você escolhe quais contatos do seu celular ou do Google entram no {salao}. Assim fica fácil agendar."
+  },
+  "intro": {
+    "titulo": "O que eu faço por você.",
+    "agenda": "Agenda",
+    "agendaTexto": "Marque em 3 toques. Eu aviso, lembro e peço a confirmação do cliente.",
+    "clientes": "Clientes",
+    "clientesTexto": "Cada um com telefone, histórico e o que costuma fazer.",
+    "vagas": "Vagas",
+    "vagasTexto": "Os horários livres da semana, prontos para oferecer.",
+    "financeiro": "Financeiro",
+    "financeiroTexto": "O que entrou, o que saiu e o que ainda vai entrar."
+  },
+  "instalar": {
+    "menu": "Toque nos três pontinhos (⋯) no canto da tela",
+    "abrirNavegador": "Escolha “Abrir no navegador”",
+    "entreDeNovo": "Entre de novo e instale pelo navegador",
+    "abraTitulo": "Abra no navegador para instalar",
+    "play": "Baixe o Bubbly na Play Store",
+    "appStore": "Baixe o Bubbly na App Store",
+    "como": "Você abriu por dentro de outro app, e ele não instala. Abra no navegador do celular e siga os passos.",
+    "depois": "Fazer depois",
+    "copiado": "Link copiado",
+    "copiar": "Copiar o link do Bubbly",
+    "ver": "Ver como instalar"
+  },
+  "widget": {
+    "titulo": "Coloque o Bubbly na tela do celular",
+    "passo1": "Segure um espaço vazio da tela inicial",
+    "passo2": "Toque em “Widgets”",
+    "passo3": "Escolha Bubbly › “Próximo horário”",
+    "chamada": "Pelo app, o seu próximo horário fica na tela do celular."
+  },
+  "avisos": {
+    "titulo": "Aviso quando o cliente responder?",
+    "texto": "Confirmou, pediu para remarcar ou marcou um horário.",
+    "como1": "Avisamos quando alguém confirma, pede para remarcar ou marca pelo WhatsApp, e damos bom dia antes do primeiro cliente.",
+    "como2": "Você muda isso quando quiser em Ajustes.",
+    "desligados": "Avisos desligados. Você ainda vê tudo no sino do app. Para ligar depois: Ajustes do {aparelho} › Notificações › Bubbly",
+    "ativar": "Ativar avisos"
+  },
+  "celular": "celular",
+  "agendaCel": {
+    "titulo": "Juntar com a agenda do celular?",
+    "texto": "É opcional. O Bubbly já tem agenda própria.",
+    "como": "É opcional: o Bubbly já tem agenda própria. Juntando, seus horários vão para o Google Agenda e o que já está marcado lá fica bloqueado aqui.",
+    "falhou": "Google não conectado. Tudo bem: a agenda do Bubbly funciona sozinha, e dá para conectar em Ajustes › Calendários.",
+    "soBubbly": "Usar só a agenda do Bubbly",
+    "iphone": "Uso o Calendário do iPhone",
+    "google": "Conectar Google Agenda"
+  },
+  "iphone": {
+    "titulo": "Calendário do iPhone",
+    "como": "Siga o passo a passo para ver seus agendamentos no app Calendário. Dá para fazer agora ou depois, em Ajustes › Calendários."
+  },
+  "local": {
+    "titulo": "Quer saber se vai chover?",
+    "texto": "Uso só a sua cidade.",
+    "como1": "Com sua cidade, a Bolha muda de roupa conforme o clima e coloca a previsão nos avisos de folga. Usamos só a cidade, não seguimos você.",
+    "como2": "Você muda isso quando quiser em Ajustes › Notificações.",
+    "desligada": "Localização desligada. Para ligar depois: Ajustes do {aparelho} › Privacidade › Serviços de Localização, e Ajustes › Notificações no Bubbly.",
+    "usar": "Usar minha localização",
+    "falhou": "Não deu para achar a localização",
+    "falhouTexto": "Tente de novo perto de uma janela."
+  },
+  "bloqueio": {
+    "titulo": "Proteger o app",
+    "como1": "O celular confirma que é você ao abrir o app e antes de cancelar ou excluir.",
+    "como2": "Você muda isso quando quiser em Ajustes.",
+    "face": "Ativar Face ID",
+    "touch": "Ativar Touch ID",
+    "digital": "Ativar digital",
+    "outro": "Ativar bloqueio",
+    "falhou": "Não deu para confirmar",
+    "falhouTexto": "Tente de novo."
+  },
+  "pronto": {
+    "titulo": "Tudo pronto, {nome}!",
+    "tituloSem": "Tudo pronto!",
+    "comecar": "Começar a usar",
+    "salvo": "Salvo",
+    "estabelecimento": "Estabelecimento",
+    "horarios": "Horários",
+    "mensagens": "Mensagens",
+    "ativas": "{n, plural, one {# ativa} other {# ativas}}",
+    "whatsappDica": "Conecte quando quiser, em Ajustes",
+    "depois": "Depois"
+  },
+  "resumo": {
+    "avisos": "Avisos",
+    "ligados": "Ligados",
+    "bloqueados": "Bloqueados",
+    "pulados": "Pulados",
+    "conectado": "Conectado",
+    "calendarioIphone": "Calendário do iPhone",
+    "soBubbly": "Só a do Bubbly",
+    "pulada": "Pulada",
+    "bloqueio": "Bloqueio",
+    "ligado": "Ligado",
+    "pulado": "Pulado",
+    "google": "Google Agenda",
+    "agenda": "Agenda",
+    "localizacao": "Localização",
+    "ligada": "Ligada",
+    "bloqueada": "Bloqueada"
+  }
+}

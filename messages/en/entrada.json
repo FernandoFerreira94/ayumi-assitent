@@ -1,0 +1,253 @@
+{
+  "barra": {
+    "passo": "Step {n} of {total}",
+    "concluidos": "Steps done",
+    "contagem": "{n} of {total}"
+  },
+  "sair": "Leave and finish later",
+  "saindo": "Leaving…",
+  "pular": "Skip",
+  "agoraNao": "Not now",
+  "continuar": "Continue",
+  "salvando": "Saving…",
+  "carregando": "Loading first access",
+  "como": {
+    "botao": "How does it work?",
+    "descricao": "About this step"
+  },
+  "assistente": {
+    "prazer": "Nice to meet you, {nome}!",
+    "prazerSem": "Nice to meet you!",
+    "texto": "Who will help you run your schedule?",
+    "como1": "It shows up in the app and notifications, and the app colors change with it. Only you see your choice.",
+    "como2": "You can change it later in My profile.",
+    "continuarCom": "Continue with {nome}",
+    "menos": "Show less",
+    "todos": "Show all",
+    "lista": "Assistants"
+  },
+  "voce": {
+    "chamar": "Can I call you {nome}?",
+    "nomePergunta": "What's your name?",
+    "como1": "This is how Bubbly addresses you in the app.",
+    "como2": "You can change it anytime in My profile.",
+    "nome": "First name",
+    "sobrenome": "Last name",
+    "exNome": "E.g. Carla",
+    "exSobrenome": "E.g. Mendes",
+    "informe": "Enter your first name",
+    "longo": "Last name is too long"
+  },
+  "salao": {
+    "titulo": "Where do you work?",
+    "como": "The name and address go into the WhatsApp messages and the invite the client saves to their calendar.",
+    "salvar": "Save and continue",
+    "legenda": "Your business",
+    "nome": "Business name",
+    "exNome": "E.g. Studio Carla",
+    "telefone": "Business phone",
+    "opcional": "(optional)",
+    "doWhatsapp": "Taken from your connected WhatsApp. Change it if your business number is different.",
+    "numeroClientes": "The number your clients use to reach the business.",
+    "aceite": "By entering the number, you agree to get a welcome message from Bubbly on WhatsApp.",
+    "segmentosRotulo": "Segments (pick as many as apply)",
+    "segmentos": "Segments",
+    "escolhaSegmentos": "Choose your segments",
+    "endereco": "Business address",
+    "erro": {
+      "name": "Give the business a name",
+      "businessPhone": "Check the phone number with area code",
+      "segments": "Pick at least one segment"
+    }
+  },
+  "segmento": {
+    "nail_designer": "Nail designer (manicure and pedicure)",
+    "cabeleireiro": "Hair stylist",
+    "colorista": "Colorist",
+    "trancista": "Braider",
+    "designer_sobrancelhas": "Brow designer",
+    "lash_designer": "Lash designer (eyelash extensions)",
+    "micropigmentador": "Micropigmentation",
+    "esteticista": "Esthetician (face and body)",
+    "maquiador": "Makeup artist",
+    "barbeiro": "Barbershop / barber",
+    "depilacao": "Hair removal",
+    "massoterapeuta": "Massage therapist",
+    "podologo": "Podiatrist",
+    "outro": "Other"
+  },
+  "horas": {
+    "titulo": "When do you work?",
+    "como1": "The schedule only offers slots in these hours. The most common ones are already set, just adjust.",
+    "como2": "Change it anytime in Settings › Working hours.",
+    "salvar": "Save hours",
+    "dias": "Working days",
+    "abreDia": "{dia}: opens",
+    "fechaDia": "{dia}: closes",
+    "fechado": "Closed",
+    "abre": "Opens",
+    "fecha": "Closes",
+    "pausa": "Lunch break",
+    "pausaComeca": "Break: starts",
+    "pausaTermina": "Break: ends",
+    "ate": "to",
+    "feriados": "Closed on holidays",
+    "feriadosTexto": "National, state and city holidays",
+    "mesmo": "Back to the same hours",
+    "outroDia": "A day with different hours",
+    "erroPausa": "The break must end after it starts.",
+    "erroDia": "{dia}: closing must be after opening.",
+    "oDia": "That day"
+  },
+  "dia": {
+    "0": "Sunday",
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday"
+  },
+  "letra": {
+    "0": "S",
+    "1": "M",
+    "2": "T",
+    "3": "W",
+    "4": "T",
+    "5": "F",
+    "6": "S"
+  },
+  "curto": {
+    "0": "Sun",
+    "1": "Mon",
+    "2": "Tue",
+    "3": "Wed",
+    "4": "Thu",
+    "5": "Fri",
+    "6": "Sat"
+  },
+  "resumoHoras": {
+    "semDias": "No working days",
+    "dois": "{a} and {b}",
+    "faixa": "{a} to {b}",
+    "horario": "{abre} to {fecha}",
+    "almoco": " · lunch {ini}–{fim}"
+  },
+  "mensagens": {
+    "titulo": "I've already written the messages.",
+    "como": "They only go out after you connect WhatsApp in Settings. You can change the text or turn off any of them.",
+    "lista": "Messages",
+    "ativa": "On",
+    "desligada": "Off",
+    "esconder": "Hide messages",
+    "ver": "View and edit messages"
+  },
+  "contatos": {
+    "titulo": "Want to bring your clients?",
+    "como": "You choose which contacts from your phone or Google go into {salao}. That makes booking easy."
+  },
+  "intro": {
+    "titulo": "What I do for you.",
+    "agenda": "Schedule",
+    "agendaTexto": "Book in 3 taps. I notify, remind and ask the client to confirm.",
+    "clientes": "Clients",
+    "clientesTexto": "Each with phone, history and what they usually book.",
+    "vagas": "Open slots",
+    "vagasTexto": "The week's free times, ready to offer.",
+    "financeiro": "Finance",
+    "financeiroTexto": "What came in, what went out and what's still coming."
+  },
+  "instalar": {
+    "menu": "Tap the three dots (⋯) in the corner",
+    "abrirNavegador": "Choose “Open in browser”",
+    "entreDeNovo": "Sign in again and install from the browser",
+    "abraTitulo": "Open in your browser to install",
+    "play": "Get Bubbly on the Play Store",
+    "appStore": "Get Bubbly on the App Store",
+    "como": "You opened it inside another app, which can't install it. Open it in your phone's browser and follow the steps.",
+    "depois": "Do it later",
+    "copiado": "Link copied",
+    "copiar": "Copy the Bubbly link",
+    "ver": "See how to install"
+  },
+  "widget": {
+    "titulo": "Put Bubbly on your home screen",
+    "passo1": "Press and hold an empty spot on your home screen",
+    "passo2": "Tap “Widgets”",
+    "passo3": "Choose Bubbly › “Próximo horário”",
+    "chamada": "With the app, your next appointment stays on your phone screen."
+  },
+  "avisos": {
+    "titulo": "Notify you when the client replies?",
+    "texto": "Confirmed, asked to reschedule or booked a time.",
+    "como1": "We notify you when someone confirms, asks to reschedule or books on WhatsApp, and say good morning before your first client.",
+    "como2": "Change this anytime in Settings.",
+    "desligados": "Notifications are off. You still see everything on the app's bell. To turn them on later: your {aparelho} Settings › Notifications › Bubbly",
+    "ativar": "Turn on notifications"
+  },
+  "celular": "phone",
+  "agendaCel": {
+    "titulo": "Link with your phone calendar?",
+    "texto": "It's optional. Bubbly has its own schedule.",
+    "como": "It's optional: Bubbly has its own schedule. If you link them, your appointments go to Google Calendar and what's booked there is blocked here.",
+    "falhou": "Google isn't connected. That's fine: Bubbly's schedule works on its own, and you can connect in Settings › Calendars.",
+    "soBubbly": "Use only Bubbly's schedule",
+    "iphone": "I use the iPhone Calendar",
+    "google": "Connect Google Calendar"
+  },
+  "iphone": {
+    "titulo": "iPhone Calendar",
+    "como": "Follow the steps to see your appointments in the Calendar app. Do it now or later in Settings › Calendars."
+  },
+  "local": {
+    "titulo": "Want to know if it'll rain?",
+    "texto": "I only use your city.",
+    "como1": "With your city, Bolha dresses for the weather and adds the forecast to day-off notices. We only use the city and don't track you.",
+    "como2": "Change this anytime in Settings › Notifications.",
+    "desligada": "Location is off. To turn it on later: your {aparelho} Settings › Privacy › Location Services, and Settings › Notifications in Bubbly.",
+    "usar": "Use my location",
+    "falhou": "Couldn't find your location",
+    "falhouTexto": "Try again near a window."
+  },
+  "bloqueio": {
+    "titulo": "Protect the app",
+    "como1": "Your phone confirms it's you when opening the app and before canceling or deleting.",
+    "como2": "Change this anytime in Settings.",
+    "face": "Turn on Face ID",
+    "touch": "Turn on Touch ID",
+    "digital": "Turn on fingerprint",
+    "outro": "Turn on lock",
+    "falhou": "Couldn't confirm",
+    "falhouTexto": "Try again."
+  },
+  "pronto": {
+    "titulo": "All set, {nome}!",
+    "tituloSem": "All set!",
+    "comecar": "Start using it",
+    "salvo": "Saved",
+    "estabelecimento": "Business",
+    "horarios": "Hours",
+    "mensagens": "Messages",
+    "ativas": "{n, plural, one {# on} other {# on}}",
+    "whatsappDica": "Connect anytime in Settings",
+    "depois": "Later"
+  },
+  "resumo": {
+    "avisos": "Notifications",
+    "ligados": "On",
+    "bloqueados": "Blocked",
+    "pulados": "Skipped",
+    "conectado": "Connected",
+    "calendarioIphone": "iPhone Calendar",
+    "soBubbly": "Bubbly's only",
+    "pulada": "Skipped",
+    "bloqueio": "Lock",
+    "ligado": "On",
+    "pulado": "Skipped",
+    "google": "Google Calendar",
+    "agenda": "Calendar",
+    "localizacao": "Location",
+    "ligada": "On",
+    "bloqueada": "Blocked"
+  }
+}
