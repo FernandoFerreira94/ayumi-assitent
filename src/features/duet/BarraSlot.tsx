@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { getMenuData } from "@/components/nav/menu-data";
 import { LocaleProvider } from "@/i18n/LocaleProvider";
-import { Barra } from "./Barra";
+import { AbaLaranja, Barra } from "./Barra";
 
 async function BarraComDados() {
   const m = await getMenuData();
@@ -9,6 +9,7 @@ async function BarraComDados() {
   return (
     <LocaleProvider>
       <Barra role={m.role} />
+      <AbaLaranja />
     </LocaleProvider>
   );
 }

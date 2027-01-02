@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Botao } from "@/components/ui/Botao";
 import { Icon } from "@/components/ui/Icon";
+import { falar } from "@/features/duet/mascote";
+import { useDuet } from "@/features/duet/useDuet";
 import { firstName } from "@/lib/names";
 import { openRecentActions } from "./RecentActionsHost";
 import { PILL_MS } from "./rules";
@@ -24,6 +26,30 @@ function writeTapped(id: string) {
   } catch {}
 }
 
+/** Acabou de ser feito: só então o balão do Duet fala (a pílula, mais discreta, fica os `PILL_MS`). */
+const AGORA_MS = 20_000;
+const jaTemDesfazer = () => [...document.querySelectorAll("[data-sonner-toast] button")].some((b) => b.textContent?.includes("Desfazer"));
+const FALADA_KEY = "bubbly:ultimas-acoes:falada";
+
+/**
+ * No Duet não há pílula: a Bubbly conta o que acabou de ser feito, com Desfazer, uma vez só. Quem já mostrou o próprio
+ * aviso com Desfazer (cancelar, faltou, concluir) não repete; na conversa o cartão já traz o dele.
+ */
+function useBalao(on: boolean, id: string | null, at: string | undefined, texto: string) {
+  useEffect(() => {
+    if (!on || !id || !at || Date.now() - new Date(at).getTime() > AGORA_MS) return;
+    const timer = setTimeout(() => {
+      try {
+        if (sessionStorage.getItem(FALADA_KEY) === id || readTapped() === "off") return;
+        sessionStorage.setItem(FALADA_KEY, id);
+      } catch {}
+      if (location.pathname === "/conversa" || jaTemDesfazer()) return;
+      falar({ mood: "happy", texto, ms: 6000, acao: { rotulo: "Desfazer", fazer: () => openRecentActions(id, true) } });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [on, id, at, texto]);
+}
+
 /**
  * "Marcou Ana": a ação mais nova da própria pessoa, por `PILL_MS` depois de feita. Folha, diálogo ou teclado abertos
  * a escondem pelo CSS (`.pilula-recente`). `clientName` encurta o título para o primeiro nome.
@@ -39,6 +65,9 @@ export function RecentPill({
   const [shown, setShown] = useState<string | null>(null);
   const id = readOnly ? null : (action?.id ?? null);
   const at = action?.at;
+  const duet = useDuet();
+  const curto = action ? (action.clientName ? action.title.replace(action.clientName, firstName(action.clientName)) : action.title) : "";
+  useBalao(duet, id, at, curto);
 
   useEffect(() => {
     if (!id || !at) return;
@@ -59,8 +88,8 @@ export function RecentPill({
     };
   }, [id, at]);
 
-  if (!action || !id || shown !== id) return null;
-  const { title, clientName } = action;
+  if (duet || !action || !id || shown !== id) return null;
+  const { title } = action;
   return (
     <div className="pilula-recente">
       <Botao
@@ -74,7 +103,7 @@ export function RecentPill({
         className="btn-glass flex min-h-12 max-w-full items-center gap-2 rounded-full px-4 text-[15px] font-bold text-primary-text"
       >
         <Icon name="undo" size={18} />
-        <span className="truncate">{clientName ? title.replace(clientName, firstName(clientName)) : title}</span>
+        <span className="truncate">{curto}</span>
       </Botao>
     </div>
   );

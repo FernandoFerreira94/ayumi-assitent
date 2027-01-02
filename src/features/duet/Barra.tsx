@@ -12,10 +12,12 @@ import { canOpenPath } from "@/features/team/access";
 import { contarNovas, useConversa } from "@/features/conversa/store";
 import type { Role } from "@/features/team/permissions";
 import { Campo } from "./Campo";
+import { useCasca } from "./casca";
 import { encolhe, type Encolhe } from "./rolagem";
 import { ABAS, CIRCULOS, ehRaiz } from "./rumo";
 
 const Leque = lazy(() => import("./Leque"));
+const Gaveta = lazy(() => import("./Gaveta"));
 
 const CONVERSA = {
   href: "/conversa",
@@ -164,4 +166,15 @@ export function Barra({ role }: { role: Role }) {
       </Reserva>
     </div>
   );
+}
+
+/** A aba laranja na borda, só nas telas da barra. Fora dela no HTML: a barra tem o próprio plano. */
+export function AbaLaranja() {
+  const raiz = ehRaiz(usePathname());
+  const pendencias = useCasca().menu?.pendencias ?? 0;
+  return raiz ? (
+    <Reserva fallback={null}>
+      <Gaveta pendencias={pendencias} />
+    </Reserva>
+  ) : null;
 }

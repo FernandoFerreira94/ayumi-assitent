@@ -5,12 +5,16 @@ import {
   createContext,
   useContext,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
   type Ref,
 } from "react";
 import { Drawer as Vaul } from "vaul";
+import { nascer, soltar, voltarAoItem } from "@/features/duet/nascer";
+import { duetAgora } from "@/features/duet/useDuet";
 import { useGlass } from "@/features/glass/useGlass";
 import { useDespedida } from "./despedida";
 
@@ -41,7 +45,7 @@ const fechada = (el: HTMLElement) => el.dataset.state === "closed";
  * fecharia (no painel lateral ele não tem essa espera). Decidido a cada toque, e só pela animação de entrada.
  */
 function seguraEntrada(el: HTMLElement | null) {
-  const entrando = el?.getAnimations?.().some((a) => (a as CSSAnimation).animationName?.startsWith("slideFrom"));
+  const entrando = el?.getAnimations?.().some((a) => (a as CSSAnimation).animationName?.startsWith("slideFrom") || (a as CSSAnimation).animationName === "duet-nasce");
   el?.toggleAttribute("data-vaul-no-drag", !!entrando);
 }
 
@@ -61,18 +65,36 @@ function NestedRoot(props: ComponentProps<typeof Vaul.NestedRoot>) {
   );
 }
 
-function Content({ children, ref: deFora, onPointerDown, ...props }: ComponentProps<typeof Vaul.Content>) {
+/** No Duet a folha nasce do item tocado e volta para ele. Sem a chave, nada muda. */
+function useNascer(ref: RefObject<HTMLDivElement | null>, aberta: boolean) {
+  const item = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !duetAgora()) return;
+    if (aberta) item.current = nascer(el) ?? item.current;
+    else voltarAoItem(el, item.current);
+  }, [ref, aberta]);
+}
+
+function Content({ children, ref: deFora, onPointerDown, onPointerMove, ...props }: ComponentProps<typeof Vaul.Content>) {
   const ref = useDuasRefs(deFora);
   const aberta = useContext(Aberta);
   const glass = useGlass();
   useDespedida(ref, fechada);
+  useNascer(ref, aberta);
+  const desde = useRef(0);
   return (
     <Vaul.Content
       {...props}
       ref={ref}
       onPointerDown={(e) => {
         seguraEntrada(ref.current);
+        desde.current = e.clientY;
         onPointerDown?.(e);
+      }}
+      onPointerMove={(e) => {
+        if (e.buttons && e.clientY - desde.current > 10 && ref.current) soltar(ref.current);
+        onPointerMove?.(e);
       }}
     >
       <Congela vivo={aberta || !glass}>{children}</Congela>

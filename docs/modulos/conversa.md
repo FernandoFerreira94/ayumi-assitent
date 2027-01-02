@@ -11,6 +11,9 @@ Variável `DUET`: vazia = só as contas da plataforma (`ADMIN_USER_IDS`); lista 
 - `casca.ts`: o topo e a barra moram no layout; cada página entrega o sino e o menu que já buscou (`SinoDaPagina`, `MenuDaPagina`).
 - `rumo.ts` decide o movimento (aba = lado; círculo = cresce do botão; voltar = volta) e `mover.ts` marca a transição (`<ViewTransition>` do React). O menu não usa transição de página.
 - `mascote.ts`: `falar`, `pensar`, `repouso`. `telas.ts`: cara, frase e sugestões de cada tela. Tela nova no app entra lá.
+- **Aba laranja** (`Gaveta.tsx`, dados em `gaveta-dados.ts`, só ao abrir): pendências com os cartões de `/pendencias` (`appointments/PendenciasLista`) e próximos de hoje (`dashboard/ProximosCorpo`). O número vem do menu (`casca.ts`). No Painel substitui a lingueta Próximos. Server action não pode devolver tela pronta: o Next só acha os componentes que a página atual usa.
+- **Folha que nasce do item tocado** (`nascer.ts`, ligado em `ui/Gaveta`): vale para toda folha de baixo aberta por toque; puxada com o dedo, fecha como sempre.
+- **Desfazer no balão** (`recent-actions/RecentPill`): no lugar da pílula, uma vez por ação; quem já tem aviso com Desfazer não repete.
 - Medidas e curvas: `duet.css`.
 
 ## Conversa (`features/conversa`)
