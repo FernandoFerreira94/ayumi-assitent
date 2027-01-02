@@ -53,10 +53,36 @@
   document.getElementById("retry").onclick = retry;
   addEventListener("online", retry);
 
+  // Sem React nem arquivos de tradução: os textos dos três idiomas moram aqui. O HTML já vem em português.
+  var cookie = document.cookie.match(/(?:^|; )bubbly_lang=(en|es)(?:;|$)/);
+  var lang = cookie ? cookie[1] : "pt-BR";
+  var T = {
+    "pt-BR": { today: "Hoje, ", tomorrow: "Amanhã, ", none: "Nenhum atendimento.", done: "atendido", savedToday: "Cópia salva hoje às ", savedYesterday: "Cópia salva ontem às " },
+    en: {
+      today: "Today, ", tomorrow: "Tomorrow, ", none: "No appointments.", done: "done", savedToday: "Copy saved today at ", savedYesterday: "Copy saved yesterday at ",
+      title: "Offline · Bubbly", offline: "You're offline", back: "As soon as you're back online, the app opens by itself.",
+      agenda: "Your schedule", note: "Offline. You can look, but you can't book or change anything.", retry: "Try again"
+    },
+    es: {
+      today: "Hoy, ", tomorrow: "Mañana, ", none: "Ninguna cita.", done: "atendido", savedToday: "Copia guardada hoy a las ", savedYesterday: "Copia guardada ayer a las ",
+      title: "Sin conexión · Bubbly", offline: "Estás sin conexión", back: "Cuando vuelva la conexión, la app se abre sola.",
+      agenda: "Tu agenda", note: "Sin conexión. Puedes consultar, pero no agendar ni cambiar.", retry: "Intentar de nuevo"
+    }
+  }[lang];
+  if (cookie) {
+    document.documentElement.lang = lang;
+    document.title = T.title;
+    document.querySelector("#empty h1").textContent = T.offline;
+    document.querySelector("#empty p").textContent = T.back;
+    document.querySelector("#copy h1").textContent = T.agenda;
+    document.querySelector(".note").textContent = T.note;
+    document.getElementById("retry").textContent = T.retry;
+  }
+
   var TZ = "America/Sao_Paulo", DAY = 864e5;
   function fmt(ms, options) {
     options.timeZone = TZ;
-    return new Intl.DateTimeFormat("pt-BR", options).format(new Date(ms));
+    return new Intl.DateTimeFormat(lang, options).format(new Date(ms));
   }
   function clock(ms) { return fmt(ms, { hour: "2-digit", minute: "2-digit", hour12: false }); }
   function length(ms) {
@@ -77,20 +103,20 @@
     if (!days.length) return;
     var box = document.createDocumentFragment();
     days.forEach(function (d) {
-      var label = (d.de <= now ? "Hoje, " : "Amanhã, ") + fmt(d.de, { weekday: "long" }).replace("-feira", "") + " " + fmt(d.de, { day: "numeric" });
+      var label = (d.de <= now ? T.today : T.tomorrow) + fmt(d.de, { weekday: "long" }).replace("-feira", "") + " " + fmt(d.de, { day: "numeric" });
       add(box, "h2", label);
-      if (!d.itens.length) { add(box, "p", "Nenhum atendimento.", "none"); return; }
+      if (!d.itens.length) { add(box, "p", T.none, "none"); return; }
       var list = add(box, "ul");
       d.itens.forEach(function (i) {
         var li = add(list, "li");
         add(li, "time", clock(i.i));
         var body = add(li, "div");
         add(body, "div", i.cliente, "who");
-        add(body, "div", [i.servico, length(i.f - i.i), i.aberto ? "" : "atendido"].filter(Boolean).join(" · "), "what");
+        add(body, "div", [i.servico, length(i.f - i.i), i.aberto ? "" : T.done].filter(Boolean).join(" · "), "what");
       });
     });
     var today = days[0].de <= now ? days[0].de : now;
-    document.querySelector(".when").textContent = "Cópia salva " + (agenda.vistoEm >= today ? "hoje" : "ontem") + " às " + clock(agenda.vistoEm);
+    document.querySelector(".when").textContent = (agenda.vistoEm >= today ? T.savedToday : T.savedYesterday) + clock(agenda.vistoEm);
     document.getElementById("days").appendChild(box);
     document.getElementById("copy").hidden = false;
     document.getElementById("empty").hidden = true;
