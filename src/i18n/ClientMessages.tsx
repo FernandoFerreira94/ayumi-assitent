@@ -3,7 +3,8 @@
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { NextIntlClientProvider, type AbstractIntlMessages } from "next-intl";
 import ptBR from "../../messages/pt-BR";
-import type { Locale } from "./locales";
+import { definirAgora } from "./agora";
+import { isLocale, type Locale } from "./locales";
 
 // O português vai junto com o app: a hidratação não espera outro arquivo e funciona se a internet cair logo após abrir.
 // Os outros idiomas são um arquivo por idioma, em cache no navegador, em vez de textos dentro de cada página.
@@ -27,11 +28,38 @@ function messagesOf(locale: Locale) {
 /** O idioma que o servidor usou nesta página (os textos do navegador podem chegar um instante depois). */
 export const RequestedLocale = createContext<Locale>("pt-BR");
 
-/** Base em português para a página pronta: não espera o cookie. O idioma da pessoa entra por `LocaleProvider`. */
+/**
+ * Base de tudo que fica fora das partes dinâmicas (barra, folhas, toasts, componentes do layout): sai em português com
+ * a página pronta, sem esperar o cookie, e acompanha o `<html lang>` (o `langGate` e o `LocaleProvider` o escrevem).
+ */
 export function BaseMessages({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState<{ locale: Locale; messages: AbstractIntlMessages }>({ locale: "pt-BR", messages: ptBR });
+  useEffect(() => {
+    let live = true;
+    const follow = () => {
+      const lang = document.documentElement.lang;
+      const locale = isLocale(lang) ? lang : "pt-BR";
+      messagesOf(locale).then(
+        (messages) => {
+          // Uma troca mais nova já pediu outro idioma: esta resposta chegou tarde
+          if (!live || document.documentElement.lang !== lang) return;
+          definirAgora(locale, messages);
+          setShown((s) => (s.locale === locale ? s : { locale, messages }));
+        },
+        () => {},
+      );
+    };
+    follow();
+    const watch = new MutationObserver(follow);
+    watch.observe(document.documentElement, { attributeFilter: ["lang"] });
+    return () => {
+      live = false;
+      watch.disconnect();
+    };
+  }, []);
   return (
-    <NextIntlClientProvider locale="pt-BR" timeZone="America/Sao_Paulo" messages={ptBR}>
-      {children}
+    <NextIntlClientProvider locale={shown.locale} timeZone="America/Sao_Paulo" messages={shown.messages}>
+      <RequestedLocale value={shown.locale}>{children}</RequestedLocale>
     </NextIntlClientProvider>
   );
 }
