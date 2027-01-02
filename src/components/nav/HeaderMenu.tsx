@@ -8,7 +8,7 @@ import { getMenuData } from "./menu-data";
 async function MenuWithData() {
   const m = await getMenuData();
   // Só quem tem a casca do Duet entrega os dados a ela; os outros não mandam nada a mais para o aparelho
-  if (m.duet) return <MenuDaPagina dados={m} em={Date.now()} version={pkg.version} />;
+  if (m.duet) return <MenuDaPagina dados={m} em={new Date().getTime()} version={pkg.version} />;
   return (
     <AppMenu
       role={m.role}

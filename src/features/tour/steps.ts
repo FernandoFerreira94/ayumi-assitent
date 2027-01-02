@@ -15,7 +15,7 @@ export type TourStep = {
 
 export const TOUR_STEPS: TourStep[] = [
   {
-    target: '.tabbar, [data-tour="sidenav"]',
+    target: '.tabbar, .duet-nav, [data-tour="sidenav"]',
     title: "Tudo começa aqui",
     text: "O + marca um horário. As abas levam aos seus clientes, vagas e ganhos.",
     advance: "next",

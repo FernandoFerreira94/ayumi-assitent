@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isNavActive } from "@/components/nav/nav-items";
 import { svg, TABS } from "@/components/nav/tabs";
+import { useNavText } from "@/components/nav/useNavText";
 import { Icon } from "@/components/ui/Icon";
 import { Reserva } from "@/components/ui/Reserva";
 import { canOpenPath } from "@/features/team/access";
@@ -18,11 +19,10 @@ const Leque = lazy(() => import("./Leque"));
 
 const CONVERSA = {
   href: "/conversa",
-  label: "Conversa",
   icon: (on: boolean) => svg(<path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.6 19Z" />, on),
 };
 const TODAS = [CONVERSA, ...TABS];
-type Aba = { href: string; label: string; icon: (on: boolean) => React.ReactNode };
+type Aba = { href: string; icon: (on: boolean) => React.ReactNode };
 const doLugar = (lugares: readonly string[], role: Role): Aba[] =>
   lugares.flatMap((h) => TODAS.filter((t) => t.href === h && canOpenPath(role, h)));
 
@@ -32,6 +32,7 @@ const doLugar = (lugares: readonly string[], role: Role): Aba[] =>
  */
 export function Barra({ role }: { role: Role }) {
   const pathname = usePathname();
+  const { t: tm, label } = useNavText();
   const raiz = ehRaiz(pathname);
   const novas = contarNovas(useConversa());
   const [rolo, setRolo] = useState<Encolhe>({ y: 0, mini: !raiz });
@@ -85,7 +86,7 @@ export function Barra({ role }: { role: Role }) {
       <Link
         key={t.href}
         href={t.href}
-        aria-label={t.href === "/conversa" && novas ? `Conversa, ${novas === 1 ? "1 novidade" : `${novas} novidades`}` : t.label}
+        aria-label={t.href === "/conversa" && novas ? `${label(t.href)}, ${novas === 1 ? "1 novidade" : `${novas} novidades`}` : label(t.href)}
         aria-current={on ? "page" : undefined}
         data-circulo={extra?.circulo ? "" : undefined}
         className={extra?.circulo ? "duet-vidro duet-circulo" : "duet-ab"}
@@ -104,7 +105,7 @@ export function Barra({ role }: { role: Role }) {
             {novas > 9 ? "9+" : novas}
           </i>
         ) : null}
-        {extra?.circulo ? null : <small aria-hidden="true">{t.label}</small>}
+        {extra?.circulo ? null : <small aria-hidden="true">{t.href === "/meu-caixa" ? tm("curto.caixa") : label(t.href)}</small>}
       </Link>
     );
   };
@@ -120,7 +121,7 @@ export function Barra({ role }: { role: Role }) {
       style={{ "--q": abas.length, "--i": Math.max(atual, 0) } as React.CSSProperties}
     >
       <div className="duet-nevoa-baixo" aria-hidden="true" />
-      <nav aria-label="Navegação" data-mover="barra" data-testid="duet-nav" inert={dock !== undefined}>
+      <nav aria-label={tm("barra.navegacao")} data-mover="barra" data-testid="duet-nav" inert={dock !== undefined}>
         <div className="duet-vidro duet-nav">
           <span className="duet-lente" aria-hidden="true" />
           {abas.map((t, k) => link(t, { k }))}

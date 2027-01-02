@@ -10,6 +10,7 @@ import { FecharVidro, SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { useSurfaceGlass } from "@/components/ui/GlassFill";
 import { Icon, IconTile } from "@/components/ui/Icon";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { useDuetConta } from "@/features/duet/useDuet";
 import { useIsWide } from "@/lib/use-media";
 import { CATALOG, POPULAR_IDS, type SearchItem } from "./catalog";
 import type { Found, FoundData } from "./data-core";
@@ -172,6 +173,7 @@ function ScreenSearch({
 }: PanelProps & { baixo?: boolean; comDados?: boolean }) {
   const pick = usePick(onClose);
   const listId = useId();
+  const duet = useDuetConta();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const [filtro, setFiltro] = useState<Filtro | null>(null);
@@ -198,7 +200,7 @@ function ScreenSearch({
   }, [term, wantsData]);
 
   const screens: Row[] = searching
-    ? searchCatalog(q).map((h) => ({ item: h.item, hit: h }))
+    ? searchCatalog(q, { flags: { duet } }).map((h) => ({ item: h.item, hit: h }))
     : CATALOG.map((item) => ({ item }));
   const groups: { label: string; rows: Row[] }[] = !listing
     ? [

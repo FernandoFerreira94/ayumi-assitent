@@ -9,6 +9,9 @@ import { isNativeShell } from "@/features/install/platform";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { entryPending } from "@/features/onboarding/server";
+import { langSetCookie } from "@/i18n/cookie";
+import { languagesEnabled, syncTarget } from "@/i18n/flag";
+import { LANG_COOKIE } from "@/i18n/locales";
 
 /**
  * Destino logo depois do login (senha, código, Google e app da loja). O dono do produto (ADMIN_USER_IDS) cai no
@@ -28,7 +31,8 @@ export async function GET() {
   const choice = decodeSiteChoice(jar.get(SITE_PLAN_COOKIE)?.value);
   // Conta nova (e-mail recém-confirmado ou Google): vai direto ao primeiro acesso, sem depender do redirecionamento
   // do layout do app (que acontece depois de a página já ter começado a abrir)
-  const first = !invite && landing === "/agenda" && session ? await stopBeforeApp(session.user.id) : null;
+  const app = !invite && landing === "/agenda" && session ? await stopBeforeApp(session.user.id) : null;
+  const first = app?.to ?? null;
   // No app da loja não existe caminho para /assinar (regra das lojas)
   const canPay = checkoutOpen() && !isNativeShell((await headers()).get("user-agent") ?? "");
   const to = invite ? `/convite/${invite}` : afterLoginTarget({ landing, stop: first, choice, canPay });
@@ -36,22 +40,32 @@ export async function GET() {
   if (!invite && jar.has(SITE_PLAN_COOKIE) && landing !== "/login?sessao=invalida") {
     responseHeaders.append("Set-Cookie", `${SITE_PLAN_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
   }
+  // O idioma da pessoa vale já na primeira tela (outro aparelho ou outra pessoa usou este)
+  if (session && app?.member) {
+    const enabled = languagesEnabled(session.user.id);
+    const locale = syncTarget(app.locale, enabled, app.to === "/primeiro-acesso");
+    if (locale && (enabled || jar.get(LANG_COOKIE))) {
+      const secure = (await headers()).get("x-forwarded-proto") === "https";
+      responseHeaders.append("Set-Cookie", langSetCookie(locale, secure));
+    }
+  }
   return new Response(null, { status: 307, headers: responseHeaders });
 }
 
 /**
- * Parada antes do app: /sem-acesso para login sem estabelecimento, /primeiro-acesso com a entrada pendente. Null segue
- * (conta encerrada vai para /agenda, que leva à tela própria).
+ * Parada antes do app: /sem-acesso para login sem estabelecimento, /primeiro-acesso com a entrada pendente. `to` null segue
+ * (conta encerrada vai para /agenda, que leva à tela própria). Traz também o idioma salvo da pessoa.
  */
-async function stopBeforeApp(userId: string): Promise<string | null> {
+async function stopBeforeApp(userId: string): Promise<{ to: string | null; member: boolean; locale: string | null }> {
   try {
-    const rows = await getDb().execute<{ closed: boolean }>(
-      sql`select (t.closed_at is not null) as closed from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${userId} limit 1`,
+    const rows = await getDb().execute<{ closed: boolean; locale: string | null }>(
+      sql`select (t.closed_at is not null) as closed, m.locale from memberships m join tenants t on t.id = m.tenant_id where m.user_id = ${userId} limit 1`,
     );
-    if (!rows[0]) return "/sem-acesso";
-    if (rows[0].closed) return null;
-    return (await entryPending(userId)) ? "/primeiro-acesso" : null;
+    if (!rows[0]) return { to: "/sem-acesso", member: false, locale: null };
+    const locale = rows[0].locale ?? null;
+    if (rows[0].closed) return { to: null, member: true, locale };
+    return { to: (await entryPending(userId)) ? "/primeiro-acesso" : null, member: true, locale };
   } catch {
-    return null;
+    return { to: null, member: false, locale: null };
   }
 }

@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Dica } from "@/components/ui/Dica";
 import { Botao } from "@/components/ui/Botao";
 import { useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
 import { voltarDuet } from "@/features/duet/mover";
 
 /** Quantas telas a pessoa já abriu dentro do app nesta aba (fica na memória: some no reload, como o histórico do app). */
@@ -31,13 +32,14 @@ export function voltar(router: Pick<ReturnType<typeof useRouter>, "back" | "push
  * No PWA aberto direto na tela (sem histórico do app) cai em `fallback` (a agenda, ou a tela-mãe da seção).
  */
 export function BackButton({ fallback = "/agenda" }: { fallback?: string }) {
+  const t = useTranslations("comum");
   const router = useRouter();
   return (
-    <Dica text="Voltar">
+    <Dica text={t("voltar")}>
       <Botao
         como="a"
         href={fallback}
-        aria-label="Voltar"
+        aria-label={t("voltar")}
         className="btn-glass grid size-11 shrink-0 place-content-center rounded-full"
         onClick={(e) => {
           e.preventDefault();

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { CampoVidro } from "@/components/ui/CampoVidro";
 import { Icon } from "@/components/ui/Icon";
@@ -21,6 +22,7 @@ export function EntryYou({
   onBack?: () => void;
   onContinue: (person: { firstName: string; lastName: string }) => void;
 }) {
+  const t = useTranslations("entrada");
   const [first, setFirst] = useState(initial.firstName);
   const [last, setLast] = useState(initial.lastName);
   const [field, setField] = useState<"firstName" | "lastName" | null>(null);
@@ -48,23 +50,23 @@ export function EntryYou({
       pose="espia"
       humor={field ? "worried" : "neutral"}
       // O nome salvo, não o que está sendo digitado: o título não pode mudar a cada letra
-      title={initial.firstName.trim() ? `Posso te chamar de ${initial.firstName.trim()}?` : "Como você se chama?"}
+      title={initial.firstName.trim() ? t("voce.chamar", { nome: initial.firstName.trim() }) : t("voce.nomePergunta")}
       how={
         <>
-          <p>É assim que o Bubbly fala com você no app.</p>
-          <p>Você muda quando quiser em Meu perfil.</p>
+          <p>{t("voce.como1")}</p>
+          <p>{t("voce.como2")}</p>
         </>
       }
       actions={
         <PrimaryButton onClick={submit}>
           <Icon name="arrowRight" size={22} />
-          Continuar
+          {t("continuar")}
         </PrimaryButton>
       }
     >
         <div className="grid gap-1">
           <label htmlFor="entry-first" className="grid gap-1 text-sm font-bold">
-            Nome
+            {t("voce.nome")}
             <CampoVidro>
               <input
                 ref={firstRef}
@@ -77,7 +79,7 @@ export function EntryYou({
                   setFirst(e.target.value);
                   if (field === "firstName") setField(null);
                 }}
-                placeholder="Ex.: Carla"
+                placeholder={t("voce.exNome")}
                 className={input}
                 aria-invalid={field === "firstName"}
                 aria-describedby={field === "firstName" ? "entry-first-err" : undefined}
@@ -86,13 +88,13 @@ export function EntryYou({
           </label>
           {field === "firstName" ? (
             <span id="entry-first-err" role="alert" className="text-xs font-semibold text-primary-text">
-              Informe seu nome
+              {t("voce.informe")}
             </span>
           ) : null}
         </div>
         <div className="grid gap-1">
           <label htmlFor="entry-last" className="grid gap-1 text-sm font-bold">
-            Sobrenome
+            {t("voce.sobrenome")}
             <CampoVidro>
               <input
                 ref={lastRef}
@@ -105,7 +107,7 @@ export function EntryYou({
                   setLast(e.target.value);
                   if (field === "lastName") setField(null);
                 }}
-                placeholder="Ex.: Mendes"
+                placeholder={t("voce.exSobrenome")}
                 className={input}
                 aria-invalid={field === "lastName"}
                 aria-describedby={field === "lastName" ? "entry-last-err" : undefined}
@@ -114,7 +116,7 @@ export function EntryYou({
           </label>
           {field === "lastName" ? (
             <span id="entry-last-err" role="alert" className="text-xs font-semibold text-primary-text">
-              Sobrenome muito longo
+              {t("voce.longo")}
             </span>
           ) : null}
         </div>

@@ -22,6 +22,9 @@ import { TopoSlot } from "@/features/duet/TopoSlot";
 import { duetEnabled } from "@/features/duet/flag";
 import "@/features/duet/duet.css";
 import { GlassSync } from "@/features/glass/GlassSync";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { LocaleSync } from "@/i18n/LocaleSync";
+import { effectiveLocale, languagesEnabled } from "@/i18n/flag";
 import { glassEnabled, glassPreview } from "@/features/glass/flag";
 import { OfflineBanner } from "@/components/feedback/OfflineBanner";
 import { NavHistory } from "@/components/nav/BackButton";
@@ -96,8 +99,9 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       plan_before: string | null;
       plan_key: PlanKey;
       has_agenda: boolean;
+      locale: string | null;
     }>(
-      sql`select m.mascot, m.mascot_formal, coalesce((select b.days from mascot_bonds b where b.user_id = m.user_id and b.mascot = m.mascot), 0) as bond_days, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test, t.whatsapp_provider,
+      sql`select m.mascot, m.locale, m.mascot_formal, coalesce((select b.days from mascot_bonds b where b.user_id = m.user_id and b.mascot = m.mascot), 0) as bond_days, m.role, m.tenant_id, m.professional_id, t.segments, t.read_only_since, t.purge_at, t.closed_at, t.trial_ends_at, t.billing_test, t.whatsapp_provider,
         t.plan_before, ${planKeySql} as plan_key,
         (t.addon_agenda_automatica and (t.addon_agenda_ate is null or t.addon_agenda_ate > now())) or exists (select 1 from billing_subscriptions s
           where s.tenant_id = t.id and s.auto_agenda and s.status in ('active', 'past_due')) as has_agenda,
@@ -137,7 +141,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       ? planNotice(me.plan_before, me.plan_key, { agenda: me.has_agenda, officialWhatsapp: paidByBubbly(me.whatsapp_provider) })
       : null;
   return (
-    <>
+    <LocaleProvider>
       {readOnly ? (
         <ReadOnlyBanner
           until={rows[0]?.purge_at ? new Date(rows[0].purge_at) : null}
@@ -152,6 +156,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       <DuetSync on={duetEnabled(session.user.id)} />
       {duetEnabled(session.user.id) ? <AoVivo /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
+      {rows[0] ? <LocaleSync value={effectiveLocale(rows[0].locale, languagesEnabled(session.user.id))} /> : null}
       {rows[0] ? <BondSync initial={{ days: rows[0].bond_days, formal: rows[0].mascot_formal }} /> : null}
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
       {rows[0] ? <SiriLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}
@@ -159,7 +164,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {rows[0] ? <SegmentSync value={segmentOf(rows[0].segments)} /> : null}
       {children}
       {notice ? <PlanNoticeDialog notice={notice} /> : null}
-    </>
+    </LocaleProvider>
   );
 }
 

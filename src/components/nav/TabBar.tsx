@@ -11,6 +11,7 @@ import { useIsWide, useMediaQuery } from "@/lib/use-media";
 import { isNavActive } from "./nav-items";
 import { svg, TABS } from "./tabs";
 import { Reserva } from "@/components/ui/Reserva";
+import { useNavText } from "./useNavText";
 
 // Vidro só com a chave da conta: quem não tem não baixa o motor
 const BarGlass = lazy(() => import("./BarGlass"));
@@ -23,6 +24,7 @@ const PassaTela = lazy(() => import("./PassaTela"));
  * O menu lateral continua no avatar do topo. Tocar de novo na aba atual sobe ao topo.
  */
 export function TabBar({ role = "owner" }: { role?: Role }) {
+  const { t: tm, label } = useNavText();
   const pathname = usePathname();
   const pill = useRef<HTMLDivElement>(null);
   const opaque = useMediaQuery("(prefers-reduced-transparency: reduce), (prefers-contrast: more)");
@@ -58,7 +60,7 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
     <button
       type="button"
       className="tab-act"
-      aria-label="Novo agendamento"
+      aria-label={tm("barra.novo")}
       onClick={() => openNewAppointment()}
     >
       {svg(<path d="M12 5v14M5 12h14" />)}
@@ -66,10 +68,10 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
   );
 
   return (
-    <nav className="tabbar" aria-label="Navegação">
+    <nav className="tabbar" aria-label={tm("barra.navegacao")}>
       {proxima ? (
         <Reserva fallback={null}>
-          <PassaTela href={proxima.href} nome={proxima.label} icone={proxima.icon(false)} />
+          <PassaTela href={proxima.href} nome={label(proxima.href)} icone={proxima.icon(false)} />
         </Reserva>
       ) : null}
       <div ref={pill} className="tab-pill" data-glass-host={glass || undefined}>
@@ -86,7 +88,7 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
               <li key={t.href}>
                 <Link
                   href={t.href}
-                  aria-label={t.label}
+                  aria-label={label(t.href)}
                   aria-current={on ? "page" : undefined}
                   className="tab-link"
                   onClick={(e) => {
@@ -103,7 +105,7 @@ export function TabBar({ role = "owner" }: { role?: Role }) {
                   </span>
                   {on && (
                     <span className="tab-label" aria-hidden="true">
-                      {"short" in t ? t.short : t.label}
+                      {t.href === "/meu-caixa" ? tm("curto.caixa") : label(t.href)}
                     </span>
                   )}
                 </Link>

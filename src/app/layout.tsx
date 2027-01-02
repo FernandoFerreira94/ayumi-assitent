@@ -13,6 +13,8 @@ import { StoreUpdateNotice } from "@/features/native/StoreUpdateNotice";
 import { SHARE_DESCRIPTION, shareMeta, siteUrl } from "@/lib/share-meta";
 import { duetGate } from "@/features/duet/aparelho";
 import { segmentGate } from "@/lib/segment-device";
+import { BaseMessages } from "@/i18n/ClientMessages";
+import { langGate } from "@/i18n/locales";
 import "./globals.css";
 import "@/components/brand/mascot-themes.css";
 
@@ -58,6 +60,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: splashGate }} />
+        {/* Idioma da pessoa no <html> antes da pintura */}
+        <script dangerouslySetInnerHTML={{ __html: langGate }} />
         {/* Cores do mascote escolhido já na primeira pintura (o servidor confirma depois, em MascotSync) */}
         <script dangerouslySetInnerHTML={{ __html: mascotGate }} />
         {/* Aparelho de barbearia: ícone e manifesto do Topete ao instalar */}
@@ -70,7 +74,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <div className="status-fill" aria-hidden="true" />
         <Splash />
-        {children}
+        <BaseMessages>{children}</BaseMessages>
         <AutoUpdate />
         <AppToaster />
         <ServiceWorkerRegister />

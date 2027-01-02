@@ -1,4 +1,6 @@
 import type { IconName, Tint } from "@/components/ui/Icon";
+import type { Traduz } from "@/i18n/entrada-pt";
+import { ptAjustes } from "@/i18n/menu-pt";
 
 /**
  * Seções de Ajustes. A lista (`/ajustes`) mostra uma linha por seção, como os Ajustes do iPhone; cada linha
@@ -23,7 +25,6 @@ export type SectionKey = keyof typeof SECTIONS;
 
 /** Abas da lista de Ajustes, na ordem em que aparecem. */
 export type AbaAjustes = "conexoes" | "atendimento" | "conta";
-export const ABA_TITULO: Record<AbaAjustes, string> = { conexoes: "Conexões", atendimento: "Atendimento", conta: "Conta" };
 
 /** Aba de `?aba=`; desconhecida ou que a pessoa não vê cai na primeira visível. */
 export function abaDe(valor: string | null, visiveis: AbaAjustes[]): AbaAjustes {
@@ -48,16 +49,15 @@ export function legacyTarget(hash: string): string | null {
   return Object.hasOwn(LEGACY_HASH, key) ? LEGACY_HASH[key]! : null;
 }
 
-const DAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-
 /** Resumo do expediente para a linha de Ajustes: "Seg a Sex", "Seg, Qua e Sex" ou "Fechado a semana toda". */
-export function hoursSummary(week: ReadonlyArray<unknown>): string {
+export function hoursSummary(week: ReadonlyArray<unknown>, t: Traduz = ptAjustes): string {
+  const dia = (d: number) => t(`semana.d${d}`);
   const open = week.map((d, i) => (d ? i : -1)).filter((i) => i >= 0);
-  if (open.length === 0) return "Fechado a semana toda";
-  if (open.length === 7) return "Todos os dias";
+  if (open.length === 0) return t("semana.fechada");
+  if (open.length === 7) return t("semana.todos");
   // Sequência sem buraco (Seg..Sex): mostra o intervalo
   const run = open.every((d, i) => i === 0 || d === open[i - 1]! + 1);
-  if (run && open.length >= 3) return `${DAY_SHORT[open[0]!]} a ${DAY_SHORT[open[open.length - 1]!]}`;
-  const names = open.map((d) => DAY_SHORT[d]!);
-  return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+  if (run && open.length >= 3) return t("semana.intervalo", { de: dia(open[0]!), ate: dia(open[open.length - 1]!) });
+  const names = open.map(dia);
+  return names.length === 1 ? names[0]! : t("semana.e", { inicio: names.slice(0, -1).join(", "), fim: names[names.length - 1]! });
 }

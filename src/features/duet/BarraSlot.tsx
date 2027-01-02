@@ -1,10 +1,16 @@
 import { Suspense } from "react";
 import { getMenuData } from "@/components/nav/menu-data";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
 import { Barra } from "./Barra";
 
 async function BarraComDados() {
   const m = await getMenuData();
-  return m.duet ? <Barra role={m.role} /> : null;
+  if (!m.duet) return null;
+  return (
+    <LocaleProvider>
+      <Barra role={m.role} />
+    </LocaleProvider>
+  );
 }
 
 /** A moldura da barra entra na primeira pintura (o CSS só a mostra no aparelho com a chave); as abas de cada papel chegam depois. */

@@ -1,0 +1,113 @@
+{
+  "titulo": "Ajustes",
+  "abas": {
+    "conexoes": "Conexiones",
+    "atendimento": "Atención",
+    "conta": "Cuenta"
+  },
+  "assunto": "Tema",
+  "secoes": {
+    "whatsapp": "WhatsApp",
+    "calendarios": "Calendarios",
+    "notificacoes": "Notificaciones",
+    "mensagens": "Mensajes al cliente",
+    "expediente": "Horario de trabajo",
+    "agendamento": "Reservas online",
+    "agendaIa": "Agenda automática",
+    "pagamentos": "Pagos",
+    "estabelecimento": "Negocio",
+    "plano": "Plan",
+    "suporte": "Ayuda y soporte"
+  },
+  "falta": {
+    "uma": "Falta 1 cosa",
+    "varias": "Faltan {n} cosas"
+  },
+  "acoes": {
+    "conectar": "Conectar",
+    "ligar": "Activar",
+    "resolver": "Resolver",
+    "ver": "Ver"
+  },
+  "estado": {
+    "conectado": "Conectado",
+    "semResposta": "Sin respuesta",
+    "desconectado": "Desconectado",
+    "naoConectado": "No conectado",
+    "bloqueada": "Bloqueada",
+    "desligada": "Desactivada",
+    "ligada": "Activada",
+    "semLocalizacao": "Sin ubicación"
+  },
+  "linha": {
+    "whatsappOk": "Confirmaciones y avisos saliendo",
+    "whatsappSem": "WhatsApp no respondió ahora",
+    "whatsappOff": "Toca para conectar el número del negocio",
+    "google": "Google conectado",
+    "iphone": "iPhone activado",
+    "calendariosOff": "Google Calendar y Calendario del iPhone",
+    "locLigada": "ubicación activada",
+    "locDesligada": "ubicación desactivada",
+    "verificando": "Verificando este dispositivo…",
+    "bloqueado": "Permite los avisos en los ajustes del celular",
+    "avisosOff": "Avisos desactivados · {local}",
+    "semSuporteLoc": "Este dispositivo no recibe avisos · ubicación activada",
+    "semSuporte": "Este dispositivo no recibe avisos",
+    "tudoLigado": "Avisos y ubicación activados",
+    "faltaLoc": "Avisos activados · falta la ubicación",
+    "aviso1": "1er aviso {horas}h antes",
+    "aviso2": "2º aviso {horas}h antes",
+    "avisosDesligados": "Avisos desactivados",
+    "onlineLigado": "Activado · /s/{slug}",
+    "onlineDesligado": "Desactivado",
+    "pagamentos": "Seña {sinal}% · crédito con {horas}h de anticipación",
+    "semEndereco": "sin dirección",
+    "suporteNovidade": "Novedad en tu consulta",
+    "suporte": "Habla con nosotros y dudas frecuentes",
+    "umaNova": "1 nueva",
+    "novas": "{n} nuevas",
+    "recusada": "Cobro rechazado"
+  },
+  "semana": {
+    "fechada": "Cerrado toda la semana",
+    "todos": "Todos los días",
+    "intervalo": "{de} a {ate}",
+    "e": "{inicio} y {fim}",
+    "d0": "Dom",
+    "d1": "Lun",
+    "d2": "Mar",
+    "d3": "Mié",
+    "d4": "Jue",
+    "d5": "Vie",
+    "d6": "Sáb"
+  },
+  "aparelho": {
+    "atualizacao": "Actualización de la app",
+    "verificar": "Buscar una versión nueva",
+    "verificarRotulo": "Buscar actualización",
+    "verificando": "Verificando…",
+    "naUltima": "Ya tienes la versión más reciente",
+    "nova": "Nueva versión encontrada",
+    "atualizando": "Actualizando…",
+    "tour": "Volver a ver el recorrido",
+    "tourDica": "Conoce las pantallas otra vez"
+  },
+  "bloqueio": {
+    "titulo": "Bloqueo de la app",
+    "ligado": "Activado",
+    "desligado": "Desactivado",
+    "ativar": "Activar",
+    "semSenha": "Crea una contraseña en el celular para usarlo",
+    "generico": "Huella, rostro o contraseña del celular",
+    "abrir": "Al abrir la app",
+    "abrirDica": "Vuelve a pedirlo tras 5 minutos fuera",
+    "acoes": "Al cancelar y eliminar",
+    "acoesDica": "Citas, clientes, servicios y otros",
+    "privacidade": "Bubbly no recibe tu rostro ni tu huella. Quien confirma es el celular."
+  },
+  "legal": {
+    "rotulo": "Documentos legales",
+    "privacidade": "Política de privacidad",
+    "termos": "Términos"
+  }
+}

@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { getLocale, getTranslations } from "next-intl/server";
+import { languagesEnabled } from "@/i18n/flag";
+import type { Locale } from "@/i18n/locales";
 import { PageShell } from "@/components/ui/PageShell";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { iosStoreRequest } from "@/features/install/server";
@@ -24,13 +27,16 @@ export default async function AjustesPage() {
   const { tenantId, professionalId, role, userId } = await requireTenant();
   const iosStore = await iosStoreRequest();
   const groups = await loadSettingsSummary(tenantId, professionalId, role, userId, iosStore);
+  const t = await getTranslations("ajustes");
+  const language = languagesEnabled(userId) ? ((await getLocale()) as Locale) : undefined;
 
   return (
-    <PageShell back title="Ajustes" wide>
+    <PageShell back title={t("titulo")} wide>
       <LegacyHashRedirect />
       <div className="mx-auto max-w-[720px]">
         <AjustesAbas
           groups={groups}
+          language={language}
           bodies={{
             whatsapp: <WhatsAppBody tenantId={tenantId} professionalId={professionalId} paysPlan={can(role, "billing.manage")} />,
             calendarios: (
@@ -47,12 +53,12 @@ export default async function AjustesPage() {
                 <InstallGuide />
               </div>
               {/* Mesmo rodapé do login; abre o site público em outra aba para não sair do app. */}
-              <nav aria-label="Documentos legais" className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
+              <nav aria-label={t("legal.rotulo")} className="flex justify-center gap-5 pt-2 text-xs font-semibold text-muted">
                 <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer" className="min-h-11 content-center">
-                  Política de privacidade
+                  {t("legal.privacidade")}
                 </a>
                 <a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="min-h-11 content-center">
-                  Termos
+                  {t("legal.termos")}
                 </a>
               </nav>
             </>

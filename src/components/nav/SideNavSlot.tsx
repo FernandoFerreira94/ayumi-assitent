@@ -5,11 +5,13 @@ import { Suspense } from "react";
 import pkg from "../../../package.json";
 import { getMenuData } from "./menu-data";
 import { SIDENAV_COOKIE, SideNav } from "./SideNav";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
 
 async function SideNavWithData() {
   const m = await getMenuData();
   const collapsed = (await cookies()).get(SIDENAV_COOKIE)?.value === "collapsed";
   return (
+    <LocaleProvider>
     <SideNav
       role={m.role}
       activePros={m.activePros}
@@ -28,6 +30,7 @@ async function SideNavWithData() {
       supportUnread={m.supportUnread}
       version={pkg.version}
     />
+    </LocaleProvider>
   );
 }
 

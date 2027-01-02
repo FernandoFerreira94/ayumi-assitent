@@ -1,4 +1,5 @@
 import type { Day } from "@/features/hours/slots";
+import { ptEntrada, type Traduz } from "@/i18n/entrada-pt";
 
 /** Expediente que já vem marcado na entrada: seg–sex, 9h às 18h, almoço 12h–13h (0 = domingo). */
 export const ENTRY_DEFAULT_WEEK: Day[] = [
@@ -58,7 +59,6 @@ export function draftToWeek(draft: HoursDraft): Day[] {
   });
 }
 
-const SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 /** Segunda primeiro, como se lê a semana. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
@@ -69,7 +69,8 @@ export function hourLabel(t: string): string {
   return m === "00" ? `${h}h` : `${h}h${m}`;
 }
 
-function dayRanges(indices: number[]): string {
+function dayRanges(indices: number[], t: Traduz): string {
+  const short = (i: number) => t(`curto.${i}`);
   const runs: number[][] = [];
   for (const i of indices) {
     const last = runs.at(-1);
@@ -79,16 +80,14 @@ function dayRanges(indices: number[]): string {
   return runs
     .map((r) =>
       r.length === 1
-        ? SHORT[r[0]]
-        : r.length === 2
-          ? `${SHORT[r[0]]} e ${SHORT[r[1]]}`
-          : `${SHORT[r[0]]} a ${SHORT[r.at(-1)!]}`,
+        ? short(r[0]!)
+        : t(r.length === 2 ? "resumoHoras.dois" : "resumoHoras.faixa", { a: short(r[0]!), b: short(r.at(-1)!) }),
     )
     .join(", ");
 }
 
 /** "Seg a Sex · 9h às 18h · almoço 12h–13h". Dias com horários diferentes viram grupos separados por ponto e vírgula. */
-export function describeHours(week: Day[]): string {
+export function describeHours(week: Day[], t: Traduz = ptEntrada): string {
   const groups = new Map<string, number[]>();
   for (const i of WEEK_ORDER) {
     const d = week[i];
@@ -96,12 +95,12 @@ export function describeHours(week: Day[]): string {
     const key = [d.opens, d.closes, d.breakStart ?? "", d.breakEnd ?? ""].join("|");
     groups.set(key, [...(groups.get(key) ?? []), i]);
   }
-  if (groups.size === 0) return "Sem dias de atendimento";
+  if (groups.size === 0) return t("resumoHoras.semDias");
   return [...groups.entries()]
     .map(([key, days]) => {
       const [opens, closes, bs, be] = key.split("|");
-      const pause = bs && be ? ` · almoço ${hourLabel(bs)}–${hourLabel(be)}` : "";
-      return `${dayRanges(days)} · ${hourLabel(opens)} às ${hourLabel(closes)}${pause}`;
+      const pause = bs && be ? t("resumoHoras.almoco", { ini: hourLabel(bs), fim: hourLabel(be) }) : "";
+      return `${dayRanges(days, t)} · ${t("resumoHoras.horario", { abre: hourLabel(opens!), fecha: hourLabel(closes!) })}${pause}`;
     })
     .join("; ");
 }

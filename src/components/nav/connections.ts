@@ -8,6 +8,8 @@ import type { PushState } from "@/features/settings/connection-status";
 import { LOCATION_CHANGED } from "@/features/settings/live-events";
 import { SECTIONS } from "@/features/settings/sections";
 import type { WhatsAppState } from "@/features/shell/status";
+import { ptMenu } from "@/i18n/menu-pt";
+import type { Traduz } from "@/i18n/entrada-pt";
 
 /** As 4 verificações de Ajustes (WhatsApp, calendário, notificação, localização) que o menu mostra com ✓ ou ✕. */
 export type ConnectionKey = "whatsapp" | "calendario" | "notificacao" | "localizacao" | "bloqueio";
@@ -67,11 +69,12 @@ const missing = (items: readonly ConnectionItem[]) => items.filter((i) => i.ok =
 export const connectionsDown = (items: readonly ConnectionItem[]) => missing(items).length;
 
 /** "WhatsApp e Localização desligados" (vazio quando está tudo ligado). */
-export function downSentence(items: readonly ConnectionItem[]): string {
-  const names = missing(items).map((i) => i.label);
+export function downSentence(items: readonly ConnectionItem[], t: Traduz = ptMenu): string {
+  const names = missing(items).map((i) => t(`conexoes.${i.key}`));
   if (names.length === 0) return "";
-  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}` : names[0]!;
-  return `${list} ${names.length > 1 ? "desligados" : "desligado"}`;
+  const last = names[names.length - 1]!;
+  const lista = names.length > 1 ? t("conexoes.e", { inicio: names.slice(0, -1).join(", "), fim: last }) : last;
+  return t(names.length > 1 ? "conexoes.fraseVarios" : "conexoes.fraseUm", { lista });
 }
 
 /**

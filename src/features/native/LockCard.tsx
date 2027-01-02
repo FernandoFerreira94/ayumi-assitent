@@ -6,16 +6,14 @@ import { Drawer } from "@/components/ui/Gaveta";
 import { Switch } from "@/components/ui/Switch";
 import { RowContent } from "@/features/settings/SettingsList";
 import { emitLockChanged, LOCK_CHANGED, lockPlugin, notifyConfirmFailed, type LockStatus } from "./lock";
+import { useTranslations } from "next-intl";
 
-const KIND_NAME: Record<LockStatus["kind"], string> = {
-  face: "Face ID",
-  touch: "Touch ID",
-  generic: "Digital, rosto ou senha do celular",
-};
+/** Nomes da Apple não mudam com o idioma. */
+const KIND_NAME = { face: "Face ID", touch: "Touch ID" };
 
 const OPTIONS = [
-  { key: "open", title: "Ao abrir o app", hint: "Pede de novo depois de 5 minutos fora" },
-  { key: "actions", title: "Ao cancelar e excluir", hint: "Horários, clientes, serviços e outros" },
+  { key: "open", title: "bloqueio.abrir", hint: "bloqueio.abrirDica" },
+  { key: "actions", title: "bloqueio.acoes", hint: "bloqueio.acoesDica" },
 ] as const;
 
 type Option = (typeof OPTIONS)[number]["key"];
@@ -25,6 +23,7 @@ const ROW = "linha-solta";
 /** Ajustes > Este aparelho: bloqueio pela confirmação do celular. Só existe no app da loja que traz o plugin. */
 export function LockCard() {
   const side = useSheetSide();
+  const t = useTranslations("ajustes");
   const [status, setStatus] = useState<LockStatus | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pending, setPending] = useState<Option | null>(null);
@@ -87,9 +86,9 @@ export function LockCard() {
             grande
             icon="lock"
             tint="lavender"
-            title="Bloqueio do app"
-            status={status.open || status.actions ? "Ligado" : "Desligado"}
-            todo={status.open || status.actions ? undefined : "Ativar"}
+            title={t("bloqueio.titulo")}
+            status={t(status.open || status.actions ? "bloqueio.ligado" : "bloqueio.desligado")}
+            todo={status.open || status.actions ? undefined : t("bloqueio.ativar")}
           />
         </Drawer.Trigger>
       ) : (
@@ -98,8 +97,8 @@ export function LockCard() {
             grande
             icon="lock"
             tint="gray"
-            title="Bloqueio do app"
-            status="Crie uma senha no celular para usar"
+            title={t("bloqueio.titulo")}
+            status={t("bloqueio.semSenha")}
             chevron={false}
             wrapStatus
           />
@@ -116,21 +115,21 @@ export function LockCard() {
         >
           <SidePanelClose />
           <div className={SHEET_SCROLL}>
-            <Drawer.Title className="pt-2 text-center text-xl font-bold">Bloqueio do app</Drawer.Title>
+            <Drawer.Title className="pt-2 text-center text-xl font-bold">{t("bloqueio.titulo")}</Drawer.Title>
             <Drawer.Description className="pb-4 text-center text-sm font-semibold text-muted">
-              {KIND_NAME[status.kind]}
+              {status.kind === "generic" ? t("bloqueio.generico") : KIND_NAME[status.kind]}
             </Drawer.Description>
             <ul className="glass divide-y divide-line rounded-[1.4rem]">
               {OPTIONS.map(({ key, title, hint }) => (
                 <li key={key} className="flex min-h-16 items-center justify-between gap-3 px-4 py-3">
                   <span className="min-w-0">
-                    <span className="block font-bold leading-tight">{title}</span>
-                    <span className="block text-pretty text-sm font-semibold text-muted">{hint}</span>
+                    <span className="block font-bold leading-tight">{t(title)}</span>
+                    <span className="block text-pretty text-sm font-semibold text-muted">{t(hint)}</span>
                   </span>
                   <Switch
                     checked={status[key]}
                     onChange={(value) => void change(key, value)}
-                    label={title}
+                    label={t(title)}
                     busy={pending === key}
                     disabled={pending !== null}
                   />
@@ -138,7 +137,7 @@ export function LockCard() {
               ))}
             </ul>
             <p className="text-balance px-3 pt-3 text-center text-xs font-semibold text-muted">
-              A Bubbly não recebe seu rosto nem sua digital. Quem confirma é o celular.
+              {t("bloqueio.privacidade")}
             </p>
           </div>
         </Drawer.Content>

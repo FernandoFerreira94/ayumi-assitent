@@ -4,6 +4,7 @@ import {
   dayRange,
   formatBRL,
   formatDayMonth,
+  formatDayTitle,
   formatMonthYear,
   formatTime,
   greeting,
@@ -51,5 +52,19 @@ describe("datas no fuso do estúdio", () => {
     expect(relativeDayLabel(new Date("2026-12-15T14:00:00-03:00"), now)).toBe("Ter");
     expect(relativeDayLabel(new Date("2026-12-19T14:00:00-03:00"), now)).toBe("Sáb");
     expect(formatDayMonth(new Date("2026-12-14T09:00:00-03:00"))).toBe("14/12");
+  });
+});
+
+describe("datas no idioma da pessoa", () => {
+  it("título do dia nos três idiomas, português por padrão", () => {
+    expect(formatDayTitle("2026-11-08")).toBe("domingo, 8 de novembro");
+    expect(formatDayTitle("2026-11-08", "en")).toBe("Sunday, November 8");
+    expect(formatDayTitle("2026-11-08", "es")).toBe("domingo, 8 de noviembre");
+  });
+  it("hora em 24h e dia relativo traduzidos; o valor continua em reais", () => {
+    expect(formatTime(toInstant("2026-11-08", "15:30"), "en")).toBe("15:30");
+    const now = toInstant("2026-11-08", "10:00");
+    expect(relativeDayLabel(now, now, "en")).toBe("Today");
+    expect(relativeDayLabel(toInstant("2026-11-09", "10:00"), now, "es")).toBe("Mañana");
   });
 });

@@ -11,6 +11,7 @@ import { NAV_ICONS } from "@/components/nav/nav-icons";
 import { ADMIN_NAV_ITEM, HELP_NAV_ITEM, isNavActive, navFor, type NavEntry } from "@/components/nav/nav-items";
 import { SignOutButton } from "@/components/nav/SignOutButton";
 import { svg } from "@/components/nav/tabs";
+import { useNavText } from "@/components/nav/useNavText";
 import { Icon } from "@/components/ui/Icon";
 import { Iniciais } from "@/components/ui/Iniciais";
 import { InstallSheet } from "@/features/install/InstallGuide";
@@ -25,11 +26,12 @@ const LARGURA = 286;
 /** Se a tela nova demorar mais que isto, a página volta mesmo assim. */
 const ESPERA_MS = 400;
 
-type Item = Pick<NavEntry, "href" | "label" | "icon" | "admin">;
+type Item = Pick<NavEntry, "href" | "icon" | "admin">;
 
 /** Menu do Duet: fica atrás da página, que escorrega para a direita. Os itens são os mesmos do menu de sempre (`navFor`). */
 export function Menu({ inicial, version }: { inicial: MenuData; version: string }) {
   const { aberto } = useMenu();
+  const nav = useNavText();
   const duet = useDuet();
   const dados = useCasca().menu ?? inicial;
   const pathname = usePathname();
@@ -88,16 +90,16 @@ export function Menu({ inicial, version }: { inicial: MenuData; version: string 
           onClick={() => foi(i.href)}
         >
           {svg(NAV_ICONS[i.icon])}
-          <span className="min-w-0 truncate">{i.label}</span>
+          <span className="min-w-0 truncate">{nav.label(i.href)}</span>
           {i.admin ? (
             <small>
               <span aria-hidden="true">Admin</span>
-              <span className="sr-only">, só Admin</span>
+              <span className="sr-only">{nav.t("selo.soAdmin")}</span>
             </small>
           ) : null}
           {i.href === "/ajustes" && dados.whatsapp === "other" ? (
             <i className="duet-alerta">
-              <span className="sr-only">, uma conexão pede atenção</span>
+              <span className="sr-only">{nav.t("selo.atencao")}</span>
             </i>
           ) : null}
           {n ? (
@@ -116,7 +118,7 @@ export function Menu({ inicial, version }: { inicial: MenuData; version: string 
       className="duet-menu"
       role="dialog"
       aria-modal="true"
-      aria-label="Menu"
+      aria-label={nav.t("menu.nome")}
       data-mover="menu"
       inert={!on}
       // A página aberta atrás fica inerte: o toque nela chega aqui, e fecha
@@ -136,19 +138,19 @@ export function Menu({ inicial, version }: { inicial: MenuData; version: string 
       onPointerCancel={solta}
     >
       <div ref={painel} tabIndex={-1} className="duet-lado">
-        <Link href="/perfil" aria-label="Meu perfil" className="duet-quem" onClick={() => foi("/perfil")}>
+        <Link href="/perfil" aria-label={nav.t("menu.meuPerfil")} className="duet-quem" onClick={() => foi("/perfil")}>
           <span aria-hidden="true" className="duet-foto">
             <Iniciais>{initials(dados.userName)}</Iniciais>
           </span>
           <span className="min-w-0">
-            <b className="block truncate">{dados.userName ?? "Você"}</b>
+            <b className="block truncate">{dados.userName ?? nav.t("menu.voce")}</b>
             {dados.studioName ? <span className="block truncate text-sm font-semibold text-muted">{dados.studioName}</span> : null}
           </span>
         </Link>
         <button
           type="button"
           className="duet-item"
-          aria-label="Buscar no Bubbly"
+          aria-label={nav.t("lateral.buscar")}
           onClick={() => {
             fecharMenu();
             openSearch();
@@ -159,13 +161,13 @@ export function Menu({ inicial, version }: { inicial: MenuData; version: string 
         </button>
         {navFor(dados.role, dados.activePros, dados.ownsOffers, true).map((g) => (
           <div key={g.group}>
-            <p className="duet-grupo">{g.label}</p>
+            <p className="duet-grupo">{nav.group(g.group, dados.role)}</p>
             <ul>
               {(g.group === "conta" ? [...g.items, HELP_NAV_ITEM, ...(dados.isAdmin ? [ADMIN_NAV_ITEM] : [])] : g.items).map(linha)}
             </ul>
           </div>
         ))}
-        <p className="duet-grupo">Conexões</p>
+        <p className="duet-grupo">{nav.t("conexoes.titulo")}</p>
         <div className="duet-conexoes">
           <ConnectionTiles items={conexoes} onNavigate={() => foi("")} />
         </div>
@@ -181,7 +183,7 @@ export function Menu({ inicial, version }: { inicial: MenuData; version: string 
         <SignOutButton />
         <span className="px-2.5 font-mono text-xs text-muted">Bubbly {version}</span>
         <button type="button" className="sr-only focus:not-sr-only" onClick={fecharMenu}>
-          Fechar menu
+          {nav.t("menu.fechar")}
         </button>
       </div>
     </div>

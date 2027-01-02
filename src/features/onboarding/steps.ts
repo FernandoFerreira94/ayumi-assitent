@@ -4,12 +4,14 @@
  * Ajustes). Só funções puras (ordem, pulo de tela, progresso): a tela e as permissões ficam em EntryFlow.
  */
 import { isInAppBrowser, type InstallPlatform } from "@/features/install/platform";
+import { ptEntrada, type Traduz } from "@/i18n/entrada-pt";
 import { storeFor } from "@/features/install/store";
 
 export type EntryStep =
-  "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "lock" | "intro" | "install" | "done";
+  "language" | "assistant" | "you" | "salon" | "contacts" | "hours" | "messages" | "push" | "calendar" | "location" | "lock" | "intro" | "install" | "done";
 
 export const ENTRY_ORDER: readonly EntryStep[] = [
+  "language",
   "assistant",
   "you",
   "salon",
@@ -84,6 +86,8 @@ export type EntryFacts = {
   lock?: LockFact;
   /** Como instalar neste aparelho; vazio = nada a ensinar (a tela de instalar é pulada). */
   installHow?: InstallHow | null;
+  /** Conta nova com a chave dos idiomas: escolhe antes do mascote. */
+  canPickLanguage?: boolean;
   /** Nome, salão, telefone e segmento já preenchidos (endereço não conta). */
   profileComplete: boolean;
   /** Login de profissional (não a dona nem a gerente). */
@@ -95,6 +99,8 @@ export type EntryFacts = {
 /** Tela que não precisa aparecer porque o que ela pede já está resolvido (ou não existe neste aparelho). */
 export function isSkipped(step: EntryStep, facts: EntryFacts): boolean {
   switch (step) {
+    case "language":
+      return !facts.canPickLanguage;
     case "contacts":
       return !facts.isProfessional || facts.soloSalon;
     case "push":
@@ -161,8 +167,9 @@ export type DotState = "now" | "done" | "next";
 
 /** Estado de cada trecho da barra para a tela atual (telas puladas contam como feitas). */
 export function dotStates(step: EntryStep, dots: readonly DotStep[] = DOT_STEPS): DotState[] {
-  // O bloqueio divide o trecho da localização: a barra continua "N de 9"
-  const at = dots.indexOf((step === "lock" ? "location" : step) as DotStep);
+  // O bloqueio divide o trecho da localização e o idioma o do assistente: a barra continua "N de 9"
+  const slot = step === "lock" ? "location" : step === "language" ? "assistant" : step;
+  const at = dots.indexOf(slot as DotStep);
   return dots.map((_, i) => (at < 0 || i < at ? "done" : i === at ? "now" : "next"));
 }
 
@@ -177,35 +184,37 @@ export type EntryResults = {
 
 export type SummaryRow = { key: "push" | "calendar" | "location" | "lock"; label: string; status: string; ok: boolean };
 
-export function summaryRows(results: EntryResults, facts: EntryFacts): SummaryRow[] {
-  const push =
-    facts.push === "on" || results.push === "on" ? "Ligados" : results.push === "denied" ? "Bloqueados" : "Pulados";
+export function summaryRows(results: EntryResults, facts: EntryFacts, t: Traduz = ptEntrada): SummaryRow[] {
+  const pushOn = facts.push === "on" || results.push === "on";
+  const push = t(pushOn ? "resumo.ligados" : results.push === "denied" ? "resumo.bloqueados" : "resumo.pulados");
   const googleOn = facts.googleConnected || results.calendar === "google";
-  const calendar = googleOn
-    ? "Conectado"
-    : results.calendar === "iphone"
-      ? "Calendário do iPhone"
-      : results.calendar === "bubbly"
-        ? "Só a do Bubbly"
-        : "Pulada";
+  const calendar = t(
+    googleOn
+      ? "resumo.conectado"
+      : results.calendar === "iphone"
+        ? "resumo.calendarioIphone"
+        : results.calendar === "bubbly"
+          ? "resumo.soBubbly"
+          : "resumo.pulada",
+  );
   const locationOn = facts.locationOn || results.location === "on";
   // A linha do bloqueio só para quem viu a opção
   const lock: SummaryRow[] =
     results.lock === "on" || facts.lock === "ask"
-      ? [{ key: "lock", label: "Bloqueio", status: results.lock === "on" ? "Ligado" : "Pulado", ok: results.lock === "on" }]
+      ? [{ key: "lock", label: t("resumo.bloqueio"), status: t(results.lock === "on" ? "resumo.ligado" : "resumo.pulado"), ok: results.lock === "on" }]
       : [];
   return [
-    { key: "push", label: "Avisos", status: push, ok: push === "Ligados" },
+    { key: "push", label: t("resumo.avisos"), status: push, ok: pushOn },
     {
       key: "calendar",
-      label: googleOn ? "Google Agenda" : "Agenda",
+      label: t(googleOn ? "resumo.google" : "resumo.agenda"),
       status: calendar,
       ok: googleOn || results.calendar === "iphone" || results.calendar === "bubbly",
     },
     {
       key: "location",
-      label: "Localização",
-      status: locationOn ? "Ligada" : results.location === "denied" ? "Bloqueada" : "Pulada",
+      label: t("resumo.localizacao"),
+      status: t(locationOn ? "resumo.ligada" : results.location === "denied" ? "resumo.bloqueada" : "resumo.pulada"),
       ok: locationOn,
     },
     ...lock,

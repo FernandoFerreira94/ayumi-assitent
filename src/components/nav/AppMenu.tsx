@@ -16,6 +16,7 @@ import { useConnections } from "./connections";
 import { CardVidro } from "./MenuVidro";
 import { SignOutButton } from "./SignOutButton";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
+import { useNavText } from "./useNavText";
 
 const icon = (d: React.ReactNode) => (
   <svg
@@ -82,6 +83,7 @@ export function AppMenu({
   version: string;
   isAdmin?: boolean;
 }) {
+  const nav = useNavText();
   const ref = useRef<HTMLDialogElement>(null);
   useCloseOnHide(ref);
   const dragFrom = useRef<number | null>(null);
@@ -119,7 +121,7 @@ export function AppMenu({
     <>
       <button
         type="button"
-        aria-label={attention ? "Abrir menu, uma conexão pede atenção" : "Abrir menu"}
+        aria-label={nav.t(attention ? "menu.abrirAtencao" : "menu.abrir")}
         aria-haspopup="dialog"
         onClick={open}
         className="avatar relative grid size-11 shrink-0 place-content-center rounded-full text-sm font-bold text-white"
@@ -145,7 +147,7 @@ export function AppMenu({
       </button>
       <dialog
         ref={ref}
-        aria-label="Menu"
+        aria-label={nav.t("menu.nome")}
         // Toque no fundo: o alvo é o próprio <dialog>, porque o conteúdo fica num div por dentro
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
@@ -166,7 +168,7 @@ export function AppMenu({
         <div className="status-fill" aria-hidden="true" />
         {/* Coluna minmax(0,1fr): sem ela o nome longo (truncate) alarga o grid além da tela e empurra tudo à direita */}
         <div className="mx-auto grid w-full max-w-[520px] grid-cols-[minmax(0,1fr)] gap-3 pb-3 pl-[max(env(safe-area-inset-left),16px)] pr-[max(env(safe-area-inset-right),16px)] pt-[max(env(safe-area-inset-top),16px)]">
-          <Link href="/perfil" onClick={close} aria-label="Meu perfil" className="profile-link flex items-center gap-3">
+          <Link href="/perfil" onClick={close} aria-label={nav.t("menu.meuPerfil")} className="profile-link flex items-center gap-3">
             <span
               aria-hidden="true"
               className="avatar grid size-13 shrink-0 place-content-center rounded-full text-[17px] font-bold text-white"
@@ -174,7 +176,7 @@ export function AppMenu({
               <Iniciais vivo={shown}>{abbr}</Iniciais>
             </span>
             <div className="min-w-0 flex-1">
-              <b className="block truncate text-[17px] leading-tight">{userName ?? "Você"}</b>
+              <b className="block truncate text-[17px] leading-tight">{userName ?? nav.t("menu.voce")}</b>
               {studioName ? (
                 <span className="block truncate text-sm font-semibold text-muted">{studioName}</span>
               ) : null}
@@ -186,7 +188,7 @@ export function AppMenu({
             onClick={close}
             className="btn-tint flex min-h-11 items-center justify-center rounded-full px-4 text-sm font-bold"
           >
-            Meu perfil
+            {nav.t("menu.meuPerfil")}
           </BotaoLink>
           {/* Grupos por intenção (prancha gestão v2, tela 1): título pequeno e cartões de 3 em 3 */}
           <div className="grid gap-1">
@@ -194,7 +196,7 @@ export function AppMenu({
               // Sem aria-label/heading: "Início" viraria um 2º rótulo na página (mesmo motivo do SideNav)
               <div key={g.group}>
                 <p className="px-2 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">
-                  {g.label}
+                  {nav.group(g.group, role)}
                 </p>
                 <ul className="grid grid-cols-3 gap-2 [&>li]:min-w-0">
                   {(g.group === "conta" ? [...g.items, HELP_ITEM, ...(isAdmin ? [ADMIN_ITEM] : [])] : g.items).map((item) => {
@@ -219,16 +221,16 @@ export function AppMenu({
                         >
                           {glass && shown ? <CardVidro on={on} /> : null}
                           {icon(NAV_ICONS[item.icon])}
-                          {item.label}
+                          {nav.label(item.href)}
                           {item.admin ? (
                             <span className={`absolute rounded-full bg-wait-bg px-1.5 text-[11px] font-bold leading-4 text-wait ${glass ? "-top-1.5 right-2" : "right-1.5 top-1.5"}`}>
-                              <span aria-hidden="true">Admin</span>
-                              <span className="sr-only">, só Admin</span>
+                              <span aria-hidden="true">Admin</span>{/* i18n-ok: igual nos três idiomas */}
+                              <span className="sr-only">{nav.t("selo.soAdmin")}</span>
                             </span>
                           ) : null}
                           {alert ? (
                             <span className="absolute right-2.5 top-2.5 size-2.5 rounded-full bg-wait">
-                              <span className="sr-only">, uma conexão pede atenção</span>
+                              <span className="sr-only">{nav.t("selo.atencao")}</span>
                             </span>
                           ) : null}
                           {badge ? (
@@ -256,7 +258,7 @@ export function AppMenu({
             </div>
           </div>
           <button type="button" onClick={close} className="sr-only focus:not-sr-only">
-            Fechar menu
+            {nav.t("menu.fechar")}
           </button>
           {/* Puxador embaixo: é dali que o polegar arrasta a folha de volta para cima */}
           <span aria-hidden="true" className="h-[5px] w-10 justify-self-center rounded-full bg-line" />

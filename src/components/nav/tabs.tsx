@@ -16,7 +16,6 @@ export const svg = (d: React.ReactNode, filled = false) => (
 export const TABS = [
   {
     href: "/agenda",
-    label: "Painel",
     icon: (on: boolean) =>
       svg(
         <>
@@ -30,7 +29,6 @@ export const TABS = [
   },
   {
     href: "/calendario",
-    label: "Calendário",
     icon: (on: boolean) =>
       on ? (
         svg(
@@ -51,7 +49,6 @@ export const TABS = [
   },
   {
     href: "/financeiro",
-    label: "Financeiro",
     // Nome curto que aparece na aba atual (cabe na lente em telas estreitas)
     short: "Financeiro",
     icon: (on: boolean) =>
@@ -74,7 +71,6 @@ export const TABS = [
   {
     // Só a recepção abre: ocupa o lugar do Financeiro
     href: "/meu-caixa",
-    label: "Meu caixa",
     short: "Caixa",
     icon: (on: boolean) =>
       svg(
@@ -88,7 +84,6 @@ export const TABS = [
   },
   {
     href: "/clientes",
-    label: "Clientes",
     icon: (on: boolean) =>
       svg(
         <>

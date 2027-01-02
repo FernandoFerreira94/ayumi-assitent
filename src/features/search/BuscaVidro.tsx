@@ -8,6 +8,7 @@ import { BotaoLink } from "@/components/ui/Botao";
 import { Mascot } from "@/components/brand/Mascot";
 import { SHEET_SCROLL } from "@/components/ui/AdaptiveSheet";
 import { CLEAR } from "@/components/ui/GlassFill";
+import { useDuetConta } from "@/features/duet/useDuet";
 import { Icon } from "@/components/ui/Icon";
 import { CATALOG, type SearchItem } from "./catalog";
 import type { Found } from "./data-core";
@@ -45,6 +46,7 @@ export function BuscaVidro({
 }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
+  const duet = useDuetConta();
   const [query, setQuery] = useState("");
   const [layer, setLayer] = useState<string | null>(null);
   const { ask, failed } = useData();
@@ -78,7 +80,7 @@ export function BuscaVidro({
         search: async (q, signal) => {
           // Chega junto com clientes e serviços: sozinha, a primeira tela ficaria marcada para o Enter no meio da lista
           await Promise.race([ask(q.trim(), signal).catch(() => null), wait(TOGETHER_MS, signal)]);
-          return (q.trim() ? searchCatalog(q).map((h) => h.item) : CATALOG).map(screenRow);
+          return (q.trim() ? searchCatalog(q, { flags: { duet } }).map((h) => h.item) : CATALOG.filter((i) => !i.flag || (i.flag === "duet" && duet))).map(screenRow);
         },
       },
     ];

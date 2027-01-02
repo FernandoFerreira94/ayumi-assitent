@@ -10,6 +10,7 @@ import { resetLock } from "@/features/native/lock";
 import { setLeaving } from "@/features/native/widget-core";
 import { disablePushOnSignOut } from "@/features/push/enable";
 import { authClient } from "@/lib/auth-client";
+import { useTranslations } from "next-intl";
 
 /**
  * Sai da conta e recarrega no /login. Recarrega de verdade em vez de navegar pelo app: com cacheComponents o Next
@@ -35,6 +36,7 @@ export async function signOutAndReload(): Promise<boolean> {
 /** Fica no fim do menu, em rosa, e pede confirmação antes de sair. */
 export function SignOutButton() {
   const [asking, setAsking] = useState(false);
+  const t = useTranslations("menu");
   const [busy, setBusy] = useState(false);
   const glass = useGlass();
   async function leave() {
@@ -62,15 +64,15 @@ export function SignOutButton() {
         >
           <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />
         </svg>
-        Sair da conta
+        {t("sair.conta")}
       </button>
       {asking ? (
         <Pergunta
-          titulo="Sair da conta?"
-          texto="Para voltar, você entra de novo com o Google ou o e-mail."
-          acao="Sair"
+          titulo={t("sair.pergunta")}
+          texto={t("sair.aviso")}
+          acao={t("sair.acao")}
           ocupado={busy}
-          ocupadoLabel="Saindo…"
+          ocupadoLabel={t("sair.saindo")}
           onConfirm={() => void leave()}
           onClose={() => setAsking(false)}
         />
@@ -82,11 +84,11 @@ export function SignOutButton() {
   return (
     <div
       role="alertdialog"
-      aria-label="Confirmar saída"
+      aria-label={t("sair.confirmar")}
       className="grid w-full gap-2 rounded-2xl border border-line bg-surface p-3"
     >
       <p className="text-sm font-semibold text-muted">
-        Sair da conta? Para voltar, você entra de novo com o Google ou o e-mail.
+        {t("sair.completo")}
       </p>
       <div className="flex gap-2">
         <button
@@ -96,7 +98,7 @@ export function SignOutButton() {
           onClick={() => setAsking(false)}
           className="min-h-11 flex-1 rounded-full border border-line bg-surface font-bold"
         >
-          Cancelar
+          {t("sair.cancelar")}
         </button>
         <button
           type="button"
@@ -104,7 +106,7 @@ export function SignOutButton() {
           onClick={() => void leave()}
           className="min-h-11 flex-1 rounded-full bg-fail font-bold text-white disabled:opacity-60"
         >
-          {busy ? "Saindo…" : "Sair"}
+          {t(busy ? "sair.saindo" : "sair.acao")}
         </button>
       </div>
     </div>

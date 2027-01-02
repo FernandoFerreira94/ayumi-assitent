@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Novidade } from "@/features/conversa/linha";
 import type { Aviso } from "@/features/notifications/core";
 import type { AvisoDetail } from "@/features/notifications/detail";
@@ -43,6 +43,8 @@ const abre = async () => {
 const passa = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 describe("novidades na conversa", () => {
+  // A primeira carga da tela é a demorada: fora do tempo do teste
+  beforeAll(async () => void (await import("@/features/conversa/Conversa")), 30_000);
   beforeEach(() => {
     localStorage.clear();
     vi.useFakeTimers({ now: new Date("2031-03-12T09:00:00-03:00") });

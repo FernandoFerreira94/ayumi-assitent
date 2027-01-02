@@ -1,0 +1,127 @@
+{
+  "grupos": {
+    "inicio": "Home",
+    "agenda": "Schedule",
+    "negocio": "Management",
+    "conta": "Account",
+    "meuTrabalho": "My work",
+    "balcao": "Front desk"
+  },
+  "itens": {
+    "agenda": "Dashboard",
+    "pendencias": "To do",
+    "calendario": "Calendar",
+    "agendamentos": "Appointments",
+    "vagas": "Openings",
+    "gestao": "Team overview",
+    "meus-numeros": "My numbers",
+    "meus-servicos": "My services",
+    "equipe": "Team",
+    "clientes": "Clients",
+    "meu-caixa": "My register",
+    "servicos": "Services",
+    "planos": "Packages",
+    "produtos": "Products",
+    "financeiro": "Finances",
+    "pagamentos": "Payments",
+    "ajustes": "Settings",
+    "ajustes_plano": "My plan",
+    "ajustes_suporte": "Help and support",
+    "admin": "Admin",
+    "conversa": "Chat"
+  },
+  "dicas": {
+    "agenda": "Today at a glance: upcoming clients and summary.",
+    "pendencias": "What is waiting for you: confirmations and notices.",
+    "calendario": "Your schedule by week and by month.",
+    "agendamentos": "Every booking, with search and filters.",
+    "vagas": "Free slots to fit clients in.",
+    "gestao": "How the team is doing: visits and revenue per professional.",
+    "meus-numeros": "Your visits and earnings for the period.",
+    "meus-servicos": "What you offer, with your price and duration.",
+    "equipe": "Professionals, access and working hours.",
+    "clientes": "Profile, history and contact of each client.",
+    "meu-caixa": "What you collected today at the front desk.",
+    "servicos": "What you offer, with duration and price.",
+    "planos": "Packages and promotions you sell to your clients.",
+    "produtos": "Products for sale and their stock.",
+    "financeiro": "Income, expenses and the month's result.",
+    "pagamentos": "Payments received and due.",
+    "ajustes": "Your profile, hours, connections and preferences.",
+    "ajustes_plano": "The plan you subscribe to on Bubbly.",
+    "admin": "Subscriptions, revenue and operation of Bubbly.",
+    "conversa": "Ask Bubbly: schedule, free times, clients and expenses."
+  },
+  "curto": {
+    "caixa": "Register"
+  },
+  "barra": {
+    "novo": "New appointment",
+    "navegacao": "Navigation"
+  },
+  "lateral": {
+    "principal": "Main navigation",
+    "inicio": "Bubbly, home",
+    "buscarTitulo": "Search (Ctrl K)",
+    "buscar": "Search Bubbly",
+    "buscarDica": "Screens, sections and panels of the app.",
+    "novoTitulo": "New appointment (N)",
+    "vender": "Sell or charge",
+    "expandir": "Expand side menu",
+    "recolher": "Collapse side menu",
+    "painelDono": "Owner panel"
+  },
+  "selo": {
+    "soAdmin": ", Admin only",
+    "atencao": ", a connection needs attention"
+  },
+  "menu": {
+    "abrir": "Open menu",
+    "abrirAtencao": "Open menu, a connection needs attention",
+    "nome": "Menu",
+    "meuPerfil": "My profile",
+    "fechar": "Close menu",
+    "voce": "You"
+  },
+  "perfil": {
+    "titulo": "Profile and account",
+    "meuEstabelecimento": "My business",
+    "whatsappOk": "WhatsApp connected",
+    "whatsappCaiu": "WhatsApp dropped · reconnect",
+    "nomeSenha": "Name, password and mascot",
+    "faleConosco": "Talk to us",
+    "atalhos": "Keyboard shortcuts",
+    "privacidade": "Privacy and terms",
+    "privacidadeDica": "Your data, terms of use",
+    "respostaNova": "new reply",
+    "respostasNovas": "new replies"
+  },
+  "sair": {
+    "conta": "Sign out",
+    "pergunta": "Sign out?",
+    "aviso": "To come back, sign in again with Google or email.",
+    "completo": "Sign out? To come back, sign in again with Google or email.",
+    "confirmar": "Confirm sign out",
+    "acao": "Sign out",
+    "saindo": "Signing out…",
+    "cancelar": "Cancel"
+  },
+  "conexoes": {
+    "titulo": "Connections",
+    "dica": "WhatsApp, calendar and location: what is on.",
+    "ajustes": "Settings",
+    "whatsapp": "WhatsApp",
+    "calendario": "Calendar",
+    "notificacao": "Notification",
+    "localizacao": "Location",
+    "bloqueio": "Lock",
+    "ligado": "on",
+    "desligado": "off",
+    "verificando": "checking",
+    "uma": "off",
+    "varias": "off",
+    "fraseUm": "{lista} is off",
+    "fraseVarios": "{lista} are off",
+    "e": "{inicio} and {fim}"
+  }
+}

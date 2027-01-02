@@ -5,6 +5,7 @@ import { estadoDaLinha } from "./pendencias";
 import { SECTIONS, type SectionKey } from "./sections";
 import { RowContent } from "./SettingsList";
 import type { SettingsLine } from "./summary";
+import { useTranslations } from "next-intl";
 
 /**
  * Conexões em acordeão: cada linha diz o estado e, ao tocar, abre ali mesmo o cartão de conectar (sem trocar de
@@ -24,6 +25,7 @@ export function ConnectionsAccordion({
 }) {
   const [mounted, setMounted] = useState<ReadonlySet<SectionKey>>(new Set());
   const items = useRef(new Map<SectionKey, HTMLLIElement>());
+  const t = useTranslations("ajustes");
   if (open && !mounted.has(open)) setMounted(new Set(mounted).add(open));
 
   // Depois da animação, traz o cartão aberto para a tela (no celular ele pode abrir abaixo da dobra)
@@ -38,7 +40,7 @@ export function ConnectionsAccordion({
   }, [open]);
 
   return (
-    <ul aria-label="Conexões" className="linhas-soltas">
+    <ul aria-label={t("abas.conexoes")} className="linhas-soltas">
       {lines.map((l) => {
         const s = SECTIONS[l.section];
         const isOpen = open === l.section;
@@ -65,7 +67,7 @@ export function ConnectionsAccordion({
                   grande
                   icon={s.icon}
                   tint={s.tint}
-                  title={s.title}
+                  title={t(`secoes.${l.section}`)}
                   status={estadoDaLinha(l) || "\u00a0"}
                   tone={l.badge?.tone}
                   aberta={isOpen}

@@ -9,7 +9,8 @@ export default defineConfig({
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
-  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure" },
+  // O app segue o idioma do aparelho: sem isto o Chromium dos testes pede inglês
+  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure", locale: "pt-BR" },
   projects: [
     {
       name: "iphone-15",
@@ -51,7 +52,7 @@ export default defineConfig({
     env: {
       ALLOWED_EMAILS: "novo@e2e.test,sem-acesso@e2e.test",
       // e2e-vidro: conta que vê o Liquid Glass (glassEnabled), separada para não disputar o e2e-admin; e2e-vidro-link: dona do link de agendamento em vidro; e2e-admin-gaveta: gaveta dos Próximos; e2e-vidro-painel: Painel; e2e-vidro-atende: atendimento; e2e-vidro-clientes: clientes, espera e pendências; e2e-vidro-agendar: agendar; e2e-vidro-ajustes: ajustes, financeiro e serviços; e2e-vidro-agendamento: Ajustes > Agendamento online; e2e-vidro-equipe: ficha da equipe; e2e-vidro-sino: cards do sino
-      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-vidro-link,e2e-admin-gaveta,e2e-vidro-painel,e2e-vidro-atende,e2e-vidro-clientes,e2e-vidro-agendar,e2e-vidro-ajustes,e2e-vidro-agendamento,e2e-vidro-padrao,e2e-vidro-equipe,e2e-vidro-sino,e2e-duet,e2e-duet-conversa",
+      ADMIN_USER_IDS: "e2e-admin,e2e-vidro,e2e-vidro-link,e2e-admin-gaveta,e2e-vidro-painel,e2e-vidro-atende,e2e-vidro-clientes,e2e-vidro-agendar,e2e-vidro-ajustes,e2e-vidro-agendamento,e2e-vidro-padrao,e2e-vidro-equipe,e2e-vidro-sino,e2e-duet,e2e-duet-conversa,e2e-idioma-antiga,e2e-idioma-es,e2e-idioma-nova,e2e-idioma-ajustes,e2e-idioma-equipe,e2e-idioma-passos,e2e-idioma-menu-en,e2e-idioma-menu-es",
       // Casca do Duet só nestas duas contas: sem a variável ela valeria para todas as de cima
       DUET: "e2e-duet,e2e-duet-conversa",
       // Os specs do visual antigo seguem valendo: o vidro só nas contas acima (os specs vidro-*). Em produção vale para todos

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GrupoAjustes } from "./BlocosAjustes";
 import type { Tone } from "./connection-status";
 import { SECTIONS, type SectionKey } from "./sections";
+import { useTranslations } from "next-intl";
 
 /** Grupo da lista de Ajustes: título pequeno em cima e as linhas num cartão de vidro, como no iPhone. */
 export function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
@@ -19,11 +20,12 @@ export function SettingsGroup({ title, children }: { title: string; children: Re
  * em âmbar. `id` é o alvo do tour.
  */
 export function SettingsRow({ section, status, todo }: { section: SectionKey; status: string; todo?: string }) {
+  const t = useTranslations("ajustes");
   const s = SECTIONS[section];
   return (
     <li>
       <Link id={`ajuste-${section}`} href={s.href} className="linha-solta">
-        <RowContent grande icon={s.icon} tint={s.tint} title={s.title} status={todo ?? status} tone={todo ? "warn" : undefined} />
+        <RowContent grande icon={s.icon} tint={s.tint} title={t(`secoes.${section}`)} status={todo ?? status} tone={todo ? "warn" : undefined} />
       </Link>
     </li>
   );

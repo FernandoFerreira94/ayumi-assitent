@@ -1,3 +1,5 @@
+import PT from "../../../messages/pt-BR/login.json";
+
 /**
  * Teste grátis: uma verdade só para o texto do aviso do login, e a regra de fundadora.
  *
@@ -6,10 +8,10 @@
  */
 export const BILLING_STARTS_AT: string | null = null;
 
-export const LAUNCH_NOTICE = {
-  title: "7 dias grátis",
-  text: "Crie sua conta e teste por 7 dias, sem cartão. Depois, escolha um plano para continuar.",
-} as const;
+export const LAUNCH_NOTICE: { readonly title: string; readonly text: string } = {
+  title: PT.aviso.titulo,
+  text: PT.aviso.texto,
+};
 
 /**
  * Fundadora = estúdio criado antes do início da cobrança. Sem data marcada, todo estúdio é fundador.
