@@ -1,0 +1,133 @@
+/** As duas peças que movem o app: o palco (páginas) e a mesa (folhas). Nada aqui conhece salão ou agenda. */
+export const IOS = "cubic-bezier(.32,.72,0,1)", CRESCE = "cubic-bezier(.34,.14,.08,1)";
+export type Ret = { l: number; t: number; w: number; h: number; r: number };
+export type Cam = { id: string; el: HTMLElement; scr: HTMLElement; y: number; inicio?: () => number };
+export type Modo = "lado" | "cresce" | "encolhe" | "entra" | "sai" | "troca" | "nada";
+const calmo = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const clip = (a: Ret, W: number, H: number) => `inset(${a.t}px ${W - a.l - a.w}px ${H - a.t - a.h}px ${a.l}px round ${a.r}px)`;
+
+/** Faixas que rolam de lado perdem a posição quando a página sai do lugar: guarda antes, devolve depois. */
+const lados = (c: Cam, guarda = false) => c.el.querySelectorAll(".quadro").forEach((q) => q.shadowRoot?.querySelectorAll<HTMLElement>("[data-sl]").forEach((e) => {
+  const W = e.clientWidth; if (!W) return;
+  // as semanas têm a largura da tela: guarda quantas telas andou (5 = a semana de hoje), não os pixels
+  if (guarda) e.dataset.sr = String(e.scrollLeft / W); else e.scrollTo({ left: e.dataset.sr ? +e.dataset.sr * W : +e.dataset.sl! > 1600 ? 5 * W : +e.dataset.sl!, behavior: "instant" });
+}));
+
+/** Retângulo de um elemento na régua do celular (que pode estar reduzido pelo menu). */
+export function ret(el: Element, base: HTMLElement): Ret {
+  const a = el.getBoundingClientRect(), b = base.getBoundingClientRect(), k = base.offsetWidth / b.width;
+  const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 18;
+  return { l: (a.left - b.left) * k, t: (a.top - b.top) * k, w: a.width * k, h: a.height * k, r: Math.min(r, (a.height * k) / 2) };
+}
+
+export class Palco {
+  cams = new Map<string, Cam>(); atual: Cam | null = null; private anims: Animation[] = []; private fim: (() => void) | null = null;
+  constructor(public el: HTMLElement, private cria: (id: string) => Cam) {}
+  cam(id: string) { let c = this.cams.get(id); if (!c) this.cams.set(id, (c = this.cria(id))); return c; }
+  termina() { const f = this.fim; this.fim = null; this.anims.forEach((a) => a.cancel()); this.anims = []; f?.(); }
+  /** Joga fora as cópias montadas (o conteúdo mudou) e remonta a que está na tela no mesmo ponto. */
+  renova(fica: string[]) {
+    this.termina(); const a = this.atual; for (const k of [...this.cams.keys()]) if (!fica.includes(k)) this.cams.delete(k);
+    if (a && !fica.includes(a.id)) { const y = a.scr.scrollTop, n = this.cam(a.id); a.el.replaceWith(n.el); n.scr.scrollTop = y; lados(n); this.atual = n; }
+  }
+  vai(id: string, modo: Modo, o: { dir?: number; de?: Ret | (() => Ret | undefined); topo?: boolean; pronto?: () => void } = {}) {
+    this.termina(); const a = this.atual, b = this.cam(id); if (a === b) { o.pronto?.(); return; }
+    if (a) a.y = a.scr.scrollTop;
+    const W = this.el.offsetWidth, H = this.el.offsetHeight, baixo = modo === "encolhe" || modo === "sai";
+    if (baixo) this.el.prepend(b.el); else this.el.append(b.el);
+    b.scr.scrollTop = o.topo === false && b.y >= 0 ? b.y : (b.inicio?.() ?? 0); this.atual = b;
+    lados(b);
+    const acaba = () => { if (a) lados(a, true); a?.el.remove(); for (const c of [a, b]) c?.el.classList.remove("cheia-bg", "sombra"); o.pronto?.(); };
+    if (!a || modo === "nada") { acaba(); return; }
+    if (calmo()) modo = "troca";
+    const an = (el: Element, k: Keyframe[], d: number, e = IOS) => { const x = el.animate(k, { duration: d, easing: e, fill: "both" }); this.anims.push(x); return x; };
+    const dir = o.dir ?? 1, de = typeof o.de === "function" ? o.de() : o.de; let ult: Animation;
+    if (modo === "lado") {
+      an(a.el, [{ transform: "none" }, { transform: `translateX(${-dir * (W + 18)}px)` }], 480);
+      ult = an(b.el, [{ transform: `translateX(${dir * (W + 18)}px)` }, { transform: "none" }], 480);
+    } else if (modo === "cresce") {
+      const d = de ?? { l: W / 2 - 30, t: H / 2 - 30, w: 60, h: 60, r: 30 }, x = d.l + d.w / 2 - W / 2, y = d.t + d.h / 2 - H / 2;
+      b.el.classList.add("cheia-bg");
+      an(a.el, [{ transform: "none", filter: "none" }, { transform: "scale(.93)", filter: "brightness(.9)" }], 640, CRESCE);
+      an(b.scr, [{ transform: `translate(${x}px,${y}px) scale(${d.w / W})`, opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: "none", opacity: 1 }], 640, CRESCE);
+      ult = an(b.el, [{ clipPath: clip(d, W, H) }, { clipPath: `inset(0px 0px 0px 0px round 46px)` }], 640, CRESCE);
+    } else if (modo === "encolhe") {
+      const d = de ?? { l: W - 76, t: H - 82, w: 62, h: 62, r: 31 }, x = d.l + d.w / 2 - W / 2, y = d.t + d.h / 2 - H / 2;
+      a.el.classList.add("cheia-bg");
+      an(b.el, [{ transform: "scale(.93)", filter: "brightness(.9)" }, { transform: "none", filter: "none" }], 480);
+      an(a.scr, [{ transform: "none", opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: `translate(${x}px,${y}px) scale(${d.w / W})`, opacity: 0 }], 480);
+      ult = an(a.el, [{ clipPath: `inset(0px 0px 0px 0px round 46px)` }, { clipPath: clip(d, W, H) }], 480);
+    } else if (modo === "entra" || modo === "sai") {
+      const [cima, sob] = modo === "entra" ? [b, a] : [a, b]; cima.el.classList.add("cheia-bg", "sombra");
+      const r = modo === "sai" ? (k: Keyframe[]) => k.reverse() : (k: Keyframe[]) => k;
+      an(sob.el, r([{ transform: "none", filter: "none" }, { transform: "translateX(-28%)", filter: "brightness(.94)" }]), 460);
+      ult = an(cima.el, r([{ transform: "translateX(104%)" }, { transform: "none" }]), 460);
+    } else { an(a.el, [{ opacity: 1 }, { opacity: 0 }], 160); ult = an(b.el, [{ opacity: 0 }, { opacity: 1 }], 240); }
+    this.fim = acaba; const f = this.fim; ult.finished.then(() => { if (this.fim === f) this.termina(); }, () => {});
+  }
+}
+
+export type Passo = { id: string; monta: () => HTMLElement; topo?: boolean };
+export class Mesa {
+  folha: HTMLElement | null = null; pilha: Passo[] = []; private de: Element | null = null; private arr: { y: number; d: number; t: number } | null = null;
+  constructor(public el: HTMLElement, private base: HTMLElement, private mudou: (id: string | null, n: number) => void) {}
+  get id() { return this.pilha.at(-1)?.id ?? null; }
+  private some(on: boolean) { const d = this.de as HTMLElement | null; if (d?.style) d.style.opacity = on ? "0" : ""; }
+  private corpo(p: Passo) { const c = document.createElement("div"); c.className = "corpo"; c.append(p.monta()); return c; }
+  abre(p: Passo, de?: Element | null) {
+    if (this.folha) return this.passo(p, 1);
+    const f = (this.folha = document.createElement("section")); f.className = `folha${p.topo ? " topo" : ""}`; f.setAttribute("aria-label", "Detalhe");
+    const al = document.createElement("i"); al.className = "alcinha"; f.append(al, this.corpo(p)); this.pilha = [p];
+    this.de = de?.isConnected ? de : null; this.el.append(f); this.gestos(f, al); this.mudou(p.id, 1);
+    const fim = this.lugar(f);
+    if (calmo()) { f.animate([{ opacity: 0 }, { opacity: 1 }], 160); return; }
+    if (this.de) {
+      const o = ret(this.de, this.base); this.some(true);
+      f.animate([{ transform: `translate(${o.l - fim.l}px,${o.t - fim.t}px)`, clipPath: `inset(0px ${Math.max(0, fim.w - o.w)}px ${Math.max(0, fim.h - o.h)}px 0px round ${o.r}px)` }, { transform: "none", clipPath: "inset(0px 0px 0px 0px round 36px)" }], { duration: 480, easing: IOS });
+      f.lastElementChild!.animate([{ opacity: 0, transform: "scale(.94)", transformOrigin: "0 0" }, { opacity: 0, offset: 0.12 }, { opacity: 1, offset: 0.55 }, { opacity: 1, transform: "none", transformOrigin: "0 0" }], { duration: 480, easing: IOS });
+    } else f.animate([{ transform: `translateY(${fim.h + 30}px)` }, { transform: "none" }], { duration: 460, easing: IOS });
+  }
+  private lugar(f: HTMLElement): Ret { return { l: f.offsetLeft, t: f.offsetTop, w: f.offsetWidth, h: f.offsetHeight, r: 36 }; }
+  /** O mesmo cartão troca de conteúdo e de altura: nunca uma folha em cima da outra. */
+  passo(p: Passo, dir: number, troca = false) {
+    const f = this.folha; if (!f) return this.abre(p);
+    if (dir > 0 && !troca) this.pilha.push(p); else if (troca) this.pilha[this.pilha.length - 1] = p;
+    const h0 = f.offsetHeight, v = f.querySelector<HTMLElement>(".corpo:not(.velho)")!, n = this.corpo(p);
+    f.querySelectorAll(".velho").forEach((x) => x.remove()); v.classList.add("velho"); f.append(n); this.mudou(p.id, this.pilha.length);
+    const h1 = f.offsetHeight;
+    if (calmo()) { v.remove(); return; }
+    f.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 420, easing: IOS });
+    v.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${-dir * 60}px)` }], { duration: 220, easing: "ease-out", fill: "both" }).finished.then(() => v.remove(), () => {});
+    n.animate([{ opacity: 0, transform: `translateX(${dir * 90}px)` }, { opacity: 1, transform: "none" }], { duration: 420, easing: IOS });
+  }
+  /** Some sem animar (recomeço da demonstração). */
+  mata() { this.folha?.remove(); this.folha = null; this.pilha = []; this.some(false); this.de = null; this.mudou(null, 0); }
+  volta() { if (this.pilha.length < 2) return this.fecha(); this.pilha.pop(); this.passo(this.pilha.at(-1)!, -1); }
+  /** Fecha devolvendo para onde nasceu, ou para outro lugar (o horário novo no calendário). */
+  fecha(para?: Element | null) {
+    const f = this.folha; if (!f) return; this.folha = null; this.pilha = []; f.classList.add("saindo"); this.some(false);
+    const alvo = para ?? this.de, o = alvo?.isConnected ? ret(alvo, this.base) : null, fim = this.lugar(f), H = this.base.offsetHeight, atual = f.style.transform || "none";
+    const cabe = o && o.w > 0 && o.t > 30 && o.t + o.h < H - 10; this.de = null; this.mudou(null, 0);
+    if (calmo()) { f.remove(); return; }
+    let a: Animation;
+    if (cabe && o) {
+      f.lastElementChild!.animate([{ opacity: 1 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }], { duration: 380, easing: IOS, fill: "both" });
+      f.animate([{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], { duration: 400, fill: "both" });
+      a = f.animate([{ transform: atual, clipPath: "inset(0px 0px 0px 0px round 36px)" }, { transform: `translate(${o.l - fim.l}px,${o.t - fim.t}px)`, clipPath: `inset(0px ${Math.max(0, fim.w - o.w)}px ${Math.max(0, fim.h - o.h)}px 0px round ${o.r}px)` }], { duration: 400, easing: IOS, fill: "both" });
+    } else a = f.animate([{ transform: atual }, { transform: `translateY(${f.classList.contains("topo") ? -(fim.t + fim.h + 20) : fim.h + 30}px)` }], { duration: 320, easing: IOS, fill: "both" });
+    a.finished.then(() => f.remove(), () => f.remove());
+  }
+  /** Arrastar para baixo: segue o dedo e decide ao soltar. */
+  private gestos(f: HTMLElement, al: HTMLElement) {
+    const rolador = (t: EventTarget[]) => t.find((e): e is HTMLElement => e instanceof HTMLElement && e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY));
+    const anda = (d: number) => { f.style.transform = `translateY(${d > 0 ? d : d / 6}px)`; this.el.style.setProperty("--arr", String(Math.max(0, Math.min(1, d / 400)))); };
+    const solta = () => { const a = this.arr; this.arr = null; if (!a) return; this.el.style.removeProperty("--arr"); const v = a.d / Math.max(1, performance.now() - a.t); if (a.d > 130 || (a.d > 40 && v > 0.5)) { this.fecha(); } else if (a.d) { const t = f.style.transform; f.style.transform = ""; f.animate([{ transform: t }, { transform: "none" }], { duration: 300, easing: IOS }); } };
+    let x0 = 0, y0 = 0, pode = false;
+    f.addEventListener("touchstart", (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; const r = rolador(e.composedPath()); pode = !r || r.scrollTop <= 0 || e.composedPath().includes(al); }, { passive: true });
+    f.addEventListener("touchmove", (e) => { const t = e.touches[0], d = t.clientY - y0; if (!this.arr) { if (!pode || d < 8 || Math.abs(t.clientX - x0) > d) { if (d < -4) pode = false; return; } this.arr = { y: t.clientY, d: 0, t: performance.now() }; } e.preventDefault(); this.arr.d = t.clientY - this.arr.y; anda(this.arr.d); }, { passive: false });
+    f.addEventListener("touchend", solta); f.addEventListener("touchcancel", solta);
+    al.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") return; al.setPointerCapture(e.pointerId); this.arr = { y: e.clientY, d: 0, t: performance.now() }; });
+    al.addEventListener("pointermove", (e) => { if (e.pointerType === "touch" || !this.arr) return; this.arr.d = e.clientY - this.arr.y; anda(this.arr.d); });
+    al.addEventListener("pointerup", (e) => e.pointerType !== "touch" && solta());
+  }
+}
