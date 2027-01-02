@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { segmentOf, writeSegCookie } from "@/lib/segment-device";
 import { notify } from "@/components/feedback/toast";
-import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { Icon, IconTile, type IconName, type Tint } from "@/components/ui/Icon";
 import { activeSummary, isOn, MESSAGE_GROUPS, MESSAGE_NAME } from "@/features/reminders/center";
 import type { MessageSettings } from "@/features/reminders/core";
@@ -925,7 +924,6 @@ function DoneScreen({
           />
         ))}
       </ul>
-      <LaunchNotice className="w-full" />
     </EntryScreen>
   );
 }

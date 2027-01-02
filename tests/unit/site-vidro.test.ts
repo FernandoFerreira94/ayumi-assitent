@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { textoDoSelo } from "../../site/src/vidro/selo";
+import { SELO } from "../../site/src/vidro/selo";
 
 const liga = readFileSync("site/public/js/vidro-liga.js", "utf8");
 function abre(busca: string) {
@@ -21,7 +21,7 @@ describe("vidro no site", () => {
   beforeEach(() => placa(true));
 
   it("quem visita vê o vidro sem precisar de link", () => {
-    expect(abre("")).toEqual({ on: true, pedidos: ["/css/vidro.css?v=2", "/js/vidro.js?v=2"] });
+    expect(abre("")).toEqual({ on: true, pedidos: ["/css/vidro.css?v=2", "/js/vidro.js?v=3"] });
   });
 
   it("sem placa de vídeo fica no fundo do CSS e não baixa o motor", () => {
@@ -31,7 +31,7 @@ describe("vidro no site", () => {
 
   it("?vidro=0 desliga e fica desligado; ?vidro=1 religa", () => {
     expect(abre("?vidro=1").on).toBe(true);
-    expect(abre("").pedidos).toEqual(["/css/vidro.css?v=2", "/js/vidro.js?v=2"]);
+    expect(abre("").pedidos).toEqual(["/css/vidro.css?v=2", "/js/vidro.js?v=3"]);
     expect(abre("?vidro=0")).toEqual({ on: false, pedidos: [] });
     expect(abre("").on).toBe(false);
   });
@@ -48,9 +48,9 @@ describe("vidro no site", () => {
 });
 
 describe("selo do plano Individual", () => {
-  it("lançamento até 31/12; depois, os 7 dias", () => {
-    expect(textoDoSelo(new Date("2026-12-31T23:59:00-03:00"), true).texto).toBe("Grátis até 31/12");
-    expect(textoDoSelo(new Date("2027-01-01T00:00:00-03:00"), true).texto).toBe("7 dias grátis");
-    expect(textoDoSelo(new Date("2026-12-20T12:00:00-03:00"), false).texto).toBe("7 dias grátis");
+  it("diz os 7 dias grátis", () => {
+    expect(SELO.texto).toBe("7 dias grátis");
+    expect(SELO.linha).toContain("7 dias de teste grátis");
   });
+
 });

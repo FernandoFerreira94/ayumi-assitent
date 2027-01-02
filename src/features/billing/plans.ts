@@ -39,7 +39,6 @@ const AUTO_AGENDA: Readonly<Record<string, AutoAgenda>> = Object.fromEntries(
 export const AUTO_AGENDA_AVAILABLE: boolean = data.autoAgendaAvailable;
 export const PACKS: readonly Pack[] = data.packs;
 export const EXTRA_PROFESSIONAL_CENTS: number = data.extraProfessionalCents;
-export const LAUNCH_FREE: boolean = data.launchFree;
 /** Preço de tabela = cartão; Pix paga 5% a menos. */
 export const PIX_DISCOUNT_PERCENT: number = data.pixDiscountPercent;
 

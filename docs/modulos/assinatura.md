@@ -1,6 +1,6 @@
 # Assinatura do Bubbly (planos e cobrança do assinante)
 
-**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` e `BILLING_CHECKOUT_ENABLED` (esta abre só o caminho do pagamento) até o ok escrito do Fernando; hoje o uso é grátis e **não há bloqueio de acesso por plano**. Spec e plano: `docs/superpowers/**/2026-12-04-planos-cobranca-assinante*`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
+**Finalidade:** cobrar o estabelecimento pelo plano do Bubbly (Individual e Empresa) pelo Mercado Pago da WEB CODE, e mostrar os planos no site. Tudo **desligado** por `BILLING_ENABLED` e `BILLING_CHECKOUT_ENABLED` (esta abre só o caminho do pagamento) até o ok escrito do Fernando; sem a chave o uso é livre e **não há bloqueio de acesso por plano**. Spec e plano: `docs/superpowers/**/2026-12-04-planos-cobranca-assinante*`. Preços: `docs/decisoes/precos-finais-2026-12-07.md` (o `plans.json` é a fonte).
 
 Não é o **sinal** do cliente final ([carteira.md](carteira.md), `features/payments`): aquele cai na conta de cada estabelecimento (OAuth); este cai na conta da WEB CODE, com aplicação separada no painel do MP.
 
@@ -33,7 +33,7 @@ Não é o **sinal** do cliente final ([carteira.md](carteira.md), `features/paym
 
 ## Arquivos
 
-- `src/features/billing/plans.json` + `plans.ts`: única fonte de preço (centavos inteiros). `getPlan`, `priceCents(plan, interval, method)` (Pix paga `pixDiscountPercent` a menos, arredondado para baixo), `autoAgendaPriceCents`, `PACKS`, `LAUNCH_FREE`. `available` = site mostra o botão Contratar (false vira "Em breve", sem link; Empresa está assim desde 09/12); `sellable` = app deixa assinar.
+- `src/features/billing/plans.json` + `plans.ts`: única fonte de preço (centavos inteiros). `getPlan`, `priceCents(plan, interval, method)` (Pix paga `pixDiscountPercent` a menos, arredondado para baixo), `autoAgendaPriceCents`, `PACKS`. `available` = site mostra o botão Contratar (false vira "Em breve", sem link; Empresa está assim desde 09/12); `sellable` = app deixa assinar.
 - `flags.ts`: `billingEnabled()` (só `"true"` liga), `checkoutOpen()` (`BILLING_CHECKOUT_ENABLED="true"` ou `billingEnabled()`) e `isCourtesyEmail()` (lista sem diferenciar caixa nem espaços).
 - `gateway.ts` (porta `BillingGateway`: `createPreapproval`, `getPreapproval`, `getAuthorizedPayment`, `listAuthorizedPayments`, `cancelPreapproval`) e `mercadopago-billing.ts` (adaptador; o token vem de `receiver.ts`, e `MP_BILLING_ACCESS_TOKEN` é só reserva). Erros `MpApiError`/`MpAuthError` vêm de `features/payments/gateway`.
 - **Conta que recebe (`receiver.ts`, migration `0150_billing_receiver.sql`, desenho de 17/12, prancha `bubbly/prancha-recebimento-admin.html`):** o admin conecta a conta do Mercado Pago por OAuth em `/admin/recebimento` (aplicação "Bubbly Assinaturas": `MP_BILLING_CLIENT_ID` e `MP_BILLING_CLIENT_SECRET`; o redirect `/api/admin/recebimento/callback` precisa estar cadastrado no painel do MP). Tabela `billing_receiver`: uma linha, sem GRANT para `app_user`, tokens cifrados por `google/token-crypto` (mesma rotina dos salões). `resolveBillingToken`: sem linha vale a variável; com linha vale o token salvo, renovado quando faltam menos de 30 dias (acesso de 180 dias, renova a cada ~5 meses); **com linha nunca cai na variável**. 401/403 do MP (`reportReceiverRefusal`) ou refresh recusado gravam `last_error`, mostram faixa no painel e mandam push e ntfy ao admin (uma vez enquanto o erro estiver marcado; reconectar limpa). `saveReceiver` recusa trocar de conta com assinatura no cartão (`payment_method = card`, `mp_preapproval_id` e status `active`, `past_due` ou `pending`) com `BILLING_RECEIVER_LOCKED`; reconectar a mesma conta vale sempre; sem linha, compara com `MP_BILLING_COLLECTOR_ID`. O Pix passa à conta nova na próxima cobrança. `billingCollectorId` (webhook, sync e conferência ao assinar) usa a conta conectada; sem ela, `MP_BILLING_COLLECTOR_ID`. Código no ar antes da migration: tabela ausente = sem conta conectada. **Pendência:** teste real no ambiente de teste do MP (conectar conta de teste e criar assinatura por ela); migration em produção só com OK do Fernando.
@@ -111,11 +111,10 @@ Ver [Fluxo e teste grátis](assinatura/fluxo-e-teste-gratis.md).
 
 1. Termos e privacidade: assinatura, renovação, cancelamento, arrependimento de 7 dias, Mercado Pago como operador.
 2. Nota fiscal da WEB CODE (manual ou integração futura).
-3. Aviso a todos os usuários (Admin › Avisos e texto do `LaunchNotice`), com data.
+3. Aviso a todos os usuários (Admin › Avisos), com data.
 4. Teste grátis de 7 dias já está no código (seção acima); falta decidir só o bloqueio por plano.
 5. Variáveis no Railway (web e worker) e webhook da aplicação "Bubbly Assinaturas".
-6. Trocar `launchFree` para `false` no `plans.json` e rodar `node scripts/site-planos.mjs`.
-7. Validação real só com ok do Fernando: uma assinatura em conta de teste do MP (ou valor mínimo), cancelada e devolvida em seguida.
+6. Validação real só com ok do Fernando: uma assinatura em conta de teste do MP (ou valor mínimo), cancelada e devolvida em seguida.
 
 Não ligar a chave nem mergear sem o ok do Fernando (cada merge passa por card de decisão).
 

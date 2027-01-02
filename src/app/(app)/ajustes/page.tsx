@@ -4,7 +4,6 @@ import { InstallGuide } from "@/features/install/InstallGuide";
 import { iosStoreRequest } from "@/features/install/server";
 import { CalendarsBody, NotificationsBody, WhatsAppBody } from "@/features/settings/connection-bodies";
 import { AjustesAbas } from "@/features/settings/AjustesAbas";
-import { LaunchNotice } from "@/features/launch/LaunchNotice";
 import { LockCard } from "@/features/native/LockCard";
 import { LegacyHashRedirect } from "@/features/settings/LegacyHashRedirect";
 import { loadSettingsSummary } from "@/features/settings/summary";
@@ -30,7 +29,6 @@ export default async function AjustesPage() {
     <PageShell back title="Ajustes" wide>
       <LegacyHashRedirect />
       <div className="mx-auto max-w-[720px]">
-        <LaunchNotice className="mb-4" iosStore={iosStore} />
         <AjustesAbas
           groups={groups}
           bodies={{

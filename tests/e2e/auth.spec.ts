@@ -146,12 +146,16 @@ test.describe("sair e entrar de novo", () => {
       "x-forwarded-for": `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
     });
     await page.goto("/login");
+    // Aparelho novo vê os 7 dias grátis; depois que uma conta entrou, não vê mais
+    const aviso = page.getByRole("note").filter({ hasText: "7 dias grátis" });
+    await expect(aviso).toHaveCount(1);
     await entrar(page);
     await page.getByRole("button", { name: "Abrir menu" }).click();
     await page.getByRole("button", { name: "Sair da conta" }).click();
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "Entrar no Bubbly" })).toBeVisible();
+    await expect(aviso).toHaveCount(0);
     // Nenhum diálogo modal sobrando por trás do login
     await expect.poll(() => page.evaluate(() => document.querySelectorAll("dialog:modal").length)).toBe(0);
     await entrar(page);

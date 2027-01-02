@@ -20,6 +20,6 @@
   // Sem placa de vídeo o motor travaria a página: fica o fundo do CSS
   if (!document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true })) return;
   var js = document.createElement("script");
-  js.src = "/js/vidro.js?v=2";
+  js.src = "/js/vidro.js?v=3";
   document.head.appendChild(js);
 })();
