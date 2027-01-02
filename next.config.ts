@@ -68,7 +68,6 @@ const PAY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
-  typescript: { ignoreBuildErrors: true },
   async headers() {
     return [
       { source: "/:path*", headers: SECURITY_HEADERS },

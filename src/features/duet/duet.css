@@ -617,6 +617,23 @@ html[data-rumo="sai"]::view-transition-new(.pagina-ent) {
     text-wrap: balance;
     white-space: normal;
   }
+  html[data-duet] .topo-pagina h1,
+  html[data-duet] .topo-pagina h1 * {
+    /* "g" e "p" não perdem a perninha no recorte do texto longo */
+    padding-bottom: 0.12em;
+    margin-bottom: -0.12em;
+  }
+  /* O que gruda no alto para embaixo do mascote */
+  html[data-duet] :is(.ag-heads, .letra-pagina) {
+    top: calc(var(--topo-h) - 8px);
+  }
+  html[data-duet] .cal-scroll {
+    padding-bottom: calc(var(--tab-bottom) + 190px);
+  }
+  html[data-duet] .cal-fab {
+    bottom: calc(var(--tab-bottom) + var(--tab-h) + 12px);
+    transition: bottom 0.42s var(--duet-ios);
+  }
   html[data-duet] .topo-pagina p {
     margin-top: 2px;
     font-size: 15px;
