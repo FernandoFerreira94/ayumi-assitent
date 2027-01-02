@@ -264,6 +264,60 @@
   animation: duet-aparece 0.3s both;
 }
 
+/* Novidades do salão */
+.conv-novo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 4px;
+  color: var(--primary-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.conv-novo::before,
+.conv-novo::after {
+  height: 1px;
+  flex: 1;
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
+  content: "";
+}
+.conv-m.conv-nov {
+  width: 100%;
+  max-width: 100%;
+}
+.conv-nov time {
+  display: block;
+  margin: 4px 0 5px 14px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.conv-nov .nt-card {
+  /* Ao abrir, o cartão para entre o topo e a barra */
+  scroll-margin-block: calc(var(--topo-h, 0px) + 20px) 168px;
+  border-radius: 24px;
+  background-color: #fff;
+  box-shadow:
+    0 12px 26px -18px rgba(40, 24, 110, 0.5),
+    0 0 0 1px var(--line);
+}
+.conv-nov .nt-card.is-feito {
+  background-color: color-mix(in srgb, var(--ok-bg) 55%, white);
+  box-shadow: none;
+}
+.nt-sugestao {
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--soft);
+  color: var(--primary-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.conv-ver-mais {
+  flex: none;
+}
+
 main:has(> .conversa) .pilula-recente {
   display: none;
 }
@@ -277,6 +331,10 @@ main:has(> .conversa) .pilula-recente {
     padding: 0;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+  /* As sugestões da conversa já estão na tela: as do campo repetiriam */
+  html[data-duet] body:has(main > .conversa) .duet-dicas {
+    display: none;
   }
   html[data-duet] main:has(> .conversa) {
     padding-top: calc(var(--topo-h) + 26px);
@@ -301,6 +359,9 @@ main:has(> .conversa) .pilula-recente {
   }
   .conv-m[data-cartao] {
     width: min(76%, 420px);
+  }
+  .conv-m.conv-nov {
+    width: min(100%, 520px);
   }
   .conv-pe {
     position: sticky;

@@ -13,6 +13,7 @@ import { segmentOf } from "@/lib/segment-device";
 import { DEFAULT_MASCOT, isMascotKind } from "@/components/brand/mascots";
 import { getDb, withTenant } from "@/db/client";
 import { BarraSlot } from "@/features/duet/BarraSlot";
+import { AoVivo } from "@/features/conversa/AoVivo";
 import { DuetSync } from "@/features/duet/DuetSync";
 import { MenuSlot } from "@/features/duet/MenuSlot";
 import { MoverHost } from "@/features/duet/mover";
@@ -149,6 +150,7 @@ async function AuthGate({ children }: { children: React.ReactNode }) {
       {rows[0] ? <PushResync /> : null}
       <GlassSync on={glassEnabled(session.user.id)} preview={glassPreview(session.user.id)} />
       <DuetSync on={duetEnabled(session.user.id)} />
+      {duetEnabled(session.user.id) ? <AoVivo /> : null}
       <MascotSync value={isMascotKind(mascot) ? mascot : DEFAULT_MASCOT} />
       {rows[0] ? <BondSync initial={{ days: rows[0].bond_days, formal: rows[0].mascot_formal }} /> : null}
       {rows[0] ? <WidgetLink owner={`${rows[0].tenant_id}:${session.user.id}`} /> : null}

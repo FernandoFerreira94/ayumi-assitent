@@ -19,6 +19,8 @@ export type AcaoId =
   | "oferecer"
   | "agendar"
   | "ir"
+  | "atendido"
+  | "faltou"
   | "desfazer";
 
 export type Acoes = { principal: { id: AcaoId; label: string } | null; outras: AcaoId[] };
@@ -38,6 +40,8 @@ export const ACAO_LABEL: Record<AcaoId, string> = {
   oferecer: "Oferecer",
   agendar: "Agendar",
   ir: "Abrir",
+  atendido: "Foi atendido",
+  faltou: "Faltou",
   desfazer: "Desfazer",
 };
 
@@ -74,6 +78,7 @@ export function avisoAcoes(aviso: Aviso, detail: AvisoDetail | null): Acoes {
   const phone = a.hasPhone;
   const keep = (ids: AcaoId[]) => ids.filter((x) => phone || (x !== "whatsapp" && x !== "pedir"));
   if (!isLive(a.status)) return { principal: null, outras: keep(a.status === "done" ? ["editar", "whatsapp"] : ["whatsapp"]) };
+  if (aviso.id.startsWith("close-")) return { principal: main("atendido"), outras: keep(["faltou", "remarcar", "whatsapp"]) };
   if (aviso.approval) return { principal: main("aprovar"), outras: keep(["whatsapp", "recusar"]) };
   if (aviso.id.startsWith("noreply-")) {
     const waiting = a.status === "pending_confirmation";

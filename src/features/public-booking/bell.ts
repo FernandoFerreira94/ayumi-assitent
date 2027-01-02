@@ -10,7 +10,7 @@ import { appointments, clients } from "@/db/schema";
  */
 export async function listRecentPublicBookings(tx: Tx, now: Date, days: number, professionalId?: string) {
   return tx
-    .select({ id: appointments.id, clientId: clients.id, clientName: clients.name, startsAt: appointments.startsAt, awaitingOwner: appointments.awaitingOwner, holdUntil: appointments.publicHoldUntil, via: appointments.bookedVia })
+    .select({ id: appointments.id, clientId: clients.id, clientName: clients.name, startsAt: appointments.startsAt, awaitingOwner: appointments.awaitingOwner, holdUntil: appointments.publicHoldUntil, via: appointments.bookedVia, createdAt: appointments.createdAt })
     .from(appointments)
     .innerJoin(clients, eq(clients.id, appointments.clientId))
     .where(

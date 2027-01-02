@@ -6,7 +6,7 @@ import { holidayDay } from "@/features/owner-notices/texts";
 import { firstName } from "@/lib/names";
 import type { ShareStatus } from "@/features/contacts/share-rules";
 import { dayLabel } from "./dia";
-import { todayStr } from "@/lib/dates";
+import { formatTime, todayStr } from "@/lib/dates";
 import { OPEN_STAGES, type OfferStage } from "@/features/waitlist/answer-rules";
 import { openingLabel, openingPhrase, type WaitlistOpening } from "@/features/waitlist/rules";
 
@@ -34,6 +34,7 @@ export type Aviso = {
     | `public-${string}`
     | `joined-${string}`
     | `agenda-${string}`
+    | `close-${string}`
     | "share-request";
   title: string;
   hint: string;
@@ -42,6 +43,8 @@ export type Aviso = {
   tone: AvisoTone;
   /** Aviso de uma cliente: a linha mostra o avatar com as iniciais (cor fixa por cliente) no lugar do quadradinho. */
   client?: { id: string; name: string };
+  /** Quando aconteceu (ISO), se a fonte sabe. Estado do app (WhatsApp caiu) e vaga que abriu não têm. */
+  at?: string;
   /** O horário de que o aviso fala (não respondeu, marcou pelo link, mudaram a agenda): o card aberto busca o detalhe. */
   appointmentId?: string;
   /** Resposta do cliente: decide as ações do card. */
@@ -69,6 +72,9 @@ type Inputs = {
   whatsapp: "open" | "other" | "unavailable";
   google: boolean;
 };
+
+/** Só quando a fonte traz o momento. */
+const quando = (at?: Date | null) => (at ? { at: at.toISOString() } : {});
 
 /** Avisos do app sobre integrações que precisam de atenção da dona do estúdio. */
 export function buildAvisos({ whatsapp, google }: Inputs): Aviso[] {
@@ -135,6 +141,7 @@ export function joinedAvisos(rows: { id: string; name: string; usedAt: Date }[],
       href: "/equipe",
       icon: "users",
       tone: "success",
+      ...quando(r.usedAt),
     }));
 }
 
@@ -145,6 +152,7 @@ type UnreadSummary = {
   lastBody: string;
   lastIntent: "confirm" | "cancel" | "reschedule" | null;
   followUp?: boolean;
+  lastAt?: Date;
 };
 
 type Intent = NonNullable<UnreadSummary["lastIntent"]>;
@@ -187,6 +195,7 @@ export function messageAvisos(unread: UnreadSummary[]): Aviso[] {
         ...(wroteMore ? { icon: "message" as const, tone: "warning" as const } : {}),
         intent: u.lastIntent,
         client: { id: u.clientId, name: u.clientName },
+        ...quando(u.lastAt),
       };
     });
 }
@@ -195,7 +204,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Quem não respondeu aos avisos (marcado pelo worker junto da notificação no celular). */
 export function noReplyAvisos(
-  rows: { id: string; clientId: string; clientName: string; time: string; startsAt: Date }[],
+  rows: { id: string; clientId: string; clientName: string; time: string; startsAt: Date; noReplyAt?: Date | null }[],
   now: Date = new Date(),
 ): Aviso[] {
   return rows.map((r) => ({
@@ -207,11 +216,12 @@ export function noReplyAvisos(
     icon: "message",
     tone: "warning",
     client: { id: r.clientId, name: r.clientName },
+    ...quando(r.noReplyAt),
   }));
 }
 
 /** Parabéns automático de hoje que não saiu: a dona abre a conversa e manda o parabéns na mão. */
-export function birthdayFailAvisos(rows: { id: string; clientId: string; clientName: string }[]): Aviso[] {
+export function birthdayFailAvisos(rows: { id: string; clientId: string; clientName: string; at?: Date }[]): Aviso[] {
   return rows.map((r) => ({
     id: `birthday-${r.id}` as const,
     title: `Não consegui mandar parabéns para ${r.clientName.trim().split(/\s+/)[0]}`,
@@ -220,6 +230,7 @@ export function birthdayFailAvisos(rows: { id: string; clientId: string; clientN
     icon: "message",
     tone: "warning",
     client: { id: r.clientId, name: r.clientName },
+    ...quando(r.at),
   }));
 }
 
@@ -286,6 +297,21 @@ export function waitlistAvisos(
       },
     };
   });
+}
+
+/** Já passou e ninguém fechou: um por atendimento. Só na conversa; o sino fica com a resposta do cliente. */
+export function fecharAvisos(rows: { id: string; clientId: string; clientName: string; startsAt: Date; endsAt: Date }[], now: Date): Aviso[] {
+  return rows.map((r) => ({
+    id: `close-${r.id}` as const,
+    title: `Fechar o horário de ${firstName(r.clientName)}`,
+    hint: `${capital(dayLabel(todayStr(r.startsAt), now))} às ${formatTime(r.startsAt)}. Já passou.`,
+    appointmentId: r.id,
+    href: "/pendencias",
+    icon: "checkCircle",
+    tone: "info",
+    client: { id: r.clientId, name: r.clientName },
+    ...quando(r.endsAt),
+  }));
 }
 
 const atendimentos = (n: number) => (n === 1 ? "1 atendimento" : `${n} atendimentos`);
@@ -388,7 +414,7 @@ export const publicBookingUrl = (startsAt: Date) =>
 
 /** Quem marcou pelo link público: uma linha por agendamento. Esperando o ok da dona vira aviso de ação (Aprovar/Recusar). */
 export function publicBookingAvisos(
-  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean; holdUntil?: Date | null; via?: string | null }[],
+  rows: { id: string; clientId: string; clientName: string; startsAt: Date; awaitingOwner?: boolean; holdUntil?: Date | null; via?: string | null; createdAt?: Date }[],
   now: Date = new Date(),
 ): Aviso[] {
   return rows.map((r) => {
@@ -412,6 +438,7 @@ export function publicBookingAvisos(
     tone: r.awaitingOwner || holding ? "warning" : "success",
     client: { id: r.clientId, name: r.clientName },
     appointmentId: r.id,
+    ...quando(r.createdAt),
     ...(r.awaitingOwner ? { approval: { appointmentId: r.id } } : {}),
     };
   });
@@ -448,6 +475,7 @@ export function agendaChangeAvisos(
       tone: "info",
       client: group.client,
       appointmentId: group.appointmentId,
+      ...quando(net.last.createdAt),
     };
   });
 }

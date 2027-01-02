@@ -8,6 +8,7 @@ import { svg, TABS } from "@/components/nav/tabs";
 import { Icon } from "@/components/ui/Icon";
 import { Reserva } from "@/components/ui/Reserva";
 import { canOpenPath } from "@/features/team/access";
+import { contarNovas, useConversa } from "@/features/conversa/store";
 import type { Role } from "@/features/team/permissions";
 import { Campo } from "./Campo";
 import { encolhe, type Encolhe } from "./rolagem";
@@ -32,6 +33,7 @@ const doLugar = (lugares: readonly string[], role: Role): Aba[] =>
 export function Barra({ role }: { role: Role }) {
   const pathname = usePathname();
   const raiz = ehRaiz(pathname);
+  const novas = contarNovas(useConversa());
   const [rolo, setRolo] = useState<Encolhe>({ y: 0, mini: !raiz });
   const [escrevendo, setEscrevendo] = useState(false);
   const [mais, setMais] = useState(false);
@@ -83,7 +85,7 @@ export function Barra({ role }: { role: Role }) {
       <Link
         key={t.href}
         href={t.href}
-        aria-label={t.label}
+        aria-label={t.href === "/conversa" && novas ? `Conversa, ${novas === 1 ? "1 novidade" : `${novas} novidades`}` : t.label}
         aria-current={on ? "page" : undefined}
         data-circulo={extra?.circulo ? "" : undefined}
         className={extra?.circulo ? "duet-vidro duet-circulo" : "duet-ab"}
@@ -97,6 +99,11 @@ export function Barra({ role }: { role: Role }) {
         }}
       >
         {t.icon(on)}
+        {t.href === "/conversa" && novas ? (
+          <i className="duet-conta" aria-hidden="true">
+            {novas > 9 ? "9+" : novas}
+          </i>
+        ) : null}
         {extra?.circulo ? null : <small aria-hidden="true">{t.label}</small>}
       </Link>
     );

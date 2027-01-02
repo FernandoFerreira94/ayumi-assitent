@@ -22,7 +22,7 @@ const FALAS = {
   proximo: { certas: ["Quem vem é {cliente}, {quando}, para {servico}.", "A próxima pessoa é {cliente}: {quando}, {servico}.", "{cliente} é o próximo nome da lista, {quando}. Vai fazer {servico}."], solta: ["Prepara aí: {cliente}, {quando}, para {servico}."] },
   sem_proximo: { certas: ["Não tem mais ninguém marcado nos próximos 7 dias.", "Nenhum atendimento à frente, por enquanto.", "Sua lista está vazia daqui para a frente."] },
   // Comentários por conta própria
-  nota_confirmar: { certas: ["{n} ainda não confirmou. Quer ver?", "Falta a resposta de {n}.", "Só {n} que não respondeu ainda."] },
+  nota_confirmar: { certas: ["{n} ainda não confirmou. Quer ver?", "Falta a resposta de {n}.", "Só {n} ainda não respondeu."] },
   nota_confirmar_varios: { certas: ["{n} pessoas ainda não confirmaram. Quer ver?", "Faltam {n} respostas de confirmação.", "Tem {n} sem confirmar ainda."] },
   nota_vao: { certas: ["Tem um espaço às {hora}. Dá para encaixar alguém.", "Sobrou um tempo livre às {hora}.", "Às {hora} está livre, se quiser oferecer."] },
   nota_niver: { certas: ["E hoje é aniversário de {n}.", "Ah, {n} faz aniversário hoje.", "Lembrete: {n} faz aniversário hoje."] },
@@ -56,7 +56,7 @@ const FALAS = {
   sem_horario: { certas: ["{cliente} não tem horário marcado daqui para a frente.", "Não achei horário futuro de {cliente}.", "Nada marcado para {cliente}, por enquanto."] },
   // Dinheiro
   ganhos: { certas: ["{periodo} entrou {valor}.", "Até agora, {valor} {periodoMin}.", "Somei aqui: {valor} {periodoMin}."], solta: ["{valor} {periodoMin}. Seu capricho está valendo."] },
-  ganhos_falta: { certas: ["Ainda tem {valor} para receber.", "E faltam entrar {valor}.", "Fora {valor} que ainda vem."] },
+  ganhos_falta: { certas: ["Ainda tem {valor} para receber.", "E ainda faltam {valor} para entrar.", "Fora {valor} que ainda vem."] },
   ganhos_zero: { certas: ["{periodo} ainda não entrou nada.", "Nada recebido {periodoMin}, por enquanto.", "O caixa está zerado {periodoMin}."] },
   dinheiro_fechado: { certas: ["Os valores só aparecem para o responsável pelo estabelecimento.", "Essa parte fica só com o responsável.", "Não posso mostrar valores aqui. Só o responsável vê."] },
   pede_valor: { certas: ["Quanto foi?", "Qual o valor?", "De quanto foi a despesa?"] },

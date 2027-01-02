@@ -1,5 +1,5 @@
 import { weekOf } from "@/features/appointments/agenda-grid";
-import { addDays, formatDayMonth, todayStr } from "@/lib/dates";
+import { addDays, formatDayMonth, formatTime, todayStr } from "@/lib/dates";
 
 const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const meioDia = (d: string) => new Date(`${d}T12:00:00-03:00`);
@@ -27,3 +27,5 @@ export function quandoE(d: Date, now: Date, hora: string): string {
   if (min >= 0 && min <= 180) return min < 2 ? "agora" : `daqui a ${duracao(min)}, às ${hora}`;
   return `${nomeDia(todayStr(d), todayStr(now))} às ${hora}`;
 }
+/** "hoje às 07:05", "ontem às 18:40", "sexta (08/01) às 09:00" */
+export const desdeQuando = (d: Date, now: Date) => `${nomeDia(todayStr(d), todayStr(now))} às ${formatTime(d)}`;

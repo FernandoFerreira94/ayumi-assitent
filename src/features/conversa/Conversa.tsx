@@ -6,11 +6,11 @@ import { Campo } from "@/features/duet/Campo";
 import { useMascote } from "@/features/duet/mascote";
 import { usePedido } from "@/features/duet/pedido";
 import type { Role } from "@/features/team/permissions";
-import { formatTime, todayStr } from "@/lib/dates";
 import { useIsWide } from "@/lib/use-media";
 import { CartaoDaConversa } from "./cartoes";
-import { dizDia } from "./dias";
-import { cumprimentar, enviar, iniciar, tentarDeNovo, useConversa, type Msg } from "./store";
+import { montarLinha } from "./linha";
+import { Novidade, useNovidades } from "./Novidade";
+import { cumprimentar, enviar, iniciar, tentarDeNovo, useConversa, verConversa, type Msg } from "./store";
 import "./conversa.css";
 
 /** O último envio da barra já respondido: voltar à tela não repete o pedido. */
@@ -19,10 +19,11 @@ const FIM_PX = 160;
 
 /** A conversa com a Bubbly. No celular o campo é o da barra; no tablet e no desktop ele mora aqui. */
 export function Conversa({ dono, role }: { dono: string; role: Role }) {
-  const { msgs, pensando, sugestoes } = useConversa();
+  const { msgs, pensando, sugestoes, novidades, corte, saudando } = useConversa();
+  const { cartao, folhas } = useNovidades(novidades);
+  const [tudo, setTudo] = useState(false);
   const pedido = usePedido();
   const largo = useIsWide();
-  const fim = useRef<HTMLDivElement>(null);
   /** O que já estava aqui não repete a animação de chegada */
   const [antigas, setAntigas] = useState<number | null>(null);
 
@@ -38,6 +39,20 @@ export function Conversa({ dono, role }: { dono: string; role: Role }) {
     } else void cumprimentar();
   }, [pedido]);
 
+  // Com a conversa na tela, tudo o que chegou foi visto
+  useEffect(() => {
+    if (saudando) return;
+    const ver = () => document.visibilityState === "visible" && verConversa();
+    ver();
+    document.addEventListener("visibilitychange", ver);
+    return () => document.removeEventListener("visibilitychange", ver);
+  }, [novidades.length, msgs.length, saudando, dono]);
+
+  // Dando bom dia, o que acabou de chegar espera a vez
+  const naLinha = saudando ? novidades.filter((n) => n.chegou <= corte) : novidades;
+  const linha = montarLinha({ msgs, novidades: naLinha, corte, agora: new Date(), tudo });
+  const total = msgs.length + naLinha.length;
+
   const aoFim = useCallback((suave: boolean) => {
     const reduz = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: suave && !reduz ? "smooth" : "auto" });
@@ -46,12 +61,12 @@ export function Conversa({ dono, role }: { dono: string; role: Role }) {
   const ultima = msgs.at(-1);
   useLayoutEffect(() => {
     const abriu = visto.current === 0;
-    visto.current = msgs.length;
-    if (!msgs.length) return;
+    visto.current = total;
+    if (!total) return;
     // Lendo o que ficou para trás: fala nova não puxa a tela, a não ser a da própria pessoa
     const resta = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
     if (abriu || ultima?.eu || resta < window.innerHeight * 0.6 + FIM_PX) aoFim(!abriu);
-  }, [msgs.length, ultima?.eu, pensando, sugestoes.length, aoFim]);
+  }, [total, ultima?.eu, pensando, sugestoes.length, aoFim]);
 
   // O teclado sobe o campo: as últimas falas sobem junto
   useEffect(() => {
@@ -64,18 +79,26 @@ export function Conversa({ dono, role }: { dono: string; role: Role }) {
     return () => document.removeEventListener("focusin", focou);
   }, [aoFim]);
 
-  const hoje = todayStr();
   return (
     <div className="conversa">
       {largo ? <Alto /> : null}
       <div role="log" aria-live="polite" aria-label="Conversa com a Bubbly" className="conv-msgs">
-        {msgs.map((m, i) => {
-          const dia = todayStr(new Date(m.em));
-          const antes = msgs[i - 1];
-          const virou = !antes || todayStr(new Date(antes.em)) !== dia;
-          return (
-            <Falada key={m.id} m={m} nova={antigas !== null && Date.parse(m.em) >= antigas} quando={virou ? `${dizDia(dia, hoje).dia}, ${formatTime(new Date(m.em))}` : null} />
-          );
+        {linha.map((i) => {
+          if (i.t === "dia") return <p key={i.chave} className="conv-dia">{i.rotulo}</p>;
+          if (i.t === "novo")
+            return (
+              <p key={i.chave} className="conv-novo">
+                <span>{i.n === 1 ? "Novo" : `Novo · ${i.n}`}</span>
+              </p>
+            );
+          if (i.t === "mais")
+            return (
+              <button key={i.chave} type="button" data-ajuda="" className="conv-bt conv-ver-mais" onClick={() => setTudo(true)}>
+                Ver mais {i.n}
+              </button>
+            );
+          if (i.t === "novidade") return <Novidade key={i.chave} n={i.n}>{cartao(i.n)}</Novidade>;
+          return <Falada key={i.chave} m={i.msg} nova={antigas !== null && i.msg.id >= antigas} />;
         })}
         {pensando ? (
           <div className="conv-m conv-ent">
@@ -97,7 +120,7 @@ export function Conversa({ dono, role }: { dono: string; role: Role }) {
           ))}
         </div>
       ) : null}
-      <div ref={fim} />
+      {folhas}
       {largo ? (
         <div className="conv-pe">
           <Campo role={role} />
@@ -107,10 +130,9 @@ export function Conversa({ dono, role }: { dono: string; role: Role }) {
   );
 }
 
-function Falada({ m, nova, quando }: { m: Msg; nova: boolean; quando: string | null }) {
+function Falada({ m, nova }: { m: Msg; nova: boolean }) {
   return (
     <>
-      {quando ? <p className="conv-dia">{quando}</p> : null}
       <div className={`conv-m ${m.eu ? "conv-eu" : ""} ${nova ? "conv-ent" : ""}`} data-cartao={m.cartao ? "" : undefined}>
         <p>
           <span className="sr-only">{m.eu ? "Você: " : "Bubbly: "}</span>
