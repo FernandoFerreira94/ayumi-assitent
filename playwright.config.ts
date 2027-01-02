@@ -9,7 +9,8 @@ export default defineConfig({
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
-  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure" },
+  // O app segue o idioma do aparelho: sem isto o Chromium dos testes pede inglês
+  use: { baseURL: "http://localhost:3100", trace: "retain-on-failure", locale: "pt-BR" },
   projects: [
     {
       name: "iphone-15",

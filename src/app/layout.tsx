@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Quicksand, Nunito } from "next/font/google";
 import { mascotGate } from "@/components/brand/mascots";
 import { Splash, splashGate } from "@/components/brand/Splash";
@@ -12,6 +13,8 @@ import { NativeBridge } from "@/features/native/NativeBridge";
 import { StoreUpdateNotice } from "@/features/native/StoreUpdateNotice";
 import { SHARE_DESCRIPTION, shareMeta, siteUrl } from "@/lib/share-meta";
 import { segmentGate } from "@/lib/segment-device";
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+import { langGate } from "@/i18n/locales";
 import "./globals.css";
 import "@/components/brand/mascot-themes.css";
 
@@ -57,6 +60,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: splashGate }} />
+        {/* Idioma da pessoa no <html> antes da pintura */}
+        <script dangerouslySetInnerHTML={{ __html: langGate }} />
         {/* Cores do mascote escolhido já na primeira pintura (o servidor confirma depois, em MascotSync) */}
         <script dangerouslySetInnerHTML={{ __html: mascotGate }} />
         {/* Aparelho de barbearia: ícone e manifesto do Topete ao instalar */}
@@ -67,7 +72,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <div className="status-fill" aria-hidden="true" />
         <Splash />
-        {children}
+        <Suspense fallback={null}>
+          <LocaleProvider>{children}</LocaleProvider>
+        </Suspense>
         <AutoUpdate />
         <AppToaster />
         <ServiceWorkerRegister />
