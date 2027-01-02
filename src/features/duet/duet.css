@@ -219,7 +219,7 @@ html[data-rumo="sai"]::view-transition-new(.pagina-ent) {
 .duet-topo,
 .duet-barra,
 .duet-menu,
-.duet-aba {
+.duet-alca {
   display: none;
 }
 
@@ -651,12 +651,14 @@ html[data-rumo="sai"]::view-transition-new(.pagina-ent) {
   html[data-duet] .next-tab {
     display: none;
   }
+  html[data-duet] .duet-alca {
+    display: grid;
+  }
   .duet-alca {
     position: fixed;
     right: 0;
     top: calc(24% + var(--ay, 0px));
     z-index: 29;
-    display: grid;
     place-items: center;
     width: 17px;
     height: 168px;
@@ -694,9 +696,6 @@ html[data-rumo="sai"]::view-transition-new(.pagina-ent) {
   html:has(.duet-barra[data-mais]) .duet-alca {
     translate: 110% 0;
     visibility: hidden;
-  }
-  html:not([data-duet]) .duet-alca {
-    display: none;
   }
 
   /* ───── barra: campo, abas e círculo ───── */

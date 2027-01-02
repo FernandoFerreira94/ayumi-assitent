@@ -50,6 +50,7 @@ test.describe("com a chave", () => {
     await expect(page.locator(".sidenav")).toBeVisible();
     await expect(page.getByTestId("duet-barra")).toBeHidden();
     await expect(page.locator(".duet-topo")).toBeHidden();
+    await expect(page.locator(".duet-alca")).toBeHidden();
   });
 });
 
